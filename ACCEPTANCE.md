@@ -87,3 +87,5 @@ Draft8 G08–11. tests/reference.rs verifies the sensor interval, inventory, cli
 G04/G14 supplemental. target/release/frc-sim smoke --definition seasons/sorting.json produced evidence/sorting.json. Synthetic test uses two radii and distinct masses. Engine tests verify eligibility, bonus and return, blocked wrong-type placement, ignored wrong-type crossing, invalid type references and overlapping mixed spawns. No historical second-season fidelity claim.
 
 G06 · npm test passed simulated remap, axis scaling, deadzone, invalid settings, keyboard defaults and disconnect neutralization. Physical controller validation remains blocked.
+
+G06/G10 supplementary · tests/engine.rs exercises side pickup, 25-tick transfer, exact release tick, reproducible seeded variation, disabled intake and shooter, and conflicting route and width rejection. No gamepad or calibrated real-world spread implied.

@@ -211,6 +211,14 @@ export function Plan({
         ctx.fillRect(-a * 0.39, -b * 0.39, a * 0.78, b * 0.78);
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
+        const robot = snap.robots[i];
+        if (robot.inventory.length) {
+          circle(
+            [0, 0],
+            0.11,
+            robot.transfer_remaining ? "#75edd1" : "#ffbe4b",
+          );
+        }
         if (i === selected) {
           ctx.strokeStyle = "white";
           ctx.strokeRect(-a / 2 - 0.06, -b / 2 - 0.06, a + 0.12, b + 0.12);
@@ -455,7 +463,13 @@ export function Perspective(props: Props) {
         [0, 0, 0.01 - c / 2],
         g,
       );
-      return { g, ring };
+      const load = object(
+        new T.SphereGeometry(0.105, 12, 8),
+        "#ffbe4b",
+        [0, 0, c / 2 + 0.08],
+        g,
+      );
+      return { g, ring, load };
     });
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
@@ -543,7 +557,12 @@ export function Perspective(props: Props) {
         mounted.position.set(...scene(view.eye));
         mounted.lookAt(...scene(view.target));
       }
-      robots.forEach(({ g, ring }, i) => {
+      robots.forEach(({ g, ring, load }, i) => {
+        const slot = snap.robots[i];
+        load.visible = slot.inventory.length > 0;
+        load.material.color.set(
+          slot.transfer_remaining ? "#75edd1" : "#ffbe4b",
+        );
         g.visible = view?.hide !== i;
         const { pose } = snap.robots[i];
         g.position.set(...pose.pos);

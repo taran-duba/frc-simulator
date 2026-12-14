@@ -249,7 +249,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
             let slot: usize = serde_json::from_value(data["slot"].clone())?;
             let enabled = data["enabled"].as_bool().context("aim setting")?;
-            s.game.season.robots.get_mut(slot).context("slot")?.auto_aim = Some(enabled);
+            let robot = s.game.season.robots.get_mut(slot).context("slot")?;
+            ensure!(!enabled || robot.can(Action::Fire), "Shooter disabled");
+            robot.auto_aim = Some(enabled);
             return info(&s);
         }
         "gate" => {

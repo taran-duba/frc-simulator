@@ -707,3 +707,82 @@ fn wrong_type_does_not_trigger_slot_or_entry() {
     assert!(g.ledger.is_empty());
     assert!(g.snapshot().pieces[0].unwrap()[2] < 1.);
 }
+
+fn side_intake() -> Season {
+    let mut s = range();
+    s.piece.spawns[0] = [1., 3.1, 0.091];
+    s.robots[0].equipment = Some(Equipment {
+        intake: true,
+        shooter: true,
+        place: false,
+        climb: false,
+        intake_edge: Edge::Left,
+        intake_width: Some(0.3),
+        transfer_ticks: 25,
+        elevation_spread: 0.03,
+    });
+    s
+}
+#[test]
+fn side_pickup_transfer_and_seeded_shot() {
+    let shoot = Input {
+        fire: true,
+        intake: true,
+        ..Default::default()
+    };
+    let trial = |seed| {
+        let mut g = Game::new(side_intake(), seed, Some(0)).unwrap();
+        run(&mut g, 1, shoot);
+        assert_eq!(g.snapshot().robots[0].transfer_remaining, 24);
+        run(&mut g, 24, shoot);
+        assert_eq!(g.snapshot().robots[0].inventory.len(), 1);
+        run(&mut g, 3, shoot);
+        assert_eq!(g.ledger[1].tick, 25);
+        assert!(g.snapshot().robots[0].fire_remaining > 0);
+        g.snapshot().pieces[0].unwrap()
+    };
+    assert_eq!(trial(77), trial(77));
+    assert_ne!(trial(77), trial(78));
+}
+#[test]
+fn disabled_equipment_blocks_inputs_and_conflicting_routes() {
+    let mut s = side_intake();
+    s.robots[0].equipment.as_mut().unwrap().intake = false;
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        50,
+        Input {
+            intake: true,
+            ..Default::default()
+        },
+    );
+    assert!(g.ledger.is_empty());
+    s.robots[0].equipment.as_mut().unwrap().shooter = false;
+    s.robots[0].preload = 1;
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        30,
+        Input {
+            fire: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(g.snapshot().robots[0].inventory.len(), 1);
+    s.robots[0].auto_aim = Some(true);
+    assert!(s.validate().is_err());
+    s.robots[0].auto_aim = None;
+    s.robots[0].route.push(Waypoint {
+        x: 2.,
+        y: 2.,
+        heading: 0.,
+        speed: 1.,
+        wait: 0,
+        action: Action::Fire,
+    });
+    assert!(s.validate().is_err());
+    s.robots[0].route.clear();
+    s.robots[0].equipment.as_mut().unwrap().intake_width = Some(1.5);
+    assert!(s.validate().is_err());
+}

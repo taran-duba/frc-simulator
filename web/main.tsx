@@ -665,6 +665,19 @@ function App() {
                 );
                 changeRobot({
                   profile,
+                  auto_aim: form.has("shooter") ? r.auto_aim : false,
+                  equipment: {
+                    intake: form.has("collect"),
+                    shooter: form.has("shooter"),
+                    place: form.has("arm") && form.has("place"),
+                    climb: form.has("arm") && form.has("climb"),
+                    intake_edge: form.get("intake_edge"),
+                    intake_width: form.get("intake_width")
+                      ? Number(form.get("intake_width"))
+                      : null,
+                    transfer_ticks: Number(form.get("transfer_ticks")),
+                    elevation_spread: Number(form.get("elevation_spread")),
+                  },
                   ...(s.extra_pieces?.length
                     ? {
                         allowed_pieces: form.getAll("allowed"),
@@ -773,9 +786,95 @@ function App() {
                     />
                   </label>
                 </details>
+                <details open>
+                  <summary>Mechanisms</summary>
+                  <label>
+                    Intake enabled
+                    <input
+                      type="checkbox"
+                      name="collect"
+                      defaultChecked={r.equipment?.intake ?? true}
+                    />
+                  </label>
+                  <label>
+                    Intake edge
+                    <select
+                      name="intake_edge"
+                      defaultValue={r.equipment?.intake_edge ?? "Front"}
+                    >
+                      <option>Front</option>
+                      <option>Rear</option>
+                      <option>Left</option>
+                      <option>Right</option>
+                    </select>
+                  </label>
+                  <label>
+                    Width in m
+                    <input
+                      type="number"
+                      name="intake_width"
+                      min="0.001"
+                      step="any"
+                      placeholder="Full"
+                      defaultValue={r.equipment?.intake_width ?? ""}
+                    />
+                  </label>
+                  <label>
+                    Transfer ticks
+                    <input
+                      type="number"
+                      name="transfer_ticks"
+                      min="0"
+                      max="6000"
+                      required
+                      defaultValue={r.equipment?.transfer_ticks ?? 0}
+                    />
+                  </label>
+                  <label>
+                    Shooter enabled
+                    <input
+                      type="checkbox"
+                      name="shooter"
+                      defaultChecked={r.equipment?.shooter ?? true}
+                    />
+                  </label>
+                  <label>
+                    Spread ±rad
+                    <input
+                      type="number"
+                      name="elevation_spread"
+                      min="0"
+                      max=".25"
+                      step="any"
+                      required
+                      defaultValue={r.equipment?.elevation_spread ?? 0}
+                    />
+                  </label>
+                  <p>
+                    Disabling the shooter clears auto aim. Remove incompatible
+                    route actions before applying.
+                  </p>
+                </details>
                 <label>
-                  Placement / climb
+                  Arm installed
                   <input type="checkbox" name="arm" defaultChecked={!!r.arm} />
+                </label>
+                <p>With arm installed</p>
+                <label>
+                  Placement
+                  <input
+                    type="checkbox"
+                    name="place"
+                    defaultChecked={!r.arm || r.equipment?.place !== false}
+                  />
+                </label>
+                <label>
+                  Climb
+                  <input
+                    type="checkbox"
+                    name="climb"
+                    defaultChecked={!r.arm || r.equipment?.climb !== false}
+                  />
                 </label>
                 {Object.entries(
                   r.arm ?? { reach: 0.75, height: 1, lift: 0.4, ticks: 150 },
@@ -1045,7 +1144,11 @@ function App() {
               <input
                 type="checkbox"
                 checked={!!r.auto_aim}
-                disabled={busy || !s.targets.some((t) => t.side === r.side)}
+                disabled={
+                  busy ||
+                  r.equipment?.shooter === false ||
+                  !s.targets.some((t) => t.side === r.side)
+                }
                 onChange={(e) => {
                   void op("aim", {
                     slot,
@@ -1186,6 +1289,10 @@ function App() {
             <h3>Telemetry · {r.id}</h3>
             <article>
               {body.controller} {body.station} · {body.inventory.length} held
+              <p>
+                Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
+                {body.pickup_remaining} · shot {body.fire_remaining}
+              </p>
               <p>XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m</p>
               <p>
                 Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s ·{" "}

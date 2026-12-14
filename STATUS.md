@@ -82,3 +82,7 @@ Added extra_pieces, allowed_pieces, preload_type, source/target/placement piece_
 ## Checkpoint 3 · driver bindings
 
 web/controls.ts and BindingsEditor.tsx support persisted keys, buttons, axes and deadzone with duplicate detection. Input clears on blur, hidden document or disconnect. Requested default keys remain. npm test (11) and npm run build passed. No physical gamepad was used.
+
+## Checkpoint 3 · configurable mechanisms
+
+Robot equipment, per-piece transfer timing, deterministic spread, intake edges and width, enabled actions and telemetry are implemented in src/model.rs, sim.rs, station.rs and both views. No second simulation. Controller availability and conflicting routes are validated. cargo test --workspace --release --features reference passed 39 tests. npm test passed 11, production build, strict Clippy and CLI integration passed.

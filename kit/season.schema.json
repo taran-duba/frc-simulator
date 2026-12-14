@@ -443,6 +443,15 @@
       ],
       "type": "string"
     },
+    "Edge": {
+      "enum": [
+        "Front",
+        "Left",
+        "Rear",
+        "Right"
+      ],
+      "type": "string"
+    },
     "Effect": {
       "oneOf": [
         {
@@ -551,6 +560,52 @@
           "type": "object"
         }
       ]
+    },
+    "Equipment": {
+      "additionalProperties": false,
+      "properties": {
+        "climb": {
+          "type": "boolean"
+        },
+        "elevation_spread": {
+          "format": "float",
+          "type": "number"
+        },
+        "intake": {
+          "type": "boolean"
+        },
+        "intake_edge": {
+          "$ref": "#/$defs/Edge"
+        },
+        "intake_width": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "place": {
+          "type": "boolean"
+        },
+        "shooter": {
+          "type": "boolean"
+        },
+        "transfer_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "intake",
+        "shooter",
+        "place",
+        "climb",
+        "intake_edge",
+        "transfer_ticks",
+        "elevation_spread"
+      ],
+      "type": "object"
     },
     "Outlet": {
       "additionalProperties": false,
@@ -789,6 +844,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Bot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "equipment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Equipment"
             },
             {
               "type": "null"

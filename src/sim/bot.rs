@@ -65,6 +65,7 @@ impl Game {
                         && self.human != Some(j)
                         && other.side == r.side
                         && other.bot.is_some()
+                        && other.can(Action::Climb)
                         && other.arm.as_ref().is_some_and(|a| {
                             stations.iter().any(|u| {
                                 eligible(u)

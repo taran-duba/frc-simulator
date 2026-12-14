@@ -21,13 +21,15 @@ impl Game {
                     <= station.tolerance
                 && match station.kind {
                     Task::Place => {
-                        cmd.place
+                        r.can(Action::Place)
+                            && self.transfer_remaining(driver) == 0
+                            && cmd.place
                             && driver.inventory.front().is_some_and(|&id| {
                                 self.season.piece_index(station.piece_type.as_deref())
                                     == Some(self.balls[id].kind)
                             })
                     }
-                    Task::Climb => cmd.climb && station.lift <= arm.lift,
+                    Task::Climb => r.can(Action::Climb) && cmd.climb && station.lift <= arm.lift,
                 }
         };
         let existing = driver.task;

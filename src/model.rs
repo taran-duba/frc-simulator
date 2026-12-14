@@ -159,7 +159,24 @@ record!(Bot {
     reaction_ticks: u32,
     steering_noise: f32
 });
+choice!(Edge {
+    Front,
+    Left,
+    Rear,
+    Right
+});
+record!(Equipment {
+    intake:bool,
+    shooter:bool,
+    place:bool,
+    climb:bool,
+    intake_edge:Edge,
+    intake_width:Option<f32>,
+    transfer_ticks:u32,
+    elevation_spread:f32
+});
 record!(Robot {
+    equipment:Option<Equipment>,
     allowed_pieces: Option<Vec<String>>,
     preload_type: Option<String>,
     bot:Option<Bot>,
@@ -265,6 +282,22 @@ fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
     )
 }
 impl Robot {
+    pub fn can(&self, action: Action) -> bool {
+        let e = self.equipment.as_ref();
+        match action {
+            Action::Idle => true,
+            Action::Intake => e.is_none_or(|e| e.intake),
+            Action::Fire => e.is_none_or(|e| e.shooter),
+            Action::Place => self.arm.is_some() && e.is_none_or(|e| e.place),
+            Action::Climb => self.arm.is_some() && e.is_none_or(|e| e.climb),
+        }
+    }
+    pub fn intake_edge(&self) -> Edge {
+        self.equipment
+            .as_ref()
+            .map_or(Edge::Front, |e| e.intake_edge)
+    }
+
     pub fn accepts(&self, season: &Season, kind: usize) -> bool {
         self.allowed_pieces
             .as_ref()
@@ -559,6 +592,20 @@ impl Season {
                 );
             }
             let q = &a.profile;
+            if let Some(e) = &a.equipment {
+                let width = match e.intake_edge {
+                    Edge::Left | Edge::Right => q.size[0],
+                    _ => q.size[1],
+                };
+                ensure!(
+                    e.transfer_ticks <= 6000
+                        && (0.0..=0.25).contains(&e.elevation_spread)
+                        && e.intake_width.is_none_or(|w| w > 0. && w <= width)
+                        && (e.shooter || a.auto_aim != Some(true))
+                        && (a.arm.is_some() || !(e.climb || e.place)),
+                    "E_EQUIPMENT /robots/{i}"
+                );
+            }
             if let Some(types) = &a.allowed_pieces {
                 let mut unique = HashSet::new();
                 ensure!(
@@ -606,7 +653,7 @@ impl Season {
                         .enumerate()
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
-                    && q.outlet[2] >= q.size[2] / 2. + r,
+                    && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
                 "E_PROFILE /robots/{i}"
             );
             let (pos, shape) = footprint(a);
@@ -627,7 +674,8 @@ impl Season {
                         && v.heading.abs() < 7.
                         && v.speed > 0.
                         && v.speed <= q.speed
-                        && v.wait <= 6000),
+                        && v.wait <= 6000
+                        && a.can(v.action)),
                 "E_ROUTE /robots/{i}/route"
             );
         }
@@ -680,7 +728,6 @@ impl Season {
     }
     pub fn check_tags(&self, tags: &Layout) -> Result<()> {
         let [l, w] = self.field;
-        ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
         ensure!(
             (tags.field.length - l).abs() < 0.002

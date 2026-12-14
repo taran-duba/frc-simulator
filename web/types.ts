@@ -16,6 +16,16 @@ export type Robot = {
     reaction_ticks: number;
     steering_noise: number;
   } | null;
+  equipment?: {
+    intake: boolean;
+    shooter: boolean;
+    place: boolean;
+    climb: boolean;
+    intake_edge: "Front" | "Rear" | "Left" | "Right";
+    intake_width?: number | null;
+    transfer_ticks: number;
+    elevation_spread: number;
+  } | null;
   allowed_pieces?: string[] | null;
   preload_type?: string | null;
   auto_aim?: boolean | null;
@@ -163,6 +173,9 @@ export type Frame = {
         vel: XYZ;
       };
       inventory: number[];
+      transfer_remaining: number;
+      fire_remaining: number;
+      pickup_remaining: number;
       auto: {
         completed: number | null;
         stalled: boolean;

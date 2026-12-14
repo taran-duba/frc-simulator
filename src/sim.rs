@@ -65,6 +65,9 @@ impl From<&RigidBody> for PoseState {
 pub struct RobotState {
     pub pose: PoseState,
     pub inventory: VecDeque<usize>,
+    pub transfer_remaining: u32,
+    pub fire_remaining: u32,
+    pub pickup_remaining: u32,
     pub waypoint: usize,
     pub controller: String,
     pub station: Option<String>,
@@ -120,7 +123,7 @@ struct Driver {
 enum Life {
     Reserve(usize),
     Free(RigidBodyHandle),
-    Held,
+    Held(u32),
     Processing(u32, usize),
     Queued(u32, usize),
     Placed(usize),
@@ -202,7 +205,7 @@ impl Game {
                 inventory.push_back(balls.len());
                 balls.push(Ball {
                     kind: season.piece_index(r.preload_type.as_deref()).unwrap(),
-                    life: Life::Held,
+                    life: Life::Held(0),
                     last: None,
                     previous: r.start,
                     release: None,
@@ -441,6 +444,12 @@ impl Game {
         self.log(format!("Correction: {reason}"), None, None, side, delta);
         Ok(())
     }
+    fn transfer_remaining(&self, d: &Driver) -> u32 {
+        match d.inventory.front().map(|&i| &self.balls[i].life) {
+            Some(Life::Held(at)) => at.saturating_sub(self.tick),
+            _ => 0,
+        }
+    }
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             tick: self.tick,
@@ -463,6 +472,9 @@ impl Game {
                     pose: (&self.world.bodies[d.body]).into(),
                     auto: d.auto.clone(),
                     inventory: d.inventory.clone(),
+                    transfer_remaining: self.transfer_remaining(d),
+                    fire_remaining: d.fire.saturating_sub(self.tick),
+                    pickup_remaining: d.pickup.saturating_sub(self.tick),
                     waypoint: d.waypoint,
                     controller: d.mode.clone(),
                     station: d
@@ -521,7 +533,7 @@ impl Game {
             }
         }
         self.balls.iter().enumerate().all(|(i, b)| {
-            n[i] == usize::from(matches!(b.life, Life::Held | Life::Reserve(_)))
+            n[i] == usize::from(matches!(b.life, Life::Held(_) | Life::Reserve(_)))
                 && match b.life {
                     Life::Free(id) => self.world.bodies.contains(id),
                     _ => true,
@@ -675,11 +687,13 @@ impl Game {
                     .filter(|(j, t)| {
                         t.side == r.side && t.phases.contains(&phase.id) && match t.kind {
                             Task::Climb => {
-                                t.lift <= arm.lift
+                                r.can(Action::Climb)
+                                    && t.lift <= arm.lift
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
-                            Task::Place => compatible(&t.piece_type)
+                            Task::Place => r.can(Action::Place)
+                                && compatible(&t.piece_type)
                                 && !self.balls.iter().any(
                                     |b| matches!(b.life,Life::Placed(j) if stations[j].id==t.id),
                                 ),
@@ -740,7 +754,7 @@ impl Game {
             return steer(nav, nav.y.atan2(nav.x), p.speed);
         }
         let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
-        if !d.inventory.is_empty() && !stockpile {
+        if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
             d.mode = if enabled || r.bot.is_none() {
                 "Aim"
             } else {
@@ -805,6 +819,16 @@ impl Game {
             }
             return cmd;
         }
+        if !r.can(Action::Intake) || d.inventory.len() >= p.capacity {
+            d.mode = "Hold".into();
+            return Input::default();
+        }
+        let intake_yaw = match r.intake_edge() {
+            Edge::Front => 0.,
+            Edge::Rear => std::f32::consts::PI,
+            Edge::Left => std::f32::consts::FRAC_PI_2,
+            Edge::Right => -std::f32::consts::FRAC_PI_2,
+        };
         d.mode = "Collect".into();
         if r.bot.is_some() {
             let speed = p.speed;
@@ -812,7 +836,7 @@ impl Game {
                 return Input::default();
             };
             let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
-            let mut cmd = steer(nav, nav.y.atan2(nav.x), speed);
+            let mut cmd = steer(nav, nav.y.atan2(nav.x) - intake_yaw, speed);
             cmd.intake = true;
             return cmd;
         }
@@ -834,11 +858,12 @@ impl Game {
             return Input::default();
         };
         let nav = d.grid.steer(self.tick, pos, delta);
-        let mut cmd = steer(nav, nav.y.atan2(nav.x), p.speed);
+        let mut cmd = steer(nav, nav.y.atan2(nav.x) - intake_yaw, p.speed);
         cmd.intake = true;
         cmd
     }
     fn actuate(&mut self, i: usize, cmd: Input) {
+        let ready = self.transfer_remaining(&self.drivers[i]) == 0;
         let d = &mut self.drivers[i];
         let r = &self.season.robots[i];
         let side = r.side;
@@ -850,11 +875,18 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
-        if cmd.fire && self.tick >= d.fire {
+        if ready && r.can(Action::Fire) && cmd.fire && self.tick >= d.fire {
             if let Some(id) = d.inventory.pop_front() {
                 let from = *b.position();
                 let origin = *b.translation() + b.rotation() * Vector::from(p.outlet);
-                let elevation = d.aim_angle.unwrap_or(p.elevation);
+                let mut elevation = d.aim_angle.unwrap_or(p.elevation);
+                if let Some(e) = &r.equipment {
+                    let seed = self.seed
+                        ^ self.tick.wrapping_mul(2654435761)
+                        ^ (id as u32).wrapping_mul(2246822519);
+                    let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
+                    elevation += (noise * 2. - 1.) * e.elevation_spread;
+                }
                 let velocity = *b.linvel()
                     + b.rotation()
                         * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
@@ -876,7 +908,11 @@ impl Game {
                 return;
             }
         }
-        if cmd.intake && self.tick >= d.pickup && d.inventory.len() < p.capacity {
+        if r.can(Action::Intake)
+            && cmd.intake
+            && self.tick >= d.pickup
+            && d.inventory.len() < p.capacity
+        {
             for (id, ball) in self.balls.iter_mut().enumerate() {
                 let Life::Free(handle) = ball.life else {
                     continue;
@@ -887,15 +923,28 @@ impl Game {
                 let rad = self.season.piece_at(ball.kind).radius;
                 let v = b.rotation().inverse()
                     * (self.world.bodies[handle].translation() - b.translation());
-                let x = v.x - p.size[0] / 2.;
+                let [l, w, _] = p.size;
+                let (x, y, width) = match r.intake_edge() {
+                    Edge::Front => (v.x - l / 2., v.y, w),
+                    Edge::Rear => (-v.x - l / 2., v.y, w),
+                    Edge::Left => (v.y - w / 2., v.x, l),
+                    Edge::Right => (-v.y - w / 2., v.x, l),
+                };
+                let width = r
+                    .equipment
+                    .as_ref()
+                    .and_then(|e| e.intake_width)
+                    .unwrap_or(width);
                 if x >= -0.01
                     && x <= p.intake + rad
-                    && v.y.abs() < p.size[1] / 2. + rad
+                    && y.abs() < width / 2. + rad
                     && v.z + p.size[2] / 2. <= rad * 2. + 0.07
                     && v.z + p.size[2] / 2. >= 0.
                 {
                     self.world.remove(handle);
-                    ball.life = Life::Held;
+                    ball.life = Life::Held(
+                        self.tick + r.equipment.as_ref().map_or(0, |e| e.transfer_ticks),
+                    );
                     d.inventory.push_back(id);
                     d.pickup = self.tick + p.pickup_ticks;
                     self.log("Pickup".into(), Some(i), Some(id), side, 0);
