@@ -4,6 +4,7 @@ import json, hashlib, math, argparse
 parser=argparse.ArgumentParser()
 parser.add_argument('--draft4',action='store_true',help='Reproduce the frozen pre-chute regression')
 parser.add_argument('--draft5',action='store_true',help='Reproduce chute-only regression')
+parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-assessment regression')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -138,4 +139,33 @@ if not legacy and not options.draft5:
     for robot in s['robots']:
         robot['auto_aim']=False
     s['coverage'][-1]['impact']='Shared 24-piece reserve. Estimated over-wall throws every 4 seconds in active play or chute dump every 0.25 seconds. No lower exchange, corral or storage adjudication.'
-(root/('legacy.json' if legacy else 'chutes.json' if options.draft5 else 'rebuilt.json')).write_text(json.dumps(s,indent=2))
+if s['revision']=='draft7' and not options.draft7:
+    s['revision']='draft8'
+    for target in s['targets']:
+        side=target['side']
+        direction=1 if side==0 else -1
+        x,y,_=target['center']
+        target.update(sides=6,radius=.455,sensor_ticks=30,grace_ticks=300,
+            return_to=None,return_velocity=None,delay=70,
+            outlets=[dict(position=[round(x+direction*.71,5),round(y+dy,5),.865],
+                          velocity=[direction*2.1,dy*1.4,.15]) for dy in (-.40,-.135,.135,.40)])
+        # GE-26318 upper net, fitted to the mesh above its lower curved edge.
+        s['blocks'].append(dict(id=f'backstop{side}',center=[round(x+direction*.797,5),y,2.36],
+            size=[.035,1.412,1.345],pitch=direction*.085))
+        zone=dict(min=[L-4.02844 if side else 0,0,0],max=[L if side else 4.02844,W,10])
+        rule=next(r for r in s['rules'] if r['id']==f'zone{side}')
+        rule['when']=dict(All=[dict(Side=side),dict(RobotSide=side),dict(Not=dict(Overlaps=zone))])
+    for st in s['stations']:
+        auto='auto' in st['phases']
+        st['assessment']=dict(phase='auto' if auto else 'settle',
+            clearance={.18:.056,.82:.707,1.28:1.164}[st['lift']],slots=2 if auto else 3)
+    notes={
+        '5.4–5.6':'Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips.',
+        '6.5.1':'Hexagonal center clearance, estimated 30-tick sensor transit and seeded four-exit recycling. Credit through 300 ticks after deactivation. Internal jams not modeled.',
+        '6.5.2':'Timed impulse latch and rotated chassis clearance at AUTO end or final assessment. Two AUTO slots. Contact and bumper envelope approximations require review. Bot approach is heuristic.',
+        'G407':'15 to opponent on own-target entry from a chassis fully outside the zone at release. Body box approximates bumpers. Review misses and deflections.'}
+    for row in s['coverage']:
+        if row['source'] in notes:
+            row['impact']=notes[row['source']]
+out={'draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+(root/out).write_text(json.dumps(s,indent=2))

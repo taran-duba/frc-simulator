@@ -38,11 +38,13 @@ impl Game {
                             .balls
                             .iter()
                             .any(|b| matches!(b.life,Life::Placed(n) if n==*j))
-                        && !self
+                        && self
                             .drivers
                             .iter()
                             .enumerate()
-                            .any(|(k, d)| k != i && d.task.is_some_and(|(n, _, _)| n == *j))
+                            .filter(|(k, d)| *k != i && d.task.is_some_and(|(n, _, _)| n == *j))
+                            .count()
+                            < s.assessment.as_ref().map_or(1, |a| a.slots)
                 })
                 .max_by_key(|(_, s)| s.points)
                 .map(|(j, _)| j)
@@ -64,6 +66,14 @@ impl Game {
             let goal = height + st.lift * ((elapsed as f32 / arm.ticks as f32).min(1.));
             let mut correction = Vector::from(st.center) - b.translation();
             let dist = correction.x.hypot(correction.y);
+            if latched
+                && st.assessment.is_some()
+                && (dist > arm.reach || correction.z.abs() > arm.height)
+            {
+                d.task = None;
+                self.log(format!("Detached {}", st.id), Some(i), None, side, 0);
+                return true;
+            }
             correction *= 1. - (r.profile.size[0] / 2. + 0.12) / dist.max(0.01);
             correction.z = goal - b.translation().z;
             let dv = (correction * 8. - b.linvel() + Vector::z() * (9.81 * crate::DT))
@@ -78,8 +88,11 @@ impl Game {
                 return true;
             }
             d.task = Some((j, start, true));
-            self.log(format!("Climb {}", st.id), Some(i), None, side, st.points);
-            self.dispatch(Trigger::Climb, side, Some(i), None, Some(j));
+            if st.assessment.is_some() && !self.sandbox {
+                self.log(format!("Latch {}", st.id), Some(i), None, side, 0);
+            } else {
+                self.credit_climb(i, j);
+            }
         } else {
             self.world.drive(d.body, &r.profile, Vector::zeros(), 0.);
             if elapsed >= arm.ticks {
@@ -97,5 +110,44 @@ impl Game {
             }
         }
         true
+    }
+
+    fn credit_climb(&mut self, i: usize, j: usize) {
+        let st = &self.season.stations.as_ref().unwrap()[j];
+        let side = st.side;
+        let b = &self.world.bodies[self.drivers[i].body];
+        let robot = &self.season.robots[i];
+        if let Some(a) = &st.assessment {
+            // Minimum height of the rotated chassis envelope, including pitch and roll.
+            let half = Vector::from(robot.profile.size) * 0.5;
+            let vertical = b.rotation().inverse_transform_vector(&Vector::z()).abs();
+            let bottom = b.translation().z - half.dot(&vertical);
+            let delta = Vector::from(st.center) - b.translation();
+            if bottom <= a.clearance
+                || !robot.arm.as_ref().is_some_and(|arm| {
+                    delta.xy().norm() <= arm.reach && delta.z.abs() <= arm.height
+                })
+            {
+                self.log(format!("Unqualified {}", st.id), Some(i), None, side, 0);
+                return;
+            }
+        }
+        self.log(format!("Climb {}", st.id), Some(i), None, side, st.points);
+        self.dispatch(Trigger::Climb, side, Some(i), None, Some(j));
+    }
+    pub(super) fn assess_latches(&mut self) {
+        for i in 0..self.drivers.len() {
+            let Some((j, _, true)) = self.drivers[i].task else {
+                continue;
+            };
+            let st = &self.season.stations.as_ref().unwrap()[j];
+            if st
+                .assessment
+                .as_ref()
+                .is_some_and(|a| a.phase == self.season.phases[self.phase].id)
+            {
+                self.credit_climb(i, j);
+            }
+        }
     }
 }

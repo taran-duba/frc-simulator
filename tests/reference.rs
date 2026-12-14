@@ -256,3 +256,55 @@ fn aim_on_shoot_is_per_robot_and_waits_for_alignment() {
         .any(|e| e.robot == Some(0) && e.kind == "Entry blue" && e.delta == 1));
     assert!(g.conserved());
 }
+
+#[test]
+fn assessed_match_recycles_and_ranks() {
+    let (s, _) = open(Path::new("work/draft8")).unwrap();
+    let mut g = Game::new(s, 42, None).unwrap();
+    let mut throws = 0;
+    while !g.done() {
+        if g.tick == 3300 {
+            let snap = g.snapshot();
+            assert_eq!(
+                snap.grace_remaining.iter().filter(|&&v| v == 300).count(),
+                1
+            );
+        }
+        g.step(Input::default());
+        assert!(g.conserved());
+    }
+    let snap = g.snapshot();
+    assert_eq!(
+        (snap.tick, snap.pieces.len(), snap.robots.len()),
+        (16600, 504, 6)
+    );
+    let mut crossings = std::collections::HashMap::new();
+    let mut returns = 0;
+    let mut climbs = 0;
+    let mut deltas = [0; 2];
+    for e in &g.ledger {
+        deltas[e.side] += e.delta;
+        if e.kind.starts_with("Throw ") {
+            throws += 1;
+        }
+        if e.kind.starts_with("Cross ") {
+            assert!(crossings.insert(e.piece.unwrap(), e.tick).is_none());
+        }
+        if e.kind.starts_with("Entry ") {
+            assert_eq!(crossings.remove(&e.piece.unwrap()).unwrap() + 30, e.tick);
+        }
+        if e.kind.starts_with("Climb ") {
+            assert!([2000, 16600].contains(&e.tick));
+            climbs += 1;
+        }
+        if e.kind == "Return" {
+            returns += 1;
+        }
+    }
+    assert_eq!(snap.score, deltas);
+    assert_eq!(crossings.len(), snap.processing);
+    assert_eq!(throws, 48);
+    assert!(returns > 0 && climbs > 0);
+    assert_eq!(snap.rules[0].ranking, 3);
+    assert_eq!(snap.rules[1].ranking, 0);
+}

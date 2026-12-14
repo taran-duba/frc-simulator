@@ -48,6 +48,29 @@
       ],
       "type": "object"
     },
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "clearance": {
+          "format": "float",
+          "type": "number"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "slots": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "clearance",
+        "slots"
+      ],
+      "type": "object"
+    },
     "Block": {
       "additionalProperties": false,
       "properties": {
@@ -139,6 +162,57 @@
           },
           "required": [
             "Side"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "RobotSide": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "RobotSide"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Overlaps": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "min": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Overlaps"
           ],
           "type": "object"
         },
@@ -437,6 +511,34 @@
           "type": "object"
         }
       ]
+    },
+    "Outlet": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "velocity"
+      ],
+      "type": "object"
     },
     "Phase": {
       "additionalProperties": false,
@@ -781,6 +883,16 @@
     "Station": {
       "additionalProperties": false,
       "properties": {
+        "assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Assessment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "center": {
           "items": {
             "format": "float",
@@ -868,8 +980,25 @@
           "minimum": 0,
           "type": "integer"
         },
+        "grace_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
+        },
+        "outlets": {
+          "items": {
+            "$ref": "#/$defs/Outlet"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "points": {
           "format": "int32",
@@ -903,10 +1032,27 @@
             "null"
           ]
         },
+        "sensor_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "side": {
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "sides": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

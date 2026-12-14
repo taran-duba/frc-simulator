@@ -236,6 +236,7 @@ fn station_fixture(kind: Task) -> Season {
         ticks: 60,
     });
     s.stations = Some(vec![Station {
+        assessment: None,
         id: "slot".into(),
         kind,
         side: 0,
@@ -449,4 +450,130 @@ fn validation_distinguishes_limitations_and_blockers() {
     assert_eq!(report["coverage"][0]["severity"], "blocker");
     assert!(report["error"].as_str().unwrap().contains("/coverage/0"));
     assert!(Game::new(s, 42, None).is_err());
+}
+
+#[test]
+fn deferred_sensor_and_grace_are_tick_exact() {
+    let mut s = range();
+    s.piece.spawns = vec![[7., 2.5, 1.1]];
+    s.targets[0].sensor_ticks = Some(40);
+    s.targets[0].return_to = Some([4., 2.5, 0.3]);
+    s.targets[0].delay = 20;
+    let mut base = Game::new(s.clone(), 1, Some(0)).unwrap();
+    run(&mut base, 100, Input::default());
+    let cross = base.ledger[0].tick;
+    assert_eq!(base.ledger[0].kind, "Cross basket");
+    assert_eq!(base.ledger[1].tick, cross + 40);
+    assert_eq!(base.ledger[2].tick, cross + 60);
+    for (grace, expected) in [(39, 0), (40, 3), (41, 3)] {
+        s.targets[0].grace_ticks = Some(grace);
+        s.phases = vec![
+            phase("on", cross, Active::Both),
+            phase("off", 100, Active::None),
+        ];
+        let mut game = Game::new(s.clone(), 1, Some(0)).unwrap();
+        run(&mut game, cross as usize, Input::default());
+        let start = game.snapshot();
+        assert_eq!(start.active, [false, false]);
+        assert_eq!(start.grace_remaining, vec![grace]);
+        assert_eq!(start.processing, 1);
+        run(&mut game, 39, Input::default());
+        assert_eq!(game.snapshot().score, [0, 0]);
+        run(&mut game, 1, Input::default());
+        assert_eq!(game.snapshot().score, [expected, 0]);
+        assert_eq!(game.snapshot().queued, 1);
+        run(&mut game, 20, Input::default());
+        assert_eq!(game.snapshot().free, 1);
+        assert_eq!(
+            game.ledger
+                .iter()
+                .filter(|e| e.kind == "Entry basket")
+                .count(),
+            1
+        );
+    }
+    s.phases = vec![phase("final", cross + 39, Active::Both)];
+    let mut game = Game::new(s, 1, Some(0)).unwrap();
+    run(&mut game, 200, Input::default());
+    assert!(game.done());
+    assert_eq!(game.snapshot().entries, [0, 0]);
+}
+#[test]
+fn regular_target_uses_center_clearance_at_edges_and_vertices() {
+    let mut s = range();
+    let t = &mut s.targets[0];
+    t.sides = Some(6);
+    let r = t.radius;
+    let inside = |x, y| crossed([7. + x, 2.5 + y, 2.], [7. + x, 2.5 + y, 0.], t);
+    assert!(inside(r * 1.1, 0.));
+    assert!(!inside(0., r * 1.01));
+    assert!(!inside(r * 1.16, 0.));
+    s.targets[0].sides = Some(2);
+    assert!(s.validate().is_err());
+}
+#[test]
+fn assessment_holds_latch_across_coast_and_checks_clearance() {
+    let mut s = station_fixture(Task::Climb);
+    s.phases[0].ticks = 200;
+    s.phases.push(phase("assess", 80, Active::Both));
+    s.stations.as_mut().unwrap()[0].assessment = Some(Assessment {
+        phase: "assess".into(),
+        slots: 1,
+        clearance: 0.35,
+    });
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        200,
+        Input {
+            climb: true,
+            ..Input::default()
+        },
+    );
+    assert_eq!(g.snapshot().score, [0, 0]);
+    assert!(g.ledger.iter().any(|e| e.kind == "Latch slot"));
+    run(&mut g, 79, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    run(&mut g, 2, Input::default());
+    assert_eq!(g.snapshot().score, [9, 0]);
+    assert_eq!(g.ledger.last().unwrap().tick, 280);
+    s.stations.as_mut().unwrap()[0]
+        .assessment
+        .as_mut()
+        .unwrap()
+        .phase = "unknown".into();
+    assert!(s.validate().is_err());
+}
+#[test]
+fn zone_penalty_checks_oriented_robot_at_release() {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.robots[0].preload = 1;
+    s.robots[0].start = [2., 2.5, 0.];
+    s.robots[0].auto_aim = Some(true);
+    s.robots[0].profile.launch = 8.;
+    for (limit, expected) in [(1.7, 0), (1.5, 15)] {
+        s.rules=Some(serde_json::from_value(serde_json::json!([
+        {"id":"boundary","source":"Exercise 1","on":"Entry","when":{"All":[{"RobotSide":0},{"Not":{"Overlaps":{"min":[0.,0.,0.],"max":[limit,5.,3.]}}}]},"effects":[{"OpponentAward":15}]}
+        ])).unwrap());
+        let mut g = Game::new(s.clone(), 1, Some(0)).unwrap();
+        run(
+            &mut g,
+            1,
+            Input {
+                fire: true,
+                ..Input::default()
+            },
+        );
+        run(
+            &mut g,
+            230,
+            Input {
+                x: 1.,
+                ..Input::default()
+            },
+        );
+        assert_eq!(g.snapshot().entries[0], 1);
+        assert_eq!(g.snapshot().score[1], expected);
+    }
 }

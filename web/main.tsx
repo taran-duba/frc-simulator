@@ -1,4 +1,4 @@
-import { probe, nextMatch } from "./benchmark";
+import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -33,24 +33,6 @@ function App() {
   const epoch = useRef(0);
   const movement = useRef("Field");
   const dump = useRef<() => void>(() => {});
-  const measured = useRef(0);
-  useEffect(() => {
-    if (
-      !info?.benchmark ||
-      !frame?.snap.done ||
-      frame.epoch !== info.epoch ||
-      measured.current === frame.epoch
-    )
-      return;
-    measured.current = frame.epoch;
-    probe
-      .finish(frame, three)
-      .then((again) => {
-        if (again) return nextMatch(init, setThree, !three);
-        fail("Benchmark complete");
-      })
-      .catch(report);
-  }, [frame, info, three]);
   dump.current = () => {
     if (!info || !frame || frame.snap.done || info.epoch !== frame.epoch)
       return;
@@ -105,7 +87,10 @@ function App() {
       .then(async (v) => {
         init(v);
         if (v.startupImport) await ingest(false, true);
-        if (v.benchmark) await probe.begin(v.epoch, false);
+        if (v.benchmark) {
+          probe.begin();
+          await call("run");
+        }
       })
       .catch(report);
     let alive = true,
@@ -140,7 +125,21 @@ function App() {
         movement: movement.current,
       };
       try {
-        const v = await invoke<Frame>("frame", { epoch: epoch.current, input });
+        const v = await invoke<Frame>("frame", {
+          epoch: epoch.current,
+          input,
+          sample: probe.drain(),
+        });
+        if (
+          alive &&
+          v.benchmarkView != null &&
+          v.epoch !== epoch.current &&
+          epoch.current
+        ) {
+          init(await call<Info>("info"));
+          setThree(v.benchmarkView);
+          probe.begin();
+        }
         if (alive && v.epoch === epoch.current)
           setFrame((old) =>
             old &&
@@ -1020,7 +1019,8 @@ function App() {
             <h3>Field state</h3>
             <p>
               {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
-              in chutes · {f.queued} queued / {f.pieces.length} total
+              in chutes · {f.processing} processing · {f.queued} queued /{" "}
+              {f.pieces.length} total
             </p>
             {["Blue", "Red"].map((a, i) => (
               <p key={i}>
@@ -1028,6 +1028,14 @@ function App() {
                 credited entries
               </p>
             ))}
+            {s.targets.map((t, i) =>
+              f.grace_remaining[i] > 0 ? (
+                <p className="review" key={t.id}>
+                  {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s
+                  assessment remaining
+                </p>
+              ) : null,
+            )}
             <details>
               <summary>Manual correction</summary>
               <p>Log before the final tick. Changes points only.</p>

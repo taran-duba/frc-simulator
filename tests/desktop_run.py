@@ -4,6 +4,7 @@ import json, os, subprocess, time, tempfile, hashlib, argparse
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--sustain',action='store_true')
+parser.add_argument('--benchmark-package',type=Path,help='Run only the sustained test on an existing package')
 parser.add_argument('--app',type=Path,default=Path('target/release/bundle/macos/Fieldlab FRC.app'))
 parser.add_argument('--definition',type=Path,default=Path('work/rebuilt.json'))
 parser.add_argument('--step',type=Path,default=Path('work/field.step'))
@@ -65,6 +66,12 @@ def run(label,params,expected,timeout):
 
 with tempfile.TemporaryDirectory(dir='work',prefix='app test ') as root:
     home=Path(root).resolve()
+    if args.benchmark_package:
+        pkg=args.benchmark_package.resolve()
+        print('desktop definition',digest(desktop),digest(pkg/'season.json'),flush=True)
+        dest=json.loads(subprocess.check_output([cli,'install-season','--package',pkg],env={**os.environ,'HOME':str(home)}))
+        run('matches',['--benchmark',Path(dest['installed']).name],'',2400)
+        raise SystemExit(0)
     definition=json.loads(args.definition.read_text())
     name=definition['id']+'@'+definition['revision']
     print('desktop step definition tags',*(digest(p) for p in [desktop,args.step,args.definition,args.tags]),flush=True)

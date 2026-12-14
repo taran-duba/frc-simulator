@@ -109,14 +109,21 @@ fn worker(shared: Shared) {
             }
             debt -= 0.01;
             if s.game.done() {
-                s.running = false;
+                if let Err(e) = s.finish_match() {
+                    eprintln!("Benchmark failed {e:#}");
+                }
                 break;
             }
         }
     }
 }
 #[tauri::command]
-fn frame(state: State<Shared>, input: Input, epoch: u64) -> Value {
+fn frame(
+    state: State<Shared>,
+    input: Input,
+    epoch: u64,
+    sample: Option<diagnostics::Sample>,
+) -> Value {
     let mut s = state.lock().unwrap();
     if s.epoch == epoch {
         if s.reported != epoch {
@@ -126,10 +133,16 @@ fn frame(state: State<Shared>, input: Input, epoch: u64) -> Value {
             );
             s.reported = epoch;
         }
-        s.input = input;
+        if let Some(timing) = &mut s.timing {
+            if let Some(sample) = sample {
+                timing.sample(sample);
+            }
+        } else {
+            s.input = input;
+        }
         s.received = Instant::now()
     }
-    json!({"epoch":s.epoch,"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
+    json!({"epoch":s.epoch,"benchmarkView":s.timing.as_ref().map(|t|t.three()),"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
 }
 fn installed(name: &str) -> Result<PathBuf> {
     let (id, rev) = name.split_once('@').context("Invalid revision")?;
@@ -204,17 +217,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     let mut s = shared.lock().unwrap();
     match op {
         "info" => return info(&s),
-        "measure" => {
-            let Session {
-                timing, game, late, ..
-            } = &mut *s;
-            return Ok(json!(timing
-                .as_mut()
-                .context("Benchmark not enabled")?
-                .report(data, game, *late)?));
-        }
         "run" => {
             ensure!(!s.game.done(), "Reset before running");
+            if let Some(timing) = &mut s.timing {
+                timing.begin();
+            }
             s.running = true
         }
         "pause" => s.running = false,
@@ -329,7 +336,10 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
 async fn command(state: State<'_, Shared>, op: String, data: Value) -> Result<Value, String> {
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        operation(&shared, &op, data).map_err(|e| format!("{e:#}"))
+        operation(&shared, &op, data).map_err(|e| {
+            eprintln!("Operation {op} failed: {e:#}");
+            format!("{e:#}")
+        })
     })
     .await
     .map_err(|e| e.to_string())?

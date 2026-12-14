@@ -36,7 +36,13 @@ choice!(Action {
     Climb
 });
 choice!(Task { Place, Climb });
+record!(Assessment {
+    phase: String,
+    clearance: f32,
+    slots: usize
+});
 record!(Station {
+    assessment:Option<Assessment>,
     id: String,
     side: usize,
     kind:Task,
@@ -95,7 +101,15 @@ record!(Block {
     size: V,
     pitch: f32
 });
+record!(Outlet {
+    position: V,
+    velocity: V
+});
 record!(Target {
+    sides:Option<u8>,
+    outlets:Option<Vec<Outlet>>,
+    sensor_ticks: Option<u32>,
+    grace_ticks: Option<u32>,
     approach: Option<Vec<f32>>,
     id: String,
     side: usize,
@@ -274,6 +288,19 @@ impl Season {
         let stations = self.stations.as_deref().unwrap_or_default();
         ensure!(stations.len() <= 128, "E_LIMIT /stations");
         for (i, t) in stations.iter().enumerate() {
+            if let Some(a) = &t.assessment {
+                let end = self.phases.iter().position(|p| p.id == a.phase);
+                ensure!(
+                    t.kind == Task::Climb
+                        && (0.0..=t.lift).contains(&a.clearance)
+                        && (1..=6).contains(&a.slots)
+                        && end.is_some_and(|k| t
+                            .phases
+                            .iter()
+                            .all(|id| self.phases[..=k].iter().any(|p| p.id == *id))),
+                    "E_ASSESS /stations/{i}/assessment"
+                );
+            }
             ensure!(
                 valid_id(&t.id)
                     && ids.insert(&t.id)
@@ -412,9 +439,40 @@ impl Season {
         }
         ensure!(total <= 1024, "E_LIMIT spawns and reserves");
         for (i, t) in self.targets.iter().enumerate() {
+            if let Some(exits) = &t.outlets {
+                ensure!(
+                    t.return_to.is_none()
+                        && t.return_velocity.is_none()
+                        && (1..=60000).contains(&t.delay)
+                        && (1..=32).contains(&exits.len()),
+                    "E_OUTLET /targets/{i}"
+                );
+                for (j, e) in exits.iter().enumerate() {
+                    let [x, y, z] = e.position;
+                    ensure!(
+                        inside(e.position, r) && e.velocity.iter().all(|v| v.abs() <= 10.),
+                        "E_OUTLET /targets/{i}/outlets/{j}"
+                    );
+                    for (other, object) in self.blocks.iter().map(obstacle) {
+                        ensure!(
+                            !intersection_test(
+                                &Isometry3::translation(x, y, z),
+                                &Ball::new(r),
+                                &other,
+                                &object
+                            )
+                            .unwrap_or(true),
+                            "E_OVERLAP /targets/{i}/outlets/{j}"
+                        );
+                    }
+                }
+            }
             ensure!(
                 t.side < 2
+                    && t.sides.is_none_or(|n| (3..=32).contains(&n))
                     && inside(t.center, t.radius)
+                    && t.sensor_ticks.unwrap_or_default() <= 6000
+                    && t.grace_ticks.unwrap_or_default() <= 6000
                     && t.approach.as_ref().is_none_or(|a| !a.is_empty()
                         && a.len() <= 6
                         && a.iter().all(|h| h.abs() < 7.))

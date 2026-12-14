@@ -83,6 +83,8 @@ pub struct Snapshot {
     pub sources: Vec<SourceState>,
     pub free: usize,
     pub queued: usize,
+    pub processing: usize,
+    pub grace_remaining: Vec<u32>,
     pub events: usize,
     pub rules: [State; 2],
     pub fault: Option<String>,
@@ -116,6 +118,7 @@ enum Life {
     Reserve(usize),
     Free(RigidBodyHandle),
     Held,
+    Processing(u32, usize),
     Queued(u32, usize),
     Placed(usize),
     Retired,
@@ -124,7 +127,7 @@ struct Ball {
     life: Life,
     last: Option<usize>,
     previous: V,
-    release: Option<V>,
+    release: Option<Isometry<Real>>,
 }
 pub struct Game {
     pub season: Season,
@@ -142,6 +145,7 @@ pub struct Game {
     fault: Option<String>,
     entries: [u32; 2],
     count: [u32; 2],
+    deactivated: [Option<u32>; 2],
     phase: usize,
     end: u32,
 }
@@ -157,7 +161,17 @@ pub fn crossed(a: V, b: V, t: &Target) -> bool {
         return false;
     }
     let u = (h - a[2]) / (b[2] - a[2]);
-    (a[0] + u * (b[0] - a[0]) - x).hypot(a[1] + u * (b[1] - a[1]) - y) <= t.radius
+    let dx = a[0] + u * (b[0] - a[0]) - x;
+    let dy = a[1] + u * (b[1] - a[1]) - y;
+    if let Some(n) = t.sides {
+        // Regular opening with its first vertex on +X. Radius is the apothem.
+        (0..n).all(|i| {
+            let theta = std::f32::consts::TAU * (i as f32 + 0.5) / n as f32;
+            dx * theta.cos() + dy * theta.sin() <= t.radius
+        })
+    } else {
+        dx.hypot(dy) <= t.radius
+    }
 }
 impl Game {
     pub fn new(season: Season, seed: u32, human: Option<usize>) -> Result<Self> {
@@ -227,6 +241,7 @@ impl Game {
             fault: None,
             entries: [0; 2],
             count: [0; 2],
+            deactivated: [None; 2],
             phase: 0,
         })
     }
@@ -305,6 +320,11 @@ impl Game {
                 continue;
             }
             let driver = robot.map(|i| &self.drivers[i]);
+            let pose = if on == Trigger::Entry {
+                piece.and_then(|i| self.balls[i].release)
+            } else {
+                driver.map(|d| *self.world.bodies[d.body].position())
+            };
             let ctx = Context {
                 side,
                 phase: &self.season.phases[self.phase].id,
@@ -315,11 +335,11 @@ impl Game {
                         self.season.targets[t].id.as_str()
                     }
                 }),
-                pos: if on == Trigger::Entry {
-                    piece.and_then(|i| self.balls[i].release)
-                } else {
-                    driver.map(|d| (*self.world.bodies[d.body].translation()).into())
-                },
+                pos: pose.map(|p| p.translation.vector.into()),
+                footprint: pose
+                    .zip(robot)
+                    .map(|(p, i)| (p, self.season.robots[i].profile.size)),
+                robot_side: robot.map(|i| self.season.robots[i].side),
                 held: driver.map_or(0, |d| d.inventory.len()),
                 active: self.active()[side],
                 entries: self.entries[side],
@@ -435,6 +455,17 @@ impl Game {
                 .iter()
                 .filter(|b| matches!(b.life, Life::Free(_)))
                 .count(),
+            processing: self
+                .balls
+                .iter()
+                .filter(|b| matches!(b.life, Life::Processing(..)))
+                .count(),
+            grace_remaining: self
+                .season
+                .targets
+                .iter()
+                .map(|t| self.grace_until(t).saturating_sub(self.tick))
+                .collect(),
             queued: self
                 .balls
                 .iter()
@@ -734,7 +765,7 @@ impl Game {
         let b = &self.world.bodies[d.body];
         if cmd.fire && self.tick >= d.fire {
             if let Some(id) = d.inventory.pop_front() {
-                let from = (*b.translation()).into();
+                let from = *b.position();
                 let origin = *b.translation() + b.rotation() * Vector::from(p.outlet);
                 let elevation = d.aim_angle.unwrap_or(p.elevation);
                 let velocity = *b.linvel()
@@ -808,6 +839,34 @@ impl Game {
             }
         }
     }
+    fn grace_until(&self, t: &Target) -> u32 {
+        self.deactivated[t.side].map_or(0, |at| at + t.grace_ticks.unwrap_or_default())
+    }
+    fn assess_entry(&mut self, i: usize, j: usize) {
+        let t = &self.season.targets[j];
+        let side = t.side;
+        let credit = self.active()[side] || self.tick <= self.grace_until(t);
+        let robot = self.balls[i].last;
+        self.balls[i].life = if t.return_to.is_some() || t.outlets.is_some() {
+            Life::Queued(self.tick + t.delay, j)
+        } else {
+            Life::Retired
+        };
+        if credit {
+            self.entries[side] += 1;
+            if self.season.phases[self.phase].count_entries {
+                self.count[side] += 1;
+            }
+        }
+        self.log(
+            format!("Entry {}", t.id),
+            robot,
+            Some(i),
+            side,
+            if credit { t.points } else { 0 },
+        );
+        self.dispatch(Trigger::Entry, side, robot, Some(i), Some(j));
+    }
     pub fn step(&mut self, input: Input) {
         if self.done() {
             return;
@@ -843,7 +902,11 @@ impl Game {
                     }
                 }
             }
-            if self.season.phases[self.phase].control != Control::Coast && !self.station(i, cmd) {
+            if self.season.phases[self.phase].control == Control::Coast {
+                if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
+                    self.station(i, Input::default());
+                }
+            } else if !self.station(i, cmd) {
                 self.actuate(i, cmd)
             }
             if self.drivers[i].mode == "Route" {
@@ -856,16 +919,24 @@ impl Game {
         for i in 0..self.balls.len() {
             let ball = &mut self.balls[i];
             match ball.life {
+                Life::Processing(at, j) if self.tick >= at => self.assess_entry(i, j),
                 Life::Queued(at, j) if at <= self.tick => {
                     let t = &self.season.targets[j];
-                    let pos = t.return_to.unwrap();
+                    let (pos, velocity) = if let Some(exits) = &t.outlets {
+                        let mix = (self.seed
+                            ^ (i as u32).wrapping_mul(2654435761)
+                            ^ at.wrapping_mul(2246822519))
+                        .wrapping_mul(3266489917);
+                        let start = ((mix as u64 * exits.len() as u64) >> 32) as usize;
+                        let index = (start + ((self.tick - at) / 10) as usize) % exits.len();
+                        let e = &exits[index];
+                        (e.position, e.velocity)
+                    } else {
+                        (t.return_to.unwrap(), t.return_velocity.unwrap_or([0.; 3]))
+                    };
                     let side = t.side;
                     if self.world.clear(pos, self.season.piece.radius) {
-                        ball.life = Life::Free(self.world.ball(
-                            &self.season.piece,
-                            pos,
-                            t.return_velocity.unwrap_or([0.; 3]),
-                        ));
+                        ball.life = Life::Free(self.world.ball(&self.season.piece, pos, velocity));
                         ball.previous = pos;
                         ball.last = None;
                         ball.release = None;
@@ -883,20 +954,14 @@ impl Game {
                         .find(|(_, t)| crossed(old, pos, t))
                     {
                         self.world.remove(id);
-                        ball.life = t
-                            .return_to
-                            .map_or(Life::Retired, |_| Life::Queued(self.tick + t.delay, target));
-                        let side = t.side;
-                        let robot = ball.last;
-                        if active[side] {
-                            self.entries[side] += 1;
-                            if self.season.phases[self.phase].count_entries {
-                                self.count[side] += 1
-                            }
+                        let ticks = t.sensor_ticks.unwrap_or_default();
+                        if ticks == 0 {
+                            self.assess_entry(i, target);
+                        } else {
+                            ball.life = Life::Processing(self.tick + ticks, target);
+                            let last = ball.last;
+                            self.log(format!("Cross {}", t.id), last, Some(i), t.side, 0);
                         }
-                        let points = if active[side] { t.points } else { 0 };
-                        self.log(format!("Entry {}", t.id), robot, Some(i), side, points);
-                        self.dispatch(Trigger::Entry, side, robot, Some(i), Some(target));
                     } else if pos[2] < -2. {
                         self.world.remove(id);
                         ball.life = Life::Retired;
@@ -914,6 +979,7 @@ impl Game {
                     d.arrived = None;
                 }
             }
+            self.assess_latches();
             self.boundary(Trigger::PhaseEnd);
             if self.done() {
                 self.boundary(Trigger::Finish)
@@ -921,9 +987,21 @@ impl Game {
         }
         if self.tick == self.end && !self.done() {
             for d in &mut self.drivers {
-                d.task = None;
+                d.task = d.task.filter(|&(j, _, latched)| {
+                    latched
+                        && self.season.stations.as_ref().unwrap()[j]
+                            .assessment
+                            .as_ref()
+                            .is_some_and(|a| a.phase != self.season.phases[self.phase].id)
+                });
             }
             self.phase += 1;
+            let next = self.active();
+            for side in 0..2 {
+                if next[side] != active[side] {
+                    self.deactivated[side] = (!next[side]).then_some(self.tick);
+                }
+            }
             self.end += self.season.phases[self.phase].ticks;
             self.boundary(Trigger::PhaseStart);
         }

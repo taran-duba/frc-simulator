@@ -113,15 +113,30 @@ export function Plan({
           );
         }
       if (zones)
-        for (const t of s.targets) {
-          circle(
-            t.center,
-            t.radius,
-            (f.snap.active[t.side] ? colors[t.side] : "#999999") + "66",
-            true,
-          );
+        s.targets.forEach((t, i) => {
+          const tint = f.snap.active[t.side]
+            ? colors[t.side]
+            : f.snap.grace_remaining[i]
+              ? "#ffd078"
+              : "#999999";
+          if (t.sides) {
+            const r = t.radius / Math.cos(Math.PI / t.sides);
+            ctx.beginPath();
+            for (let j = 0; j < t.sides; j++) {
+              const angle = (2 * Math.PI * j) / t.sides;
+              ctx.lineTo(
+                t.center[0] + r * Math.cos(angle),
+                t.center[1] + r * Math.sin(angle),
+              );
+            }
+            ctx.closePath();
+            ctx.fillStyle = tint + "66";
+            ctx.fill();
+            ctx.strokeStyle = tint;
+            ctx.stroke();
+          } else circle(t.center, t.radius, tint + "66", true);
           label(t.id, t.center[0], t.center[1]);
-        }
+        });
       if (zones)
         for (const t of s.stations ?? []) {
           circle(t.center, 0.13, colors[t.side]);
@@ -372,7 +387,12 @@ export function Perspective(props: Props) {
     const rims = zones
       ? s.targets.map((t) =>
           object(
-            new T.TorusGeometry(t.radius, 0.035, 8, 48),
+            new T.TorusGeometry(
+              t.sides ? t.radius / Math.cos(Math.PI / t.sides) : t.radius,
+              0.035,
+              8,
+              t.sides ?? 48,
+            ),
             colors[t.side],
             t.center,
           ),
@@ -511,7 +531,13 @@ export function Perspective(props: Props) {
       });
       rims.forEach((r, i) => {
         const side = s.targets[i].side;
-        r.material.color.set(snap.active[side] ? colors[side] : "#777777");
+        r.material.color.set(
+          snap.active[side]
+            ? colors[side]
+            : snap.grace_remaining[i]
+              ? "#ffd078"
+              : "#777777",
+        );
       });
       let n = 0;
       for (const pos of snap.pieces)

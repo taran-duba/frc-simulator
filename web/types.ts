@@ -42,7 +42,13 @@ export type Season = {
         phases: string[];
       }[]
     | null;
-  targets: { id: string; side: number; center: XYZ; radius: number }[];
+  targets: {
+    sides?: number | null;
+    id: string;
+    side: number;
+    center: XYZ;
+    radius: number;
+  }[];
   sources?:
     | {
         id: string;
@@ -105,6 +111,7 @@ export type Info = {
   installed: string[];
 };
 export type Frame = {
+  benchmarkView: boolean | null;
   epoch: number;
   late: number;
   running: boolean;
@@ -128,6 +135,8 @@ export type Frame = {
     }[];
     free: number;
     queued: number;
+    processing: number;
+    grace_remaining: number[];
     rules: { ranking: number; counters: Record<string, number> }[];
     robots: {
       pose: {

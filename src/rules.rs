@@ -1,6 +1,10 @@
 //! Ordered, single-pass rule dispatch. Effects never emit new triggers.
 use crate::model::{valid_id, Season, V};
 use anyhow::{ensure, Result};
+use rapier3d::{
+    na::{Isometry3, Vector3},
+    parry::{query::intersection_test, shape::Cuboid},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -25,6 +29,8 @@ pub enum Condition {
     Phase(String),
     Objective(String),
     Side(usize),
+    RobotSide(usize),
+    Overlaps { min: V, max: V },
     HeldAtLeast(usize),
     EntriesAtLeast(u32),
     ScoreAtLeast(i32),
@@ -63,6 +69,8 @@ pub struct Context<'a> {
     pub side: usize,
     pub objective: Option<&'a str>,
     pub pos: Option<V>,
+    pub robot_side: Option<usize>,
+    pub footprint: Option<(Isometry3<f32>, V)>,
     pub held: usize,
     pub active: bool,
     pub entries: u32,
@@ -83,9 +91,9 @@ impl Condition {
                     "E_OBJECTIVE {id}"
                 )
             }
-            Self::Side(i) => ensure!(*i < 2, "E_SIDE"),
+            Self::Side(i) | Self::RobotSide(i) => ensure!(*i < 2, "E_SIDE"),
             Self::CounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
-            Self::Inside { min, max } => ensure!(
+            Self::Inside { min, max } | Self::Overlaps { min, max } => ensure!(
                 (0..3).all(|i| min[i] >= 0. && min[i] < max[i] && max[i] < 100.),
                 "E_ZONE"
             ),
@@ -109,6 +117,18 @@ impl Condition {
             Self::Phase(p) => p == c.phase,
             Self::Objective(id) => Some(id.as_str()) == c.objective,
             Self::Side(i) => *i == c.side,
+            Self::RobotSide(i) => Some(*i) == c.robot_side,
+            Self::Overlaps { min, max } => c.footprint.is_some_and(|(pose, size)| {
+                let (lo, hi) = (Vector3::from(*min), Vector3::from(*max));
+                let center = (lo + hi) * 0.5;
+                intersection_test(
+                    &pose,
+                    &Cuboid::new(Vector3::from(size) * 0.5),
+                    &Isometry3::translation(center.x, center.y, center.z),
+                    &Cuboid::new((hi - lo) * 0.5),
+                )
+                .unwrap_or(false)
+            }),
             Self::HeldAtLeast(n) => c.held >= *n,
             Self::EntriesAtLeast(n) => c.entries >= *n,
             Self::ScoreAtLeast(n) => c.score >= *n,
