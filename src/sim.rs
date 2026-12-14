@@ -1,0 +1,832 @@
+mod navigation;
+mod station;
+use crate::rules::{Context, Effect, State, Trigger};
+use crate::{model::*, physics::*};
+use anyhow::{ensure, Context as _, Result};
+use rapier3d::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub x: f32,
+    pub y: f32,
+    pub turn: f32,
+    pub intake: bool,
+    pub fire: bool,
+    pub place: bool,
+    pub climb: bool,
+}
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Event {
+    pub id: usize,
+    pub tick: u32,
+    pub phase: usize,
+    pub kind: String,
+    pub robot: Option<usize>,
+    pub piece: Option<usize>,
+    pub side: usize,
+    pub delta: i32,
+}
+#[derive(Serialize)]
+pub struct PoseState {
+    pub pos: V,
+    pub vel: V,
+    pub rotation: [f32; 4],
+    pub heading: f32,
+}
+impl From<&RigidBody> for PoseState {
+    fn from(b: &RigidBody) -> Self {
+        Self {
+            pos: (*b.translation()).into(),
+            vel: (*b.linvel()).into(),
+            rotation: b.rotation().coords.into(),
+            heading: b.rotation().euler_angles().2,
+        }
+    }
+}
+#[derive(Serialize)]
+pub struct RobotState {
+    pub pose: PoseState,
+    pub inventory: VecDeque<usize>,
+    pub waypoint: usize,
+    pub controller: String,
+    pub station: Option<String>,
+    pub auto: AutoReport,
+}
+#[derive(Serialize)]
+pub struct Snapshot {
+    pub tick: u32,
+    pub phase: usize,
+    pub remaining: u32,
+    pub done: bool,
+    pub active: [bool; 2],
+    pub score: [i32; 2],
+    pub entries: [u32; 2],
+    pub robots: Vec<RobotState>,
+    pub pieces: Vec<Option<V>>,
+    pub free: usize,
+    pub queued: usize,
+    pub events: usize,
+    pub rules: [State; 2],
+    pub fault: Option<String>,
+}
+#[derive(Default, Clone, Serialize)]
+pub struct AutoReport {
+    pub completed: Option<u32>,
+    pub timeout: bool,
+    pub stalled: bool,
+    pub missed: u32,
+}
+struct Driver {
+    auto: AutoReport,
+    progress: u32,
+    best: f32,
+    acted: bool,
+    body: RigidBodyHandle,
+    grid: navigation::Grid,
+    inventory: VecDeque<usize>,
+    pickup: u32,
+    fire: u32,
+    waypoint: usize,
+    arrived: Option<u32>,
+    mode: String,
+    anchor: V,
+    recover: u32,
+    task: Option<(usize, u32, bool)>,
+}
+enum Life {
+    Free(RigidBodyHandle),
+    Held,
+    Queued(u32, usize),
+    Placed(usize),
+    Retired,
+}
+struct Ball {
+    life: Life,
+    last: Option<usize>,
+    previous: V,
+    release: Option<V>,
+}
+pub struct Game {
+    pub season: Season,
+    pub seed: u32,
+    pub sandbox: bool,
+    pub human: Option<usize>,
+    pub tick: u32,
+    pub ledger: Vec<Event>,
+    world: Physics,
+    drivers: Vec<Driver>,
+    balls: Vec<Ball>,
+    score: [i32; 2],
+    rules: [State; 2],
+    fault: Option<String>,
+    entries: [u32; 2],
+    count: [u32; 2],
+    phase: usize,
+    end: u32,
+}
+fn flat([x, y, _]: V) -> Vector<f32> {
+    vector![x, y, 0.]
+}
+fn angle(v: f32) -> f32 {
+    v.sin().atan2(v.cos())
+}
+pub fn crossed(a: V, b: V, t: &Target) -> bool {
+    let [x, y, h] = t.center;
+    if a[2] <= h || b[2] > h {
+        return false;
+    }
+    let u = (h - a[2]) / (b[2] - a[2]);
+    (a[0] + u * (b[0] - a[0]) - x).hypot(a[1] + u * (b[1] - a[1]) - y) <= t.radius
+}
+impl Game {
+    pub fn new(season: Season, seed: u32, human: Option<usize>) -> Result<Self> {
+        season.validate()?;
+        ensure!(
+            human.is_none_or(|i| i < season.robots.len()),
+            "E_SLOT human"
+        );
+        let mut world = Physics::field(&season);
+        let mut balls: Vec<_> = season
+            .piece
+            .spawns
+            .iter()
+            .map(|&v| Ball {
+                life: Life::Free(world.ball(&season.piece, v, [0.; 3])),
+                last: None,
+                previous: v,
+                release: None,
+            })
+            .collect();
+        let mut drivers = vec![];
+        for r in &season.robots {
+            let mut inventory = VecDeque::new();
+            for _ in 0..r.preload {
+                inventory.push_back(balls.len());
+                balls.push(Ball {
+                    life: Life::Held,
+                    last: None,
+                    previous: r.start,
+                    release: None,
+                })
+            }
+            drivers.push(Driver {
+                body: world.robot(r),
+                auto: Default::default(),
+                progress: 0,
+                best: f32::INFINITY,
+                acted: false,
+                grid: navigation::Grid::new(&season, &r.profile),
+                inventory,
+                pickup: 0,
+                fire: 0,
+                waypoint: 0,
+                arrived: None,
+                mode: "Ready".into(),
+                anchor: r.start,
+                recover: 0,
+                task: None,
+            })
+        }
+        Ok(Self {
+            end: season.phases[0].ticks,
+            season,
+            seed,
+            sandbox: false,
+            human,
+            tick: 0,
+            ledger: vec![],
+            world,
+            drivers,
+            balls,
+            score: [0; 2],
+            rules: Default::default(),
+            fault: None,
+            entries: [0; 2],
+            count: [0; 2],
+            phase: 0,
+        })
+    }
+    pub fn sandbox(&mut self) -> Result<()> {
+        ensure!(self.tick == 0, "Reset first");
+        self.phase = self
+            .season
+            .phases
+            .iter()
+            .position(|p| p.control == Control::Drive)
+            .context("No Drive phase for sandbox")?;
+        self.end = u32::MAX - 60001;
+        self.sandbox = true;
+        Ok(())
+    }
+    pub fn spawn(&mut self, at: V) -> Result<()> {
+        ensure!(
+            self.sandbox && !self.done() && self.balls.len() < 1500,
+            "Sandbox only, limit 1500 pieces"
+        );
+        let r = self.season.piece.radius;
+        let [l, w] = self.season.field;
+        let [x, y, z] = at;
+        ensure!(
+            (r..=l - r).contains(&x)
+                && (r..=w - r).contains(&y)
+                && (r..=10.).contains(&z)
+                && self.world.clear(at, r),
+            "Spawn out of bounds or obstructed"
+        );
+        let id = self.balls.len();
+        self.balls.push(Ball {
+            life: Life::Free(self.world.ball(&self.season.piece, at, [0.; 3])),
+            last: None,
+            previous: at,
+            release: None,
+        });
+        self.log("Spawn".into(), None, Some(id), 0, 0);
+        Ok(())
+    }
+    pub fn done(&self) -> bool {
+        self.fault.is_some()
+            || self.tick >= self.end && (self.sandbox || self.phase + 1 == self.season.phases.len())
+    }
+    pub fn active(&self) -> [bool; 2] {
+        let leader = match self.count[0].cmp(&self.count[1]) {
+            std::cmp::Ordering::Greater => 0,
+            std::cmp::Ordering::Less => 1,
+            _ => (self.seed.wrapping_mul(2654435761) >> 31) as usize,
+        };
+        match self.season.phases[self.phase].active {
+            Active::Both => [true; 2],
+            Active::None => [false; 2],
+            Active::Leader => [leader == 0, leader == 1],
+            Active::Trailer => [leader == 1, leader == 0],
+        }
+    }
+    fn dispatch(
+        &mut self,
+        on: Trigger,
+        side: usize,
+        robot: Option<usize>,
+        piece: Option<usize>,
+        objective: Option<usize>,
+    ) {
+        let Some(ref rules) = self.season.rules else {
+            return;
+        };
+        let n = rules.len();
+        for index in 0..n {
+            let rule = &self.season.rules.as_ref().unwrap()[index];
+            if rule.on != on {
+                continue;
+            }
+            let driver = robot.map(|i| &self.drivers[i]);
+            let ctx = Context {
+                side,
+                phase: &self.season.phases[self.phase].id,
+                objective: objective.map(|t| {
+                    if matches!(on, Trigger::Climb | Trigger::Placement) {
+                        self.season.stations.as_ref().unwrap()[t].id.as_str()
+                    } else {
+                        self.season.targets[t].id.as_str()
+                    }
+                }),
+                pos: if on == Trigger::Entry {
+                    piece.and_then(|i| self.balls[i].release)
+                } else {
+                    driver.map(|d| (*self.world.bodies[d.body].translation()).into())
+                },
+                held: driver.map_or(0, |d| d.inventory.len()),
+                active: self.active()[side],
+                entries: self.entries[side],
+                score: self.score[side],
+                opponent: self.score[1 - side],
+                state: &self.rules[side],
+            };
+            if !rule.when.test(&ctx) {
+                continue;
+            }
+            let id = rule.id.clone();
+            for e in rule.effects.clone() {
+                if self.ledger.len() >= 100000 {
+                    self.fault = Some("Event limit reached. Discard this run.".into());
+                    return;
+                }
+                let label = format!("Rule {id} {e:?}");
+                let state = &mut self.rules[side];
+                let mut recipient = side;
+                let points = match e {
+                    Effect::Award(n) => n,
+                    Effect::Penalty(n) => -n,
+                    Effect::OpponentAward(n) => {
+                        recipient = 1 - side;
+                        n
+                    }
+                    Effect::Rank(n) => {
+                        state.ranking += n;
+                        0
+                    }
+                    Effect::Add { key, value } => {
+                        *state.counters.entry(key).or_default() += value;
+                        0
+                    }
+                    Effect::Set { key, value } => {
+                        state.counters.insert(key, value);
+                        0
+                    }
+                };
+                self.log(label, robot, piece, recipient, points)
+            }
+        }
+    }
+    fn boundary(&mut self, trigger: Trigger) {
+        for side in 0..2 {
+            self.dispatch(trigger, side, None, None, None)
+        }
+    }
+    fn log(
+        &mut self,
+        kind: String,
+        robot: Option<usize>,
+        piece: Option<usize>,
+        side: usize,
+        delta: i32,
+    ) {
+        if self.ledger.len() >= 100000 {
+            self.fault = Some("Event limit reached. Discard this run.".into());
+            return;
+        }
+        self.score[side] += delta;
+        self.ledger.push(Event {
+            id: self.ledger.len(),
+            tick: self.tick,
+            phase: self.phase,
+            kind,
+            robot,
+            piece,
+            side,
+            delta,
+        });
+    }
+    pub fn adjust(&mut self, side: usize, delta: i32, reason: &str) -> Result<()> {
+        ensure!(
+            !self.done()
+                && side < 2
+                && (-1000..=1000).contains(&delta)
+                && delta != 0
+                && !reason.trim().is_empty()
+                && reason.len() <= 160
+                && self.ledger.len() < 100000,
+            "Invalid adjustment"
+        );
+        self.log(format!("Correction: {reason}"), None, None, side, delta);
+        Ok(())
+    }
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            tick: self.tick,
+            phase: self.phase,
+            remaining: self.end - self.tick,
+            done: self.done(),
+            active: self.active(),
+            score: self.score,
+            entries: self.entries,
+            robots: self
+                .drivers
+                .iter()
+                .map(|d| RobotState {
+                    pose: (&self.world.bodies[d.body]).into(),
+                    auto: d.auto.clone(),
+                    inventory: d.inventory.clone(),
+                    waypoint: d.waypoint,
+                    controller: d.mode.clone(),
+                    station: d
+                        .task
+                        .map(|(j, _, _)| self.season.stations.as_ref().unwrap()[j].id.clone()),
+                })
+                .collect(),
+            free: self
+                .balls
+                .iter()
+                .filter(|b| matches!(b.life, Life::Free(_)))
+                .count(),
+            queued: self
+                .balls
+                .iter()
+                .filter(|b| matches!(b.life, Life::Queued(..)))
+                .count(),
+            pieces: self
+                .balls
+                .iter()
+                .map(|b| match b.life {
+                    Life::Placed(j) => Some(self.season.stations.as_ref().unwrap()[j].center),
+                    Life::Free(id) => Some((*self.world.bodies[id].translation()).into()),
+                    _ => None,
+                })
+                .collect(),
+            events: self.ledger.len(),
+            rules: self.rules.clone(),
+            fault: self.fault.clone(),
+        }
+    }
+    pub fn conserved(&self) -> bool {
+        let mut n = vec![0; self.balls.len()];
+        for d in &self.drivers {
+            for &id in &d.inventory {
+                n[id] += 1
+            }
+        }
+        self.balls.iter().enumerate().all(|(i, b)| {
+            n[i] == usize::from(matches!(b.life, Life::Held))
+                && match b.life {
+                    Life::Free(id) => self.world.bodies.contains(id),
+                    _ => true,
+                }
+        })
+    }
+    fn control(&mut self, i: usize, input: Input) -> Input {
+        let phase = &self.season.phases[self.phase];
+        let d = &mut self.drivers[i];
+        let r = &self.season.robots[i];
+        let p = &r.profile;
+        if phase.control == Control::Coast {
+            d.mode = "Disabled".into();
+            return Input::default();
+        }
+        if phase.control == Control::Drive && self.human == Some(i) {
+            d.mode = "Human".into();
+            return input;
+        }
+        let b = &self.world.bodies[d.body];
+        let pos = flat((*b.translation()).into());
+        let yaw = b.rotation().euler_angles().2;
+        let steer = |delta: Vector<f32>, heading: f32, speed: f32| {
+            let e = angle(heading - yaw);
+            let v = delta.cap_magnitude(speed / 2.) * 2. / p.speed;
+            Input {
+                x: v.x,
+                y: v.y,
+                turn: (e * 4. / p.yaw_rate).clamp(-1., 1.),
+                ..Default::default()
+            }
+        };
+        if phase.control == Control::Auto && (!r.route.is_empty() || self.human == Some(i)) {
+            d.mode = "Route".into();
+            let Some(w) = r.route.get(d.waypoint) else {
+                return Input::default();
+            };
+            let delta = vector![w.x, w.y, 0.] - pos;
+            let near = delta.norm() < 0.1;
+            if delta.norm() + 0.04 < d.best {
+                d.best = delta.norm();
+                d.progress = self.tick
+            }
+            if !near && self.tick - d.progress > 150 {
+                d.auto.stalled = true
+            }
+            let mut cmd = steer(
+                delta,
+                if !near && p.drive == Drive::Differential {
+                    delta.y.atan2(delta.x)
+                } else {
+                    w.heading
+                },
+                w.speed,
+            );
+            cmd.intake = w.action == Action::Intake;
+            if near && angle(w.heading - yaw).abs() < 0.12 {
+                let start = *d.arrived.get_or_insert(self.tick);
+                cmd.place = w.action == Action::Place;
+                cmd.climb = w.action == Action::Climb;
+                cmd.fire = w.action == Action::Fire && self.tick == start;
+            }
+            return cmd;
+        }
+        if let (Some(arm), Some(stations)) = (&r.arm, &self.season.stations) {
+            if let Some(t) =
+                stations
+                    .iter()
+                    .filter(|t| {
+                        t.side == r.side && t.phases.contains(&phase.id) && match t.kind {
+                            Task::Climb => t.lift <= arm.lift && phase.control == Control::Drive,
+                            Task::Place => !d.inventory.is_empty()
+                                && !self.balls.iter().any(
+                                    |b| matches!(b.life,Life::Placed(j) if stations[j].id==t.id),
+                                ),
+                        }
+                    })
+                    .max_by_key(|t| t.points)
+            {
+                d.mode = format!("{:?}", t.kind);
+                let delta = flat(t.center) - pos;
+                let range = p.size[0] / 2. + 0.14;
+                let travel =
+                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
+                let mut cmd = steer(
+                    d.grid.steer(self.tick, pos, travel),
+                    delta.y.atan2(delta.x),
+                    p.speed,
+                );
+                cmd.climb = t.kind == Task::Climb;
+                cmd.place = t.kind == Task::Place;
+                return cmd;
+            }
+        }
+        if self.tick.is_multiple_of(160) {
+            if self.tick > 0 && (pos - flat(d.anchor)).norm() < 0.14 && d.mode == "Collect" {
+                d.recover = self.tick + 65;
+            }
+            d.anchor = pos.into()
+        }
+        if self.tick < d.recover {
+            d.mode = "Recover".into();
+            let sign = if (self.seed as usize + i).is_multiple_of(2) {
+                1.
+            } else {
+                -1.
+            };
+            return Input {
+                x: -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
+                y: -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
+                turn: sign * 0.4,
+                ..Default::default()
+            };
+        }
+        if !d.inventory.is_empty() {
+            d.mode = "Aim".into();
+            let side = r.side;
+            let Some(t) = self
+                .season
+                .targets
+                .iter()
+                .filter(|t| t.side == side)
+                .min_by(|a, b| {
+                    (flat(a.center) - pos)
+                        .norm_squared()
+                        .total_cmp(&(flat(b.center) - pos).norm_squared())
+                })
+            else {
+                return Input::default();
+            };
+            let delta = flat(t.center) - pos;
+            let vz = p.launch * p.elevation.sin();
+            let disc = vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
+            let range =
+                p.outlet[0] + p.launch * p.elevation.cos() * (vz + disc.max(0.).sqrt()) / 9.81;
+            let distance = delta.norm();
+            let heading = delta.y.atan2(delta.x);
+            let travel = if let Some(headings) = &t.approach {
+                let h = headings[i % headings.len()];
+                delta - vector![h.cos(), h.sin(), 0.] * range
+            } else {
+                delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
+            };
+            let nav = d.grid.steer(self.tick, pos, travel);
+            let mut cmd = steer(
+                nav,
+                if p.drive == Drive::Differential && travel.norm() > 0.2 {
+                    nav.y.atan2(nav.x)
+                } else {
+                    heading
+                },
+                p.speed,
+            );
+            cmd.fire = travel.norm() < t.radius * 0.55
+                && disc >= 0.
+                && (distance - range).abs() < t.radius * 0.45
+                && angle(heading - yaw).abs() < 0.05
+                && b.linvel().norm() < 0.28
+                && self.active()[side];
+            return cmd;
+        }
+        d.mode = "Collect".into();
+        let Some(delta) = self
+            .balls
+            .iter()
+            .filter_map(|ball| {
+                if let Life::Free(id) = ball.life {
+                    Some(flat((*self.world.bodies[id].translation()).into()) - pos)
+                } else {
+                    None
+                }
+            })
+            .min_by(|a, b| a.norm_squared().total_cmp(&b.norm_squared()))
+        else {
+            return Input::default();
+        };
+        let nav = d.grid.steer(self.tick, pos, delta);
+        let mut cmd = steer(nav, nav.y.atan2(nav.x), p.speed);
+        cmd.intake = true;
+        cmd
+    }
+    fn actuate(&mut self, i: usize, cmd: Input) {
+        let d = &mut self.drivers[i];
+        let r = &self.season.robots[i];
+        let side = r.side;
+        let p = &r.profile;
+        self.world.drive(
+            d.body,
+            p,
+            vector![cmd.x, cmd.y, 0.] * p.speed,
+            cmd.turn.clamp(-1., 1.) * p.yaw_rate,
+        );
+        let b = &self.world.bodies[d.body];
+        if cmd.fire && self.tick >= d.fire {
+            if let Some(id) = d.inventory.pop_front() {
+                let from = (*b.translation()).into();
+                let origin = *b.translation() + b.rotation() * Vector::from(p.outlet);
+                let velocity = *b.linvel()
+                    + b.rotation()
+                        * vector![
+                            p.launch * p.elevation.cos(),
+                            0.,
+                            p.launch * p.elevation.sin()
+                        ];
+                d.fire = self.tick + p.fire_ticks;
+                self.balls[id] = Ball {
+                    last: Some(i),
+                    life: Life::Free(self.world.ball(
+                        &self.season.piece,
+                        origin.into(),
+                        velocity.into(),
+                    )),
+                    previous: origin.into(),
+                    release: Some(from),
+                };
+                self.log("Release".into(), Some(i), Some(id), side, 0);
+                self.dispatch(Trigger::Release, side, Some(i), Some(id), None);
+                return;
+            }
+        }
+        if cmd.intake && self.tick >= d.pickup && d.inventory.len() < p.capacity {
+            let rad = self.season.piece.radius;
+            for (id, ball) in self.balls.iter_mut().enumerate() {
+                let Life::Free(handle) = ball.life else {
+                    continue;
+                };
+                let v = b.rotation().inverse()
+                    * (self.world.bodies[handle].translation() - b.translation());
+                let x = v.x - p.size[0] / 2.;
+                if x >= -0.01
+                    && x <= p.intake + rad
+                    && v.y.abs() < p.size[1] / 2. + rad
+                    && v.z + p.size[2] / 2. <= rad * 2. + 0.07
+                    && v.z + p.size[2] / 2. >= 0.
+                {
+                    self.world.remove(handle);
+                    ball.life = Life::Held;
+                    d.inventory.push_back(id);
+                    d.pickup = self.tick + p.pickup_ticks;
+                    self.log("Pickup".into(), Some(i), Some(id), side, 0);
+                    self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+                    break;
+                }
+            }
+        }
+    }
+    fn route_progress(&mut self, i: usize, before: usize) {
+        let d = &mut self.drivers[i];
+        let r = &self.season.robots[i];
+        let Some(w) = r.route.get(d.waypoint) else {
+            return;
+        };
+        d.acted |= match w.action {
+            Action::Idle => true,
+            Action::Intake => d.inventory.len() > before,
+            Action::Fire | Action::Place => d.inventory.len() < before,
+            Action::Climb => d.task.is_some_and(|(_, _, ok)| ok),
+        };
+        if d.arrived.is_some_and(|start| self.tick - start >= w.wait) {
+            if !d.acted {
+                d.auto.missed += 1
+            }
+            d.acted = false;
+            d.waypoint += 1;
+            d.arrived = None;
+            d.best = f32::INFINITY;
+            d.progress = self.tick;
+            if d.waypoint == r.route.len() {
+                d.auto.completed = Some(self.tick + 1)
+            }
+        }
+    }
+    pub fn step(&mut self, input: Input) {
+        if self.done() {
+            return;
+        }
+        if self.tick == 0 {
+            self.boundary(Trigger::PhaseStart)
+        }
+        let input = if [input.x, input.y, input.turn]
+            .iter()
+            .all(|v| v.is_finite() && v.abs() <= 1.)
+        {
+            input
+        } else {
+            Input::default()
+        };
+        for i in 0..self.drivers.len() {
+            let before = self.drivers[i].inventory.len();
+            let mut cmd = self.control(i, input);
+            let d = &self.drivers[i];
+            if (d.mode == "Collect" || d.mode == "Aim") && !cmd.fire {
+                let pos = self.world.bodies[d.body].translation();
+                for (j, other) in self.drivers.iter().enumerate() {
+                    if i == j {
+                        continue;
+                    }
+                    let diff = pos - self.world.bodies[other.body].translation();
+                    let dist = diff.xy().norm();
+                    if dist < 1.05 && dist > 0.01 && diff.x * cmd.x + diff.y * cmd.y < 0. {
+                        let f = (1.05 - dist) / dist;
+                        cmd.x += f * (diff.x - diff.y);
+                        cmd.y += f * (diff.y + diff.x);
+                    }
+                }
+            }
+            if self.season.phases[self.phase].control != Control::Coast && !self.station(i, cmd) {
+                self.actuate(i, cmd)
+            }
+            if self.drivers[i].mode == "Route" {
+                self.route_progress(i, before)
+            }
+        }
+        self.world.step();
+        self.tick += 1;
+        let active = self.active();
+        for i in 0..self.balls.len() {
+            let ball = &mut self.balls[i];
+            match ball.life {
+                Life::Queued(at, j) if at <= self.tick => {
+                    let t = &self.season.targets[j];
+                    let pos = t.return_to.unwrap();
+                    let side = t.side;
+                    if self.world.clear(pos, self.season.piece.radius) {
+                        ball.life = Life::Free(self.world.ball(
+                            &self.season.piece,
+                            pos,
+                            t.return_velocity.unwrap_or([0.; 3]),
+                        ));
+                        ball.previous = pos;
+                        ball.last = None;
+                        ball.release = None;
+                        self.log("Return".into(), None, Some(i), side, 0)
+                    }
+                }
+                Life::Free(id) => {
+                    let pos = (*self.world.bodies[id].translation()).into();
+                    let old = std::mem::replace(&mut ball.previous, pos);
+                    if let Some((target, t)) = self
+                        .season
+                        .targets
+                        .iter()
+                        .enumerate()
+                        .find(|(_, t)| crossed(old, pos, t))
+                    {
+                        self.world.remove(id);
+                        ball.life = t
+                            .return_to
+                            .map_or(Life::Retired, |_| Life::Queued(self.tick + t.delay, target));
+                        let side = t.side;
+                        let robot = ball.last;
+                        if active[side] {
+                            self.entries[side] += 1;
+                            if self.season.phases[self.phase].count_entries {
+                                self.count[side] += 1
+                            }
+                        }
+                        let points = if active[side] { t.points } else { 0 };
+                        self.log(format!("Entry {}", t.id), robot, Some(i), side, points);
+                        self.dispatch(Trigger::Entry, side, robot, Some(i), Some(target));
+                    } else if pos[2] < -2. {
+                        self.world.remove(id);
+                        ball.life = Life::Retired;
+                        let last = ball.last;
+                        self.log("Out".into(), last, Some(i), 0, 0)
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.tick == self.end {
+            if self.season.phases[self.phase].control == Control::Auto {
+                for (d, r) in self.drivers.iter_mut().zip(&self.season.robots) {
+                    d.auto.timeout = d.waypoint < r.route.len();
+                    d.arrived = None;
+                }
+            }
+            self.boundary(Trigger::PhaseEnd);
+            if self.done() {
+                self.boundary(Trigger::Finish)
+            }
+        }
+        if self.tick == self.end && !self.done() {
+            for d in &mut self.drivers {
+                d.task = None;
+            }
+            self.phase += 1;
+            self.end += self.season.phases[self.phase].ticks;
+            self.boundary(Trigger::PhaseStart);
+        }
+    }
+}

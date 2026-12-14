@@ -1,0 +1,472 @@
+#![allow(non_snake_case)]
+use anyhow::{ensure, Result};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+macro_rules! record {
+ ($name:ident {$($field:ident:$ty:ty),* $(,)?})=>{
+ #[derive(Debug,Clone,Serialize,Deserialize,JsonSchema)]
+ #[serde(deny_unknown_fields)]
+ pub struct $name {$(pub $field:$ty),*}
+ }
+}
+macro_rules! choice {
+ ($name:ident {$($v:ident),*})=>{
+ #[derive(Debug,Copy,Clone,PartialEq,Eq,Serialize,Deserialize,JsonSchema)]
+ pub enum $name {$($v),*}
+ }
+}
+pub type V = [f32; 3];
+choice!(Control { Auto, Drive, Coast });
+choice!(Active {
+    Both,
+    Leader,
+    Trailer,
+    None
+});
+choice!(Drive {
+    Swerve,
+    Differential
+});
+choice!(Action {
+    Intake,
+    Fire,
+    Idle,
+    Place,
+    Climb
+});
+choice!(Task { Place, Climb });
+record!(Station {
+    id: String,
+    side: usize,
+    kind:Task,
+    center:V,
+    tolerance: f32,
+    lift: f32,
+    points: i32,
+    phases: Vec<String>
+});
+record!(Arm {
+    reach: f32,
+    height: f32,
+    lift: f32,
+    ticks: u32
+});
+choice!(Status {
+    Automatic,
+    Approximate,
+    Manual,
+    Unsupported
+});
+record!(Coverage {
+    source: String,
+    status: Status,
+    impact: String,
+    required: bool
+});
+record!(Phase {
+    id: String,
+    ticks: u32,
+    control: Control,
+    active: Active,
+    count_entries: bool
+});
+record!(Block {
+    id: String,
+    center: V,
+    size: V,
+    pitch: f32
+});
+record!(Target {
+    approach: Option<Vec<f32>>,
+    id: String,
+    side: usize,
+    center:V,
+    radius: f32,
+    points: i32,
+    return_to: Option<V>,
+    return_velocity: Option<V>,
+    delay: u32
+});
+record!(Profile {
+    drive: Drive,
+    size: V,
+    mass: f32,
+    speed: f32,
+    accel: f32,
+    yaw_rate: f32,
+    grip: f32,
+    capacity: usize,
+    intake: f32,
+    pickup_ticks: u32,
+    outlet: V,
+    launch: f32,
+    elevation: f32,
+    fire_ticks: u32,
+    com: Option<V>
+});
+record!(Waypoint {
+    x: f32,
+    y: f32,
+    heading: f32,
+    speed: f32,
+    wait: u32,
+    action: Action
+});
+record!(Robot {
+    arm: Option<Arm>,
+    id: String,
+    side: usize,
+    start:V,
+    profile:Profile,
+    preload: usize,
+    route: Vec<Waypoint>
+});
+record!(Piece {
+    id: String,
+    radius: f32,
+    mass: f32,
+    friction: f32,
+    bounce: f32,
+    spawns: Vec<V>
+});
+record!(Season {
+    version: u32,
+    id: String,
+    revision: String,
+    manual: String,
+    variant: String,
+    field:[f32;2],
+    cad_offset:V,
+    cad_rotation:V,
+    stations: Option<Vec<Station>>,
+    hidden_parts: Option<Vec<String>>,
+    rules: Option<Vec<crate::rules::Rule>>,
+    blocks: Vec<Block>,
+    targets: Vec<Target>,
+    phases: Vec<Phase>,
+    robots: Vec<Robot>,
+    piece:Piece,
+    coverage: Vec<Coverage>
+});
+record!(Layout {
+    field:Dimensions,
+    tags: Vec<Tag>
+});
+record!(Dimensions {
+    length: f32,
+    width: f32
+});
+record!(Tag {
+    ID: u32,
+    pose: Pose
+});
+record!(Pose {
+    translation: Translation,
+    rotation: Rotation
+});
+record!(Translation {
+    x: f32,
+    y: f32,
+    z: f32
+});
+record!(Rotation {
+    quaternion: Quaternion
+});
+record!(Quaternion {
+    W: f32,
+    X: f32,
+    Y: f32,
+    Z: f32
+});
+pub fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+}
+use rapier3d::{
+    na::{Isometry3, Translation3, UnitQuaternion, Vector3},
+    parry::{
+        query::intersection_test,
+        shape::{Ball, Cuboid},
+    },
+};
+fn footprint(r: &Robot) -> (Isometry3<f32>, Cuboid) {
+    let [x, y, h] = r.start;
+    (
+        Isometry3::from_parts(
+            Translation3::new(x, y, r.profile.size[2] / 2.),
+            UnitQuaternion::from_euler_angles(0., 0., h),
+        ),
+        Cuboid::new(Vector3::from(r.profile.size) * 0.5),
+    )
+}
+fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
+    (
+        Isometry3::from_parts(
+            Translation3::from(Vector3::from(b.center)),
+            UnitQuaternion::from_euler_angles(0., b.pitch, 0.),
+        ),
+        Cuboid::new(Vector3::from(b.size) * 0.5),
+    )
+}
+impl Season {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.hidden_parts
+                .as_ref()
+                .is_none_or(|v| v.len() <= 128 && v.iter().all(|name| name.len() <= 640)),
+            "E_LIMIT hidden parts"
+        );
+        let [l, w] = self.field;
+        ensure!(self.version == 1, "E_VERSION /version expected 1");
+        ensure!(
+            valid_id(&self.id)
+                && valid_id(&self.revision)
+                && !self.manual.is_empty()
+                && !self.variant.is_empty(),
+            "E_ID /id revision, manual and variant required"
+        );
+        ensure!(
+            (2.0..=50.).contains(&l)
+                && (2.0..=30.).contains(&w)
+                && self.cad_offset.iter().all(|v| v.abs() < 100.)
+                && self.cad_rotation.iter().all(|v| v.abs() < 7.),
+            "E_RANGE /field or CAD transform"
+        );
+        let inside = |[x, y, z]: V, r: f32| {
+            x >= r && x <= l - r && y >= r && y <= w - r && z >= r && z <= 10.
+        };
+        let mut ids = HashSet::new();
+        let stations = self.stations.as_deref().unwrap_or_default();
+        ensure!(stations.len() <= 128, "E_LIMIT /stations");
+        for (i, t) in stations.iter().enumerate() {
+            ensure!(
+                valid_id(&t.id)
+                    && ids.insert(&t.id)
+                    && t.side < 2
+                    && inside(t.center, 0.)
+                    && (0.01..=3.15).contains(&t.tolerance)
+                    && (0..=1000).contains(&t.points)
+                    && !t.phases.is_empty()
+                    && t.phases.len() <= 32
+                    && t.phases.iter().all(|id| self
+                        .phases
+                        .iter()
+                        .any(|p| p.id == *id && p.control != Control::Coast))
+                    && match t.kind {
+                        Task::Place => t.lift == 0.,
+                        Task::Climb => (0.05..=3.).contains(&t.lift),
+                    },
+                "E_STATION /stations/{i}"
+            );
+        }
+        for id in self
+            .blocks
+            .iter()
+            .map(|x| &x.id)
+            .chain(self.targets.iter().map(|x| &x.id))
+            .chain(self.robots.iter().map(|x| &x.id))
+            .chain(self.phases.iter().map(|x| &x.id))
+            .chain([&self.piece.id])
+        {
+            ensure!(
+                valid_id(id) && ids.insert(id),
+                "E_ID duplicate or invalid {id}"
+            );
+        }
+        ensure!(
+            (1..=128).contains(&self.coverage.len()),
+            "E_COVERAGE /coverage"
+        );
+        for (i, c) in self.coverage.iter().enumerate() {
+            ensure!(
+                !c.source.trim().is_empty()
+                    && !c.impact.trim().is_empty()
+                    && !(c.required && c.status == Status::Unsupported),
+                "E_COVERAGE /coverage/{i} {}",
+                c.source
+            )
+        }
+        ensure!(
+            (1..=32).contains(&self.phases.len()) && self.duration() <= 60000,
+            "E_PHASE /phases"
+        );
+        let mut closed = false;
+        for (i, p) in self.phases.iter().enumerate() {
+            ensure!(
+                p.ticks > 0
+                    && !(closed && (p.control == Control::Auto || p.count_entries))
+                    && !(p.count_entries && p.active != Active::Both),
+                "E_ORDER /phases/{i}"
+            );
+            closed |= !p.count_entries;
+        }
+        ensure!(
+            self.blocks.len() <= 512
+                && self.targets.len() <= 64
+                && (!self.targets.is_empty() || !stations.is_empty()),
+            "E_LIMIT /blocks or targets"
+        );
+        for (i, b) in self.blocks.iter().enumerate() {
+            ensure!(
+                inside(b.center, 0.)
+                    && b.size.iter().all(|s| (0.005..=50.).contains(s))
+                    && b.pitch.abs() <= 3.15,
+                "E_RANGE /blocks/{i}"
+            )
+        }
+        let p = &self.piece;
+        let r = p.radius;
+        ensure!(
+            (0.02..=0.5).contains(&r)
+                && (0.01..=20.).contains(&p.mass)
+                && (0.0..=1.).contains(&p.bounce)
+                && (0.0..=2.).contains(&p.friction)
+                && p.spawns.len() <= 1024,
+            "E_RANGE /piece"
+        );
+        for (i, t) in self.targets.iter().enumerate() {
+            ensure!(
+                t.side < 2
+                    && inside(t.center, t.radius)
+                    && t.approach.as_ref().is_none_or(|a| !a.is_empty()
+                        && a.len() <= 6
+                        && a.iter().all(|h| h.abs() < 7.))
+                    && t.radius >= r
+                    && (0..=1000).contains(&t.points)
+                    && t.return_velocity
+                        .is_none_or(|v| t.return_to.is_some() && v.iter().all(|x| x.abs() <= 10.))
+                    && t.return_to
+                        .is_none_or(|v| inside(v, r) && t.delay > 0 && t.delay <= 60000),
+                "E_RANGE /targets/{i}"
+            )
+        }
+        ensure!((1..=6).contains(&self.robots.len()), "E_LIMIT /robots");
+        for (i, a) in self.robots.iter().enumerate() {
+            if let Some(arm) = &a.arm {
+                ensure!(
+                    (0.1..=3.).contains(&arm.reach)
+                        && (0.1..=4.).contains(&arm.height)
+                        && (0.0..=3.).contains(&arm.lift)
+                        && (1..=6000).contains(&arm.ticks),
+                    "E_ARM /robots/{i}"
+                )
+            }
+            let q = &a.profile;
+            let [x, y, h] = a.start;
+            let radius = q.size[0].hypot(q.size[1]) / 2.;
+            ensure!(
+                a.side < 2
+                    && inside([x, y, 2.], radius)
+                    && h.abs() < 7.
+                    && q.size.iter().all(|s| (0.1..=2.).contains(s))
+                    && (1.0..=200.).contains(&q.mass)
+                    && (0.1..=12.).contains(&q.speed)
+                    && (0.1..=30.).contains(&q.accel)
+                    && (0.1..=20.).contains(&q.yaw_rate)
+                    && (0.1..=3.).contains(&q.grip)
+                    && (1..=64).contains(&q.capacity)
+                    && a.preload <= q.capacity
+                    && (0.0..=1.).contains(&q.intake)
+                    && (1..=6000).contains(&q.pickup_ticks)
+                    && (1..=6000).contains(&q.fire_ticks)
+                    && (0.1..=30.).contains(&q.launch)
+                    && (0.0..=1.571).contains(&q.elevation)
+                    && q.com.is_none_or(|v| v
+                        .iter()
+                        .enumerate()
+                        .all(|(i, x)| x.abs() < q.size[i] / 2.))
+                    && q.outlet.iter().all(|v| v.abs() <= 2.)
+                    && q.outlet[2] >= q.size[2] / 2. + r,
+                "E_PROFILE /robots/{i}"
+            );
+            let (pos, shape) = footprint(a);
+            for (other, object) in self.robots[..i]
+                .iter()
+                .map(footprint)
+                .chain(self.blocks.iter().map(obstacle))
+            {
+                ensure!(
+                    !intersection_test(&pos, &shape, &other, &object)
+                        .map_err(|_| anyhow::anyhow!("intersection"))?,
+                    "E_OVERLAP /robots/{i}"
+                );
+            }
+            ensure!(
+                a.route.len() <= 256
+                    && a.route.iter().all(|v| inside([v.x, v.y, 2.], radius)
+                        && v.heading.abs() < 7.
+                        && v.speed > 0.
+                        && v.speed <= q.speed
+                        && v.wait <= 6000),
+                "E_ROUTE /robots/{i}/route"
+            );
+        }
+        for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
+            ensure!(
+                inside([x, y, z], r)
+                    && p.spawns[..i].iter().all(|[a, b, c]| (x - a).powi(2)
+                        + (y - b).powi(2)
+                        + (z - c).powi(2)
+                        >= (2. * r - 0.0001).powi(2)),
+                "E_SPAWN /piece/spawns/{i}"
+            );
+            for (other, object) in self.blocks.iter().map(obstacle) {
+                ensure!(
+                    !intersection_test(
+                        &Isometry3::translation(x, y, z),
+                        &Ball::new(r),
+                        &other,
+                        &object
+                    )
+                    .map_err(|_| anyhow::anyhow!("intersection"))?,
+                    "E_OVERLAP /piece/spawns/{i} block"
+                );
+            }
+            for a in &self.robots {
+                let (s, c) = a.start[2].sin_cos();
+                let dx = x - a.start[0];
+                let dy = y - a.start[1];
+                ensure!(
+                    z >= a.profile.size[2] + r
+                        || (dx * c + dy * s).abs() + 0.00001 >= a.profile.size[0] / 2. + r
+                        || (dy * c - dx * s).abs() + 0.00001 >= a.profile.size[1] / 2. + r,
+                    "E_OVERLAP /piece/spawns/{i} robot {}",
+                    a.id
+                )
+            }
+        }
+        crate::rules::validate(self)
+    }
+    pub fn duration(&self) -> u32 {
+        self.phases
+            .iter()
+            .fold(0u32, |a, p| a.saturating_add(p.ticks))
+    }
+    pub fn check_tags(&self, tags: &Layout) -> Result<()> {
+        let [l, w] = self.field;
+        let mut ids = HashSet::new();
+        ensure!(
+            (tags.field.length - l).abs() < 0.002
+                && (tags.field.width - w).abs() < 0.002
+                && (1..=512).contains(&tags.tags.len()),
+            "E_LAYOUT /field"
+        );
+        for (i, t) in tags.tags.iter().enumerate() {
+            let p = &t.pose.translation;
+            let q = &t.pose.rotation.quaternion;
+            ensure!(
+                t.ID > 0
+                    && ids.insert(t.ID)
+                    && (-0.5..=l + 0.5).contains(&p.x)
+                    && (-0.5..=w + 0.5).contains(&p.y)
+                    && (0.0..=10.).contains(&p.z)
+                    && (q.W * q.W + q.X * q.X + q.Y * q.Y + q.Z * q.Z - 1.).abs() < 0.001,
+                "E_TAG /tags/{i} id, bounds or quaternion"
+            )
+        }
+        Ok(())
+    }
+}

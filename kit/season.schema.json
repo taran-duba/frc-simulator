@@ -1,0 +1,1022 @@
+{
+  "$defs": {
+    "Action": {
+      "enum": [
+        "Intake",
+        "Fire",
+        "Idle",
+        "Place",
+        "Climb"
+      ],
+      "type": "string"
+    },
+    "Active": {
+      "enum": [
+        "Both",
+        "Leader",
+        "Trailer",
+        "None"
+      ],
+      "type": "string"
+    },
+    "Arm": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "format": "float",
+          "type": "number"
+        },
+        "lift": {
+          "format": "float",
+          "type": "number"
+        },
+        "reach": {
+          "format": "float",
+          "type": "number"
+        },
+        "ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reach",
+        "height",
+        "lift",
+        "ticks"
+      ],
+      "type": "object"
+    },
+    "Block": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pitch": {
+          "format": "float",
+          "type": "number"
+        },
+        "size": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "center",
+        "size",
+        "pitch"
+      ],
+      "type": "object"
+    },
+    "Condition": {
+      "oneOf": [
+        {
+          "enum": [
+            "Always",
+            "Winning",
+            "Tied",
+            "Active"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Phase": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Phase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Objective": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Objective"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Side": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Side"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "HeldAtLeast": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "HeldAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "EntriesAtLeast": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "EntriesAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ScoreAtLeast": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ScoreAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "CounterAtLeast": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "CounterAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Inside": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "min": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Inside"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "All": {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "All"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Any": {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Not": {
+              "$ref": "#/$defs/Condition"
+            }
+          },
+          "required": [
+            "Not"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Control": {
+      "enum": [
+        "Auto",
+        "Drive",
+        "Coast"
+      ],
+      "type": "string"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "impact": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        }
+      },
+      "required": [
+        "source",
+        "status",
+        "impact",
+        "required"
+      ],
+      "type": "object"
+    },
+    "Drive": {
+      "enum": [
+        "Swerve",
+        "Differential"
+      ],
+      "type": "string"
+    },
+    "Effect": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Award": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Award"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Penalty": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Penalty"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OpponentAward": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "OpponentAward"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Add": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Add"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Set": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Set"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Rank": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Rank"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Phase": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "$ref": "#/$defs/Active"
+        },
+        "control": {
+          "$ref": "#/$defs/Control"
+        },
+        "count_entries": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ticks",
+        "control",
+        "active",
+        "count_entries"
+      ],
+      "type": "object"
+    },
+    "Piece": {
+      "additionalProperties": false,
+      "properties": {
+        "bounce": {
+          "format": "float",
+          "type": "number"
+        },
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "spawns": {
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "radius",
+        "mass",
+        "friction",
+        "bounce",
+        "spawns"
+      ],
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "accel": {
+          "format": "float",
+          "type": "number"
+        },
+        "capacity": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "com": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "drive": {
+          "$ref": "#/$defs/Drive"
+        },
+        "elevation": {
+          "format": "float",
+          "type": "number"
+        },
+        "fire_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "grip": {
+          "format": "float",
+          "type": "number"
+        },
+        "intake": {
+          "format": "float",
+          "type": "number"
+        },
+        "launch": {
+          "format": "float",
+          "type": "number"
+        },
+        "mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "outlet": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "pickup_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "speed": {
+          "format": "float",
+          "type": "number"
+        },
+        "yaw_rate": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "drive",
+        "size",
+        "mass",
+        "speed",
+        "accel",
+        "yaw_rate",
+        "grip",
+        "capacity",
+        "intake",
+        "pickup_ticks",
+        "outlet",
+        "launch",
+        "elevation",
+        "fire_ticks"
+      ],
+      "type": "object"
+    },
+    "Robot": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Arm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "preload": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "route": {
+          "items": {
+            "$ref": "#/$defs/Waypoint"
+          },
+          "type": "array"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "side",
+        "start",
+        "profile",
+        "preload",
+        "route"
+      ],
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "effects": {
+          "items": {
+            "$ref": "#/$defs/Effect"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "on": {
+          "$ref": "#/$defs/Trigger"
+        },
+        "source": {
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/Condition"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "on",
+        "when",
+        "effects"
+      ],
+      "type": "object"
+    },
+    "Station": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Task"
+        },
+        "lift": {
+          "format": "float",
+          "type": "number"
+        },
+        "phases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "points": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tolerance": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "side",
+        "kind",
+        "center",
+        "tolerance",
+        "lift",
+        "points",
+        "phases"
+      ],
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "Automatic",
+        "Approximate",
+        "Manual",
+        "Unsupported"
+      ],
+      "type": "string"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "approach": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "center": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "delay": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "points": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "return_to": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "return_velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "side",
+        "center",
+        "radius",
+        "points",
+        "delay"
+      ],
+      "type": "object"
+    },
+    "Task": {
+      "enum": [
+        "Place",
+        "Climb"
+      ],
+      "type": "string"
+    },
+    "Trigger": {
+      "enum": [
+        "PhaseStart",
+        "PhaseEnd",
+        "Pickup",
+        "Release",
+        "Entry",
+        "Placement",
+        "Climb",
+        "Finish"
+      ],
+      "type": "string"
+    },
+    "Waypoint": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "heading": {
+          "format": "float",
+          "type": "number"
+        },
+        "speed": {
+          "format": "float",
+          "type": "number"
+        },
+        "wait": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "heading",
+        "speed",
+        "wait",
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blocks": {
+      "items": {
+        "$ref": "#/$defs/Block"
+      },
+      "type": "array"
+    },
+    "cad_offset": {
+      "items": {
+        "format": "float",
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
+    "cad_rotation": {
+      "items": {
+        "format": "float",
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/Coverage"
+      },
+      "type": "array"
+    },
+    "field": {
+      "items": {
+        "format": "float",
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "hidden_parts": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "manual": {
+      "type": "string"
+    },
+    "phases": {
+      "items": {
+        "$ref": "#/$defs/Phase"
+      },
+      "type": "array"
+    },
+    "piece": {
+      "$ref": "#/$defs/Piece"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "robots": {
+      "items": {
+        "$ref": "#/$defs/Robot"
+      },
+      "type": "array"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "stations": {
+      "items": {
+        "$ref": "#/$defs/Station"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/Target"
+      },
+      "type": "array"
+    },
+    "variant": {
+      "type": "string"
+    },
+    "version": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "revision",
+    "manual",
+    "variant",
+    "field",
+    "cad_offset",
+    "cad_rotation",
+    "blocks",
+    "targets",
+    "phases",
+    "robots",
+    "piece",
+    "coverage"
+  ],
+  "title": "Season",
+  "type": "object"
+}

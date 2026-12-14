@@ -1,0 +1,364 @@
+use frc_sim::{model::*, package::*, sim::*};
+fn range() -> Season {
+    serde_json::from_str(include_str!("../seasons/range.json")).unwrap()
+}
+fn run(g: &mut Game, ticks: usize, cmd: Input) {
+    for _ in 0..ticks {
+        g.step(cmd);
+        assert!(g.conserved())
+    }
+}
+#[test]
+fn bot_cycle_is_repeatable() {
+    let mut a = Game::new(range(), 42, None).unwrap();
+    let mut b = Game::new(range(), 42, None).unwrap();
+    for g in [&mut a, &mut b] {
+        run(g, 1001, Input::default());
+        assert!(g.done());
+        assert_eq!(g.tick, 1000);
+        assert_eq!(g.snapshot().score, [3, 0]);
+        assert_eq!(
+            g.ledger.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(),
+            ["Pickup", "Release", "Entry basket"]
+        );
+        assert!(g.ledger.iter().all(|e| e.piece == Some(0)))
+    }
+    assert_eq!(a.ledger, b.ledger)
+}
+#[test]
+fn drive_limits() {
+    for drive in [Drive::Differential, Drive::Swerve] {
+        let mut s = range();
+        s.robots[0].profile.drive = drive;
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        let cmd = Input {
+            y: 1.,
+            ..Default::default()
+        };
+        run(&mut g, 10, cmd);
+        assert!(g.snapshot().robots[0].pose.vel[1] <= 0.61);
+        run(&mut g, 50, cmd);
+        let y = g.snapshot().robots[0].pose.pos[1];
+        if drive == Drive::Differential {
+            assert!((y - 2.5).abs() < 0.01)
+        } else {
+            assert!(y > 3.)
+        }
+    }
+}
+#[test]
+fn descending_only() {
+    let t = &range().targets[0];
+    let a = [7., 2.5, 2.];
+    let b = [7., 2.5, 0.];
+    assert!(crossed(a, b, t));
+    assert!(!crossed(b, a, t));
+    assert!(!crossed(b, b, t));
+    assert!(!crossed([9., 2.5, 2.], b, t))
+}
+fn phase(id: &str, n: u32, active: Active) -> Phase {
+    Phase {
+        id: id.into(),
+        ticks: n,
+        control: Control::Coast,
+        active,
+        count_entries: false,
+    }
+}
+#[test]
+fn count_precedes_shift_and_corrections_are_separate() {
+    let mut s = range();
+    s.piece.spawns = vec![[7., 2.5, 1.1]];
+    s.phases = vec![
+        Phase {
+            count_entries: true,
+            ..phase("count", 100, Active::Both)
+        },
+        phase("off", 50, Active::Trailer),
+        phase("on", 50, Active::Leader),
+    ];
+    let mut g = Game::new(s, 1, None).unwrap();
+    g.adjust(1, 9, "review").unwrap();
+    run(&mut g, 99, Input::default());
+    assert_eq!(g.active(), [true, true]);
+    g.step(Input::default());
+    assert_eq!(g.active(), [false, true]);
+    run(&mut g, 50, Input::default());
+    assert_eq!(g.active(), [true, false]);
+    assert_eq!(g.snapshot().score, [3, 9]);
+    assert_eq!(g.snapshot().entries, [1, 0]);
+}
+#[test]
+fn tie_and_inactive_return() {
+    let mut s = range();
+    s.piece.spawns = vec![[7., 2.5, 1.1]];
+    s.targets[0].return_to = Some([5., 3., 0.5]);
+    s.targets[0].delay = 20;
+    s.phases = vec![phase("tie", 50, Active::Leader)];
+    let mut g = Game::new(s.clone(), 1, None).unwrap();
+    assert_ne!(g.active(), Game::new(s, 2, None).unwrap().active());
+    run(&mut g, 50, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    assert_eq!(g.ledger.len(), 2);
+    assert_eq!(g.ledger[1].kind, "Return");
+    assert_eq!(g.ledger[1].tick, g.ledger[0].tick + 20)
+}
+#[test]
+fn auto_meets_wall_then_hands_off() {
+    let mut s = range();
+    s.robots[0].start = [1., 1., 0.];
+    s.robots[0].route.push(Waypoint {
+        x: 7.,
+        y: 1.,
+        heading: 0.,
+        speed: 3.,
+        wait: 0,
+        action: Action::Idle,
+    });
+    s.phases.insert(
+        0,
+        Phase {
+            control: Control::Auto,
+            ..phase("auto", 300, Active::Both)
+        },
+    );
+    let mut g = Game::new(s, 1, Some(0)).unwrap();
+    run(&mut g, 300, Input::default());
+    let x = g.snapshot().robots[0].pose.pos[0];
+    assert!((4.0..4.6).contains(&x));
+    run(
+        &mut g,
+        100,
+        Input {
+            x: -1.,
+            ..Default::default()
+        },
+    );
+    assert!(g.snapshot().robots[0].pose.pos[0] < x - 1.);
+}
+#[test]
+fn removed_piece_contact_with_second_robot() {
+    let mut s = range();
+    let mut other = s.robots[0].clone();
+    other.id = "B2".into();
+    other.start = [3.065, 2.5, std::f32::consts::PI];
+    s.robots[0].start = [2.135, 2.5, 0.];
+    s.robots.push(other);
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        100,
+        Input {
+            intake: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(g.ledger.iter().filter(|e| e.kind == "Pickup").count(), 1);
+    assert_eq!(g.ledger[0].robot, Some(0))
+}
+#[test]
+fn malformed_data() {
+    for (from, to) in [
+        ("Swerve", "Hover"),
+        ("Drive", "Script"),
+        ("Both", "Always"),
+        ("range", "../bad"),
+    ] {
+        let r = include_str!("../seasons/range.json").replace(from, to);
+        assert!(serde_json::from_str::<Season>(&r).map_or(true, |s| s.validate().is_err()))
+    }
+    let mut s = range();
+    s.version = 2;
+    assert!(s.validate().is_err());
+    s = range();
+    s.piece.spawns.push(s.piece.spawns[0]);
+    assert!(s.validate().is_err());
+    s = range();
+    s.robots[0].profile.mass = 0.;
+    assert!(s.validate().is_err());
+    s = range();
+    s.coverage[0].status = Status::Unsupported;
+    assert!(s.validate().is_err())
+}
+#[test]
+fn tags_and_storage() {
+    let mut l = Layout {
+        field: Dimensions {
+            length: 10.,
+            width: 5.,
+        },
+        tags: vec![Tag {
+            ID: 1,
+            pose: Pose {
+                translation: Translation {
+                    x: 1.,
+                    y: 2.,
+                    z: 0.5,
+                },
+                rotation: Rotation {
+                    quaternion: Quaternion {
+                        W: 1.,
+                        X: 0.,
+                        Y: 0.,
+                        Z: 0.,
+                    },
+                },
+            },
+        }],
+    };
+    let s = range();
+    s.check_tags(&l).unwrap();
+    l.tags.push(l.tags[0].clone());
+    assert!(s.check_tags(&l).is_err());
+    l.tags.pop();
+    l.tags[0].pose.rotation.quaternion.W = 2.;
+    assert!(s.check_tags(&l).is_err());
+    let tmp = tempfile::tempdir().unwrap();
+    let f = tmp.path().join("test é.json");
+    save(&f, &s).unwrap();
+    let a: Season = load(&f).unwrap();
+    assert_eq!(a.id, s.id);
+    assert!(read(&f, 5).is_err());
+    #[cfg(unix)]
+    {
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&f, &link).unwrap();
+        assert!(read(&link, LIMIT).is_err());
+    }
+}
+
+fn station_fixture(kind: Task) -> Season {
+    let mut s = range();
+    s.robots[0].arm = Some(Arm {
+        reach: 0.8,
+        height: 1.5,
+        lift: 0.7,
+        ticks: 60,
+    });
+    s.stations = Some(vec![Station {
+        id: "slot".into(),
+        kind,
+        side: 0,
+        center: [1.5, 2.5, 0.8],
+        tolerance: 0.4,
+        lift: if kind == Task::Place { 0. } else { 0.45 },
+        points: 9,
+        phases: vec!["practice".into()],
+    }]);
+    s
+}
+#[test]
+fn placement_uses_time_and_single_slot() {
+    let mut s = station_fixture(Task::Place);
+    s.robots[0].preload = 2;
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    let cmd = Input {
+        place: true,
+        ..Default::default()
+    };
+    run(&mut g, 55, cmd);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    run(&mut g, 200, cmd);
+    let snap = g.snapshot();
+    assert_eq!(snap.score, [9, 0]);
+    assert_eq!(snap.robots[0].inventory.len(), 1);
+    assert_eq!(snap.pieces[1], Some([1.5, 2.5, 0.8]));
+}
+#[test]
+fn climb_requires_physical_lift_and_reach() {
+    let mut s = station_fixture(Task::Climb);
+    let cmd = Input {
+        climb: true,
+        ..Default::default()
+    };
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 30, cmd);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    run(&mut g, 180, cmd);
+    assert_eq!(g.snapshot().score, [9, 0]);
+    assert!(g.snapshot().robots[0].pose.pos[2] > 0.63);
+    s.robots[0].arm.as_mut().unwrap().reach = 0.25;
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, 150, cmd);
+    assert_eq!(g.snapshot().score, [0, 0])
+}
+#[test]
+fn bounded_data_rules_and_audit() {
+    let mut s = range();
+    s.rules=Some(serde_json::from_value(serde_json::json!([
+ {"id":"pickup","source":"Exercise 1","on":"Pickup","when":{"All":[{"HeldAtLeast":1},{"Phase":"practice"}]},"effects":[{"Set":{"key":"loaded","value":1}}]},
+ {"id":"credit","source":"Exercise 1","on":"Entry","when":{"All":["Active",{"Objective":"basket"},{"CounterAtLeast":{"key":"loaded","value":1}}]},"effects":[{"OpponentAward":5}]},
+ {"id":"bonus","source":"Exercise 1","on":"Finish","when":"Winning","effects":[{"Rank":3}]}
+ ])).unwrap());
+    let mut game = Game::new(s.clone(), 42, None).unwrap();
+    run(&mut game, 1000, Input::default());
+    assert_eq!(game.snapshot().score, [3, 5]);
+    assert_eq!(game.snapshot().rules[1].ranking, 3);
+    assert!(game.ledger.iter().any(|e| e.kind.contains("credit")));
+    s.rules.as_mut().unwrap()[0].source = "missing".into();
+    assert!(s.validate().is_err());
+    assert!(serde_json::from_str::<frc_sim::rules::Effect>(r#"{"Exec":"untrusted"}"#).is_err())
+}
+#[test]
+fn actual_ramp_and_clearance() {
+    for (z, limit) in [(0.45, true), (0.75, false)] {
+        let mut s = range();
+        s.piece.spawns.clear();
+        s.robots[0].profile.size[2] = z;
+        s.robots[0].profile.outlet[2] = 0.55;
+        s.blocks = vec![Block {
+            id: "bridge".into(),
+            center: [3., 2.5, 0.8],
+            size: [0.2, 2., 0.46],
+            pitch: 0.,
+        }];
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        run(
+            &mut g,
+            165,
+            Input {
+                x: 1.,
+                ..Default::default()
+            },
+        );
+        assert_eq!(g.snapshot().robots[0].pose.pos[0] > 3.5, limit)
+    }
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.blocks = vec![];
+    for sign in [-1., 1.] {
+        s.blocks.push(Block {
+            id: if sign < 0. {
+                "up".into()
+            } else {
+                "down".into()
+            },
+            center: [3. + sign * 0.28, 2.5, 0.07],
+            size: [0.585, 1.854, 0.032],
+            pitch: sign * std::f32::consts::PI / 12.,
+        })
+    }
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    let mut high = 0f32;
+    for _ in 0..230 {
+        g.step(Input {
+            x: 1.,
+            ..Default::default()
+        });
+        high = high.max(g.snapshot().robots[0].pose.pos[2])
+    }
+    assert!(high > 0.35);
+    assert!(g.snapshot().robots[0].pose.pos[0] > 4.);
+}
+#[test]
+fn sandbox_obstruction_and_time() {
+    let mut g = Game::new(range(), 42, Some(0)).unwrap();
+    assert!(g.spawn([4., 3., 1.]).is_err());
+    g.sandbox().unwrap();
+    assert!(g.spawn([1., 2.5, 0.2]).is_err());
+    assert!(g.spawn([5., 1., 0.2]).is_err());
+    g.spawn([4., 3., 1.]).unwrap();
+    run(&mut g, 1200, Input::default());
+    assert_eq!(g.snapshot().pieces.len(), 2);
+    assert!(!g.done())
+}

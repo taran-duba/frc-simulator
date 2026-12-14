@@ -1,0 +1,439 @@
+import { DisplayFrames } from "./interpolate";
+import { useEffect, useRef, useState } from "react";
+import * as T from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { invoke } from "@tauri-apps/api/core";
+import { scene, inverse, type XYZ } from "./geometry";
+import type { Frame, Info, Waypoint } from "./types";
+type Props = {
+  info: Info;
+  f: Frame;
+  selected: number;
+  tags: boolean;
+  zones: boolean;
+  blocks: boolean;
+  cad: boolean;
+  route: Waypoint[];
+  move?: (i: number, x: number, y: number) => void;
+  add?: (x: number, y: number) => void;
+  onError: (s: string) => void;
+};
+const colors = ["#509bff", "#fa656b"];
+export function Plan({
+  info,
+  f,
+  selected,
+  tags,
+  zones,
+  blocks,
+  route,
+  add,
+  move,
+}: Props) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const frames = useRef(new DisplayFrames());
+  const [zoom, set] = useState(1),
+    [offset, pan] = useState([0, 0]);
+  const moving = useRef(-1);
+  const drag = useRef([0, 0, 0, 0]);
+  const s = info.project.season,
+    [l, w] = s.field;
+  const view = () => {
+    const a = ref.current!,
+      scale =
+        Math.min((a.clientWidth - 44) / l, (a.clientHeight - 44) / w) * zoom;
+    return {
+      scale,
+      x: (a.clientWidth - l * scale) / 2 + offset[0],
+      y: (a.clientHeight + w * scale) / 2 + offset[1],
+    };
+  };
+  useEffect(() => {
+    const a = ref.current!,
+      ctx = a.getContext("2d")!;
+    frames.current.push(f);
+    function draw() {
+      const snap = frames.current.sample();
+      const { scale, x, y } = view(),
+        d = devicePixelRatio;
+      if (a.width !== a.clientWidth * d || a.height !== a.clientHeight * d) {
+        a.width = a.clientWidth * d;
+        a.height = a.clientHeight * d;
+      }
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, a.width, a.height);
+      ctx.setTransform(d * scale, 0, 0, -d * scale, d * x, d * y);
+      const label = (v: string, x: number, y: number, color = "white") => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1 / scale, -1 / scale);
+        ctx.font = "bold 11px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillStyle = color;
+        ctx.fillText(v, 0, 4);
+        ctx.restore();
+      };
+      const circle = (
+        [x, y]: number[],
+        r: number,
+        color: string,
+        stroke = false,
+      ) => {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 7);
+        ctx.fillStyle = color;
+        ctx.fill();
+        if (stroke) {
+          ctx.strokeStyle = color.slice(0, 7);
+          ctx.stroke();
+        }
+      };
+      ctx.fillStyle = "#24333e";
+      ctx.fillRect(0, 0, l, w);
+      ctx.lineWidth = 1 / scale;
+      ctx.strokeStyle = "#334551";
+      for (let i = 1; i < l; i++) ctx.strokeRect(i, 0, 0, w);
+      for (let i = 1; i < w; i++) ctx.strokeRect(0, i, l, 0);
+      ctx.strokeStyle = "#8298a6";
+      ctx.strokeRect(0, 0, l, w);
+      if (blocks)
+        for (const b of s.blocks) {
+          ctx.fillStyle = "#536473";
+          ctx.fillRect(
+            b.center[0] - b.size[0] / 2,
+            b.center[1] - b.size[1] / 2,
+            b.size[0],
+            b.size[1],
+          );
+        }
+      if (zones)
+        for (const t of s.targets) {
+          circle(
+            t.center,
+            t.radius,
+            (f.snap.active[t.side] ? colors[t.side] : "#999999") + "66",
+            true,
+          );
+          label(t.id, t.center[0], t.center[1]);
+        }
+      if (zones)
+        for (const t of s.stations ?? []) {
+          circle(t.center, 0.13, colors[t.side]);
+          if (t.phases.includes(s.phases[f.snap.phase].id))
+            label(t.kind, t.center[0], t.center[1] + 0.3);
+        }
+      for (const p of snap.pieces)
+        if (p) {
+          circle(p, s.piece.radius, "#ffbe4b");
+          if (p[2] > 0.22)
+            circle(p, s.piece.radius + p[2] * 0.035, "#ffbe4b33", true);
+        }
+      if (tags)
+        for (const tag of info.tags?.tags ?? []) {
+          const { x, y } = tag.pose.translation,
+            { W, X, Y, Z } = tag.pose.rotation.quaternion;
+          const h = Math.atan2(2 * (W * Z + X * Y), 1 - 2 * (Y * Y + Z * Z));
+          ctx.strokeStyle = "#7ef5d6";
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 0.22 * Math.cos(h), y + 0.22 * Math.sin(h));
+          ctx.stroke();
+          label(String(tag.ID), x, y, "#7ef5d6");
+        }
+      snap.robots.forEach(({ pose }, i) => {
+        const r = s.robots[i],
+          [a, b] = r.profile.size,
+          [x, y] = pose.pos;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(pose.heading);
+        ctx.fillStyle = colors[r.side];
+        ctx.fillRect(-a / 2, -b / 2, a, b);
+        ctx.fillStyle = "#0f1b25";
+        ctx.fillRect(-a * 0.39, -b * 0.39, a * 0.78, b * 0.78);
+        ctx.fillStyle = "white";
+        ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
+        if (i === selected) {
+          ctx.strokeStyle = "white";
+          ctx.strokeRect(-a / 2 - 0.06, -b / 2 - 0.06, a + 0.12, b + 0.12);
+        }
+        ctx.restore();
+        label(r.id, x, y);
+      });
+      const start = s.robots[selected].start;
+      ctx.beginPath();
+      ctx.moveTo(start[0], start[1]);
+      for (const v of route) ctx.lineTo(v.x, v.y);
+      ctx.strokeStyle = "#74ebcc";
+      ctx.stroke();
+      route.forEach(({ x, y }, i) => {
+        circle([x, y], 0.14, "#75edd1");
+        label(String(i + 1), x, y, "#101d22");
+      });
+    }
+    let id = 0;
+    function animate() {
+      draw();
+      if (f.running) id = requestAnimationFrame(animate);
+    }
+    animate();
+    const obs = f.running ? null : new ResizeObserver(draw);
+    obs?.observe(a);
+    return () => {
+      cancelAnimationFrame(id);
+      obs?.disconnect();
+    };
+  });
+  return (
+    <canvas
+      ref={ref}
+      onWheel={(e) =>
+        set((v) => Math.max(0.6, Math.min(6, v * Math.exp(-e.deltaY * 0.002))))
+      }
+      onPointerDown={(e) => {
+        const { scale, x, y } = view();
+        moving.current = move
+          ? route.findIndex(
+              (w) =>
+                Math.hypot(
+                  w.x * scale + x - e.nativeEvent.offsetX,
+                  y - w.y * scale - e.nativeEvent.offsetY,
+                ) < 13,
+            )
+          : -1;
+        drag.current = [e.clientX, e.clientY, ...offset];
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons && move && moving.current >= 0) {
+          const { scale, x, y } = view();
+          const a = (e.nativeEvent.offsetX - x) / scale,
+            b = (y - e.nativeEvent.offsetY) / scale;
+          if (a >= 0 && a <= l && b >= 0 && b <= w)
+            move(moving.current, +a.toFixed(3), +b.toFixed(3));
+          return;
+        }
+        if (e.buttons) {
+          const [x, y, a, b] = drag.current;
+          pan([a + e.clientX - x, b + e.clientY - y]);
+        }
+      }}
+      onPointerUp={(e) => {
+        if (
+          moving.current >= 0 ||
+          !add ||
+          Math.hypot(e.clientX - drag.current[0], e.clientY - drag.current[1]) >
+            4
+        )
+          return;
+        const { scale, x, y } = view();
+        const [a, b] = inverse(
+          [e.nativeEvent.offsetX - x, e.nativeEvent.offsetY - y + w * scale],
+          w,
+          scale,
+        );
+        if (a >= 0 && a <= l && b >= 0 && b <= w)
+          add(+a.toFixed(3), +b.toFixed(3));
+      }}
+    />
+  );
+}
+export function Perspective(props: Props) {
+  const host = useRef<HTMLDivElement>(null),
+    latest = useRef(props);
+  latest.current = props;
+  const { info, cad, tags, zones, blocks } = props;
+  useEffect(() => {
+    const div = host.current!,
+      s = info.project.season,
+      [l, w] = s.field;
+    const renderer = new T.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true,
+    });
+    renderer.debug.onShaderError = (gl, program, vs, fs) =>
+      props.onError(
+        [
+          gl.getProgramInfoLog(program),
+          gl.getShaderInfoLog(vs),
+          gl.getShaderInfoLog(fs),
+        ].join(" "),
+      );
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    div.append(renderer.domElement);
+    const world = new T.Scene();
+    world.background = new T.Color("#101920");
+    const cam = new T.PerspectiveCamera(42, 1, 0.02, 200);
+    cam.position.set(l * 0.55, l * 0.72, l * 0.56);
+    const ctl = new OrbitControls(cam, renderer.domElement);
+    ctl.target.set(...scene([l / 2, w / 2, 0]));
+    ctl.update();
+    const root = new T.Group();
+    root.rotation.x = -Math.PI / 2;
+    world.add(root);
+    const lamp = new T.DirectionalLight("#fff6de", 2);
+    lamp.position.set(3, 10, 6);
+    world.add(lamp, new T.HemisphereLight("#ffffff", "#7799aa", 1.7));
+    const object = (
+      geom: T.BufferGeometry,
+      color: string,
+      at: XYZ,
+      parent: T.Object3D = root,
+    ) => {
+      const m = new T.Mesh(geom, new T.MeshStandardMaterial({ color }));
+      m.position.set(...at);
+      parent.add(m);
+      return m;
+    };
+    const box = (size: XYZ, c: string, at: XYZ, parent?: T.Object3D) =>
+      object(new T.BoxGeometry(...size), c, at, parent);
+    box([l, w, 0.06], "#283946", [l / 2, w / 2, -0.033]);
+    if (blocks)
+      for (const b of s.blocks)
+        box(b.size, "#65737d", b.center).rotation.y = b.pitch;
+    if (zones)
+      for (const t of s.stations ?? [])
+        object(
+          new T.TorusGeometry(0.12, 0.02, 8, 24),
+          colors[t.side],
+          t.center,
+        );
+    const rims = zones
+      ? s.targets.map((t) =>
+          object(
+            new T.TorusGeometry(t.radius, 0.035, 8, 48),
+            colors[t.side],
+            t.center,
+          ),
+        )
+      : [];
+    if (tags)
+      for (const tag of info.tags?.tags ?? []) {
+        const { x, y, z } = tag.pose.translation,
+          { X, Y, Z, W } = tag.pose.rotation.quaternion;
+        const g = new T.Group();
+        root.add(g);
+        g.position.set(x, y, z);
+        g.quaternion.set(X, Y, Z, W);
+        box([0.02, 0.206, 0.206], "#74ffdb", [0, 0, 0], g);
+        box([0.2, 0.025, 0.025], "white", [0.1, 0, 0], g);
+        const c = document.createElement("canvas");
+        c.width = c.height = 96;
+        const ctx = c.getContext("2d")!;
+        ctx.fillStyle = "#102030";
+        ctx.fillRect(0, 0, 96, 96);
+        ctx.fillStyle = "#74ffdb";
+        ctx.font = "bold 66px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText(String(tag.ID), 48, 72);
+        const sprite = new T.Sprite(
+          new T.SpriteMaterial({ map: new T.CanvasTexture(c) }),
+        );
+        sprite.scale.setScalar(0.26);
+        sprite.position.z = 0.25;
+        g.add(sprite);
+      }
+    const robots = s.robots.map((r) => {
+      const g = new T.Group();
+      root.add(g);
+      const [a, b, c] = r.profile.size;
+      box([a, b, c], colors[r.side], [0, 0, 0], g);
+      box([a * 0.88, b * 0.88, 0.03], "#1b2734", [0, 0, c / 2], g);
+      box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
+      const ring = object(
+        new T.TorusGeometry(a * 0.8, 0.015, 6, 40),
+        "#8efad5",
+        [0, 0, 0.01 - c / 2],
+        g,
+      );
+      return { g, ring };
+    });
+    const balls = new T.InstancedMesh(
+      new T.SphereGeometry(s.piece.radius, 12, 8),
+      new T.MeshStandardMaterial({ color: "#ffbc39" }),
+      1500,
+    );
+    balls.frustumCulled = false;
+    root.add(balls);
+    let disposed = false;
+    if (cad)
+      Promise.all(
+        [false, true].map((indices) =>
+          invoke<ArrayBuffer>("mesh", { indices }),
+        ),
+      )
+        .then(([v, i]) => {
+          if (disposed) return;
+          const geo = new T.BufferGeometry();
+          geo.setAttribute(
+            "position",
+            new T.BufferAttribute(new Float32Array(v), 3),
+          );
+          geo.setIndex(new T.BufferAttribute(new Uint32Array(i), 1));
+          const m = object(geo, "#7c8997", s.cad_offset);
+          m.material.flatShading = true;
+          m.material.side = T.DoubleSide;
+          m.rotation.set(...s.cad_rotation);
+          dirty = true;
+        })
+        .catch((e) => props.onError(String(e)));
+    const resize = new ResizeObserver(() => {
+      renderer.setSize(div.clientWidth, div.clientHeight);
+      cam.aspect = div.clientWidth / Math.max(1, div.clientHeight);
+      cam.updateProjectionMatrix();
+      dirty = true;
+    });
+    resize.observe(div);
+    const matrix = new T.Matrix4();
+    let dirty = true;
+    ctl.addEventListener("change", () => (dirty = true));
+    let previous: Props | undefined;
+    const frames = new DisplayFrames();
+    renderer.setAnimationLoop(() => {
+      const p = latest.current;
+      if (!dirty && previous === p && !p.f.running) return;
+      dirty = false;
+      previous = p;
+      frames.push(p.f);
+      const snap = frames.sample();
+      robots.forEach(({ g, ring }, i) => {
+        const { pose } = snap.robots[i];
+        g.position.set(...pose.pos);
+        g.quaternion.set(...pose.rotation);
+        ring.visible = i === p.selected;
+      });
+      rims.forEach((r, i) => {
+        const side = s.targets[i].side;
+        r.material.color.set(snap.active[side] ? colors[side] : "#777777");
+      });
+      let n = 0;
+      for (const pos of snap.pieces)
+        if (pos) balls.setMatrixAt(n++, matrix.makeTranslation(...pos));
+      balls.count = n;
+      balls.instanceMatrix.needsUpdate = true;
+      try {
+        renderer.render(world, cam);
+      } catch (e) {
+        renderer.setAnimationLoop(null);
+        props.onError(String(e));
+      }
+    });
+    return () => {
+      disposed = true;
+      resize.disconnect();
+      renderer.setAnimationLoop(null);
+      ctl.dispose();
+      world.traverse((m) => {
+        if (m instanceof T.Mesh || m instanceof T.Sprite) {
+          m.geometry.dispose();
+          m.material.map?.dispose();
+          m.material.dispose();
+        }
+      });
+      balls.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, [info, cad, tags, zones, blocks]);
+  return <div className="viewport" ref={host} />;
+}

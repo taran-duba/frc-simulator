@@ -1,0 +1,888 @@
+import { useState, useRef, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
+import { axis } from "./geometry";
+import { Plan, Perspective } from "./Field";
+import type { Frame, Info, Entry, Project, Waypoint } from "./types";
+import "./style.css";
+const call = <T,>(op: string, data: unknown = null) =>
+  invoke<T>("command", { op, data });
+const tabs = ["Overview", "Season", "Robots", "Autos", "Simulator", "Results"];
+const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+function App() {
+  const [info, setInfo] = useState<Info>(),
+    [frame, setFrame] = useState<Frame>(),
+    [error, fail] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [page, go] = useState("Simulator"),
+    [slot, select] = useState(0),
+    [three, setThree] = useState(false),
+    [reset, home] = useState(0);
+  const [tags, tag] = useState(true),
+    [blocks, block] = useState(true),
+    [zones, zone] = useState(true),
+    [cad, mesh] = useState(false);
+  const [raw, edit] = useState(""),
+    [route, path] = useState<Waypoint[]>([]),
+    [events, log] = useState<Entry[]>([]);
+  const [delta, points] = useState(1),
+    [reason, note] = useState(""),
+    [side, team] = useState(0);
+  const epoch = useRef(0);
+  function report(e: unknown) {
+    fail(String(e));
+  }
+  function init(v: Info) {
+    epoch.current = v.epoch;
+    setInfo(v);
+    select(0);
+    edit(pretty(v.project.season));
+    path(v.project.season.robots[0].route);
+    log([]);
+    mesh(false);
+  }
+  async function op(name: string, data: unknown = null) {
+    try {
+      fail("");
+      const v = await call<Info>(name, data);
+      if (v?.project) init(v);
+      if (name === "save") {
+        setInfo(await call<Info>("info"));
+        fail("Project saved locally");
+      }
+      if (name === "export") fail("Results exported");
+      if (name.startsWith("write_")) fail("Saved locally");
+    } catch (e) {
+      report(e);
+    }
+  }
+  useEffect(() => {
+    void op("info");
+    let alive = true,
+      focused = true;
+    const keys = new Set<string>();
+    const down = (e: KeyboardEvent) => {
+      if (
+        !e.repeat &&
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement
+        )
+      )
+        keys.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => keys.delete(e.code);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.onblur = () => {
+      keys.clear();
+      focused = false;
+    };
+    window.onfocus = () => (focused = true);
+    const k = (v: string) => +keys.has("Key" + v);
+    async function poll() {
+      const g = focused ? navigator.getGamepads?.()[0] : null;
+      const input = {
+        x: k("D") - k("A") || axis(g?.axes[0] ?? 0),
+        y: k("W") - k("S") || -axis(g?.axes[1] ?? 0),
+        turn: k("Q") - k("E") || -axis(g?.axes[2] ?? 0),
+        intake: !!(k("I") || g?.buttons[0]?.pressed),
+        climb: !!(k("C") || g?.buttons[3]?.pressed),
+        place: !!(k("P") || g?.buttons[2]?.pressed),
+        fire: !!(k("F") || g?.buttons[1]?.pressed),
+      };
+      try {
+        const v = await invoke<Frame>("frame", { epoch: epoch.current, input });
+        if (alive && v.epoch === epoch.current)
+          setFrame((old) =>
+            old &&
+            old.epoch === v.epoch &&
+            !v.running &&
+            !old.running &&
+            old.snap.tick === v.snap.tick &&
+            old.speed === v.speed &&
+            old.snap.events === v.snap.events
+              ? old
+              : v,
+          );
+      } catch (e) {
+        report(e);
+      }
+      if (alive) setTimeout(poll, 38);
+    }
+    void poll();
+    return () => {
+      alive = false;
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+  useEffect(() => {
+    let current = true;
+    if (page === "Results")
+      call<Entry[]>("events")
+        .then((v) => {
+          if (current) log(v);
+        })
+        .catch(report);
+    return () => {
+      current = false;
+    };
+  }, [page, frame?.snap.events, info?.epoch]);
+  if (!info || !frame || frame.epoch !== info.epoch)
+    return <p>{error || "Connecting to simulation…"}</p>;
+  const p = info.project,
+    s = p.season,
+    f = frame.snap,
+    r = s.robots[slot],
+    body = f.robots[slot],
+    locked = frame.running || busy;
+  function apply(changes: Partial<Project>) {
+    void op("apply", { ...p, ...changes });
+  }
+  function changeRobot(patch: object) {
+    apply({
+      season: {
+        ...s,
+        robots: s.robots.map((a, i) => (i === slot ? { ...a, ...patch } : a)),
+      },
+    });
+  }
+  async function ingest(folder: boolean) {
+    setBusy(true);
+    fail("");
+    try {
+      const name = await invoke<string>("ingest", { folder });
+      await op("open", name);
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const view = {
+    info,
+    f: frame,
+    selected: slot,
+    tags,
+    blocks,
+    zones,
+    cad,
+    route: page === "Autos" ? route : r.route,
+    onError: report,
+    move:
+      page === "Autos" && !locked
+        ? (i: number, x: number, y: number) =>
+            path(route.map((w, j) => (j === i ? { ...w, x, y } : w)))
+        : undefined,
+    add:
+      page === "Autos" && !locked
+        ? (x: number, y: number) =>
+            path([
+              ...route,
+              {
+                x,
+                y,
+                heading: 0,
+                speed: Math.min(2, r.profile.speed),
+                action: "Idle",
+                wait: 0,
+              },
+            ])
+        : undefined,
+  };
+  const robotSelect = (
+    <select
+      value={slot}
+      onChange={(e) => {
+        const i = +e.target.value;
+        select(i);
+        path(s.robots[i].route);
+      }}
+    >
+      {s.robots.map((a, i) => (
+        <option value={i} key={i}>
+          {a.id} · {a.profile.drive}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <main>
+      <nav>
+        <h2>◩ Fieldlab</h2>
+        <small>FRC SIMULATOR</small>
+        {tabs.map((t) => (
+          <button
+            key={t}
+            className={page === t ? "on" : ""}
+            onClick={() => {
+              go(t);
+              if (t === "Autos") setThree(false);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+        <footer>
+          LOCAL DRAFT
+          <br />
+          {s.id} / {s.revision}
+        </footer>
+      </nav>
+      <section>
+        <header>
+          <h1>{page}</h1>
+          <span className="badge">
+            {p.package ? "Imported draft" : "Synthetic exercise"}
+          </span>
+          <div className="grow" />
+          <button disabled={busy} onClick={() => op("save")}>
+            Save project
+          </button>
+        </header>
+        {f.fault && <div className="alert">{f.fault}</div>}
+        {error && (
+          <div className="alert" onClick={() => fail("")}>
+            {error} ×
+          </div>
+        )}
+        <div className="score">
+          <b>BLUE {f.score[0]}</b>
+          <div>
+            {p.sandbox
+              ? "SANDBOX"
+              : f.done
+                ? "FINAL"
+                : s.phases[f.phase].id.toUpperCase()}{" "}
+            · {((p.sandbox ? f.tick : f.remaining) / 100).toFixed(2)} s
+          </div>
+          <b>RED {f.score[1]}</b>
+        </div>
+        <div className="row">
+          <button
+            className={!three ? "on" : ""}
+            onClick={() => setThree(false)}
+          >
+            2D
+          </button>
+          <button className={three ? "on" : ""} onClick={() => setThree(true)}>
+            3D
+          </button>
+          <button onClick={() => home(reset + 1)}>Recenter</button>
+          <div className="grow" />
+          <label>
+            <input
+              type="checkbox"
+              checked={blocks}
+              onChange={() => block(!blocks)}
+            />
+            Colliders
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={zones}
+              onChange={() => zone(!zones)}
+            />
+            Goals
+          </label>
+          {info.tags && (
+            <label>
+              <input
+                type="checkbox"
+                checked={tags}
+                onChange={() => tag(!tags)}
+              />
+              Tags
+            </label>
+          )}
+          {p.package && three && (
+            <label>
+              <input
+                type="checkbox"
+                checked={cad}
+                onChange={() => mesh(!cad)}
+              />
+              STEP
+            </label>
+          )}
+        </div>
+        <div className="stage">
+          {three ? (
+            <Perspective key={info.epoch + "-" + reset} {...view} />
+          ) : (
+            <Plan key={info.epoch + "-" + reset} {...view} />
+          )}
+        </div>
+        <div className="row">
+          <button
+            className="primary"
+            disabled={busy || f.done}
+            onClick={() => op(frame.running ? "pause" : "run")}
+          >
+            {frame.running ? "Pause" : "Run"}
+          </button>
+          <button disabled={locked || f.done} onClick={() => op("step")}>
+            Step
+          </button>
+          <button disabled={locked} onClick={() => op("reset")}>
+            Reset
+          </button>
+          <select
+            value={frame.speed}
+            onChange={(e) => op("speed", +e.target.value)}
+          >
+            {[0.5, 1, 2].map((x) => (
+              <option key={x} value={x}>
+                {x}×
+              </option>
+            ))}
+          </select>
+          <div className="grow" />
+          Tick {f.tick} · {frame.late} overruns
+        </div>
+        <p>
+          WASD drive · Q/E turn · I intake · F fire · P place · C climb · Sticks
+          + A/B/X/Y
+        </p>
+      </section>
+      <aside>
+        {page === "Overview" && (
+          <>
+            <h3>Local projects</h3>
+            <button disabled={locked} onClick={() => op("read_project")}>
+              Open project file…
+            </button>
+            <button disabled={locked} onClick={() => op("write_project")}>
+              Save a copy…
+            </button>
+            <button
+              disabled={locked || !info.hasSave}
+              onClick={() => op("load")}
+            >
+              Load saved project
+            </button>
+            <p>
+              Save replaces the single local project. Opening a draft discards
+              unsaved changes.
+            </p>
+            <h3>Season library</h3>
+            <button disabled={locked} onClick={() => op("range")}>
+              Synthetic range
+            </button>
+            {info.installed.map((name) => (
+              <button
+                key={name}
+                disabled={locked}
+                onClick={() => op("open", name)}
+              >
+                {name}
+              </button>
+            ))}
+            <button disabled={locked} onClick={() => ingest(true)}>
+              Install package…
+            </button>
+          </>
+        )}
+        {busy && (
+          <>
+            <p>Importing local files…</p>
+            <progress />
+            <button onClick={() => invoke("cancel")}>Cancel conversion</button>
+          </>
+        )}
+        {page === "Season" && (
+          <>
+            <h3>Season import</h3>
+            <button disabled={locked} onClick={() => ingest(false)}>
+              STEP + definition + tags…
+            </button>
+            <p>{s.manual}</p>
+            <p>
+              {s.variant} · {info.tags?.tags.length ?? 0} tags
+            </p>
+            <details>
+              <summary>Definition editor</summary>
+              <textarea
+                spellCheck={false}
+                value={raw}
+                disabled={locked}
+                onChange={(e) => edit(e.target.value)}
+              />
+              <button
+                disabled={locked}
+                onClick={() => {
+                  try {
+                    apply({ season: JSON.parse(raw) });
+                  } catch (e) {
+                    report(e);
+                  }
+                }}
+              >
+                Validate & reset
+              </button>
+            </details>
+            <p>
+              Field {s.field.join(" × ")} m · {s.blocks.length} blocks
+            </p>
+            <p>
+              CAD rotation {s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")}{" "}
+              rad · offset {s.cad_offset.join(" / ")} m
+            </p>
+            <h3>Rule coverage</h3>
+            {s.coverage.map((c, i) => (
+              <article key={i}>
+                {c.source} · {c.status}
+                <p>{c.impact}</p>
+              </article>
+            ))}
+          </>
+        )}
+        {page === "Robots" && (
+          <>
+            <h3>Robot setup</h3>
+            {robotSelect}
+            <p>
+              Estimated parameters in m, kg, rad and ticks. Applying resets the
+              world.
+            </p>
+            <form
+              key={slot + "-" + info.epoch}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const profile = Object.fromEntries(
+                  Object.entries({
+                    ...r.profile,
+                    com: r.profile.com ?? [0, 0, 0],
+                  }).map(([k, v]) => [
+                    k,
+                    Array.isArray(v)
+                      ? v.map((_, i) => Number(form.get(k + i)))
+                      : k === "drive"
+                        ? form.get(k)
+                        : Number(form.get(k)),
+                  ]),
+                );
+                changeRobot({
+                  profile,
+                  arm: form.has("arm")
+                    ? {
+                        reach: Number(form.get("reach")),
+                        height: Number(form.get("height")),
+                        ticks: Number(form.get("ticks")),
+                        lift: Number(form.get("lift")),
+                      }
+                    : null,
+                  start: r.start.map((_, i) => Number(form.get("start" + i))),
+                  preload: Number(form.get("preload")),
+                });
+              }}
+            >
+              <fieldset disabled={locked}>
+                <label>
+                  Placement / climb
+                  <input type="checkbox" name="arm" defaultChecked={!!r.arm} />
+                </label>
+                {Object.entries(
+                  r.arm ?? { reach: 0.75, height: 1, lift: 0.4, ticks: 150 },
+                ).map(([k, v]) => (
+                  <label key={k}>
+                    {k}
+                    <input
+                      name={k}
+                      defaultValue={v}
+                      type="number"
+                      step="any"
+                      required
+                    />
+                  </label>
+                ))}
+                {Object.entries({
+                  ...r.profile,
+                  com: r.profile.com ?? [0, 0, 0],
+                  start: r.start,
+                  preload: r.preload,
+                }).map(([k, v]) => (
+                  <label key={k}>
+                    {k}
+                    {k === "drive" ? (
+                      <select name={k} defaultValue={String(v)}>
+                        <option>Swerve</option>
+                        <option>Differential</option>
+                      </select>
+                    ) : Array.isArray(v) ? (
+                      v.map((a, i) => (
+                        <input
+                          key={i}
+                          type="number"
+                          required
+                          step="any"
+                          name={k + i}
+                          defaultValue={a}
+                        />
+                      ))
+                    ) : (
+                      <input
+                        type="number"
+                        step="any"
+                        required
+                        name={k}
+                        defaultValue={v}
+                      />
+                    )}
+                  </label>
+                ))}
+                <button className="primary">Apply & reset</button>
+              </fieldset>
+            </form>
+          </>
+        )}
+        {page === "Autos" && (
+          <>
+            <h3>Waypoint routine</h3>
+            {robotSelect}
+            <p>
+              Click to add a point or drag to move it. Wait in ticks, heading in
+              radians. Runs during Auto phases only.
+            </p>
+            <p>
+              Minimum estimate{" "}
+              {route
+                .reduce((time, w, i) => {
+                  const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : r.start;
+                  return (
+                    time + Math.hypot(w.x - x, w.y - y) / w.speed + w.wait / 100
+                  );
+                }, 0)
+                .toFixed(2)}{" "}
+              s · excludes acceleration and collisions
+            </p>
+            <div>
+              <button
+                disabled={locked}
+                onClick={() => op("read_route", { slot })}
+              >
+                Import & reset…
+              </button>
+              <button
+                disabled={locked || !route.length}
+                onClick={() => op("write_route", { slot, route })}
+              >
+                Export…
+              </button>
+            </div>
+            {!s.phases.some((a) => a.control === "Auto") && (
+              <button
+                disabled={locked}
+                onClick={() =>
+                  apply({
+                    season: {
+                      ...s,
+                      phases: [
+                        {
+                          id: "auto",
+                          ticks: 1500,
+                          control: "Auto",
+                          active: "Both",
+                          count_entries: true,
+                        },
+                        ...s.phases,
+                      ],
+                    },
+                  })
+                }
+              >
+                Add 15 s auto phase
+              </button>
+            )}
+            <fieldset disabled={locked}>
+              {route.map((v, i) => (
+                <article key={i}>
+                  Point {i + 1}
+                  {Object.entries(v).map(([k, a]) => (
+                    <label key={k}>
+                      {k}
+                      {k === "action" ? (
+                        <select
+                          value={a}
+                          onChange={(e) =>
+                            path(
+                              route.map((b, j) =>
+                                i === j
+                                  ? {
+                                      ...b,
+                                      action: e.target
+                                        .value as Waypoint["action"],
+                                    }
+                                  : b,
+                              ),
+                            )
+                          }
+                        >
+                          <option>Idle</option>
+                          <option>Fire</option>
+                          <option>Intake</option>
+                          <option>Place</option>
+                          <option>Climb</option>
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          step="any"
+                          value={a}
+                          onChange={(e) =>
+                            path(
+                              route.map((b, j) =>
+                                i === j ? { ...b, [k]: +e.target.value } : b,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                    </label>
+                  ))}
+                  <button
+                    disabled={!i}
+                    onClick={() => {
+                      const a = route.slice();
+                      a.splice(i, 1);
+                      a.splice(i - 1, 0, v);
+                      path(a);
+                    }}
+                  >
+                    Move up
+                  </button>
+                  <button onClick={() => path(route.filter((_, j) => i !== j))}>
+                    Remove
+                  </button>
+                </article>
+              ))}
+              <button onClick={() => changeRobot({ route })}>
+                Apply route & reset
+              </button>
+            </fieldset>
+          </>
+        )}
+        {page === "Simulator" && (
+          <>
+            <h3>Driver station</h3>
+            <label>
+              Mode
+              <select
+                value={p.sandbox ? "free" : "clock"}
+                disabled={locked}
+                onChange={(e) => apply({ sandbox: e.target.value === "free" })}
+              >
+                <option value="clock">
+                  {s.robots.length === 6 ? "Match" : "Practice"}
+                </option>
+                <option value="free">Sandbox</option>
+              </select>
+            </label>
+            {s.robots.length > 1 && (
+              <button
+                disabled={locked}
+                onClick={() =>
+                  apply({ season: { ...s, robots: [r] }, human: 0 })
+                }
+              >
+                Practice with {r.id} only
+              </button>
+            )}
+            {p.sandbox && (
+              <form
+                key={info.epoch}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  op(
+                    "spawn",
+                    ["X", "Y", "Z"].map((k) => Number(form.get(k))),
+                  );
+                }}
+              >
+                <label>
+                  {["X", "Y", "Z"].map((key, i) => (
+                    <input
+                      key={key}
+                      aria-label={key}
+                      name={key}
+                      type="number"
+                      step="any"
+                      required
+                      defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
+                    />
+                  ))}
+                </label>
+                <button disabled={locked}>Spawn at XYZ</button>
+              </form>
+            )}
+            <form
+              key={info.epoch}
+              onSubmit={(e) => {
+                e.preventDefault();
+                apply({
+                  seed: Number(new FormData(e.currentTarget).get("seed")),
+                });
+              }}
+            >
+              <label>
+                Seed
+                <input
+                  type="number"
+                  name="seed"
+                  min="0"
+                  max="4294967295"
+                  required
+                  defaultValue={p.seed}
+                  disabled={locked}
+                />
+                <button disabled={locked}>Apply</button>
+              </label>
+            </form>
+            <label>
+              Human
+              <select
+                value={p.human ?? -1}
+                disabled={locked}
+                onChange={(e) =>
+                  apply({ human: +e.target.value < 0 ? null : +e.target.value })
+                }
+              >
+                <option value="-1">All bots</option>
+                {s.robots.map((a, i) => (
+                  <option value={i} key={i}>
+                    {a.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              Changing driver resets the run. Human input starts in Drive
+              phases.
+            </p>
+            <h3>Telemetry</h3>
+            {robotSelect}
+            <article>
+              {body.controller} {body.station} · {body.inventory.length} held
+              <p>XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m</p>
+              <p>
+                Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s ·{" "}
+                {body.pose.heading.toFixed(2)} rad
+              </p>
+              Waypoint {body.waypoint} of {r.route.length}
+              {r.route.length > 0 && (
+                <p>
+                  {body.auto.completed !== null
+                    ? "Completed in " + body.auto.completed / 100 + " s"
+                    : body.auto.timeout
+                      ? "Timed out"
+                      : "Incomplete"}{" "}
+                  · {body.auto.missed} missed actions{" "}
+                  {body.auto.stalled ? "· stalled" : ""}
+                </p>
+              )}
+            </article>
+            <h3>Field state</h3>
+            <p>
+              {f.free} free · {f.queued} queued / {f.pieces.length} total
+            </p>
+            {["Blue", "Red"].map((a, i) => (
+              <p key={i}>
+                {a} · {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
+                credited entries
+              </p>
+            ))}
+            <details>
+              <summary>Manual correction</summary>
+              <p>Log before the final tick. Changes points only.</p>
+              <select value={side} onChange={(e) => team(+e.target.value)}>
+                <option value={0}>Blue</option>
+                <option value={1}>Red</option>
+              </select>
+              <input
+                type="number"
+                aria-label="Delta"
+                value={delta}
+                onChange={(e) => points(+e.target.value)}
+              />
+              <input
+                aria-label="Reason"
+                placeholder="Reason"
+                value={reason}
+                onChange={(e) => note(e.target.value)}
+              />
+              <button
+                disabled={f.done || !reason.trim() || !delta}
+                onClick={() => {
+                  op("adjust", { delta, side, reason });
+                  note("");
+                }}
+              >
+                Log correction
+              </button>
+            </details>
+          </>
+        )}
+        {page === "Results" && (
+          <>
+            <h3>
+              {f.done ? "Final" : "Live"} results · seed {p.seed}
+            </h3>
+            <button onClick={() => op("export")}>Export JSON…</button>
+            {f.done && s.rules?.length ? (
+              <p>
+                Ranking points · {f.rules.map((x) => x.ranking).join(" / ")}
+              </p>
+            ) : null}
+            {s.phases.map((a, i) => (
+              <p key={i}>
+                {a.id} ·{" "}
+                {[0, 1]
+                  .map((n) =>
+                    events
+                      .filter((e) => e.side === n && e.phase === i)
+                      .reduce((v, e) => v + e.delta, 0),
+                  )
+                  .join(" / ")}
+              </p>
+            ))}
+            {s.robots.map((a, i) => (
+              <p key={i}>
+                {a.id} ·{" "}
+                {
+                  events.filter((e) => e.robot === i && e.kind === "Pickup")
+                    .length
+                }{" "}
+                pickups ·{" "}
+                {
+                  events.filter(
+                    (e) =>
+                      e.robot === i &&
+                      e.delta > 0 &&
+                      !e.kind.startsWith("Rule "),
+                  ).length
+                }{" "}
+                scores
+              </p>
+            ))}
+            <h3>Latest events · {f.events}</h3>
+            {events
+              .slice(-50)
+              .reverse()
+              .map((e) => (
+                <article key={e.id}>
+                  {e.tick} · {e.robot != null ? s.robots[e.robot]?.id : ""}{" "}
+                  {e.kind} {e.delta !== 0 ? e.delta : ""}
+                </article>
+              ))}
+          </>
+        )}
+      </aside>
+    </main>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

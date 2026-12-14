@@ -1,0 +1,87 @@
+"""Generate the limited FUEL-only exercise from a local verified FIRST assembly."""
+from pathlib import Path
+import json, hashlib, math
+root=Path('work')
+for file,digest in {
+'field.step':'2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671',
+'manual.html':'3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a',
+'tags.json':'315f71b1cfd7291a656f99fb4a8762d4fe4a31019a9784ec674119c0ea727f5a'}.items():
+    if hashlib.sha256((root/file).read_bytes()).hexdigest()!=digest:
+        raise ValueError('Review changed source '+file)
+parts=json.loads((root/'prepared/geometry.json').read_text())['parts']
+tags=json.loads((root/'tags.json').read_text())['tags']
+L,W=16.541,8.069
+def center(part):
+    x,y,z=[(a+b)/2 for a,b in zip(*part['box'])]
+    return [L/2-x,W/2-y,z]
+errors=[]
+for t in tags:
+    pos=list(t['pose']['translation'].values())
+    candidates=[center(p) for p in parts if f"-ID{t['ID']}-Vinyl:" in p['name']]
+    errors.append(min(math.dist(pos,p) for p in candidates))
+print('Vinyl centroid residual, mm',len(errors),max(errors)*1000)
+if max(errors)>.003 or len(errors)!=32:
+    raise ValueError('unregistered layout')
+s=json.loads(Path('seasons/range.json').read_text())
+s.update(id='rebuilt-fuel-study',revision='draft4',stations=[],rules=[],hidden_parts=['GE-26900: Fuel'],manual='FIRST REBUILT HTML 2026-04-22 SHA256 3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a',variant='WPILib v2026.2.2 welded',field=[L,W],cad_offset=[L/2,W/2,0],cad_rotation=[0,0,math.pi],blocks=[],targets=[],robots=[],phases=[],coverage=[])
+def phase(id,seconds,control='Drive',active='Both',count=False):
+    s['phases'].append(dict(id=id,ticks=seconds*100,control=control,active=active,count_entries=count))
+phase('auto',20,'Auto',count=True)
+phase('assessment',3,'Coast',count=True)
+phase('transition',10)
+for i in range(4):
+    phase('shift'+str(i+1),25,active=['Trailer','Leader'][i%2])
+phase('endgame',30)
+phase('settle',3,'Coast')
+spawns=[]
+s['piece']=dict(id='fuel',radius=.075,mass=.215,friction=.6,bounce=.38,spawns=spawns)
+for side in range(2):
+    def point(x,y,z):
+        return [round(v,6) for v in ([L-x,W-y,z] if side else [x,y,z])]
+    def block(x,y,z,a,b,c,pitch=0):
+        s['blocks'].append(dict(id='block'+str(len(s['blocks'])),center=point(x,y,z),size=[a,b,c],pitch=-pitch if side else pitch))
+    hub=4.6256
+    block(hub,W/2,.76,1.19,1.19,1.52)
+    s['targets'].append(dict(id=['blue','red'][side],side=side,center=point(hub,W/2,1.83),radius=.45,approach=[round(math.pi*side+a,5) for a in [.85,0,-.85]],points=1,return_to=point(5.6,W/2,.45),return_velocity=[-2.1 if side else 2.1,0,.35],delay=100))
+    for y in [1.505,W-1.505]:
+        for dx in [-1,1]:
+            block(hub+.28*dx,y+.995*(1 if y<W/2 else -1),.07,.585,1.854,.032,dx*math.pi/12)
+    for y in [.64,W-.64]:
+        block(hub,y,.794,.10,1.28,.457)
+    for y in [1.424,W-1.424]:
+        block(hub,y,.51,1.19,.28,1.02)
+    for i,y in enumerate([1.95,3.3,5.55]):
+        profile=dict(com=[0,0,-.05],drive='Swerve',size=[.75,.72,.45],mass=54,speed=4,accel=7,yaw_rate=5,grip=1,capacity=12,intake=.28,pickup_ticks=10,outlet=[.25,0,.37],launch=6.9,elevation=1.05,fire_ticks=20)
+        s['robots'].append(dict(arm=dict(reach=.78,height=1.45,lift=[.18,.82,1.28][i],ticks=250),id='BR'[side]+str(i+1),side=side,start=point(3.63,y,math.pi*side),preload=8,route=[],profile=profile))
+    for dy in [-.43,.43]:
+        block(1.062,3.746+dy,.915,.089,.038,1.83)
+    for level,z in enumerate([.6858,1.143,1.6002]):
+        block(1.062,3.746,z,.042,1.194,.042)
+        for period,points in [('auto',15),('endgame',10*(level+1))]:
+            if period=='auto' and level>0:
+                continue
+            name=f'tower{side}_{level+1}_{period}'
+            s['stations'].append(dict(id=name,side=side,center=point(1.062,3.746,z),lift=[.18,.82,1.28][level],kind='Climb',points=points,tolerance=.6,phases=[period]))
+            s['rules'].append(dict(id='count_'+name,source='6.5.2',on='Climb',when=dict(Objective=name),effects=[dict(Add=dict(key='tower',value=points))]))
+    zone=dict(min=[L-4.03 if side else 0,0,0],max=[L if side else 4.03,W,10])
+    s['rules'].append(dict(id=f'zone{side}',source='G407',on='Entry',when=dict(All=[dict(Side=side),dict(Not=dict(Inside=zone)),dict(Inside=dict(min=[0,0,0],max=[L,W,10]))]),effects=[dict(OpponentAward=15)]))
+    for i in range(24):
+        spawns.append(point(.095+.154*(i%4),W/2+1.9304+.155*(i//4-2.5),.076))
+        spawns.append(point(.145+.157*(i%4),.49+.157*(i//4),.076))
+    for i in range(180):
+        spawns.append(point(L/2-.105-.153*(i%6),W/2+.155*(i//6-14.5),.076))
+for ref,status,note in [
+('5.4–5.6','Approximate','Hub and trench boxes, paired ramps. Missing back net, tower base, depot barriers and detailed geometry.'),
+('6.3.4','Approximate','504 total. 48 preloaded, 360 grid, 48 depot, 48 outpost staged on floor instead of chute. Starts estimated.'),
+('6.4','Automatic','Period ticks and AUTO entry tie selection using seed.'),
+('6.5.1','Approximate','Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.'),
+('6.5.2','Approximate','Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.'),
+('G407','Approximate','15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.'),
+('6.5.3','Approximate','Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.'),
+('6.6 and 7','Manual','Apply corrections manually. Other fouls and launch decisions require human review.')]:
+    s['coverage'].append(dict(source=ref,status=status,impact=note,required=status=='Automatic'))
+for name,condition,award in [
+    ('energized',dict(EntriesAtLeast=100),1),('supercharged',dict(EntriesAtLeast=360),1),
+    ('traversal',dict(CounterAtLeast=dict(key='tower',value=50)),1),('win','Winning',3),('tie','Tied',1)]:
+    s['rules'].append(dict(id=name,source='6.5.3',on='Finish',when=condition,effects=[dict(Rank=award)]))
+(root/'rebuilt.json').write_text(json.dumps(s,indent=2))

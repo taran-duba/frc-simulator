@@ -1,0 +1,123 @@
+import type { XYZ } from "./geometry";
+export type Waypoint = {
+  x: number;
+  y: number;
+  heading: number;
+  speed: number;
+  wait: number;
+  action: "Idle" | "Fire" | "Intake" | "Climb" | "Place";
+};
+export type Robot = {
+  id: string;
+  side: number;
+  arm?: { reach: number; height: number; lift: number; ticks: number } | null;
+  profile: {
+    size: XYZ;
+    drive: string;
+    speed: number;
+    [key: string]: number | string | XYZ;
+  };
+  route: Waypoint[];
+  start: XYZ;
+  preload: number;
+};
+export type Season = {
+  id: string;
+  revision: string;
+  manual: string;
+  variant: string;
+  field: [number, number];
+  cad_rotation: XYZ;
+  cad_offset: XYZ;
+  robots: Robot[];
+  rules?: unknown[] | null;
+  stations?:
+    | {
+        id: string;
+        center: XYZ;
+        kind: string;
+        side: number;
+        phases: string[];
+      }[]
+    | null;
+  targets: { id: string; side: number; center: XYZ; radius: number }[];
+  blocks: { center: XYZ; size: XYZ; pitch: number }[];
+  phases: {
+    id: string;
+    ticks: number;
+    active: string;
+    control: string;
+    count_entries: boolean;
+  }[];
+  piece: { spawns: XYZ[]; radius: number };
+  coverage: { source: string; status: string; impact: string }[];
+};
+export type Project = {
+  season: Season;
+  sandbox: boolean;
+  human: number | null;
+  seed: number;
+  package: string | null;
+};
+export type Tag = {
+  ID: number;
+  pose: {
+    translation: { x: number; y: number; z: number };
+    rotation: { quaternion: { W: number; X: number; Y: number; Z: number } };
+  };
+};
+export type Info = {
+  project: Project;
+  tags: { tags: Tag[] } | null;
+  epoch: number;
+  hasSave: boolean;
+  installed: string[];
+};
+export type Frame = {
+  epoch: number;
+  late: number;
+  running: boolean;
+  speed: number;
+  snap: {
+    tick: number;
+    phase: number;
+    remaining: number;
+    done: boolean;
+    active: boolean[];
+    score: number[];
+    entries: number[];
+    events: number;
+    fault: string | null;
+    free: number;
+    queued: number;
+    rules: { ranking: number; counters: Record<string, number> }[];
+    robots: {
+      pose: {
+        pos: XYZ;
+        heading: number;
+        rotation: [number, number, number, number];
+        vel: XYZ;
+      };
+      inventory: number[];
+      auto: {
+        completed: number | null;
+        stalled: boolean;
+        timeout: boolean;
+        missed: number;
+      };
+      waypoint: number;
+      controller: string;
+      station: string | null;
+    }[];
+    pieces: (XYZ | null)[];
+  };
+};
+export type Entry = {
+  id: number;
+  tick: number;
+  phase: number;
+  kind: string;
+  delta: number;
+  robot: number | null;
+  side: number;
+};

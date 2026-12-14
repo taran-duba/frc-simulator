@@ -1,0 +1,12 @@
+{
+  "productName": "Fieldlab FRC",
+  "version": "0.1.0",
+  "identifier": "org.fieldlab.frc",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "windows": [{ "title": "Fieldlab FRC", "width": 1200, "height": 800 }],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  }
+}

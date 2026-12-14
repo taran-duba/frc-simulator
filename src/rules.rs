@@ -1,0 +1,167 @@
+//! Ordered, single-pass rule dispatch. Effects never emit new triggers.
+use crate::model::{valid_id, Season, V};
+use anyhow::{ensure, Result};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub enum Trigger {
+    PhaseStart,
+    PhaseEnd,
+    Pickup,
+    Release,
+    Entry,
+    Placement,
+    Climb,
+    Finish,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum Condition {
+    Always,
+    Winning,
+    Tied,
+    Active,
+    Phase(String),
+    Objective(String),
+    Side(usize),
+    HeldAtLeast(usize),
+    EntriesAtLeast(u32),
+    ScoreAtLeast(i32),
+    CounterAtLeast { key: String, value: i32 },
+    Inside { min: V, max: V },
+    All(Vec<Condition>),
+    Any(Vec<Condition>),
+    Not(Box<Condition>),
+}
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum Effect {
+    Award(i32),
+    Penalty(i32),
+    OpponentAward(i32),
+    Add { key: String, value: i32 },
+    Set { key: String, value: i32 },
+    Rank(u32),
+}
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub id: String,
+    pub source: String,
+    pub on: Trigger,
+    pub when: Condition,
+    pub effects: Vec<Effect>,
+}
+#[derive(Default, Clone, Debug, Serialize)]
+pub struct State {
+    pub counters: BTreeMap<String, i32>,
+    pub ranking: u32,
+}
+pub struct Context<'a> {
+    pub phase: &'a str,
+    pub side: usize,
+    pub objective: Option<&'a str>,
+    pub pos: Option<V>,
+    pub held: usize,
+    pub active: bool,
+    pub entries: u32,
+    pub score: i32,
+    pub opponent: i32,
+    pub state: &'a State,
+}
+impl Condition {
+    fn validate(&self, s: &Season, depth: usize, left: &mut usize) -> Result<()> {
+        ensure!(depth <= 8 && *left > 0, "E_LIMIT predicate");
+        *left -= 1;
+        match self {
+            Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
+            Self::Objective(id) => {
+                ensure!(
+                    s.targets.iter().any(|p| p.id == *id)
+                        || s.stations.iter().flatten().any(|p| p.id == *id),
+                    "E_OBJECTIVE {id}"
+                )
+            }
+            Self::Side(i) => ensure!(*i < 2, "E_SIDE"),
+            Self::CounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
+            Self::Inside { min, max } => ensure!(
+                (0..3).all(|i| min[i] >= 0. && min[i] < max[i] && max[i] < 100.),
+                "E_ZONE"
+            ),
+            Self::All(cs) | Self::Any(cs) => {
+                ensure!(!cs.is_empty(), "E_EMPTY");
+                for c in cs {
+                    c.validate(s, depth + 1, left)?
+                }
+            }
+            Self::Not(c) => c.validate(s, depth + 1, left)?,
+            _ => {}
+        }
+        Ok(())
+    }
+    pub fn test(&self, c: &Context) -> bool {
+        match self {
+            Self::Always => true,
+            Self::Winning => c.score > c.opponent,
+            Self::Tied => c.score == c.opponent,
+            Self::Active => c.active,
+            Self::Phase(p) => p == c.phase,
+            Self::Objective(id) => Some(id.as_str()) == c.objective,
+            Self::Side(i) => *i == c.side,
+            Self::HeldAtLeast(n) => c.held >= *n,
+            Self::EntriesAtLeast(n) => c.entries >= *n,
+            Self::ScoreAtLeast(n) => c.score >= *n,
+            Self::CounterAtLeast { key, value } => {
+                c.state.counters.get(key).copied().unwrap_or(0) >= *value
+            }
+            Self::Inside { min, max } => c
+                .pos
+                .is_some_and(|p| (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i])),
+            Self::All(cs) => cs.iter().all(|x| x.test(c)),
+            Self::Any(cs) => cs.iter().any(|x| x.test(c)),
+            Self::Not(x) => !x.test(c),
+        }
+    }
+}
+pub fn validate(s: &Season) -> Result<()> {
+    let rules = s.rules.as_deref().unwrap_or_default();
+    ensure!(rules.len() <= 128, "E_LIMIT /rules");
+    let mut ids = HashSet::new();
+    for (i, r) in rules.iter().enumerate() {
+        ensure!(
+            valid_id(&r.id)
+                && ids.insert(&r.id)
+                && s.coverage.iter().any(|c| c.source == r.source
+                    && matches!(
+                        c.status,
+                        crate::model::Status::Automatic | crate::model::Status::Approximate
+                    )),
+            "E_RULE /rules/{i} id or source"
+        );
+        r.when.validate(s, 0, &mut 64)?;
+        ensure!(
+            (1..=8).contains(&r.effects.len()),
+            "E_LIMIT /rules/{i}/effects"
+        );
+        for e in &r.effects {
+            ensure!(
+                r.on != Trigger::Finish || matches!(e, Effect::Rank(_)),
+                "E_FINISH ranking effects only"
+            );
+            match e {
+                Effect::Rank(n) => {
+                    ensure!(*n <= 100 && r.on == Trigger::Finish, "E_RANK /rules/{i}")
+                }
+                Effect::Add { key, value } | Effect::Set { key, value } => ensure!(
+                    valid_id(key) && value.unsigned_abs() <= 1000,
+                    "E_COUNTER /rules/{i}"
+                ),
+                Effect::Award(v) | Effect::Penalty(v) | Effect::OpponentAward(v) => {
+                    ensure!((1..=1000).contains(v), "E_POINTS /rules/{i}")
+                }
+            }
+        }
+    }
+    Ok(())
+}
