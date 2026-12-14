@@ -1,0 +1,131 @@
+{
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "draft": true,
+  "id": "range",
+  "revision": "v1",
+  "valid": true
+}
+{
+  "completed": true,
+  "config": "4b4ee080d2e74b20a0698aeb8d4308e1dc674c228ab9b6142b206bd49bda6429",
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "entries": [
+    1,
+    0
+  ],
+  "events": 3,
+  "ledger": "b4a2f1e4a5ee9afcb9a7415d7584c511de1422d3ac52fabd81fd2bd9a50b9497",
+  "overruns": 0,
+  "p50_us": 3,
+  "p99_us": 8,
+  "pieces": 1,
+  "robots": 1,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    3,
+    0
+  ],
+  "seconds": 0.004616791,
+  "seed": 42,
+  "tick": 1000
+}
+Error: work/check é.5GxPt3Yl/bad.json
+
+Caused by:
+    missing field `id` at line 1 column 13
+{
+  "draft": "work/check é.5GxPt3Yl/package"
+}
+{
+  "coverage": [
+    {
+      "impact": "Hub and trench boxes, paired ramps. Missing back net, tower base, depot barriers and detailed geometry.",
+      "required": false,
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 outpost staged on floor instead of chute. Starts estimated.",
+      "required": false,
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "required": true,
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.",
+      "required": false,
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.",
+      "required": false,
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.",
+      "required": false,
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "required": false,
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "required": false,
+      "source": "6.6 and 7",
+      "status": "Manual"
+    }
+  ],
+  "draft": true,
+  "id": "rebuilt-fuel-study",
+  "revision": "draft4",
+  "valid": true
+}
+Error: E_EXISTS choose new revision
+Error: E_MANIFEST stale or corrupted
+Error: E_HASH indices.bin
+Error: E_STALE source changed, use new output
+Converting 2f05d4b689d270cafb02285f35f44866f7dc8a2d368a3f9d1124373eeab31fb1
+Traceback (most recent call last):
+  File "./tools/convert.py", line 108, in <module>
+    convert(sys.argv[1],Path(sys.argv[2]))
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "./tools/convert.py", line 52, in convert
+    raise ValueError('STEP read failed')
+ValueError: STEP read failed
+Error: E_CAD exit status: 1
+CLI integration passed

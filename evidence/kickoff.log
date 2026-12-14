@@ -1,0 +1,28 @@
+84f024872c8356985862d2391e995466b1a25199
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 2                      ******
+** WorkSession : Sending all data
+ Step File Name : ./work/synthetic _93a8hn3/floor.step(350 ents)  Write  Done
+frc-sim prepare-field --step floor.step --out prepared
+Converting 416dc98715b1bba7351c3d535e8ad4123da917189add7d00b411a52ebb17fa57
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
+{'angular': 0.6, 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'deflection_mm': 3, 'parts': 1, 'triangles': 12, 'unit': 'm', 'unmeshed_faces': {}, 'vertices': 24}
+frc-sim inspect-field --prepared prepared
+frc-sim schema
+frc-sim validate-season --definition ./seasons/slots.json
+frc-sim import-season --definition ./seasons/slots.json --tags tags.json --prepared prepared --out exercise
+frc-sim validate-season --package exercise
+{'coverage': [{'impact': 'One reachable shelf. Placement scores seven once.', 'required': True, 'source': 'Shelf 1', 'status': 'Automatic'}], 'draft': True, 'id': 'slots', 'revision': 'v1', 'valid': True}
+frc-sim smoke --package exercise --seed 17 --events events.json
+{'completed': True, 'config': '8e5d7c5b9640854e9db20a4d5da094bc384f065c8b8e3b105a4ee85cf614fcb7', 'coverage': [{'impact': 'One reachable shelf. Placement scores seven once.', 'required': True, 'source': 'Shelf 1', 'status': 'Automatic'}], 'entries': [0, 0], 'events': 2, 'ledger': '0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480', 'overruns': 0, 'p50_us': 4, 'p99_us': 7, 'pieces': 1, 'robots': 1, 'rules': [{'counters': {}, 'ranking': 0}, {'counters': {}, 'ranking': 0}], 'score': [7, 0], 'seconds': 0.005363333, 'seed': 17, 'tick': 1000}
+[{'id': 0, 'tick': 59, 'phase': 0, 'kind': 'Pickup', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 0}, {'id': 1, 'tick': 230, 'phase': 0, 'kind': 'Place shelf', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 7}]
+frc-sim install-season --package exercise
+frc-sim smoke --package ./work/synthetic _93a8hn3/.fieldlab-frc/slots@v1 --seed 17
+84f024872c8356985862d2391e995466b1a25199
+Passed in 8.158786416985095 seconds

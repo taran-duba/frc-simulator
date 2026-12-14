@@ -1,0 +1,43 @@
+Converting 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[-11.277600288391113, -4.572000026702881, -0.0050165001302957535], [11.277600288391113, 6.2484002113342285, 3.0581605434417725]], 'vertices': 3968042, 'triangles': 3883038, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 6186
+{
+  "angular": 0.6,
+  "backend": "cadquery-ocp-novtk 7.9.3.1.1",
+  "bounds": [
+    [
+      -11.277600288391112,
+      -4.572000026702881,
+      -0.0050165001302957535
+    ],
+    [
+      11.277600288391112,
+      6.2484002113342285,
+      3.0581605434417725
+    ]
+  ],
+  "deflection_mm": 3,
+  "parts": 6186,
+  "triangles": 3883038,
+  "unit": "m",
+  "unmeshed_faces": {},
+  "vertices": 3968042
+}
+       14.98 real        18.11 user         2.06 sys
+          2035630080  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              262779  page reclaims
+                 106  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                2014  voluntary context switches
+              121972  involuntary context switches
+          8316293187  instructions retired
+          1994045229  cycles elapsed
+            93815192  peak memory footprint

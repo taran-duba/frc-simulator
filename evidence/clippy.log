@@ -1,0 +1,20 @@
+    Checking objc2-exception-helper v0.1.1
+    Checking frc-sim v0.1.0 (.)
+   Compiling desktop v0.1.0 (./desktop)
+    Checking objc2 v0.6.5
+    Checking block2 v0.6.2
+    Checking objc2-core-foundation v0.3.2
+    Checking dispatch2 v0.3.1
+    Checking objc2-foundation v0.3.2
+    Checking objc2-quartz-core v0.3.2
+    Checking objc2-app-kit v0.3.2
+    Checking objc2-web-kit v0.3.2
+    Checking tao v0.38.0
+    Checking window-vibrancy v0.8.1
+    Checking muda v0.22.2
+    Checking rfd v0.15.4
+    Checking tauri-runtime v2.13.1
+    Checking wry v0.58.2
+    Checking tauri-runtime-wry v2.14.0
+    Checking tauri v2.13.1
+    Finished `release` profile [optimized] target(s) in 8.58s

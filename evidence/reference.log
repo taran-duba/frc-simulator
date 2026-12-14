@@ -1,0 +1,164 @@
+Cache hit
+{
+  "angular": 0.6,
+  "backend": "cadquery-ocp-novtk 7.9.3.1.1",
+  "bounds": [
+    [
+      -11.277600288391112,
+      -4.572000026702881,
+      -0.0050165001302957535
+    ],
+    [
+      11.277600288391112,
+      6.2484002113342285,
+      3.0581605434417725
+    ]
+  ],
+  "deflection_mm": 3,
+  "parts": 6186,
+  "triangles": 3883038,
+  "unit": "m",
+  "unmeshed_faces": {},
+  "vertices": 3968042
+}
+Vinyl centroid residual, mm 32 0.2653278030098962
+{
+  "coverage": [
+    {
+      "impact": "Hub and trench boxes, paired ramps. Missing back net, tower base, depot barriers and detailed geometry.",
+      "required": false,
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 outpost staged on floor instead of chute. Starts estimated.",
+      "required": false,
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "required": true,
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.",
+      "required": false,
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.",
+      "required": false,
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.",
+      "required": false,
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "required": false,
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "required": false,
+      "source": "6.6 and 7",
+      "status": "Manual"
+    }
+  ],
+  "draft": true,
+  "id": "rebuilt-fuel-study",
+  "revision": "draft4",
+  "valid": true
+}
+{
+  "completed": true,
+  "config": "1c7eef1d8c2c33be9380fac9e8cda7a43a5715b2850776d88897ecc946f65e1c",
+  "coverage": [
+    {
+      "impact": "Hub and trench boxes, paired ramps. Missing back net, tower base, depot barriers and detailed geometry.",
+      "required": false,
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 outpost staged on floor instead of chute. Starts estimated.",
+      "required": false,
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "required": true,
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.",
+      "required": false,
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.",
+      "required": false,
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.",
+      "required": false,
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "required": false,
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "required": false,
+      "source": "6.6 and 7",
+      "status": "Manual"
+    }
+  ],
+  "entries": [
+    53,
+    46
+  ],
+  "events": 378,
+  "ledger": "58a0e881157773ad14f85add1b63d04d1bdec981a00556418843db62f8a25690",
+  "overruns": 13,
+  "p50_us": 227,
+  "p99_us": 1299,
+  "pieces": 504,
+  "robots": 6,
+  "rules": [
+    {
+      "counters": {
+        "tower": 20
+      },
+      "ranking": 3
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    73,
+    46
+  ],
+  "seconds": 4.410694791,
+  "seed": 42,
+  "tick": 16600
+}

@@ -1,0 +1,40 @@
+{
+  "completed": true,
+  "config": "349ebcf474782d9b203fb3e92f11d2de57ac3ad4aebd7e0945d7d674fac2f558",
+  "entries": [
+    120,
+    147
+  ],
+  "events": 853,
+  "ledger": "c71136e630cade24433b6823346bd1296216111dc113303399156e5cf68ddfb2",
+  "overruns": 0,
+  "p50_us": 110,
+  "p99_us": 425,
+  "pieces": 504,
+  "robots": 6,
+  "score": [
+    120,
+    147
+  ],
+  "seconds": 2.214423584,
+  "seed": 42,
+  "tick": 16600
+}
+        2.57 real         2.39 user         0.02 sys
+            64503808  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                4119  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   4  voluntary context switches
+                 116  involuntary context switches
+         47222426823  instructions retired
+          9691537431  cycles elapsed
+            62554496  peak memory footprint

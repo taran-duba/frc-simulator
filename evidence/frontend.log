@@ -1,0 +1,12 @@
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 .
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  21:51:38
+   Duration  124ms (import 73%, transform 14%, worker 8%, tests 5%)

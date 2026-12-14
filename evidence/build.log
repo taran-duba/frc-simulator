@@ -1,0 +1,69 @@
+
+> bundle
+> sh tools/bundle.sh
+
+
+> build
+> tsc --noEmit && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 23 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:   0.30 kB
+dist/assets/index-Dh-VXYtd.css    2.54 kB │ gzip:   1.15 kB
+dist/assets/index-DUx3EleM.js   809.08 kB │ gzip: 215.59 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 162ms
+   Compiling frc-sim v0.1.0 (.)
+    Finished `release` profile [optimized] target(s) in 4.69s
+59 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.11
+59 INFO: Python: 3.13.2
+69 INFO: Platform: macOS-27.0.1-arm64-arm-64bit-Mach-O
+69 INFO: Python environment: ./work/venv
+69 INFO: wrote work/field-converter.spec
+72 INFO: Module search paths (PYTHONPATH):
+['/Library/Frameworks/Python.framework/Versions/3.13/lib/python313.zip',
+ '/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13',
+ '/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/lib-dynload',
+ './work/venv/lib/python3.13/site-packages',
+ './tools']
+144 INFO: checking Analysis
+151 INFO: checking PYZ
+152 INFO: EXE target arch: arm64
+152 INFO: Code signing identity: None
+156 INFO: checking PKG
+157 INFO: Bootloader ./work/venv/lib/python3.13/site-packages/PyInstaller/bootloader/Darwin-64bit/run
+157 INFO: checking EXE
+158 INFO: Build complete! The results are available in: ./work/bin
+        Info Looking up installed tauri packages to check mismatched versions...
+   Compiling objc2-exception-helper v0.1.1
+   Compiling objc2 v0.6.5
+   Compiling desktop v0.1.0 (./desktop)
+   Compiling frc-sim v0.1.0 (.)
+   Compiling objc2-foundation v0.3.2
+   Compiling wry v0.58.2
+   Compiling block2 v0.6.2
+   Compiling objc2-core-foundation v0.3.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-web-kit v0.3.2
+   Compiling tao v0.38.0
+   Compiling muda v0.22.2
+   Compiling window-vibrancy v0.8.1
+   Compiling rfd v0.15.4
+   Compiling tauri-runtime v2.13.1
+   Compiling tauri-runtime-wry v2.14.0
+   Compiling tauri v2.13.1
+    Finished `release` profile [optimized] target(s) in 22.12s
+       Built application at: ./target/release/desktop
+    Bundling Fieldlab FRC.app (./target/release/bundle/macos/Fieldlab FRC.app)
+    Finished 1 bundle at:
+        ./target/release/bundle/macos/Fieldlab FRC.app (79.96 MiB)

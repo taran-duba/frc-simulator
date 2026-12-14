@@ -1,0 +1,57 @@
+# V1 release acceptance — 15 confirmed gates
+
+All gates below were explicitly confirmed by the owner. Partial runs documented below. NOT RUN means full acceptance has not been attempted. Replace status with PASS, FAIL or BLOCKED plus actual command, fixture/build/OS details and artifact/log location. A test written but never run is not evidence. Record physical hardware tests separately where an agent cannot access the device. Do not waive gates without the owner's explicit decision.
+
+| ID | Confirmed gate | Required evidence | Status |
+|---|---|---|---|
+| G01 | Desktop application builds and launches on Apple Silicon. | Release macOS arm64 build/package, launch and functional UI smoke on physical Mac | PASS · arm64 build and window smoke |
+| G02 | Official REBUILT STEP assembly imports without external conversion. | Actual unmodified official STEP hash/revision; cold import through app, cached reload; real output and timings | BLOCKED · app cold path pending |
+| G03 | AprilTag positions and field geometry are correctly aligned. | Official layout variant; dimension/landmark checks; tag ID/pose overlay in both views and transform tests | BLOCKED · rotations pending |
+| G04 | A season can be imported through external AI and CLI without source code changes for supported mechanics. | Local agent workflow transcript/commands, package and validation/smoke evidence, before/after git diff showing no engine changes | PASS · synthetic supported mechanics |
+| G05 | Imported seasons, robots and autonomous routines persist across application restarts. | Save, quit, relaunch, reload; values/reference equality and corrupted-input behavior | BLOCKED · complete restart matrix pending |
+| G06 | Users can create and physically drive configurable robot archetypes. | Two different profiles (swerve/differential), keyboard and real gamepad tests, actual physics movement and input neutralization | BLOCKED · physical gamepad |
+| G07 | Both 2D and 3D views accurately represent the same simulation state. | Shared snapshot/tick tests, pose/tag/score consistency, switching view while running and after reset | BLOCKED · final UI recheck |
+| G08 | Six robots can complete an entire REBUILT match. | Official field and full piece load, six active slots, full match timing, results and no crash | FAIL · incomplete match rules |
+| G09 | Scoring, hub activation and match timing pass rule validation tests. | Version-pinned official rule cases, active/inactive goals, AUTO fuel tie/non-tie, all shift boundaries and final scoring, climb/penalties | FAIL · assessment and penalty gaps |
+| G10 | Autonomous routines execute through physics rather than teleportation. | Visual waypoint author/save/run, constrained motion, mechanism actions, collision interruption, phase cancellation | BLOCKED · visual workflow pending |
+| G11 | Bots acquire pieces, score and respond to changing match states. | Multiple deterministic seeds, acquisition/score events, active/inactive objective changes and stuck recovery | FAIL · role and recovery gaps |
+| G12 | Unsupported game rules are explicitly reported. | Coverage view and exported report with source refs, severity and limitations; unsupported mandatory mechanics block verified play | FAIL · coverage report gaps |
+| G13 | Performance benchmarks recorded on target hardware. | M4 Air release build, full fixture, OS/RAM, 30-min repeated match run, render/tick/memory and cold/warm CAD metrics; minimum thresholds from PRD | BLOCKED · sustained run pending |
+| G14 | Automated regression tests pass. | Exact commands, versions, counts and logs for Rust/frontend/integration/reference rule tests; no skipped mandatory tests | FAIL · required suite incomplete |
+| G15 | No nonfunctional buttons, fake data or placeholder implementations. | UI walkthrough each required workflow, controls backed by real state, no fake official assets/statistics, known limitations explicitly marked | BLOCKED · walkthrough pending |
+
+## Minimum regression matrix
+
+- Unit/schema: malformed JSON, unknown actions, bad references/IDs, invalid dimensions/units, quaternion, unsupported version, unsafe bundle path, stale cache, invalid role and invalid robot configuration.
+- Geometry: known cube conversion plus actual full field, CAD scale/orientation, WPILib-to-renderer pose/rotation round-trip, tag alignment, zone direction, collider debug overlay, ramp traversal and low-clearance rejection.
+- Physics: acceleration and top speed, nonholonomic differential, traction approximation, robot/game-piece collisions, gravity/launch flight, tipping/COM, no gameplay transform overrides; intake contention and capacity, piece conservation/return, double-score prevention, placement occupancy and climb eligibility.
+- Rules: fixed ticks independent of FPS; pause/step/reset; phase boundary, simultaneous entry and ordering; both alliances' AUTO fuel outcome and tie seeds; active/inactive score, correct counters independent of climb, end-of-period official scoring semantics, ranking event profile, manual adjustment audit.
+- Controllers: keyboard/gamepad neutralization, auto follow/headings/actions/timeout/collision/phase transition, bot recovery and dynamic goal selection; all use same actuator interface.
+- Persistence/import: restart and reload, source revision and hashes, cancel import, corrupt/oversized file, duplicate revision, invalid draft does not replace working season, CLI and UI use same import implementation. No network during gameplay.
+- End-to-end: new project -> season import -> configure six slots -> create auto -> run full match -> results export -> reopen. Synthetic season fixture additionally verifies generic mechanics without changing engine; historical REEFSCAPE full import before kickoff.
+- Determinism: same fixture/config/seed/input on same machine reproduces rule ledger and score; document physics tolerance where needed. Record build/fixture hashes. No claim of bitwise Windows/macOS equivalence.
+
+## Performance evidence template
+
+Record hardware, RAM, OS, graphics preset, build commit, converter version, field STEP hash, game piece count, seed, dt, render method, and test duration. Use release builds; report cold import time and peak conversion memory separately from gameplay RSS; cached load; FPS median and low percentile; physics tick distribution and overruns; 30-minute sustained run, resets and crashes. Compare to PRD table. If environment lacks target hardware, mark G13 BLOCKED and provide commands for owner to run. Do not extrapolate a pass from CI or a reduced-size test scene.
+
+## Pre-kickoff gates (after macOS V1)
+
+- Windows build/install, controller and real STEP import; regression parity and documented limitations.
+- REEFSCAPE independent import without core changes for supported mechanics, with placement tests; rerun REBUILT.
+- Timed mock kickoff with external coding agent, no routine interaction, first playable draft target and documented human review.
+- Resolve critical unsupported rules, calibrate representative motion and mechanism estimates, verify offline use and backup/export.
+
+## Evidence · December 13, 2026
+
+Implementation b94849f on Apple M4 arm64 with 16 GiB, macOS 27.0.1. See STATUS.md for source hashes and build details. All paths below are relative to evidence/. PASS applies to the specific test in the table. FAIL includes known missing functionality even when existing tests are green. BLOCKED indicates required evidence was unavailable in this run.
+
+- **G01** · npm run bundle and open "target/release/bundle/macos/Fieldlab FRC.app". Native smoke on the earlier arm64 bundle showed Canvas, tick 0 → 1, imported draft1, run, pause at 309 with both scores 12, step to 310, quit, restart and saved project load. Blank paused 3D viewport corrected and full CAD subsequently observed with tag overlays. Final 79.96 MiB bundle launched with arm64 app, CLI and native converter. See build.log and arm64.log. Full final-build interaction regression pending.
+- **G02–03** · bundle-cold.log, bundle-warm.log, manifest.json, reference.log, cube.log. Bundled CLI read the original FIRST STEP in 19.50 s, cache 0.25 s, 6,186 parts, 3,883,038 triangles. work/venv/bin/python tests/cube.py returned 1 m bounds and 12 triangles. Draft4 removes 456 static prop meshes during rendering. XCAF registration matched 32 WPILib vinyl centers within 0.266 mm. Need native dialog cold import, cancel and reload test plus independent tag normal and overlay checks in both views.
+- **G04** · After freezing the engine, the coding agent authored seasons/slots.json and ran work/venv/bin/python tests/kickoff.py. The independent synthetic 6 × 4 m STEP, tag, differential drive and placement scenario was prepared, inspected, imported, validated, played and installed in an isolated home. Pickup tick 59 and placement tick 230 scored 7 once. Reopening reproduced the event hash. git diff --exit-code HEAD -- src web desktop tools Cargo.toml Cargo.lock passed before and after. Tree SHA and transcript in kickoff.log. This verifies the supported workflow, with historical kickoff timing still outstanding.
+- **G05–07** · Native restart above plus tests/engine.rs, desktop lifecycle and web/geometry.test.ts. Robot and route persisted through a file round trip. Actual profile and routine reload after a native quit, physical gamepad, focus changes and final interpolation/rotation checks remain.
+- **G08–11** · match.json, process.log, final-check.json, seed43.json and rust.log. Tests cover 16,600 ticks including assessments, 504 IDs, six active bots, tie and both non-tie cases, every shift boundary, same-seed event equality, active/inactive crossings, and synthetic constrained auto, ramps, overhead, climb and placement. Two bots can still target the same piece or station. Recovery is heuristic. No claim of official results. Missing sensor-processing grace, accurate final climb assessment, complete objective penalties, role selection and end-to-end auto editing evidence.
+- **G12** · validation.json and cli.log. Required Unsupported and malformed input rejected. Impact/source/status shown. Incomplete review metadata, severity, per-rule citations and unsupported mechanic coverage.
+- **G13** · Headless release seed 42, 100 Hz, 220 µs median and 342 µs p99, zero >10 ms in isolated sample. Concurrent build sample recorded 13 ticks >10 ms. No sustained graphical FPS, full process tree RSS or 30-minute run. Record these with draft4 before release.
+- **G14** · cargo fmt --all -- --check and cargo clippy --release --workspace --features reference --all-targets -- -D warnings passed. cargo test --workspace --release --features reference passed 17 tests (14 engine, two source-dependent, one desktop). npm test passed four. npm run build passed typecheck and Vite production build with large chunk warning. sh tests/cli.sh passed including malformed STEP, corrupted cache/package, duplicate destination and stale source rejection. See rust.log, clippy.log, frontend.log, build.log, cli.log. Remaining minimum-matrix cases above still required.
+- **G15** · Partial native walkthrough only. Check every control on the final build, including named project/route files, inspector, timed actions, sandbox spawn, desktop import and reports. No public distribution yet.

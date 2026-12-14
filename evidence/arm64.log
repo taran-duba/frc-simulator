@@ -1,0 +1,7 @@
+target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop:             Mach-O 64-bit executable arm64
+target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim:         Mach-O 64-bit executable arm64
+target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter: Mach-O 64-bit executable arm64
+553a58133f70687b050dcada68ba3f1790e4bad027157feffc2c590343e2515e  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+b942b4936fd0ac68cd93f040ac867b01765ef7a61e9a21da4f41f230b6febfa9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+b544cf359a7dae56ec915fa12ec1584af163847ac8de994ad89f35f766951bc9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+30cee83ac7f43dc87f3a0cf0fc5c1305498cb0d4514df3dee981b519a7a0f832  seasons/slots.json

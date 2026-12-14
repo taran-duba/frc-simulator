@@ -1,0 +1,55 @@
+   Compiling frc-sim v0.1.0 (.)
+   Compiling desktop v0.1.0 (./desktop)
+    Finished `release` profile [optimized] target(s) in 6.20s
+     Running unittests src/main.rs (target/release/deps/desktop-b76d120476d4f571)
+
+running 1 test
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/release/deps/frc_sim-50a3c088de4f39dc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/frc_sim-f53aba4f435dbbbb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/engine.rs (target/release/deps/engine-d6e13c980e3253b9)
+
+running 14 tests
+test descending_only ... ok
+test malformed_data ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test drive_limits ... ok
+test removed_piece_contact_with_second_robot ... ok
+test tie_and_inactive_return ... ok
+test placement_uses_time_and_single_slot ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test auto_meets_wall_then_hands_off ... ok
+test actual_ramp_and_clearance ... ok
+test bounded_data_rules_and_audit ... ok
+test sandbox_obstruction_and_time ... ok
+test tags_and_storage ... ok
+test bot_cycle_is_repeatable ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/reference.rs (target/release/deps/reference-71976bc210f10854)
+
+running 2 tests
+test reference_leader_cases ... ok
+test source_match_and_boundaries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.69s
+
+   Doc-tests frc_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

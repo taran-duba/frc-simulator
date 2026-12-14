@@ -47,3 +47,5 @@ sh tests/cli.sh
 ```
 
 Reference tests require the locally prepared work/draft4. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
+
+After building the app, run `work/venv/bin/python tests/kickoff.py` from a clean committed simulator checkout for a synthetic floor, tag and placement exercise using the bundled CLI. The test checks the engine Git diff before and after and uses an isolated temporary installation.
