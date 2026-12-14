@@ -67,7 +67,8 @@ export function Plan({
       ctx = a.getContext("2d")!;
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
-      color: pieceColor(i),
+      tube: p.tube,
+      color: p.tube ? "#f3f6fa" : pieceColor(i),
     }));
     frames.current.push(f);
     function draw() {
@@ -120,12 +121,16 @@ export function Plan({
             b.side == null
               ? "#536473"
               : colors[b.side] + (b.size[2] < 0.02 ? "44" : "dd");
+          ctx.save();
+          ctx.translate(b.center[0], b.center[1]);
+          ctx.rotate(b.yaw ?? 0);
           ctx.fillRect(
-            b.center[0] - b.size[0] / 2,
-            b.center[1] - b.size[1] / 2,
+            -b.size[0] / 2,
+            -b.size[1] / 2,
             Math.max(b.size[0], 1.5 / scale),
             Math.max(b.size[1], 1.5 / scale),
           );
+          ctx.restore();
         }
       if (zones)
         s.targets.forEach((t, i) => {
@@ -134,7 +139,11 @@ export function Plan({
             : f.snap.grace_remaining[i]
               ? "#ffd078"
               : "#999999";
-          if (t.sides) {
+          if (t.rectangle) {
+            const [x, y] = t.rectangle;
+            ctx.fillStyle = tint + "66";
+            ctx.fillRect(t.center[0] - x / 2, t.center[1] - y / 2, x, y);
+          } else if (t.sides) {
             const r = t.radius / Math.cos(Math.PI / t.sides);
             ctx.beginPath();
             for (let j = 0; j < t.sides; j++) {
@@ -154,10 +163,14 @@ export function Plan({
         });
       if (zones)
         for (const t of s.stations ?? []) {
+          if (t.socket) {
+            circle(t.center, 0.065, colors[t.side]);
+            continue;
+          }
           circle(t.center, 0.13, colors[t.side]);
           const live = t.phases.includes(s.phases[f.snap.phase].id);
           label(
-            t.kind,
+            t.transfer_to ? t.id : t.kind,
             t.center[0],
             t.center[1] + 0.36,
             live ? "white" : colors[t.side],
@@ -165,7 +178,26 @@ export function Plan({
         }
       snap.pieces.forEach((p, i) => {
         if (!p) return;
-        const { radius, color } = styles[snap.piece_types?.[i] ?? 0];
+        const { radius, color, tube } = styles[snap.piece_types?.[i] ?? 0];
+        const q = snap.piece_rotations?.[i];
+        if (tube && q) {
+          const axis = new T.Vector3(0, 0, tube.length / 2).applyQuaternion(
+            new T.Quaternion(...q),
+          );
+          ctx.save();
+          ctx.lineWidth = 2 * radius;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(p[0] - axis.x, p[1] - axis.y);
+          ctx.lineTo(p[0] + axis.x, p[1] + axis.y);
+          ctx.stroke();
+          ctx.restore();
+          if (Math.abs(axis.z) > tube.length * 0.35) {
+            circle(p, radius, color);
+            circle(p, tube.bore * 0.75, "#253744");
+          }
+          return;
+        }
         circle(p, radius, color);
         if (p[2] > 0.22) circle(p, radius + p[2] * 0.035, color + "33", true);
       });
@@ -379,14 +411,25 @@ export function Perspective(props: Props) {
         b.side == null ? "#65737d" : colors[b.side],
         b.center,
         collisionLayer,
-      ).rotation.y = b.pitch;
-    for (const t of s.stations ?? [])
+      ).rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
+    for (const t of s.stations ?? []) {
+      if (t.socket?.peg_radius) {
+        const { yaw, tilt, peg_radius: r } = t.socket;
+        object(
+          new T.CylinderGeometry(r, r, 0.35, 12).rotateX(Math.PI / 2),
+          colors[t.side],
+          t.center,
+          goalLayer,
+        ).rotation.set(0, tilt, yaw, "ZYX");
+        continue;
+      }
       object(
         new T.TorusGeometry(0.12, 0.02, 8, 24),
         colors[t.side],
         t.center,
         goalLayer,
       );
+    }
     // Human-player markers sit behind each release point and face the feed direction.
     const indicators = (s.sources ?? []).map(({ outlet, velocity, side }) => {
       const g = new T.Group();
@@ -415,14 +458,29 @@ export function Perspective(props: Props) {
         0.26;
       return box([0.04, 0.66, 0.08], "#75ebc3", [-0.13, 0, 0.07], g);
     });
+    function frame([x, y]: [number, number]) {
+      const path = new T.CurvePath<T.Vector3>();
+      const corners = [
+        [-x, -y],
+        [x, -y],
+        [x, y],
+        [-x, y],
+      ].map(([a, b]) => new T.Vector3(a / 2, b / 2, 0));
+      corners.forEach((c, i) =>
+        path.add(new T.LineCurve3(c, corners[(i + 1) % 4])),
+      );
+      return new T.TubeGeometry(path, 64, 0.035, 8, true);
+    }
     const rims = s.targets.map((t) =>
       object(
-        new T.TorusGeometry(
-          t.sides ? t.radius / Math.cos(Math.PI / t.sides) : t.radius,
-          0.035,
-          8,
-          t.sides ?? 48,
-        ),
+        t.rectangle
+          ? frame(t.rectangle)
+          : new T.TorusGeometry(
+              t.sides ? t.radius / Math.cos(Math.PI / t.sides) : t.radius,
+              0.035,
+              8,
+              t.sides ?? 48,
+            ),
         colors[t.side],
         t.center,
         goalLayer,
@@ -471,12 +529,31 @@ export function Perspective(props: Props) {
         [0, 0, c / 2 + 0.08],
         g,
       );
-      return { g, ring, load };
+      return { g, ring, load, original: load.geometry };
     });
-    const styles = pieces(s).map((p, i) => ({
-      radius: p.radius,
-      color: new T.Color(pieceColor(i)),
-    }));
+    const styles = pieces(s).map((p, i) => {
+      const color = new T.Color(p.tube ? "#f3f6fa" : pieceColor(i));
+      if (!p.tube) return { radius: p.radius, color };
+      const { length, bore } = p.tube;
+      const shape = new T.Shape(),
+        hole = new T.Path();
+      shape.absarc(0, 0, p.radius, 0, 2 * Math.PI, false);
+      hole.absarc(0, 0, bore, 0, 2 * Math.PI, true);
+      shape.holes.push(hole);
+      const geometry = new T.ExtrudeGeometry(shape, {
+        depth: length,
+        bevelEnabled: false,
+        curveSegments: 12,
+      }).translate(0, 0, -length / 2);
+      const tubes = new T.InstancedMesh(
+        geometry,
+        new T.MeshStandardMaterial({ color }),
+        1500,
+      );
+      tubes.frustumCulled = false;
+      root.add(tubes);
+      return { radius: p.radius, color, tubes };
+    });
     const balls = new T.InstancedMesh(
       new T.SphereGeometry(1, 12, 8),
       new T.MeshStandardMaterial(),
@@ -580,12 +657,13 @@ export function Perspective(props: Props) {
         mounted.position.set(...scene(view.eye));
         mounted.lookAt(...scene(view.target));
       }
-      robots.forEach(({ g, ring, load }, i) => {
+      robots.forEach(({ g, ring, load, original }, i) => {
         const slot = snap.robots[i];
         load.visible = slot.inventory.length > 0;
-        load.material.color.set(
-          slot.transfer_remaining ? "#75edd1" : "#ffbe4b",
-        );
+        const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
+        load.geometry = style.tubes?.geometry ?? original;
+        load.material.color.copy(style.color);
+        if (slot.transfer_remaining) load.material.color.set("#75edd1");
         g.visible = view?.hide !== i;
         const { pose } = snap.robots[i];
         g.position.set(...pose.pos);
@@ -613,15 +691,28 @@ export function Perspective(props: Props) {
         );
       });
       let n = 0;
+      for (const { tubes } of styles) if (tubes) tubes.count = 0;
       snap.pieces.forEach((pos, i) => {
         if (!pos) return;
-        const { radius, color } = styles[snap.piece_types?.[i] ?? 0];
+        const { radius, color, tubes } = styles[snap.piece_types?.[i] ?? 0];
+        if (tubes) {
+          const rotation = snap.piece_rotations?.[i] ?? [0, 0, 0, 1];
+          tubes.setMatrixAt(
+            tubes.count++,
+            matrix
+              .makeRotationFromQuaternion(new T.Quaternion(...rotation))
+              .setPosition(...pos),
+          );
+          return;
+        }
         balls.setColorAt(n, color);
         balls.setMatrixAt(
           n++,
           matrix.makeScale(radius, radius, radius).setPosition(...pos),
         );
       });
+      for (const { tubes } of styles)
+        if (tubes) tubes.instanceMatrix.needsUpdate = true;
       if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
       balls.count = n;
       balls.instanceMatrix.needsUpdate = true;

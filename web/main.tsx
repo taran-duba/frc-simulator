@@ -9,7 +9,7 @@ import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
-import { BindingsEditor } from "./BindingsEditor";
+import { ControlsDialog } from "./BindingsEditor";
 import {
   gamepadGate,
   padReadout,
@@ -70,8 +70,10 @@ function App() {
   const epoch = useRef(0);
   const [padStatus, showPad] = useState("");
   const readout = useRef<HTMLParagraphElement>(null);
+  const placement = useRef<number | null>(null);
   const movement = useRef("Field");
   const [bindings, configure] = useState(readBindings);
+  const [controlsOpen, showControls] = useState(false);
   const bindingRef = useRef(bindings);
   bindingRef.current = bindings;
   const key = (action: keyof typeof bindings.keys) =>
@@ -101,6 +103,7 @@ function App() {
   function init(v: Info, preferred?: number) {
     dirty.current = false;
     setDraft(undefined);
+    placement.current = null;
     epoch.current = v.epoch;
     setInfo(v);
     setCamera((c) =>
@@ -230,6 +233,7 @@ function App() {
       const input = {
         ...controls(keys, pad, b),
         movement: movement.current,
+        placement: placement.current,
       };
       try {
         const start = performance.now();
@@ -297,6 +301,29 @@ function App() {
     r = s.robots[slot],
     body = f.robots[slot],
     locked = frame.running || busy;
+  const driver = p.human == null ? undefined : s.robots[p.human];
+  const pilot = p.human == null ? undefined : f.robots[p.human];
+  const levels = (s.stations ?? []).flatMap((t, i, all) =>
+    t.side === driver?.side &&
+    t.socket &&
+    (!t.group ||
+      !all
+        .slice(0, i)
+        .some((a) => a.side === t.side && a.socket && a.group === t.group))
+      ? [{ t, i }]
+      : [],
+  );
+  const selectedLevel =
+    placement.current == null ? undefined : s.stations?.[placement.current];
+  const ready = (f.ready_stations ?? [])
+    .map((i) => s.stations![i])
+    .filter(
+      (t) =>
+        !t.socket ||
+        !selectedLevel ||
+        t === selectedLevel ||
+        (t.group && t.group === selectedLevel.group),
+    );
   async function runMatch() {
     if (
       f.tick &&
@@ -465,6 +492,13 @@ function App() {
         ))}
         <div className="grow" />
         <button
+          data-testid="nav-controls"
+          aria-haspopup="dialog"
+          onClick={() => showControls(true)}
+        >
+          Controls
+        </button>
+        <button
           disabled={locked && !info.lesson}
           onClick={() =>
             info.lesson
@@ -475,6 +509,21 @@ function App() {
           {info.lesson ? "Exit lesson" : "Help / Learn"}
         </button>
       </nav>
+      <ControlsDialog
+        open={controlsOpen}
+        close={() => showControls(false)}
+        value={bindings}
+        locked={frame.running}
+        save={(next) => {
+          try {
+            localStorage.setItem(bindingKey, JSON.stringify(next));
+            configure(next);
+            notify("Controls saved locally");
+          } catch (e) {
+            report(e);
+          }
+        }}
+      />
       <section>
         <header>
           <h1>
@@ -816,6 +865,20 @@ function App() {
               discards unsaved changes.
             </p>
             <h3>Season library</h3>
+            <button
+              disabled={locked}
+              onClick={async () => {
+                try {
+                  const { installed } = await call<Info>("info");
+                  setInfo((old) => old && { ...old, installed });
+                  notify("Season list refreshed");
+                } catch (e) {
+                  report(e);
+                }
+              }}
+            >
+              Refresh seasons
+            </button>
             <button disabled={locked} onClick={() => op("range")}>
               Synthetic range
             </button>
@@ -984,6 +1047,9 @@ function App() {
                     place: form.has("arm") && form.has("place"),
                     climb: form.has("arm") && form.has("climb"),
                     intake_edge: form.get("intake_edge"),
+                    intake_height: form.get("intake_height")
+                      ? Number(form.get("intake_height"))
+                      : null,
                     intake_width: form.get("intake_width")
                       ? Number(form.get("intake_width"))
                       : null,
@@ -1129,6 +1195,17 @@ function App() {
                       step="any"
                       placeholder="Full"
                       defaultValue={r.equipment?.intake_width ?? ""}
+                    />
+                  </label>
+                  <label>
+                    Pickup center height in m
+                    <input
+                      name="intake_height"
+                      type="number"
+                      step="any"
+                      min="0.001"
+                      defaultValue={r.equipment?.intake_height ?? ""}
+                      placeholder="Ground only"
                     />
                   </label>
                   <label>
@@ -1398,7 +1475,8 @@ function App() {
                         >
                           {source.id}
                         </strong>
-                        {gate.remaining}/{source.stock}
+                        {gate.remaining}
+                        {source.stock ? "/" + source.stock : " returned"}
                         <div className="grow" />
                         {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
                         {gate.remaining ? (
@@ -1442,19 +1520,9 @@ function App() {
                 <summary>Live gamepad inputs</summary>
                 <p ref={readout} />
               </details>
-              <BindingsEditor
-                value={bindings}
-                locked={locked}
-                save={(next) => {
-                  try {
-                    localStorage.setItem(bindingKey, JSON.stringify(next));
-                    configure(next);
-                    notify("Controls saved locally");
-                  } catch (e) {
-                    report(e);
-                  }
-                }}
-              />
+              <button onClick={() => showControls(true)}>
+                Keyboard & gamepad…
+              </button>
               <label>
                 Movement
                 <select
@@ -1470,6 +1538,73 @@ function App() {
                 </select>
               </label>
             </details>
+            {pilot && driver && levels.length > 0 && (
+              <article>
+                <strong>
+                  {driver.id} ·{" "}
+                  {pilot.inventory
+                    .map((id) => pieces(s)[f.piece_types?.[id] ?? 0].id)
+                    .join(", ") || "Empty"}
+                </strong>
+                <label>
+                  Placement level
+                  <select
+                    key={info.epoch}
+                    defaultValue={placement.current ?? ""}
+                    onChange={(e) => {
+                      placement.current =
+                        e.target.value === "" ? null : Number(e.target.value);
+                      e.target.blur();
+                    }}
+                  >
+                    <option value="">Highest available</option>
+                    {levels.map(({ t, i }) => (
+                      <option key={i} value={i}>
+                        {t.group ?? t.id} ·{" "}
+                        {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p>
+                  {pilot.station
+                    ? "Engaging " + pilot.station
+                    : ready.length
+                      ? "Ready · " +
+                        ready
+                          .map(
+                            (t) =>
+                              (t.group ?? t.id) +
+                              " (" +
+                              key(t.kind === "Climb" ? "climb" : "place") +
+                              ")",
+                          )
+                          .join(", ")
+                      : f.ready_stations == null
+                        ? "Driver control starts in Drive."
+                        : pilot.inventory.length
+                          ? "Face an open slot within reach. Hold " +
+                            key("place") +
+                            " to place."
+                          : "Hold " + key("intake") + " to collect a piece."}
+                </p>
+                {(s.stations ?? [])
+                  .filter((t) => t.transfer_to && t.side === driver.side)
+                  .map((t) => (
+                    <p key={t.id}>
+                      {key("place")} · {t.piece_type} at {t.id} for {t.points}{" "}
+                      pts
+                      {s.targets.some(
+                        (a) =>
+                          a.side === driver.side &&
+                          a.piece_type === t.piece_type,
+                      )
+                        ? " · " + key("fire") + " to shoot"
+                        : ""}
+                    </p>
+                  ))}
+              </article>
+            )}
             <label>
               Auto aim on shoot · {r.id}
               <input
@@ -1682,6 +1817,36 @@ function App() {
                 ) : null,
               )}
             </details>
+            {!!f.removable?.length && !f.done && (
+              <details>
+                <summary>Dislodged piece</summary>
+                <p>
+                  Pause to return a seated piece to the field. Its score and
+                  occupancy will be updated.
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const station = Number(
+                      new FormData(e.currentTarget).get("station"),
+                    );
+                    void op("dislodge", { epoch: info.epoch, station });
+                  }}
+                >
+                  <label>
+                    Occupied slot
+                    <select name="station" disabled={locked}>
+                      {f.removable.map((j) => (
+                        <option key={j} value={j}>
+                          {s.stations![j].id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button disabled={locked}>Return piece to field</button>
+                </form>
+              </details>
+            )}
             <details>
               <summary>Manual correction</summary>
               <p>Log before the final tick. Changes points only.</p>
@@ -1719,6 +1884,16 @@ function App() {
               {f.done ? "Final" : "Live"} results · seed {p.seed}
             </h3>
             <button onClick={() => op("export")}>Export JSON…</button>
+            {levels.length > 0 || s.stations?.some((t) => t.socket)
+              ? f.rules.map((v, i) => (
+                  <p key={i}>
+                    {i ? "Red" : "Blue"} ·{" "}
+                    {Object.entries(v.counters)
+                      .map(([k, n]) => k + " " + n)
+                      .join(" · ") || "No counters yet"}
+                  </p>
+                ))
+              : null}
             {f.done && s.rules?.length ? (
               <p>
                 Ranking points · {f.rules.map((x) => x.ranking).join(" / ")}

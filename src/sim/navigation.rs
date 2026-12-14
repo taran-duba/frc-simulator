@@ -30,11 +30,14 @@ impl Grid {
                     let (sin, cos) = b.pitch.sin_cos();
                     let height = (sin.abs() * a + cos.abs() * h) / 2.;
                     let gentle = b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && z - height < 0.05;
+                    let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                    let dx = x - v.x;
+                    let dy = y - v.y;
                     !gentle
                         && z - height < p.size[2]
                         && z + height > 0.03
-                        && (x - v.x).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
-                        && (y - v.y).abs() < breadth / 2. + margin
+                        && (dx * cy + dy * sy).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
+                        && (dy * cy - dx * sy).abs() < breadth / 2. + margin
                 })
         }
         grid

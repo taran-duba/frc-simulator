@@ -11,7 +11,7 @@ parser.add_argument('--cli',type=Path,default=Path('target/release/frc-sim'))
 args=parser.parse_args()
 s=json.loads((args.package/'season.json').read_text())
 duration=sum(p['ticks'] for p in s['phases'])
-total=len(s['piece']['spawns'])+sum(r['preload'] for r in s['robots'])+sum(g['stock'] for g in s.get('sources') or [])
+total=sum(len(p['spawns']) for p in [s['piece'],*(s.get('extra_pieces') or [])])+sum(r['preload'] for r in s['robots'])+sum(g['stock'] for g in s.get('sources') or [])
 assert len(s['robots'])==6
 with tempfile.TemporaryDirectory(dir='work') as root:
     hashes={}
@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(dir='work') as root:
         dest=Path(root)/f'events-{run}.json'
         result=json.loads(subprocess.check_output([args.cli,'smoke','--package',args.package,'--seed',str(seed),'--events',dest]))
         events=json.loads(dest.read_text())
-        assert result['completed'] and result['tick']==duration and len(events)==result['events']
+        assert result['conserved'] and result['completed'] and result['tick']==duration and len(events)==result['events']
         assert result['pieces']==total and result['robots']==6
         assert [sum(e['delta'] for e in events if e['side']==i) for i in range(2)]==result['score']
         slots={}

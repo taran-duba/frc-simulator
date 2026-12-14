@@ -40,6 +40,113 @@
   try {
     await wait("initial field", () => one("canvas"));
     const initial = await invoke("info");
+    if (initial.project.season.id === "reefscape-study") {
+      check(initial.tags.tags.length === 22, "welded layout");
+      await click("Projects");
+      await click("Refresh seasons");
+      await click("Simulate");
+      await click("Drive B1 now");
+      await click("Pause");
+      const select = Array.from(document.querySelectorAll("label"))
+        .find((l) => l.textContent.trim().startsWith("Placement level"))
+        ?.querySelector("select");
+      check(select?.options.length === 5, "placement options");
+      select.selectedIndex = 3;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await click("Step");
+      check(
+        select.selectedOptions[0].textContent.includes("L3"),
+        "level selection",
+      );
+      await report("sandbox, four levels and L3 selection");
+      // Controls menu: press-to-assign, save, then restore the prior bindings exactly.
+      const stored = localStorage.getItem("fieldlab.controls.v1");
+      await click("Controls");
+      check(one("dialog.controls")?.open, "controls menu");
+      one('[aria-label^="Shoot: K"]').click();
+      await wait("listening", () => button("Press a key…"));
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { code: "KeyU", bubbles: true }),
+      );
+      await wait("assigned", () => one('[aria-label^="Shoot: U"]'));
+      await click("Save controls");
+      check(
+        JSON.parse(localStorage.getItem("fieldlab.controls.v1")).keys.fire ===
+          "KeyU",
+        "saved binding",
+      );
+      check((await invoke("info")).project.human === 0, "driver unchanged");
+      if (stored === null) localStorage.removeItem("fieldlab.controls.v1");
+      else localStorage.setItem("fieldlab.controls.v1", stored);
+      await click("Close");
+      check(!one("dialog.controls").open, "menu closed");
+      await report("controls menu assigned, saved and restored a key");
+      await overlay(false);
+      await click("3D");
+      await overlay(true);
+      const camera = one('[aria-label="3D camera"]');
+      check(camera.options.length === 19, "camera menu");
+      for (const mode of ["follow0", "first5", "station3", "orbit"]) {
+        camera.value = mode;
+        camera.dispatchEvent(new Event("change", { bubbles: true }));
+        await wait(mode, () => one("canvas")?.dataset.camera === mode);
+        await report("camera " + mode);
+      }
+      const before = one("canvas").toDataURL();
+      Array.from(document.querySelectorAll("label"))
+        .find((l) => l.textContent.trim() === "STEP")
+        .querySelector("input")
+        .click();
+      await wait("STEP", () => one("canvas")?.toDataURL() !== before, 250);
+      check(!one(".alert:not(.success)"), "no runtime errors");
+      await report("STEP toggle changed paused pixels");
+      // Test-only: accept the restart prompt instead of opening a modal.
+      window.confirm = () => true;
+      await click("Home");
+      await click("Run a match");
+      const summary = () =>
+        Array.from(document.querySelectorAll("summary")).find(
+          (s) => s.textContent.trim() === "Dislodged piece",
+        );
+      await wait("seated piece", () => summary(), 600);
+      await click("Pause");
+      const snap = async () =>
+        (
+          await window.__TAURI_INTERNALS__.invoke("frame", {
+            epoch: (await invoke("info")).epoch,
+            input: {
+              x: 0,
+              y: 0,
+              turn: 0,
+              intake: false,
+              fire: false,
+              place: false,
+              climb: false,
+            },
+            sample: null,
+          })
+        ).snap;
+      const seated = await snap();
+      summary().click();
+      const form = summary().parentElement.querySelector("form");
+      const station = Number(form.querySelector("select").value);
+      check(seated.removable.includes(station), "selected slot is seated");
+      const name = initial.project.season.stations[station].id;
+      const side = initial.project.season.stations[station].side;
+      form.querySelector("button").click();
+      await wait(
+        "removed",
+        async () => !(await snap()).removable.includes(station),
+      );
+      const after = await snap();
+      const credit = after.score[side] - seated.score[side];
+      check(credit < 0, "score debited");
+      check(after.tick === seated.tick, "paused");
+      check(!one(".alert:not(.success)"), "no removal error");
+      await report(`dislodged ${name} ${credit} at tick ${after.tick}`);
+      await report("PASS");
+      return;
+    }
     check(initial.tags.tags.length === 32, "tag count");
     await click("Learn the simulator");
     await wait("lesson", () => one('[data-testid="lesson"]'));

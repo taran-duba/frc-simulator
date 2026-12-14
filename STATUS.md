@@ -1,5 +1,18 @@
 # Implementation handoff · December 14, 2026
 
+## REEFSCAPE gameplay checkpoint · uncommitted, verified December 14
+
+Working tree on 7e96a45. See [HANDOFF.md](HANDOFF.md) for the change inventory and [REEFSCAPE study](docs/REEFSCAPE.md) for setup, controls and approximations. Evidence in [evidence/reef14.log](evidence/reef14.log). Not committed; `tests/kickoff.py` therefore not rerun.
+
+- Generic engine additions: hollow tubes, oriented sockets with per-phase values and groups, obstruction, elevated pickup, same-identity transfer to a source, rectangular openings, yawed blocks, RobotPhaseEnd, Dislodged, Climbed, Group and OpponentCounterAtLeast, and paused removal following manual 6.5.1 (branch credit restored on refill, trough lowest-first and reverse restore, Auto RP retained). No year checks in runtime code. kit/MECHANICS.md documents them.
+- New tests: three removal cases in tests/reefscape.rs (pooled trough, blocked release, Auto branch removal across 10 slots with Teleop refill at the Auto value) and the desktop pause/stale-epoch guard. The native REEFSCAPE walkthrough now dislodges a real seated piece through the form.
+- Controls menu: key and gamepad bindings moved from Simulate's inspector into a top-level **Controls** dialog with press-to-assign keys, readable names, conflict marking and discard. Verified by the REEFSCAPE walkthrough. Gamepad buttons still use number pickers.
+- The hand-authored generator moved to tools/reefscape.py so the bundled kit does not contain a REEFSCAPE solution. It still reproduces study1 byte for byte.
+- Results: cargo fmt, strict clippy, `cargo test --release --locked --workspace --features reference,reefscape` (41 engine, 9 reefscape, 19 reference, 5 desktop, 1 unit), npm test 15, npm run build, registration.mjs/.py, tests/cli.sh, tests/cube.py, tests/reef_registration.py (welded 22 aligned, AndyMark rejected) and validate-season on study1 all passed. Both native walkthroughs passed; REBUILT 182–195, 1,546 events, CLI replay matched. Packaged STEP import 18.5 s cold, 0.375 s cached. Bundled-CLI matches reproduce evidence/matches13.jsonl and evidence/reef-study1.jsonl exactly. Bundled schema equals kit/season.schema.json. reefscape-study@study1 is installed in ~/.fieldlab-frc.
+- Still open: owner check that Projects → Refresh seasons → reefscape-study@study1 opens in the normal app (proven only in the isolated walkthrough), G06, G13, G15, K01 independent rehearsal and K02–K06 follow-ups.
+
+The draft13 notes below describe the previous baseline.
+
 **Runnable development build. V1 remains incomplete.** See README.md for setup and ACCEPTANCE.md for release decisions. The source directory initially contained five specifications and START_HERE.md, without Git history. This run initialized a local repository. No publish or deployment.
 
 ## Current release status · draft13

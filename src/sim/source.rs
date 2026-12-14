@@ -154,7 +154,7 @@ impl Game {
                 (source.outlet, source.velocity, source.interval, "Feed")
             };
             let piece = self.season.piece_at(self.balls[gate.stock[0]].kind);
-            gate.blocked = !self.world.clear(origin, piece.radius);
+            gate.blocked = !self.world.clear(origin, piece.extent());
             if gate.blocked {
                 continue;
             }

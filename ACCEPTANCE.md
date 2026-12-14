@@ -1,5 +1,7 @@
 # V1 release acceptance — 15 confirmed gates
 
+Supplemental development evidence · [REEFSCAPE checkpoint](evidence/reef14.log). Bundled CLI study1 runs completed 15,600 ticks with 144 pieces for seeds 42, 43, 42 (287–320, 291–286, 287–320, seed 42 ledger repeated). Packaged STEP import, both native walkthroughs (including paused removal of a seated piece and the Controls menu) and the draft13 regression passed with no ledger drift. This is a hand-authored study on a changed engine: K01 and the original release gates remain unchanged.
+
 All gates below were explicitly confirmed by the owner. Partial runs documented below. NOT RUN means full acceptance has not been attempted. Replace status with PASS, FAIL or BLOCKED plus actual command, fixture/build/OS details and artifact/log location. A test written but never run is not evidence. Record physical hardware tests separately where an agent cannot access the device. Do not waive gates without the owner's explicit decision.
 
 | ID | Confirmed gate | Required evidence | Status |
@@ -38,7 +40,7 @@ Production sources at `a55ce2539fb4f805c4f0b051cc16ee2b783f4c1a` plus follow-up 
 
 | ID | Status and next test |
 |---|---|
-| K01 | **Blocked.** [REEFSCAPE input hashes, initial rejection, recovery and packaged output](evidence/reef13.log). Development and bundled prepare-field outputs matched cache hashes. 1,749 parts, 1,619,918 triangles, 24 recovered faces. No playable second game, external agent transcript or independent timed rehearsal. See [mechanics blockers](docs/READINESS.md). |
+| K01 | **Blocked.** [REEFSCAPE input hashes, initial rejection, recovery and packaged output](evidence/reef13.log). Development and bundled prepare-field outputs matched cache hashes. 1,749 parts, 1,619,918 triangles, 24 recovered faces. The previously missing tube, placement and removal primitives now exist and a hand-authored [study](docs/REEFSCAPE.md) plays ([evidence](evidence/reef14.log)). Still no external agent transcript or independent timed rehearsal from the pinned sources and bundled kit. |
 | K02 | **Partial.** REBUILT 32 landmarks, max 0.2654 mm, RMS 0.1875 mm, max 0°. A 100 mm edit fails CLI and native preview. `python3 tests/reef_registration.py` also passed with the packaged CLI. Welded 22 landmarks, max 2.7795 mm and 0.2655° rounded up. AndyMark failed six IDs, max 72.87 mm. Human source review and actual independent registration still required. |
 | K03 | **Partial.** Automated temporary lesson, comparison and original-session return checked. Time a first-time user driving, scoring, resetting, skipping and resuming. |
 | K04 | **Partial.** Controlled seed 42 B1 top speed 4 → 3 m/s, direct points 61 → 62. See [method and caveats](docs/READINESS.md). Automated replay, delta classification, pair persistence, corruption and deletion covered. Owner interpretation and native export pending. |

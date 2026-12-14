@@ -7,6 +7,7 @@ pub(super) struct Memory {
     pub check_at: u32,
     pub command: Input,
     pub piece: Option<usize>,
+    pub approach: Option<Vector<f32>>,
     pub avoid: Option<(usize, u32)>,
     pub retries: usize,
 }
@@ -53,8 +54,53 @@ impl Game {
         let arm = r.arm.as_ref()?;
         let phase = &self.season.phases[self.phase];
         let stations = self.season.stations.as_ref()?;
-        let eligible =
-            |t: &Station| t.kind == Task::Climb && t.side == r.side && t.phases.contains(&phase.id);
+        let eligible = |t: &Station| {
+            t.kind == Task::Climb
+                && t.side == r.side
+                && t.bot_phases
+                    .as_ref()
+                    .unwrap_or(&t.phases)
+                    .contains(&phase.id)
+        };
+        // Separate attachment sites can be approached simultaneously. Assign
+        // the nearest unreserved site in robot order, keeping shared-height
+        // objectives on the existing highest-value policy.
+        let sites: Vec<_> = stations
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| eligible(t))
+            .collect();
+        if sites.len() > 1
+            && sites.iter().enumerate().all(|(k, (_, t))| {
+                sites[..k]
+                    .iter()
+                    .all(|(_, u)| (flat(t.center) - flat(u.center)).norm() >= r.profile.size[1])
+            })
+        {
+            let mut used = Vec::new();
+            for (k, bot) in self.season.robots.iter().enumerate().take(i + 1) {
+                if bot.side != r.side || self.human == Some(k) || !bot.can(Action::Climb) {
+                    continue;
+                }
+                let choice = sites
+                    .iter()
+                    .filter(|(j, t)| !used.contains(j) && t.lift <= bot.arm.as_ref().unwrap().lift)
+                    .min_by(|(_, a), (_, b)| {
+                        let cost = |t: &Station| {
+                            (flat(t.center) - flat(bot.start)).norm() - t.points as f32
+                        };
+                        cost(a).total_cmp(&cost(b))
+                    })
+                    .map(|(j, _)| *j);
+                if k == i {
+                    return choice;
+                }
+                if let Some(j) = choice {
+                    used.push(j)
+                }
+            }
+            return None;
+        }
         stations
             .iter()
             .enumerate()
@@ -123,7 +169,13 @@ impl Game {
             }
             let p = self.world.bodies[id].translation();
             if !r.accepts(&self.season, ball.kind)
-                || p.z > r.profile.size[2] + self.season.piece_at(ball.kind).radius
+                || p.z
+                    > r.equipment
+                        .as_ref()
+                        .and_then(|e| e.intake_height)
+                        .unwrap_or_else(|| {
+                            r.profile.size[2] + self.season.piece_at(ball.kind).extent()
+                        })
             {
                 continue;
             }

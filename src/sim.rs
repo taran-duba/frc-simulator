@@ -23,6 +23,7 @@ pub enum Movement {
 pub struct Input {
     #[serde(default)]
     pub movement: Movement,
+    pub placement: Option<usize>,
     pub x: f32,
     pub y: f32,
     pub turn: f32,
@@ -84,6 +85,12 @@ pub struct Snapshot {
     pub entries: [u32; 2],
     pub robots: Vec<RobotState>,
     pub pieces: Vec<Option<V>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removable: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready_stations: Option<Vec<usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub piece_rotations: Option<Vec<Option<[f32; 4]>>>,
     pub piece_types: Option<Vec<usize>>,
     pub sources: Vec<SourceState>,
     pub free: usize,
@@ -118,6 +125,7 @@ struct Driver {
     mode: String,
     anchor: V,
     recover: u32,
+    climbed: bool,
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
 }
@@ -127,7 +135,7 @@ enum Life {
     Held(u32),
     Processing(u32, usize),
     Queued(u32, usize),
-    Placed(usize),
+    Placed(usize, i32),
     Retired,
 }
 struct Ball {
@@ -148,6 +156,7 @@ pub struct Game {
     drivers: Vec<Driver>,
     gates: Vec<Gate>,
     balls: Vec<Ball>,
+    removed: Vec<(usize, i32)>,
     score: [i32; 2],
     rules: [State; 2],
     fault: Option<String>,
@@ -174,6 +183,9 @@ pub fn crossed(a: V, b: V, t: &Target) -> bool {
     let u = (h - a[2]) / (b[2] - a[2]);
     let dx = a[0] + u * (b[0] - a[0]) - x;
     let dy = a[1] + u * (b[1] - a[1]) - y;
+    if let Some([w, l]) = t.rectangle {
+        return dx.abs() <= w / 2. && dy.abs() <= l / 2.;
+    }
     if let Some(n) = t.sides {
         // Regular opening with its first vertex on +X. Radius is the apothem.
         (0..n).all(|i| {
@@ -232,6 +244,7 @@ impl Game {
                 mode: "Ready".into(),
                 anchor: r.start,
                 recover: 0,
+                climbed: false,
                 credited_stations: Vec::new(),
                 task: None,
             })
@@ -239,6 +252,7 @@ impl Game {
         let gates = source::stage(&season, &mut balls);
         Ok(Self {
             gates,
+            removed: Vec::new(),
             end: season.phases[0].ticks,
             season,
             seed,
@@ -289,7 +303,7 @@ impl Game {
             self.sandbox && !self.done() && self.balls.len() < 1500,
             "Sandbox only, limit 1500 pieces"
         );
-        let r = piece.radius;
+        let r = piece.extent();
         let [l, w] = self.season.field;
         let [x, y, z] = at;
         ensure!(
@@ -362,6 +376,15 @@ impl Game {
                 driver.map(|d| *self.world.bodies[d.body].position())
             };
             let ctx = Context {
+                climbed: driver.is_some_and(|d| d.climbed),
+                opponent_state: &self.rules[1 - side],
+                group: objective.and_then(|j| {
+                    if matches!(on, Trigger::Placement | Trigger::Dislodged) {
+                        self.season.stations.as_ref()?[j].group.as_deref()
+                    } else {
+                        None
+                    }
+                }),
                 opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
                 opponent_station: opponent
                     .and_then(|(j, _)| self.drivers[j].task)
@@ -382,7 +405,7 @@ impl Game {
                 side,
                 phase: &self.season.phases[self.phase].id,
                 objective: objective.map(|t| {
-                    if matches!(on, Trigger::Climb | Trigger::Placement) {
+                    if matches!(on, Trigger::Climb | Trigger::Placement | Trigger::Dislodged) {
                         self.season.stations.as_ref().unwrap()[t].id.as_str()
                     } else {
                         self.season.targets[t].id.as_str()
@@ -584,6 +607,72 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            removable: self
+                .balls
+                .iter()
+                .filter_map(|b| {
+                    let Life::Placed(j, _) = b.life else {
+                        return None;
+                    };
+                    self.season.stations.as_ref()?[j]
+                        .socket
+                        .as_ref()?
+                        .restore
+                        .map(|_| j)
+                })
+                .collect(),
+            ready_stations: self
+                .human
+                .filter(|&i| {
+                    !self.done()
+                        && self.season.phases[self.phase].control == Control::Drive
+                        && !self.drivers[i].task.is_some_and(|(_, _, done)| done)
+                        && self
+                            .season
+                            .stations
+                            .iter()
+                            .flatten()
+                            .any(|s| s.socket.is_some())
+                })
+                .map(|i| {
+                    self.candidates(
+                        i,
+                        Input {
+                            place: true,
+                            climb: true,
+                            ..Default::default()
+                        },
+                    )
+                    .map(|(j, _)| j)
+                    .collect()
+                }),
+            piece_rotations: self.season.pieces().any(|p| p.tube.is_some()).then(|| {
+                self.balls
+                    .iter()
+                    .map(|b| {
+                        self.season.piece_at(b.kind).tube.as_ref()?;
+                        match b.life {
+                            Life::Free(h) => Some(self.world.bodies[h].rotation().coords.into()),
+                            Life::Placed(j, _) => Some(
+                                self.season.stations.as_ref()?[j]
+                                    .socket
+                                    .as_ref()
+                                    .map_or_else(
+                                        || [0., 0., 0., 1.],
+                                        |a| {
+                                            rapier3d::na::UnitQuaternion::from_euler_angles(
+                                                0., a.tilt, a.yaw,
+                                            )
+                                            .coords
+                                            .into()
+                                        },
+                                    ),
+                            ),
+                            _ => None,
+                        }
+                    })
+                    .collect()
+            }),
             piece_types: self
                 .season
                 .extra_pieces
@@ -636,7 +725,7 @@ impl Game {
                 .balls
                 .iter()
                 .map(|b| match b.life {
-                    Life::Placed(j) => Some(self.season.stations.as_ref().unwrap()[j].center),
+                    Life::Placed(j, _) => Some(self.season.stations.as_ref().unwrap()[j].center),
                     Life::Free(id) => Some((*self.world.bodies[id].translation()).into()),
                     _ => None,
                 })
@@ -680,7 +769,13 @@ impl Game {
         };
         let enabled = self.active()[self.season.robots[i].side];
         let phase = &self.season.phases[self.phase];
+        let reserved: [_; 6] = std::array::from_fn(|k| {
+            let other = self.drivers.get(k)?;
+            (k != i && self.season.robots[k].side == self.season.robots[i].side)
+                .then_some(other.memory.approach)?
+        });
         let d = &mut self.drivers[i];
+        d.memory.approach = None;
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
@@ -818,12 +913,16 @@ impl Game {
             return cmd;
         }
         if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
-            if let Some(t) =
-                stations
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, t)| {
-                        t.side == r.side && t.phases.contains(&phase.id) && match t.kind {
+            if let Some(t) = stations
+                .iter()
+                .enumerate()
+                .filter(|(j, t)| {
+                    t.side == r.side
+                        && t.bot_phases
+                            .as_ref()
+                            .unwrap_or(&t.phases)
+                            .contains(&phase.id)
+                        && match t.kind {
                             Task::Climb => {
                                 r.can(Action::Climb)
                                     && t.lift <= arm.lift
@@ -832,16 +931,56 @@ impl Game {
                             }
                             Task::Place => r.can(Action::Place)
                                 && compatible(&t.piece_type)
+                                && (t.transfer_to.is_none()
+                                    || !r.can(Action::Fire)
+                                    || d.task.is_some()
+                                    || !self.season.targets.iter().any(|goal| {
+                                        goal.side == r.side
+                                            && compatible(&goal.piece_type)
+                                            && (flat(goal.center) - pos).norm()
+                                                < (flat(t.center) - pos).norm()
+                                    }))
+                                && (t.center[2] - b.translation().z).abs() <= arm.height
+                                && !station::obstructed(&self.season, &self.world, &self.balls, t)
                                 && !self.balls.iter().any(
-                                    |b| matches!(b.life,Life::Placed(j) if stations[j].id==t.id),
+                                    |b| matches!(b.life,Life::Placed(j,_) if stations[j].id==t.id),
                                 ),
                         }
-                    })
-                    .map(|(_, t)| t)
-                    .max_by_key(|t| t.points)
+                })
+                .map(|(_, t)| t)
+                .max_by(|a, b| {
+                    let priority = |t: &Station| {
+                        if let Some(socket) = &t.socket {
+                            let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                            let goal = flat(t.center) + out * 0.92;
+                            let occupied = reserved
+                                .iter()
+                                .flatten()
+                                .any(|other| (goal - other).norm() < p.size[1] + 0.2);
+                            t.value(&phase.id) as f32
+                                - 0.45 * (goal - pos).norm()
+                                - if occupied { 8. } else { 0. }
+                        } else {
+                            t.points as f32
+                        }
+                    };
+                    priority(a).total_cmp(&priority(b))
+                })
             {
                 d.mode = format!("{:?}", t.kind);
                 let delta = flat(t.center) - pos;
+                if let Some(socket) = &t.socket {
+                    let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                    let travel = delta + out * (arm.reach * 0.85).min(0.92);
+                    d.memory.approach = Some(pos + travel);
+                    let mut cmd = steer(
+                        d.grid.steer(self.tick, pos, travel),
+                        socket.yaw + std::f32::consts::PI,
+                        p.speed,
+                    );
+                    cmd.place = travel.norm() < 0.22;
+                    return cmd;
+                }
                 let range = p.size[0] / 2. + 0.14;
                 let travel =
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
@@ -1058,7 +1197,8 @@ impl Game {
                 if !r.accepts(&self.season, ball.kind) {
                     continue;
                 }
-                let rad = self.season.piece_at(ball.kind).radius;
+                let piece = self.season.piece_at(ball.kind);
+                let rad = piece.extent();
                 let v = b.rotation().inverse()
                     * (self.world.bodies[handle].translation() - b.translation());
                 let [l, w, _] = p.size;
@@ -1073,10 +1213,22 @@ impl Game {
                     .as_ref()
                     .and_then(|e| e.intake_width)
                     .unwrap_or(width);
+                // A raised intake must not recapture a launch on its way out.
+                if ball.last == Some(i)
+                    && self.world.bodies[handle].linvel().z > 0.
+                    && v.z > p.size[2] / 2.
+                {
+                    continue;
+                }
                 if x >= -0.01
                     && x <= p.intake + rad
                     && y.abs() < width / 2. + rad
-                    && v.z + p.size[2] / 2. <= rad * 2. + 0.07
+                    && (v.z + p.size[2] / 2. <= rad * 2. + 0.07
+                        || (r
+                            .equipment
+                            .as_ref()
+                            .and_then(|e| e.intake_height)
+                            .is_some_and(|height| v.z + p.size[2] / 2. <= height)))
                     && v.z + p.size[2] / 2. >= 0.
                 {
                     self.world.remove(handle);
@@ -1169,7 +1321,11 @@ impl Game {
             let before = self.drivers[i].inventory.len();
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
-            if (d.mode == "Collect" || d.mode == "Aim") && !cmd.fire {
+            if (d.mode == "Collect"
+                || d.mode == "Aim"
+                || (d.memory.approach.is_some() && !cmd.place))
+                && !cmd.fire
+            {
                 let pos = self.world.bodies[d.body].translation();
                 for (j, other) in self.drivers.iter().enumerate() {
                     if i == j {
@@ -1234,7 +1390,7 @@ impl Game {
                     };
                     let side = t.side;
                     let piece = self.season.piece_at(ball.kind);
-                    if self.world.clear(pos, piece.radius) {
+                    if self.world.clear(pos, piece.extent()) {
                         ball.life = Life::Free(self.world.ball(piece, pos, velocity));
                         ball.previous = pos;
                         ball.last = None;
@@ -1295,6 +1451,23 @@ impl Game {
             }
             if !self.assessed {
                 self.assess_latches();
+            }
+            if self
+                .season
+                .rules
+                .iter()
+                .flatten()
+                .any(|r| r.on == Trigger::RobotPhaseEnd)
+            {
+                for i in 0..self.drivers.len() {
+                    self.dispatch(
+                        Trigger::RobotPhaseEnd,
+                        self.season.robots[i].side,
+                        Some(i),
+                        None,
+                        None,
+                    );
+                }
             }
             self.boundary(Trigger::PhaseEnd);
             if self.done() {

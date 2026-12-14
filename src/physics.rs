@@ -57,18 +57,28 @@ impl Physics {
             ([l / 2., -0.05, 0.3], [l, 0.1, 0.6]),
             ([l / 2., w + 0.05, 0.3], [l, 0.1, 0.6]),
         ] {
-            world.block(center, size, 0., 0)
+            world.block(center, size, 0., 0., 0)
         }
         for (index, b) in s.blocks.iter().enumerate() {
-            world.block(b.center, b.size, b.pitch, index as u128 + 1)
+            world.block(
+                b.center,
+                b.size,
+                b.pitch,
+                b.yaw.unwrap_or_default(),
+                index as u128 + 1,
+            )
         }
         world
     }
-    fn block(&mut self, center: V, [x, y, z]: V, pitch: f32, label: u128) {
+    fn block(&mut self, center: V, [x, y, z]: V, pitch: f32, yaw: f32, label: u128) {
         self.colliders.insert(
             ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
                 .translation(center.into())
-                .rotation(vector![0., pitch, 0.])
+                .rotation(if yaw == 0. {
+                    vector![0., pitch, 0.]
+                } else {
+                    rapier3d::na::UnitQuaternion::from_euler_angles(0., pitch, yaw).scaled_axis()
+                })
                 .user_data(label)
                 .friction(0.5),
         );
@@ -104,8 +114,34 @@ impl Physics {
                 .ccd_enabled(true)
                 .angular_damping(1.2),
         );
-        self.colliders.insert_with_parent(
+        let collider = if let Some(t) = &p.tube {
+            // Twelve tangent wall segments leave the bore open. The long axis is local Z.
+            let angle = std::f32::consts::TAU / 12.;
+            let mid = (p.radius + t.bore) / 2.;
+            let wall = SharedShape::cuboid(
+                (p.radius - t.bore) / 2.,
+                p.radius * (angle / 2.).tan(),
+                t.length / 2.,
+            );
+            ColliderBuilder::compound(
+                (0..12)
+                    .map(|j| {
+                        let a = j as f32 * angle;
+                        (
+                            Isometry::new(
+                                vector![mid * a.cos(), mid * a.sin(), 0.],
+                                vector![0., 0., a],
+                            ),
+                            wall.clone(),
+                        )
+                    })
+                    .collect(),
+            )
+        } else {
             ColliderBuilder::ball(p.radius)
+        };
+        self.colliders.insert_with_parent(
+            collider
                 .user_data(PIECE)
                 .mass(p.mass)
                 .friction(p.friction)
@@ -196,4 +232,35 @@ impl Physics {
 pub fn forward(b: &RigidBody) -> Vector<f32> {
     let yaw = b.rotation().euler_angles().2;
     vector![yaw.cos(), yaw.sin(), 0.]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tube_preserves_mass_and_has_an_open_bore() {
+        let s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let mut w = Physics::field(&s);
+        let mut sleeve = s.piece.clone();
+        sleeve.radius = 0.2;
+        sleeve.mass = 3.;
+        sleeve.tube = Some(Tube {
+            length: 0.42,
+            bore: 0.12,
+        });
+        let h = w.ball(&sleeve, [3., 2., 0.211], [0.; 3]);
+        assert!((w.bodies[h].mass() - 3.).abs() < 0.001);
+        let mut bead = s.piece.clone();
+        bead.radius = 0.04;
+        bead.mass = 0.02;
+        bead.bounce = 0.;
+        let through = w.ball(&bead, [3., 2., 0.7], [0.; 3]);
+        let rim = w.ball(&bead, [3.16, 2., 0.7], [0.; 3]);
+        for _ in 0..55 {
+            w.step()
+        }
+        assert!(w.bodies[through].translation().z < 0.08);
+        assert!(w.bodies[rim].translation().z > 0.4);
+        assert!(w.contacts(h).pieces.contains(&rim));
+    }
 }

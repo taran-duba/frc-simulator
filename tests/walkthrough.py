@@ -1,11 +1,12 @@
 """Run only the walkthrough build. No user saves, production dialogs or external services."""
-import os, tempfile, subprocess, json, time
+import sys, os, tempfile, subprocess, json, time
 from pathlib import Path
+reef = "--reefscape" in sys.argv
 with tempfile.TemporaryDirectory(dir="work") as root:
     home=Path(root).resolve()
     (home/'.walkthrough').touch()
     env=dict(os.environ,HOME=str(home),FIELDLAB_WALKTHROUGH=str(home))
-    subprocess.run(["target/release/frc-sim","install-season","--package","work/draft13"],env=env,check=True,stdout=subprocess.DEVNULL)
+    subprocess.run(["target/release/frc-sim","install-season","--package","work/reef/study1" if reef else "work/draft13"],env=env,check=True,stdout=subprocess.DEVNULL)
     log=home/'test.log'
     with log.open('w') as stream:
         child=subprocess.Popen(["target/release/desktop"],env=env,stdout=stream,stderr=stream)
@@ -15,6 +16,9 @@ with tempfile.TemporaryDirectory(dir="work") as root:
                 data=log.read_text(errors='replace')
                 if child.poll()!=None or 'WALK FAIL' in data or 'WALK PASS' in data:break
             print(data)
+            if reef:
+                assert "WALK PASS" in data and "L3 selection" in data
+                sys.exit(0)
             lib=home/'.fieldlab-frc'
             if (lib/'export.json').exists():
                 validation=json.loads((lib/'export_validation.json').read_text())

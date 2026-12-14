@@ -65,8 +65,15 @@ export function fields(
       const a = s.blocks[index];
       return (
         a && [
-          [...xyz, "Length", "Width", "Height", "Pitch"],
-          [...a.center, ...a.size, a.pitch],
+          [
+            ...xyz,
+            "Length",
+            "Width",
+            "Height",
+            "Pitch",
+            ...(a.yaw != null ? ["Yaw"] : []),
+          ],
+          [...a.center, ...a.size, a.pitch, ...(a.yaw != null ? [a.yaw] : [])],
         ]
       );
     }
@@ -118,6 +125,7 @@ export function revise(s: Season, edit: Edit): Season {
         center: axes,
         size: values.slice(3, 6),
         pitch: values[6],
+        ...(values.length > 7 ? { yaw: values[7] } : {}),
       });
       break;
     case "targets":

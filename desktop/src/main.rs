@@ -405,6 +405,14 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 )?
             }
         }
+        "dislodge" => {
+            ensure!(
+                !s.running && data["epoch"].as_u64() == Some(s.epoch),
+                "Pause the current run first"
+            );
+            s.game
+                .dislodge(serde_json::from_value(data["station"].clone())?)?
+        }
         "adjust" => s.game.adjust(
             serde_json::from_value(data["side"].clone())?,
             serde_json::from_value(data["delta"].clone())?,
@@ -712,7 +720,15 @@ mod tests {
         assert_eq!(s.lock().unwrap().game.tick, 1);
         assert!(operation(&s, "step", Value::Null).is_err());
         assert!(operation(&s, "reset", Value::Null).is_err());
+        let dislodge = |epoch| {
+            operation(&s, "dislodge", json!({"epoch":epoch,"station":0}))
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(dislodge(1).contains("Pause"), "running");
         operation(&s, "pause", Value::Null).unwrap();
+        assert!(dislodge(0).contains("Pause"), "stale epoch");
+        assert!(!dislodge(1).contains("Pause"), "reaches the game");
         let mut bad = range();
         bad.season.version = 77;
         assert!(operation(&s, "apply", json!(bad)).is_err());

@@ -60,3 +60,12 @@ test("multiple spawn groups preserve type and stable instance order", () => {
   expect(changed.extra_pieces![0].spawns).toEqual([[3, 2, 0.14]]);
   expect(changed.piece).toEqual(s.piece);
 });
+test("yaw edits retain field dimensions and pitch", () => {
+  const season = structuredClone(s);
+  season.blocks[0].yaw = 1;
+  const selection = { kind: "blocks" as const, index: 0 };
+  const values = fields(season, [], selection)![1].map(String);
+  expect(values.pop()).toBe("1");
+  const updated = revise(season, { selection, values: [...values, "-1.57"] });
+  expect(updated.blocks[0]).toEqual({ ...s.blocks[0], yaw: -1.57 });
+});

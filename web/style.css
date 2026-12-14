@@ -352,3 +352,31 @@ pre {
     overflow: visible;
   }
 }
+dialog.controls {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 18px 20px;
+  background: #17212b;
+  color: #ecf3f8;
+  border: 1px solid #354453;
+  border-radius: 10px;
+}
+dialog.controls::backdrop {
+  background: rgb(6 12 18 / 0.6);
+}
+dialog.controls h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.bindings label {
+  justify-content: space-between;
+  margin: 4px 0;
+}
+.bindings label > button {
+  min-width: 112px;
+}
+.bindings .clash,
+.bindings .clash small {
+  color: #ffd69b;
+}

@@ -106,6 +106,13 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "yaw": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -162,9 +169,48 @@
             "Winning",
             "Tied",
             "Active",
+            "Climbed",
             "Credited"
           ],
           "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OpponentCounterAtLeast": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "OpponentCounterAtLeast"
+          ],
+          "type": "object"
         },
         {
           "additionalProperties": false,
@@ -643,6 +689,13 @@
         "intake_edge": {
           "$ref": "#/$defs/Edge"
         },
+        "intake_height": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "intake_width": {
           "format": "float",
           "type": [
@@ -874,6 +927,16 @@
             "type": "array"
           },
           "type": "array"
+        },
+        "tube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tube"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1043,6 +1106,13 @@
       ],
       "type": "object"
     },
+    "Restore": {
+      "enum": [
+        "Slot",
+        "Group"
+      ],
+      "type": "string"
+    },
     "Robot": {
       "additionalProperties": false,
       "properties": {
@@ -1178,6 +1248,45 @@
       ],
       "type": "object"
     },
+    "Socket": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "peg_radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "restore": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Restore"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tilt": {
+          "format": "float",
+          "type": "number"
+        },
+        "yaw": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "yaw",
+        "tilt",
+        "peg_radius"
+      ],
+      "type": "object"
+    },
     "Source": {
       "additionalProperties": false,
       "properties": {
@@ -1268,6 +1377,15 @@
             }
           ]
         },
+        "bot_phases": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "center": {
           "items": {
             "format": "float",
@@ -1276,6 +1394,12 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "type": "string"
@@ -1286,6 +1410,16 @@
         "lift": {
           "format": "float",
           "type": "number"
+        },
+        "phase_points": {
+          "additionalProperties": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "phases": {
           "items": {
@@ -1308,9 +1442,25 @@
           "minimum": 0,
           "type": "integer"
         },
+        "socket": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Socket"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tolerance": {
           "format": "float",
           "type": "number"
+        },
+        "transfer_to": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1394,6 +1544,18 @@
         "radius": {
           "format": "float",
           "type": "number"
+        },
+        "rectangle": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "return_to": {
           "items": {
@@ -1505,14 +1667,34 @@
         "OpponentInteraction",
         "PhaseStart",
         "PhaseEnd",
+        "RobotPhaseEnd",
         "Pickup",
         "Release",
         "Entry",
         "Placement",
+        "Dislodged",
         "Climb",
         "Finish"
       ],
       "type": "string"
+    },
+    "Tube": {
+      "additionalProperties": false,
+      "properties": {
+        "bore": {
+          "format": "float",
+          "type": "number"
+        },
+        "length": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "length",
+        "bore"
+      ],
+      "type": "object"
     },
     "Waypoint": {
       "additionalProperties": false,

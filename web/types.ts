@@ -22,6 +22,7 @@ export type Robot = {
     place: boolean;
     climb: boolean;
     intake_edge: "Front" | "Rear" | "Left" | "Right";
+    intake_height?: number | null;
     intake_width?: number | null;
     transfer_ticks: number;
     elevation_spread: number;
@@ -40,7 +41,12 @@ export type Robot = {
   start: XYZ;
   preload: number;
 };
-export type Piece = { id: string; radius: number; spawns: XYZ[] };
+export type Piece = {
+  tube?: { length: number; bore: number };
+  id: string;
+  radius: number;
+  spawns: XYZ[];
+};
 export type Season = {
   id: string;
   revision: string;
@@ -56,12 +62,20 @@ export type Season = {
     | {
         id: string;
         center: XYZ;
+        socket?: { yaw: number; tilt: number; peg_radius: number };
+        group?: string;
+        piece_type?: string;
+        points: number;
+        phase_points?: Record<string, number>;
+        transfer_to?: string;
         kind: string;
         side: number;
         phases: string[];
       }[]
     | null;
   targets: {
+    piece_type?: string;
+    rectangle?: [number, number];
     sides?: number | null;
     id: string;
     side: number;
@@ -85,6 +99,7 @@ export type Season = {
     center: XYZ;
     size: XYZ;
     pitch: number;
+    yaw?: number;
   }[];
   phases: {
     id: string;
@@ -209,6 +224,9 @@ export type Frame = {
       station: string | null;
     }[];
     pieces: (XYZ | null)[];
+    removable?: number[];
+    ready_stations?: number[];
+    piece_rotations?: ([number, number, number, number] | null)[];
     piece_types?: number[] | null;
   };
 };

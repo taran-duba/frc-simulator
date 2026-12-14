@@ -40,7 +40,7 @@ cli="$KIT_ROOT/frc-sim"
 "$cli" smoke --package work/attempt1 --seed 42 --events work/events1.json --expect work/expected42.json
 ```
 
-Check each exit status before continuing. Use a new output path after a source or converter change. Reuse a verified cache for definition-only changes. Missing or failed registration requires a review of units, face IDs, normals, transforms and variant. Keep unmeshed faces and mandatory rule failures blocking. Compare actual ledgers with expected cases, including zero-credit and boundary conditions. Once the exercise is supported and checked, use `"$cli" install-season --package work/attempt1`. If the app was already open, restart it to refresh Projects.
+Check each exit status before continuing. Use a new output path after a source or converter change. Reuse a verified cache for definition-only changes. Missing or failed registration requires a review of units, face IDs, normals, transforms and variant. Keep unmeshed faces and mandatory rule failures blocking. Compare actual ledgers with expected cases, including zero-credit and boundary conditions. Once the exercise is supported and checked, use `"$cli" install-season --package work/attempt1`. If the app was already open, choose Projects → Refresh seasons, then open it.
 
 ## After lunch
 

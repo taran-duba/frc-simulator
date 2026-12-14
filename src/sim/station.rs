@@ -1,16 +1,130 @@
 use super::*;
-impl Game {
-    pub(super) fn station(&mut self, i: usize, cmd: Input) -> bool {
-        let r = &self.season.robots[i];
-        let side = r.side;
-        let Some(arm) = &r.arm else { return false };
-        let Some(stations) = &self.season.stations else {
+// Project the obstructing piece onto the intended axis of the seated tube.
+pub(super) fn obstructed(
+    season: &Season,
+    world: &Physics,
+    balls: &[Ball],
+    station: &Station,
+) -> bool {
+    let Some(socket) = &station.socket else {
+        return false;
+    };
+    let Some(name) = &socket.blocked_by else {
+        return false;
+    };
+    let Some(k) = season.piece_index(Some(name)) else {
+        return false;
+    };
+    let tube = season.piece_at(season.piece_index(station.piece_type.as_deref()).unwrap());
+    let dir =
+        rapier3d::na::UnitQuaternion::from_euler_angles(0., socket.tilt, socket.yaw) * Vector::z();
+    let half = tube.height_radius();
+    balls.iter().any(|ball| {
+        if ball.kind != k {
+            return false;
+        }
+        let Life::Free(h) = ball.life else {
             return false;
         };
+        let diff = world.bodies[h].translation() - Vector::from(station.center);
+        (diff - dir * diff.dot(&dir).clamp(-half, half)).norm()
+            < season.piece_at(k).extent() + tube.radius
+    })
+}
+// A group shares the lowest occupied credit and restores in reverse order.
+// A slot retains its own value even if a different instance is reseated.
+fn same_credit(a: &Station, b: &Station) -> bool {
+    a.id == b.id
+        || (a.side == b.side
+            && a.group == b.group
+            && a.piece_type == b.piece_type
+            && [a, b]
+                .iter()
+                .all(|s| s.socket.as_ref().and_then(|v| v.restore) == Some(Restore::Group)))
+}
+impl Game {
+    pub fn dislodge(&mut self, j: usize) -> Result<()> {
+        ensure!(!self.done() && self.ledger.len() < 100000, "Match closed");
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let st = stations.get(j).context("Unknown station")?;
+        let socket = st
+            .socket
+            .as_ref()
+            .filter(|s| s.restore.is_some())
+            .context("Fixed placement")?;
+        let (id, original) = self
+            .balls
+            .iter()
+            .enumerate()
+            .find_map(|(id, b)| match b.life {
+                Life::Placed(k, v) if k == j => Some((id, v)),
+                _ => None,
+            })
+            .context("Station is empty")?;
+        let piece = self.season.piece_at(self.balls[id].kind);
+        let radius = piece.extent();
+        let [x, y, z] = st.center;
+        let at = [
+            x + socket.yaw.cos() * radius * 2.,
+            y + socket.yaw.sin() * radius * 2.,
+            z.max(radius),
+        ];
+        ensure!(
+            at[0] >= radius
+                && at[0] + radius <= self.season.field[0]
+                && at[1] >= radius
+                && at[1] + radius <= self.season.field[1]
+                && self.world.clear(at, radius),
+            "Clear the space in front of the station first"
+        );
+        let (payer, amount) = self
+            .balls
+            .iter()
+            .enumerate()
+            .filter_map(|(n, b)| match b.life {
+                Life::Placed(k, v) if same_credit(st, &stations[k]) => Some((n, v)),
+                _ => None,
+            })
+            .min_by_key(|&(_, v)| v)
+            .unwrap();
+        if let Life::Placed(_, v) = &mut self.balls[payer].life {
+            *v = original;
+        }
+        self.removed.push((j, amount));
+        self.balls[id] = Ball {
+            kind: self.balls[id].kind,
+            life: Life::Free(self.world.ball(piece, at, [0.; 3])),
+            previous: at,
+            last: None,
+            release: None,
+        };
+        let side = st.side;
+        self.log(
+            format!("Dislodged {}", st.id),
+            None,
+            Some(id),
+            side,
+            -amount,
+        );
+        self.dispatch(Trigger::Dislodged, side, None, Some(id), Some(j));
+        Ok(())
+    }
+
+    // The display and the actual operation use exactly the same reach, inventory,
+    // pose, timing and capacity checks. No reservation is made by a preview.
+    pub(super) fn candidates(
+        &self,
+        i: usize,
+        cmd: Input,
+    ) -> impl Iterator<Item = (usize, &Station)> {
+        let r = &self.season.robots[i];
+        let side = r.side;
+        let stations = self.season.stations.as_deref().unwrap_or_default();
         let phase = &self.season.phases[self.phase];
         let driver = &self.drivers[i];
         let b = &self.world.bodies[driver.body];
-        let eligible = |station: &&Station| {
+        let eligible = move |station: &&Station| {
+            let Some(arm) = &r.arm else { return false };
             let delta = Vector::from(station.center) - b.translation();
             let horizontal = delta.x.hypot(delta.y);
             station.side == side
@@ -22,6 +136,27 @@ impl Game {
                 && match station.kind {
                     Task::Place => {
                         r.can(Action::Place)
+                            && station.socket.as_ref().is_none_or(|socket| {
+                                let error = angle(
+                                    b.rotation().euler_angles().2
+                                        - socket.yaw
+                                        - std::f32::consts::PI,
+                                );
+                                let piece = self.season.piece_at(
+                                    self.season
+                                        .piece_index(station.piece_type.as_deref())
+                                        .unwrap(),
+                                );
+                                let clearance =
+                                    piece.tube.as_ref().unwrap().bore - socket.peg_radius;
+                                error.abs() <= station.tolerance
+                                    && (socket.peg_radius == 0.
+                                        || piece.height_radius()
+                                            * socket.tilt.sin().abs()
+                                            * error.sin().abs()
+                                            < clearance)
+                                    && !obstructed(&self.season, &self.world, &self.balls, station)
+                            })
                             && self.transfer_remaining(driver) == 0
                             && cmd.place
                             && driver.inventory.front().is_some_and(|&id| {
@@ -32,29 +167,44 @@ impl Game {
                     Task::Climb => r.can(Action::Climb) && cmd.climb && station.lift <= arm.lift,
                 }
         };
+        stations.iter().enumerate().filter(move |(j, s)| {
+            (s.socket.is_none()
+                || cmd.placement.is_none_or(|k| {
+                    k == *j
+                        || stations
+                            .get(k)
+                            .is_some_and(|a| a.group.is_some() && a.group == s.group)
+                }))
+                && eligible(s)
+                && !self
+                    .balls
+                    .iter()
+                    .any(|b| matches!(b.life,Life::Placed(n,_) if n==*j))
+                && self
+                    .drivers
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, d)| *k != i && d.task.is_some_and(|(n, _, _)| n == *j))
+                    .count()
+                    < s.assessment.as_ref().map_or(1, |a| a.slots)
+        })
+    }
+    pub(super) fn station(&mut self, i: usize, cmd: Input) -> bool {
+        let r = &self.season.robots[i];
+        let side = r.side;
+        let Some(arm) = &r.arm else { return false };
+        let Some(stations) = &self.season.stations else {
+            return false;
+        };
+        let phase = &self.season.phases[self.phase];
+        let driver = &self.drivers[i];
         let existing = driver.task;
         let latched = existing.is_some_and(|(_, _, done)| done);
         let choice = if latched {
             existing.map(|(j, _, _)| j)
         } else {
-            stations
-                .iter()
-                .enumerate()
-                .filter(|(j, s)| {
-                    eligible(s)
-                        && !self
-                            .balls
-                            .iter()
-                            .any(|b| matches!(b.life,Life::Placed(n) if n==*j))
-                        && self
-                            .drivers
-                            .iter()
-                            .enumerate()
-                            .filter(|(k, d)| *k != i && d.task.is_some_and(|(n, _, _)| n == *j))
-                            .count()
-                            < s.assessment.as_ref().map_or(1, |a| a.slots)
-                })
-                .max_by_key(|(_, s)| s.points)
+            self.candidates(i, cmd)
+                .max_by_key(|(_, s)| s.value(&phase.id))
                 .map(|(j, _)| j)
         };
         let d = &mut self.drivers[i];
@@ -111,15 +261,32 @@ impl Game {
             self.world.drive(d.body, &r.profile, Vector::zeros(), 0.);
             if elapsed >= arm.ticks {
                 let id = d.inventory.pop_front().unwrap();
-                self.balls[id].life = Life::Placed(j);
+                let mut value = st.value(&phase.id);
+                self.balls[id].life = if let Some(dest) = &st.transfer_to {
+                    let gate = self
+                        .season
+                        .sources
+                        .as_ref()
+                        .unwrap()
+                        .iter()
+                        .position(|s| s.id == *dest)
+                        .unwrap();
+                    self.gates[gate].stock.push_back(id);
+                    self.balls[id].last = None;
+                    self.balls[id].release = None;
+                    Life::Reserve(gate)
+                } else {
+                    if let Some(k) = self
+                        .removed
+                        .iter()
+                        .rposition(|&(prior, _)| same_credit(st, &stations[prior]))
+                    {
+                        value = self.removed.remove(k).1;
+                    }
+                    Life::Placed(j, value)
+                };
                 d.task = None;
-                self.log(
-                    format!("Place {}", st.id),
-                    Some(i),
-                    Some(id),
-                    side,
-                    st.points,
-                );
+                self.log(format!("Place {}", st.id), Some(i), Some(id), side, value);
                 self.dispatch(Trigger::Placement, side, Some(i), Some(id), Some(j));
             }
         }
@@ -149,6 +316,7 @@ impl Game {
                 return;
             }
         }
+        self.drivers[i].climbed = true;
         self.log(format!("Climb {}", st.id), Some(i), None, side, st.points);
         self.dispatch(Trigger::Climb, side, Some(i), None, Some(j));
     }

@@ -15,10 +15,12 @@ pub enum Trigger {
     OpponentInteraction,
     PhaseStart,
     PhaseEnd,
+    RobotPhaseEnd,
     Pickup,
     Release,
     Entry,
     Placement,
+    Dislodged,
     Climb,
     Finish,
 }
@@ -29,6 +31,9 @@ pub enum Condition {
     Winning,
     Tied,
     Active,
+    Climbed,
+    Group(String),
+    OpponentCounterAtLeast { key: String, value: i32 },
     Credited,
     Phase(String),
     Objective(String),
@@ -74,6 +79,9 @@ pub struct State {
     pub ranking: u32,
 }
 pub struct Context<'a> {
+    pub climbed: bool,
+    pub group: Option<&'a str>,
+    pub opponent_state: &'a State,
     pub opponent_bottom: Option<f32>,
     pub opponent_station: Option<&'a str>,
     pub opponent_blocks: Vec<&'a str>,
@@ -103,7 +111,7 @@ impl Condition {
             ensure!(
                 !matches!(
                     on,
-                    Trigger::Finish | Trigger::PhaseStart | Trigger::PhaseEnd
+                    Trigger::Finish | Trigger::PhaseStart | Trigger::PhaseEnd | Trigger::Dislodged
                 ),
                 "E_CONTEXT {on:?} has no robot"
             );
@@ -130,13 +138,33 @@ impl Condition {
                     && blocks.iter().all(|id| s.blocks.iter().any(|b| b.id == *id)),
                 "E_CONTACT /rules opponent blocks"
             ),
+            Self::Climbed => ensure!(
+                on == Trigger::RobotPhaseEnd,
+                "E_CONTEXT Climbed needs RobotPhaseEnd"
+            ),
+            Self::Group(g) => {
+                ensure!(
+                    matches!(on, Trigger::Placement | Trigger::Dislodged)
+                        && s.stations
+                            .iter()
+                            .flatten()
+                            .any(|t| t.kind == crate::model::Task::Place
+                                && t.group.as_ref() == Some(g)),
+                    "E_CONTEXT Group needs a placement group"
+                )
+            }
+            Self::OpponentCounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
             Self::Credited => ensure!(on == Trigger::Entry, "E_CONTEXT Credited needs Entry"),
             Self::PieceType(id) => {
                 ensure!(
                     matches!(
                         on,
-                        Trigger::Pickup | Trigger::Release | Trigger::Entry | Trigger::Placement
+                        Trigger::Pickup
+                            | Trigger::Release
+                            | Trigger::Entry
+                            | Trigger::Placement
+                            | Trigger::Dislodged
                     ),
                     "E_CONTEXT PieceType needs a piece"
                 );
@@ -146,10 +174,9 @@ impl Condition {
                 ensure!(
                     match on {
                         Trigger::Entry => s.targets.iter().any(|t| t.id == *id),
-                        Trigger::Placement | Trigger::Climb =>
+                        Trigger::Placement | Trigger::Climb | Trigger::Dislodged =>
                             s.stations.iter().flatten().any(|t| t.id == *id
-                                && (t.kind == crate::model::Task::Place)
-                                    == (on == Trigger::Placement)),
+                                && (t.kind == crate::model::Task::Place) == (on != Trigger::Climb)),
                         _ => false,
                     },
                     "E_OBJECTIVE {id} unavailable for {on:?}"
@@ -187,6 +214,11 @@ impl Condition {
             Self::Winning => c.score > c.opponent,
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
+            Self::Climbed => c.climbed,
+            Self::Group(g) => c.group == Some(g.as_str()),
+            Self::OpponentCounterAtLeast { key, value } => {
+                c.opponent_state.counters.get(key).copied().unwrap_or(0) >= *value
+            }
             Self::OpponentAbove(h) => c.opponent_bottom.is_some_and(|bottom| bottom > *h),
             Self::OpponentAttached(ids) => c
                 .opponent_station

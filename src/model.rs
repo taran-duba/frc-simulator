@@ -41,7 +41,21 @@ record!(Assessment {
     clearance: f32,
     slots: usize
 });
+choice!(Restore { Slot, Group });
+record!(Socket {
+    #[serde(skip_serializing_if="Option::is_none")] restore:Option<Restore>,
+    // Outward normal in the floor plane. The gripper faces inward.
+    yaw:f32,
+    tilt:f32,
+    peg_radius:f32,
+    blocked_by: Option<String>
+});
 record!(Station {
+    #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
+    #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
+    #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
+    #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
     piece_type: Option<String>,
     assessment:Option<Assessment>,
     id: String,
@@ -106,6 +120,7 @@ record!(Source {
     open: bool
 });
 record!(Block {
+    #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
     side: Option<usize>,
     id: String,
     center: V,
@@ -117,6 +132,7 @@ record!(Outlet {
     velocity: V
 });
 record!(Target {
+    #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
     piece_type: Option<String>,
     sides:Option<u8>,
     outlets:Option<Vec<Outlet>>,
@@ -175,6 +191,7 @@ choice!(Edge {
     Right
 });
 record!(Equipment {
+    #[serde(skip_serializing_if="Option::is_none")] intake_height:Option<f32>,
     intake:bool,
     shooter:bool,
     place:bool,
@@ -198,7 +215,12 @@ record!(Robot {
     preload: usize,
     route: Vec<Waypoint>
 });
+record!(Tube {
+    length: f32,
+    bore: f32
+});
 record!(Piece {
+    #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
     id: String,
     radius: f32,
     mass: f32,
@@ -272,6 +294,25 @@ use rapier3d::{
         shape::{Ball, Cuboid},
     },
 };
+impl Piece {
+    pub fn extent(&self) -> f32 {
+        self.tube
+            .as_ref()
+            .map_or(self.radius, |t| self.radius.hypot(t.length / 2.))
+    }
+    pub fn height_radius(&self) -> f32 {
+        self.tube.as_ref().map_or(self.radius, |t| t.length / 2.)
+    }
+}
+impl Station {
+    pub fn value(&self, phase: &str) -> i32 {
+        self.phase_points
+            .as_ref()
+            .and_then(|v| v.get(phase))
+            .copied()
+            .unwrap_or(self.points)
+    }
+}
 fn footprint(r: &Robot) -> (Isometry3<f32>, Cuboid) {
     let [x, y, h] = r.start;
     (
@@ -286,7 +327,7 @@ fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
     (
         Isometry3::from_parts(
             Translation3::from(Vector3::from(b.center)),
-            UnitQuaternion::from_euler_angles(0., b.pitch, 0.),
+            UnitQuaternion::from_euler_angles(0., b.pitch, b.yaw.unwrap_or_default()),
         ),
         Cuboid::new(Vector3::from(b.size) * 0.5),
     )
@@ -376,7 +417,47 @@ impl Season {
         let stations = self.stations.as_deref().unwrap_or_default();
         ensure!(stations.len() <= 128, "E_LIMIT /stations");
         for (i, t) in stations.iter().enumerate() {
-            self.check_piece(&t.piece_type)?;
+            let piece = self.check_piece(&t.piece_type)?;
+            if let Some(id) = &t.transfer_to {
+                ensure!(
+                    t.kind == Task::Place
+                        && t.socket.is_none()
+                        && self.sources.iter().flatten().any(|g| g.id == *id
+                            && self.piece_index(g.piece_type.as_deref())
+                                == self.piece_index(t.piece_type.as_deref())),
+                    "E_TRANSFER /stations/{i}"
+                );
+            }
+            if let Some(socket) = &t.socket {
+                ensure!(
+                    t.kind == Task::Place
+                        && (socket.restore != Some(Restore::Group) || t.group.is_some())
+                        && socket.yaw.abs() <= 7.
+                        && socket.tilt.abs() <= 1.571
+                        && piece.tube.as_ref().is_some_and(
+                            |tube| socket.peg_radius >= 0. && socket.peg_radius < tube.bore
+                        )
+                        && socket
+                            .blocked_by
+                            .as_ref()
+                            .is_none_or(|id| self.piece_index(Some(id)).is_some()),
+                    "E_SOCKET /stations/{i}"
+                );
+            }
+            ensure!(
+                t.bot_phases
+                    .as_ref()
+                    .is_none_or(|v| v.iter().all(|k| t.phases.contains(k)))
+                    && t.group.as_ref().is_none_or(|g| valid_id(g))
+                    && t.phase_points
+                        .as_ref()
+                        .is_none_or(|table| t.kind == Task::Place
+                            && table
+                                .iter()
+                                .all(|(key, value)| t.phases.contains(key)
+                                    && (0..=1000).contains(value))),
+                "E_STATION /stations/{i}/phase_points, bot_phases or group"
+            );
             ensure!(
                 t.kind == Task::Place || t.piece_type.is_none(),
                 "E_PIECE /stations/{i}"
@@ -484,7 +565,8 @@ impl Season {
                 inside(b.center, 0.)
                     && b.side.is_none_or(|v| v < 2)
                     && b.size.iter().all(|s| (0.005..=50.).contains(s))
-                    && b.pitch.abs() <= 3.15,
+                    && b.pitch.abs() <= 3.15
+                    && b.yaw.is_none_or(|a| a.abs() <= 7.),
                 "E_RANGE /blocks/{i}"
             )
         }
@@ -495,6 +577,10 @@ impl Season {
                     && (0.01..=20.).contains(&p.mass)
                     && (0.0..=1.).contains(&p.bounce)
                     && (0.0..=2.).contains(&p.friction)
+                    && p.tube
+                        .as_ref()
+                        .is_none_or(|t| (0.04..=1.).contains(&t.length)
+                            && (0.005..=r - 0.002).contains(&t.bore))
                     && p.spawns.len() <= 1024,
                 "E_RANGE /piece {}",
                 p.id
@@ -504,12 +590,16 @@ impl Season {
         ensure!(sources.len() <= 16, "E_LIMIT /sources");
         let mut total: usize = self.pieces().map(|p| p.spawns.len()).sum();
         for (i, source) in sources.iter().enumerate() {
-            let r = self.check_piece(&source.piece_type)?.radius;
+            let r = self.check_piece(&source.piece_type)?.extent();
             ensure!(
                 valid_id(&source.id)
                     && ids.insert(&source.id)
                     && source.side < 2
-                    && (1..=1024).contains(&source.stock)
+                    && source.stock <= 1024
+                    && (source.stock > 0
+                        || stations
+                            .iter()
+                            .any(|t| t.transfer_to.as_ref() == Some(&source.id)))
                     && inside(source.outlet, r)
                     && source.velocity.iter().all(|x| x.abs() <= 10.)
                     && (1..=60000).contains(&source.interval)
@@ -549,7 +639,12 @@ impl Season {
         }
         ensure!(total <= 1024, "E_LIMIT spawns and reserves");
         for (i, t) in self.targets.iter().enumerate() {
-            let r = self.check_piece(&t.piece_type)?.radius;
+            let target_piece = self.check_piece(&t.piece_type)?;
+            ensure!(
+                target_piece.tube.is_none(),
+                "E_TARGET /targets/{i} plane sensors require spherical pieces"
+            );
+            let r = target_piece.radius;
             if let Some(exits) = &t.outlets {
                 ensure!(
                     t.return_to.is_none()
@@ -580,6 +675,13 @@ impl Season {
             }
             ensure!(
                 t.side < 2
+                    && t.rectangle.is_none_or(|[a, b]| t.sides.is_none()
+                        && a >= 2. * r
+                        && b >= 2. * r
+                        && t.center[0] >= a / 2.
+                        && t.center[0] <= l - a / 2.
+                        && t.center[1] >= b / 2.
+                        && t.center[1] <= w - b / 2.)
                     && t.sides.is_none_or(|n| (3..=32).contains(&n))
                     && inside(t.center, t.radius)
                     && t.sensor_ticks.unwrap_or_default() <= 6000
@@ -598,6 +700,13 @@ impl Season {
         }
         ensure!((1..=6).contains(&self.robots.len()), "E_LIMIT /robots");
         for (i, a) in self.robots.iter().enumerate() {
+            ensure!(
+                a.equipment
+                    .as_ref()
+                    .and_then(|e| e.intake_height)
+                    .is_none_or(|h| (0.05..=3.).contains(&h)),
+                "E_INTAKE /robots/{i}"
+            );
             if let Some(arm) = &a.arm {
                 ensure!(
                     (0.1..=3.).contains(&arm.reach)
@@ -651,7 +760,7 @@ impl Season {
                 .pieces()
                 .enumerate()
                 .filter(|(k, _)| a.accepts(self, *k))
-                .map(|(_, p)| p.radius)
+                .map(|(_, p)| p.extent())
                 .fold(0., f32::max);
             let [x, y, h] = a.start;
             let radius = q.size[0].hypot(q.size[1]) / 2.;
@@ -703,25 +812,33 @@ impl Season {
                 "E_ROUTE /robots/{i}/route"
             );
         }
-        let mut seen: Vec<(V, f32)> = Vec::new();
+        let mut seen: Vec<(V, f32, f32)> = Vec::new();
         for p in self.pieces() {
             let r = p.radius;
             for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
-                    inside([x, y, z], r)
-                        && seen.iter().all(|([a, b, c], other)| (x - a).powi(2)
-                            + (y - b).powi(2)
-                            + (z - c).powi(2)
-                            >= (other + r - 0.0001).powi(2)),
+                    inside([x, y, z.max(r)], r)
+                        && z >= p.height_radius()
+                        && z <= 10.
+                        && seen.iter().all(|([a, b, c], other, h)| {
+                            let dz = (z - c).abs();
+                            let d2 = (x - a).powi(2) + (y - b).powi(2);
+                            if p.tube.is_none() && h == other {
+                                d2 + dz * dz >= (other + r - 0.0001).powi(2)
+                            } else {
+                                dz >= p.height_radius() + h - 0.0001
+                                    || d2 >= (other + r - 0.0001).powi(2)
+                            }
+                        }),
                     "E_SPAWN /piece/spawns/{i} {}",
                     p.id
                 );
-                seen.push(([x, y, z], r));
+                seen.push(([x, y, z], r, p.height_radius()));
                 for (other, object) in self.blocks.iter().map(obstacle) {
                     ensure!(
                         !intersection_test(
                             &Isometry3::translation(x, y, z),
-                            &Ball::new(r),
+                            &Ball::new(p.extent()),
                             &other,
                             &object
                         )
@@ -734,7 +851,7 @@ impl Season {
                     let dx = x - a.start[0];
                     let dy = y - a.start[1];
                     ensure!(
-                        z >= a.profile.size[2] + r
+                        z >= a.profile.size[2] + p.height_radius()
                             || (dx * c + dy * s).abs() + 0.00001 >= a.profile.size[0] / 2. + r
                             || (dy * c - dx * s).abs() + 0.00001 >= a.profile.size[1] / 2. + r,
                         "E_OVERLAP /piece/spawns/{i} robot {}",

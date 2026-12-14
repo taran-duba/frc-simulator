@@ -1,0 +1,45 @@
+# REEFSCAPE gameplay checkpoint · uncommitted working tree on 7e96a45 · 2026-12-14
+Apple M4 16 GiB, macOS 27.0.1. Bundled app hashes:
+frc-sim 44af2aa192d8271505f4e80dea73110e30e8702d95c5b4dbd89dbd690d0087de
+field-converter d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a
+desktop 74667b0ff5adc308fc298ee537413eec7b3646e44987bb59ef782a5e3e930c07
+
+## caffeinate -di python3 tests/desktop_run.py --step 'work/reef/input/REEFSCAPE FIELD (FE-2025).step' --definition work/reef/study1/season.json --tags work/reef/welded.json
+desktop step definition tags 74667b0ff5adc308fc298ee537413eec7b3646e44987bb59ef782a5e3e930c07 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4 4037842189cad653f6518771787e42ea7f813989e58f503b700f2cabbd90169d 82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89
+cold 20.102 s peak_kib 1407488
+IMPORT 18.532s Ok("reefscape-study@study1")
+restart 0.901 s peak_kib 341600
+warm 1.285 s peak_kib 658560
+Cache hit
+IMPORT 0.375s Ok("reefscape-study@warm-test")
+
+## python3 tests/matches.py work/reef/study1 --cli "$cli" (bundled)
+{"package": "study1", "seed": 42, "slots": {"B1": {"Place": 20, "Rule": 26, "Pickup": 20}, "B2": {"Place": 18, "Rule": 24, "Pickup": 19, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "B3": {"Place": 16, "Rule": 20, "Pickup": 18, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}, "R1": {"Place": 17, "Rule": 22, "Pickup": 17, "Latch": 1, "Climb": 1}, "R2": {"Place": 22, "Rule": 26, "Pickup": 23, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "R3": {"Place": 20, "Rule": 25, "Pickup": 22, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}}, "completed": true, "config": "74900a71efd62d636e745b653ed5b50af885dffc1172c578354b87771f22d297", "tick": 15600, "events": 548, "ledger": "04a806dd79a6beffb0baa6e707ac4b149f17f4cbdf01973a25556ec95547afaa", "entries": [9, 8], "robots": 6, "pieces": 144, "score": [287, 320], "seconds": 4.769087959, "overruns": 0}
+{"package": "study1", "seed": 43, "slots": {"B1": {"Place": 21, "Rule": 26, "Pickup": 21, "Latch": 1, "Climb": 1}, "B2": {"Place": 17, "Rule": 23, "Pickup": 18, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "B3": {"Place": 15, "Rule": 19, "Pickup": 17, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}, "R1": {"Place": 19, "Rule": 24, "Pickup": 19, "Latch": 1, "Climb": 1}, "R2": {"Place": 16, "Rule": 20, "Pickup": 17, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "R3": {"Place": 17, "Rule": 22, "Pickup": 19, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}}, "completed": true, "config": "74900a71efd62d636e745b653ed5b50af885dffc1172c578354b87771f22d297", "tick": 15600, "events": 519, "ledger": "73dd57f08df34694db2f60adb5bbb9d7f0ef9346c78f35ac52d736d7cf5a8254", "entries": [9, 8], "robots": 6, "pieces": 144, "score": [291, 286], "seconds": 2.543986084, "overruns": 0}
+{"package": "study1", "seed": 42, "slots": {"B1": {"Place": 20, "Rule": 26, "Pickup": 20}, "B2": {"Place": 18, "Rule": 24, "Pickup": 19, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "B3": {"Place": 16, "Rule": 20, "Pickup": 18, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}, "R1": {"Place": 17, "Rule": 22, "Pickup": 17, "Latch": 1, "Climb": 1}, "R2": {"Place": 22, "Rule": 26, "Pickup": 23, "Release": 1, "Entry": 1, "Latch": 1, "Climb": 1}, "R3": {"Place": 20, "Rule": 25, "Pickup": 22, "Release": 2, "Entry": 2, "Latch": 1, "Climb": 1}}, "completed": true, "config": "74900a71efd62d636e745b653ed5b50af885dffc1172c578354b87771f22d297", "tick": 15600, "events": 548, "ledger": "04a806dd79a6beffb0baa6e707ac4b149f17f4cbdf01973a25556ec95547afaa", "entries": [9, 8], "robots": 6, "pieces": 144, "score": [287, 320], "seconds": 4.733288833, "overruns": 0}
+
+## python3 tests/matches.py work/draft13 --cli "$cli" (bundled), compare evidence/matches13.jsonl
+{"package": "draft13", "seed": 42, "slots": {"B1": {"Release": 61, "Cross": 61, "Entry": 61, "Pickup": 53}, "B2": {"Release": 37, "Cross": 37, "Entry": 37, "Pickup": 29}, "B3": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 52, "Latch": 1, "Climb": 1, "Rule": 1}, "R1": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 52}, "R2": {"Release": 32, "Cross": 32, "Entry": 32, "Pickup": 25}, "R3": {"Release": 46, "Cross": 46, "Entry": 46, "Pickup": 50, "Latch": 1, "Climb": 1, "Rule": 1}}, "completed": true, "config": "17f378a444b8bfdee4e920f85f7e8d838d5996b0dc0411494a0dc88a5da8d658", "tick": 16600, "events": 1598, "ledger": "7c2517001252d0dc2fa5a8279f1d47d0ae6122c8176ba97c9cc782f882d2b69b", "entries": [174, 154], "robots": 6, "pieces": 504, "score": [204, 184], "seconds": 4.405646959, "overruns": 0}
+{"package": "draft13", "seed": 43, "slots": {"B1": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 52}, "B2": {"Release": 26, "Cross": 26, "Entry": 26, "Pickup": 18}, "B3": {"Release": 48, "Cross": 48, "Entry": 48, "Pickup": 52, "Latch": 1, "Climb": 1, "Rule": 1}, "R1": {"Release": 62, "Cross": 62, "Entry": 62, "Pickup": 54}, "R2": {"Release": 29, "Cross": 28, "Entry": 28, "Pickup": 22}, "R3": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 53, "Latch": 1, "Climb": 1, "Rule": 1}}, "completed": true, "config": "17f378a444b8bfdee4e920f85f7e8d838d5996b0dc0411494a0dc88a5da8d658", "tick": 16600, "events": 1541, "ledger": "23425f2aa2cd10b690326e93fc1908f8dd757e67b5faa4a75e734f0cc44a9c8e", "entries": [150, 166], "robots": 6, "pieces": 504, "score": [180, 196], "seconds": 4.843718791, "overruns": 0}
+{"package": "draft13", "seed": 42, "slots": {"B1": {"Release": 61, "Cross": 61, "Entry": 61, "Pickup": 53}, "B2": {"Release": 37, "Cross": 37, "Entry": 37, "Pickup": 29}, "B3": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 52, "Latch": 1, "Climb": 1, "Rule": 1}, "R1": {"Release": 60, "Cross": 60, "Entry": 60, "Pickup": 52}, "R2": {"Release": 32, "Cross": 32, "Entry": 32, "Pickup": 25}, "R3": {"Release": 46, "Cross": 46, "Entry": 46, "Pickup": 50, "Latch": 1, "Climb": 1, "Rule": 1}}, "completed": true, "config": "17f378a444b8bfdee4e920f85f7e8d838d5996b0dc0411494a0dc88a5da8d658", "tick": 16600, "events": 1598, "ledger": "7c2517001252d0dc2fa5a8279f1d47d0ae6122c8176ba97c9cc782f882d2b69b", "entries": [174, 154], "robots": 6, "pieces": 504, "score": [204, 184], "seconds": 4.442866542, "overruns": 0}
+
+## caffeinate -di python3 tests/walkthrough.py --reefscape (walkthrough build)
+WALK sandbox, four levels and L3 selection
+WALK controls menu assigned, saved and restored a key
+WALK reading 2D buffer
+WALK 2D tag toggle changed paused pixels
+WALK reading 3D buffer
+WALK 3D tag toggle changed paused pixels
+WALK camera follow0
+WALK camera first5
+WALK camera station3
+WALK camera orbit
+WALK STEP toggle changed paused pixels
+WALK dislodged B0_1_L4 -7 at tick 183
+WALK PASS
+
+## caffeinate -di python3 tests/walkthrough.py (REBUILT draft13, walkthrough build)
+WALK PASS
+Final score [182, 195] events 1546
+Auto report {'completed': 105, 'missed': 0, 'stalled': False, 'timeout': False} at tick 16600
+CLI replay matched all events e02a66c38051163b97cf51bc0da0344ed44f5bb199d0c20fa66051186c67c182

@@ -20,11 +20,11 @@ For the local app with native STEP helper, CLI and kit, use `npm run bundle` and
 
 Home shows the active season and its review status. **Learn the simulator** opens an isolated copy with a short offline exercise. Exit returns to your parked session. Progress saves the lesson step locally. **Run a match** resets to the applied setup with all bots. **Test a robot** runs two fresh timed simulations with one changed setting. It uses the applied configuration, seed and routes, excluding manual inputs. The one saved pair lives in ~/.fieldlab-frc/comparison.json. Export it before replacing or deleting it. Results estimate simulated performance under the current assumptions.
 
-See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direct STEP workflow, recovery and human review. The field-only REEFSCAPE check does not constitute a playable season.
+See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direct STEP workflow, recovery and human review. A hand-authored REEFSCAPE scoring study (2025) exercises the tube, placement and removal primitives; see [REEFSCAPE study](docs/REEFSCAPE.md). It is not the independent kickoff rehearsal.
 
 ## Controller check
 
-In Simulate, open **Live gamepad inputs** under Controls and gamepad. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against **Keyboard & gamepad** before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.
+In Simulate, open **Live gamepad inputs** under Controls and gamepad. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against the **Controls** menu before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.
 
 ## First drive
 
@@ -89,7 +89,7 @@ In **Season**, select a collider, scoring volume, spawn, robot start, station, s
 
 In **Robots**, choose Scorer, Defender or Hybrid and adjust speed fraction, steering error and reaction ticks. Hybrid defends in inactive scoring periods. Basic collector preserves the original policy. These choices apply to bot-controlled play. Applying resets the simulation.
 
-**Simulate → Controls and gamepad → Keyboard & gamepad** lets you assign keys, axes and zero-based gamepad buttons while paused. Each key or gamepad control has one action. Save controls stores the settings on this device independently of season and project. Load defaults then Save controls restores the original bindings. The first connected gamepad supplies axes 0/1 for movement and 2 for turn by default. Buttons 0–5 control intake, shoot, place, climb, positioning assist and supply dump respectively.
+**Controls** in the left navigation (also Simulate → Controls and gamepad → Keyboard & gamepad…) opens the binding menu. Choose a key and press the replacement; Esc keeps the current key. Gamepad buttons and axes use zero-based numbers. Edit while paused. Each control has one action and conflicts are marked. Save controls stores the settings on this device independently of season and project. Restore defaults then Save controls returns to the original bindings. The first connected gamepad supplies axes 0/1 for movement and 2 for turn by default. Buttons 0–5 control intake, shoot, place, climb, positioning assist and supply dump respectively.
 
 **Projects → Export portable folder** writes a new directory containing the working project and, for imported seasons, the verified base definition, processed mesh and tag layout. Copy the entire directory. **Open project folder** validates the hashes, driver, practice phase and edits before installing any missing base. It reuses an identical installation and refuses conflicting revisions. Existing files are never replaced by the portable export. The original STEP and manual are not copied. Respect the applicable asset redistribution terms.
 

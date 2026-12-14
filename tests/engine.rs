@@ -240,6 +240,11 @@ fn station_fixture(kind: Task) -> Season {
         ticks: 60,
     });
     s.stations = Some(vec![Station {
+        bot_phases: None,
+        transfer_to: None,
+        socket: None,
+        phase_points: None,
+        group: None,
         piece_type: None,
         assessment: None,
         id: "slot".into(),
@@ -313,6 +318,7 @@ fn actual_ramp_and_clearance() {
         s.robots[0].profile.size[2] = z;
         s.robots[0].profile.outlet[2] = 0.55;
         s.blocks = vec![Block {
+            yaw: None,
             side: None,
             id: "bridge".into(),
             center: [3., 2.5, 0.8],
@@ -335,6 +341,7 @@ fn actual_ramp_and_clearance() {
     s.blocks = vec![];
     for sign in [-1., 1.] {
         s.blocks.push(Block {
+            yaw: None,
             side: None,
             id: if sign < 0. {
                 "up".into()
@@ -716,6 +723,7 @@ fn side_intake() -> Season {
     let mut s = range();
     s.piece.spawns[0] = [1., 3.1, 0.091];
     s.robots[0].equipment = Some(Equipment {
+        intake_height: None,
         intake: true,
         shooter: true,
         place: false,
