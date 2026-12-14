@@ -1,0 +1,8 @@
+node_modules/
+target/
+dist/
+work/
+.DS_Store
+desktop/gen/
+.claude-flow/
+.swarm/
