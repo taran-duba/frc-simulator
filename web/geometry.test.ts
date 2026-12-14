@@ -1,3 +1,4 @@
+import type { XYZ } from "./geometry";
 import { test, expect } from "vitest";
 import { scene, field, project, inverse, axis } from "./geometry";
 test("east north up", () => {
@@ -34,7 +35,7 @@ test("display interpolates only continuous poses in one epoch", () => {
 });
 
 import { controls } from "./controls";
-import { cameraView } from "./camera";
+import { cameraView, FollowCamera } from "./camera";
 import type { Season } from "./types";
 test("driver keys and neutral release", () => {
   const key = (...names: string[]) => controls(new Set(names));
@@ -68,7 +69,10 @@ test("six inward-facing stations and independent robot cameras", () => {
       [7, 5, 2],
       [1, 3, 6],
     ],
-    robots: Array(6).fill({ profile: { size: [0.75, 0.7, 0.5] } }),
+    robots: Array.from({ length: 6 }, (_, i) => ({
+      side: i < 3 ? 0 : 1,
+      profile: { size: [0.75, 0.7, 0.5] },
+    })),
   } as unknown as Season;
   const robots = Array.from({ length: 6 }, (_, i) => ({
     pose: {
@@ -87,7 +91,50 @@ test("six inward-facing stations and independent robot cameras", () => {
     expect(first.eye[0]).toBeCloseTo(5 + i);
     expect(first.target[1]).toBeGreaterThan(first.eye[1]);
     const follow = cameraView("follow" + i, s, robots)!;
-    expect(follow.eye[1]).toBeLessThan(3);
-    expect(follow.eye[0]).toBeCloseTo(5 + i);
+    expect(follow.eye[1]).toBeCloseTo(3);
+    expect(follow.eye[0] < 5 + i).toBe(i < 3);
+    expect(follow.target[0] > 5 + i).toBe(i < 3);
+    robots[i].pose.heading += Math.PI;
+    expect(cameraView("follow" + i, s, robots)).toEqual(follow);
+    const pitch = Math.atan2(
+      follow.eye[2] - follow.target[2],
+      Math.abs(follow.eye[0] - follow.target[0]),
+    );
+    const center = Math.atan2(
+      follow.eye[2] - 0.25,
+      Math.abs(follow.eye[0] - (5 + i)),
+    );
+    const vertical =
+      0.5 +
+      (0.5 * Math.tan(center - pitch)) /
+        Math.tan((follow.fov! * Math.PI) / 360);
+    expect(vertical).toBeGreaterThan(0.55);
+    expect(vertical).toBeLessThan(0.62);
   }
+});
+
+test("follow lag preserves pitch, settles at rest and resets on switching robots", () => {
+  const view = (x: number) => ({
+    eye: [x, 3, 2] as XYZ,
+    target: [x + 4, 3, 0.1] as XYZ,
+  });
+  const follow = new FollowCamera();
+  expect(follow.sample("follow0", view(1), 0)).toEqual(view(1));
+  const after = follow.sample("follow0", view(2), 100)!;
+  expect(after.eye[0]).toBeGreaterThan(1.5);
+  expect(after.eye[0]).toBeLessThan(2);
+  expect(after.target[0] - after.eye[0]).toBeCloseTo(4);
+  expect(follow.moving).toBe(true);
+  const half = new FollowCamera();
+  half.sample("follow0", view(1), 0);
+  half.sample("follow0", view(2), 50);
+  expect(half.sample("follow0", view(2), 100)!.eye[0]).toBeCloseTo(
+    after.eye[0],
+    6,
+  );
+  for (let t = 200; t < 1100; t += 100) follow.sample("follow0", view(2), t);
+  expect(follow.moving).toBe(false);
+  expect(follow.sample("follow1", view(12), 1010)).toEqual(view(12));
+  expect(follow.sample("orbit", undefined, 1020)).toBeUndefined();
+  expect(follow.sample("follow1", view(4), 1030)).toEqual(view(4));
 });

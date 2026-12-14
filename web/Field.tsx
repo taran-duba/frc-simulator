@@ -1,4 +1,4 @@
-import { cameraView } from "./camera";
+import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
@@ -458,16 +458,34 @@ export function Perspective(props: Props) {
     ctl.addEventListener("change", () => (dirty = true));
     let previous: Props | undefined;
     const frames = new DisplayFrames();
+    const follow = new FollowCamera();
+    const wall = new T.Plane();
+    const cut = [wall];
     renderer.setAnimationLoop(() => {
       const p = latest.current;
-      if (!dirty && previous === p && !p.f.running) return;
+      if (!dirty && previous === p && !p.f.running && !follow.moving) return;
       dirty = false;
       previous = p;
       frames.push(p.f);
       const snap = frames.sample();
-      const view = cameraView(p.camera, s, snap.robots);
+      const view = follow.sample(
+        p.camera,
+        cameraView(p.camera, s, snap.robots),
+        performance.now(),
+      );
+      // Cut away the near alliance wall when tracking from outside the field.
+      if (view?.wall !== undefined) {
+        const sign = view.wall === 0 ? 1 : -1;
+        wall.normal.set(sign, 0, 0);
+        wall.constant = -sign * view.wall - 0.035;
+        renderer.clippingPlanes = cut;
+      } else if (renderer.clippingPlanes.length) renderer.clippingPlanes = [];
       ctl.enabled = !view;
       if (view) {
+        if (mounted.fov !== (view.fov ?? 72)) {
+          mounted.fov = view.fov ?? 72;
+          mounted.updateProjectionMatrix();
+        }
         mounted.position.set(...scene(view.eye));
         mounted.lookAt(...scene(view.target));
       }
