@@ -272,7 +272,14 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         }
         "spawn" => {
             ensure!(!s.running, "Pause first");
-            s.game.spawn(serde_json::from_value(data)?)?
+            if data.is_array() {
+                s.game.spawn(serde_json::from_value(data)?)?
+            } else {
+                s.game.spawn_type(
+                    serde_json::from_value(data["at"].clone())?,
+                    Some(data["kind"].as_str().context("piece type")?),
+                )?
+            }
         }
         "adjust" => s.game.adjust(
             serde_json::from_value(data["side"].clone())?,

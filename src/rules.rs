@@ -28,6 +28,7 @@ pub enum Condition {
     Active,
     Phase(String),
     Objective(String),
+    PieceType(String),
     Side(usize),
     RobotSide(usize),
     Overlaps { min: V, max: V },
@@ -65,6 +66,7 @@ pub struct State {
     pub ranking: u32,
 }
 pub struct Context<'a> {
+    pub piece_type: Option<&'a str>,
     pub phase: &'a str,
     pub side: usize,
     pub objective: Option<&'a str>,
@@ -84,6 +86,7 @@ impl Condition {
         *left -= 1;
         match self {
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
+            Self::PieceType(id) => ensure!(s.piece_index(Some(id)).is_some(), "E_PIECE {id}"),
             Self::Objective(id) => {
                 ensure!(
                     s.targets.iter().any(|p| p.id == *id)
@@ -115,6 +118,7 @@ impl Condition {
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
             Self::Phase(p) => p == c.phase,
+            Self::PieceType(id) => Some(id.as_str()) == c.piece_type,
             Self::Objective(id) => Some(id.as_str()) == c.objective,
             Self::Side(i) => *i == c.side,
             Self::RobotSide(i) => Some(*i) == c.robot_side,

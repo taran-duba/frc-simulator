@@ -42,6 +42,7 @@ record!(Assessment {
     slots: usize
 });
 record!(Station {
+    piece_type: Option<String>,
     assessment:Option<Assessment>,
     id: String,
     side: usize,
@@ -84,6 +85,7 @@ record!(Throw {
     spread: f32
 });
 record!(Source {
+    piece_type: Option<String>,
     throw: Option<Throw>,
     id: String,
     side: usize,
@@ -106,6 +108,7 @@ record!(Outlet {
     velocity: V
 });
 record!(Target {
+    piece_type: Option<String>,
     sides:Option<u8>,
     outlets:Option<Vec<Outlet>>,
     sensor_ticks: Option<u32>,
@@ -157,6 +160,8 @@ record!(Bot {
     steering_noise: f32
 });
 record!(Robot {
+    allowed_pieces: Option<Vec<String>>,
+    preload_type: Option<String>,
     bot:Option<Bot>,
     auto_aim: Option<bool>,
     arm: Option<Arm>,
@@ -194,6 +199,7 @@ record!(Season {
     phases: Vec<Phase>,
     robots: Vec<Robot>,
     piece:Piece,
+    extra_pieces:Option<Vec<Piece>>,
     coverage: Vec<Coverage>
 });
 record!(Layout {
@@ -258,7 +264,33 @@ fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
         Cuboid::new(Vector3::from(b.size) * 0.5),
     )
 }
+impl Robot {
+    pub fn accepts(&self, season: &Season, kind: usize) -> bool {
+        self.allowed_pieces
+            .as_ref()
+            .map_or(kind == 0, |ids| ids.contains(&season.piece_at(kind).id))
+    }
+}
 impl Season {
+    pub fn pieces(&self) -> impl Iterator<Item = &Piece> {
+        std::iter::once(&self.piece).chain(self.extra_pieces.iter().flatten())
+    }
+    pub fn piece_index(&self, name: Option<&str>) -> Option<usize> {
+        name.map_or(Some(0), |name| self.pieces().position(|p| p.id == name))
+    }
+    pub fn piece_at(&self, kind: usize) -> &Piece {
+        if kind == 0 {
+            &self.piece
+        } else {
+            &self.extra_pieces.as_ref().unwrap()[kind - 1]
+        }
+    }
+    fn check_piece(&self, name: &Option<String>) -> Result<&Piece> {
+        let i = self
+            .piece_index(name.as_deref())
+            .ok_or_else(|| anyhow::anyhow!("E_PIECE unknown type {name:?}"))?;
+        Ok(self.piece_at(i))
+    }
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.hidden_parts
@@ -296,10 +328,16 @@ impl Season {
                 );
             }
         }
+        ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
         let stations = self.stations.as_deref().unwrap_or_default();
         ensure!(stations.len() <= 128, "E_LIMIT /stations");
         for (i, t) in stations.iter().enumerate() {
+            self.check_piece(&t.piece_type)?;
+            ensure!(
+                t.kind == Task::Place || t.piece_type.is_none(),
+                "E_PIECE /stations/{i}"
+            );
             if let Some(a) = &t.assessment {
                 let end = self.phases.iter().position(|p| p.id == a.phase);
                 ensure!(
@@ -340,7 +378,7 @@ impl Season {
             .chain(self.targets.iter().map(|x| &x.id))
             .chain(self.robots.iter().map(|x| &x.id))
             .chain(self.phases.iter().map(|x| &x.id))
-            .chain([&self.piece.id])
+            .chain(self.pieces().map(|p| &p.id))
         {
             ensure!(
                 valid_id(id) && ids.insert(id),
@@ -393,20 +431,23 @@ impl Season {
                 "E_RANGE /blocks/{i}"
             )
         }
-        let p = &self.piece;
-        let r = p.radius;
-        ensure!(
-            (0.02..=0.5).contains(&r)
-                && (0.01..=20.).contains(&p.mass)
-                && (0.0..=1.).contains(&p.bounce)
-                && (0.0..=2.).contains(&p.friction)
-                && p.spawns.len() <= 1024,
-            "E_RANGE /piece"
-        );
+        for p in self.pieces() {
+            let r = p.radius;
+            ensure!(
+                (0.02..=0.5).contains(&r)
+                    && (0.01..=20.).contains(&p.mass)
+                    && (0.0..=1.).contains(&p.bounce)
+                    && (0.0..=2.).contains(&p.friction)
+                    && p.spawns.len() <= 1024,
+                "E_RANGE /piece {}",
+                p.id
+            );
+        }
         let sources = self.sources.as_deref().unwrap_or_default();
         ensure!(sources.len() <= 16, "E_LIMIT /sources");
-        let mut total = p.spawns.len();
+        let mut total: usize = self.pieces().map(|p| p.spawns.len()).sum();
         for (i, source) in sources.iter().enumerate() {
+            let r = self.check_piece(&source.piece_type)?.radius;
             ensure!(
                 valid_id(&source.id)
                     && ids.insert(&source.id)
@@ -451,6 +492,7 @@ impl Season {
         }
         ensure!(total <= 1024, "E_LIMIT spawns and reserves");
         for (i, t) in self.targets.iter().enumerate() {
+            let r = self.check_piece(&t.piece_type)?.radius;
             if let Some(exits) = &t.outlets {
                 ensure!(
                     t.return_to.is_none()
@@ -517,6 +559,29 @@ impl Season {
                 );
             }
             let q = &a.profile;
+            if let Some(types) = &a.allowed_pieces {
+                let mut unique = HashSet::new();
+                ensure!(
+                    !types.is_empty()
+                        && types
+                            .iter()
+                            .all(|k| self.piece_index(Some(k)).is_some() && unique.insert(k)),
+                    "E_PIECE /robots/{i}/allowed_pieces"
+                );
+            }
+            let preload = self
+                .piece_index(a.preload_type.as_deref())
+                .ok_or_else(|| anyhow::anyhow!("E_PIECE /robots/{i}/preload_type"))?;
+            ensure!(
+                a.preload == 0 || a.accepts(self, preload),
+                "E_PIECE /robots/{i}/preload"
+            );
+            let r = self
+                .pieces()
+                .enumerate()
+                .filter(|(k, _)| a.accepts(self, *k))
+                .map(|(_, p)| p.radius)
+                .fold(0., f32::max);
             let [x, y, h] = a.start;
             let radius = q.size[0].hypot(q.size[1]) / 2.;
             ensure!(
@@ -566,38 +631,44 @@ impl Season {
                 "E_ROUTE /robots/{i}/route"
             );
         }
-        for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
-            ensure!(
-                inside([x, y, z], r)
-                    && p.spawns[..i].iter().all(|[a, b, c]| (x - a).powi(2)
-                        + (y - b).powi(2)
-                        + (z - c).powi(2)
-                        >= (2. * r - 0.0001).powi(2)),
-                "E_SPAWN /piece/spawns/{i}"
-            );
-            for (other, object) in self.blocks.iter().map(obstacle) {
+        let mut seen: Vec<(V, f32)> = Vec::new();
+        for p in self.pieces() {
+            let r = p.radius;
+            for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
-                    !intersection_test(
-                        &Isometry3::translation(x, y, z),
-                        &Ball::new(r),
-                        &other,
-                        &object
-                    )
-                    .map_err(|_| anyhow::anyhow!("intersection"))?,
-                    "E_OVERLAP /piece/spawns/{i} block"
+                    inside([x, y, z], r)
+                        && seen.iter().all(|([a, b, c], other)| (x - a).powi(2)
+                            + (y - b).powi(2)
+                            + (z - c).powi(2)
+                            >= (other + r - 0.0001).powi(2)),
+                    "E_SPAWN /piece/spawns/{i} {}",
+                    p.id
                 );
-            }
-            for a in &self.robots {
-                let (s, c) = a.start[2].sin_cos();
-                let dx = x - a.start[0];
-                let dy = y - a.start[1];
-                ensure!(
-                    z >= a.profile.size[2] + r
-                        || (dx * c + dy * s).abs() + 0.00001 >= a.profile.size[0] / 2. + r
-                        || (dy * c - dx * s).abs() + 0.00001 >= a.profile.size[1] / 2. + r,
-                    "E_OVERLAP /piece/spawns/{i} robot {}",
-                    a.id
-                )
+                seen.push(([x, y, z], r));
+                for (other, object) in self.blocks.iter().map(obstacle) {
+                    ensure!(
+                        !intersection_test(
+                            &Isometry3::translation(x, y, z),
+                            &Ball::new(r),
+                            &other,
+                            &object
+                        )
+                        .map_err(|_| anyhow::anyhow!("intersection"))?,
+                        "E_OVERLAP /piece/spawns/{i} block"
+                    );
+                }
+                for a in &self.robots {
+                    let (s, c) = a.start[2].sin_cos();
+                    let dx = x - a.start[0];
+                    let dy = y - a.start[1];
+                    ensure!(
+                        z >= a.profile.size[2] + r
+                            || (dx * c + dy * s).abs() + 0.00001 >= a.profile.size[0] / 2. + r
+                            || (dy * c - dx * s).abs() + 0.00001 >= a.profile.size[1] / 2. + r,
+                        "E_OVERLAP /piece/spawns/{i} robot {}",
+                        a.id
+                    )
+                }
             }
         }
         crate::rules::validate(self)
@@ -609,6 +680,7 @@ impl Season {
     }
     pub fn check_tags(&self, tags: &Layout) -> Result<()> {
         let [l, w] = self.field;
+        ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
         ensure!(
             (tags.field.length - l).abs() < 0.002

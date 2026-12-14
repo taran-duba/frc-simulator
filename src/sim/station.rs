@@ -20,7 +20,13 @@ impl Game {
                 && angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2).abs()
                     <= station.tolerance
                 && match station.kind {
-                    Task::Place => cmd.place && !driver.inventory.is_empty(),
+                    Task::Place => {
+                        cmd.place
+                            && driver.inventory.front().is_some_and(|&id| {
+                                self.season.piece_index(station.piece_type.as_deref())
+                                    == Some(self.balls[id].kind)
+                            })
+                    }
                     Task::Climb => cmd.climb && station.lift <= arm.lift,
                 }
         };

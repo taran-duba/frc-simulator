@@ -182,6 +182,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "PieceType": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "PieceType"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "Side": {
               "format": "uint",
               "minimum": 0,
@@ -748,6 +760,15 @@
     "Robot": {
       "additionalProperties": false,
       "properties": {
+        "allowed_pieces": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "arm": {
           "anyOf": [
             {
@@ -781,6 +802,12 @@
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "preload_type": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "profile": {
           "$ref": "#/$defs/Profile"
@@ -884,6 +911,12 @@
           },
           "type": "array"
         },
+        "piece_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "side": {
           "format": "uint",
           "minimum": 0,
@@ -964,6 +997,12 @@
           },
           "type": "array"
         },
+        "piece_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "points": {
           "format": "int32",
           "type": "integer"
@@ -1043,6 +1082,12 @@
           },
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "piece_type": {
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -1254,6 +1299,15 @@
       },
       "maxItems": 2,
       "minItems": 2,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "extra_pieces": {
+      "items": {
+        "$ref": "#/$defs/Piece"
+      },
       "type": [
         "array",
         "null"

@@ -236,6 +236,7 @@ fn station_fixture(kind: Task) -> Season {
         ticks: 60,
     });
     s.stations = Some(vec![Station {
+        piece_type: None,
         assessment: None,
         id: "slot".into(),
         kind,
@@ -375,6 +376,7 @@ fn timed_source_respects_phase_and_stock() {
     countdown.ticks = 5;
     s.phases.insert(0, countdown);
     s.sources = Some(vec![Source {
+        piece_type: None,
         throw: None,
         id: "supply".into(),
         side: 0,
@@ -639,4 +641,69 @@ fn blocked_bot_backs_out_and_acquires_another_piece() {
         .iter()
         .any(|e| e.kind == "Pickup" && e.piece == Some(1)));
     assert!(!g.ledger.iter().any(|e| e.piece == Some(0)));
+}
+
+fn sorting() -> Season {
+    serde_json::from_str(include_str!("../seasons/sorting.json")).unwrap()
+}
+
+#[test]
+fn mixed_piece_selection_bonus_and_return() {
+    let mut g = Game::new(sorting(), 42, None).unwrap();
+    run(&mut g, 1000, Input::default());
+    let snap = g.snapshot();
+    assert_eq!(snap.piece_types, Some(vec![0, 1]));
+    assert_eq!(snap.score, [5, 0]);
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind == "Return" && e.piece == Some(1)));
+    assert!(!g.ledger.iter().any(|e| e.piece == Some(0)));
+}
+
+#[test]
+fn mixed_spawn_and_reference_validation() {
+    let mut s = sorting();
+    s.piece.spawns[0] = [2.6, 2.5, 0.091];
+    assert!(s.validate().is_err());
+    let mut s = sorting();
+    s.robots[0].preload = 1;
+    assert!(s.validate().is_err());
+    s.robots[0].preload_type = Some("pearl".into());
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    g.practice(None).unwrap();
+    assert!(g.spawn_type([4., 3., 0.2], Some("missing")).is_err());
+    g.spawn_type([4., 3., 0.2], Some("pearl")).unwrap();
+    assert_eq!(g.snapshot().piece_types, Some(vec![0, 1, 1, 1]));
+    s.targets[0].piece_type = Some("missing".into());
+    assert!(s.validate().is_err());
+    s.targets[0].piece_type = None;
+    s.robots[0].allowed_pieces = Some(vec!["pearl".into(), "pearl".into()]);
+    assert!(s.validate().is_err());
+}
+#[test]
+fn wrong_type_does_not_trigger_slot_or_entry() {
+    let mut s = station_fixture(Task::Place);
+    s.extra_pieces = sorting().extra_pieces;
+    s.extra_pieces.as_mut().unwrap()[0].spawns.clear();
+    s.robots[0].preload = 1;
+    s.stations.as_mut().unwrap()[0].piece_type = Some("pearl".into());
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        200,
+        Input {
+            place: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(g.snapshot().robots[0].inventory.len(), 1);
+    let mut s = sorting();
+    s.robots = range().robots;
+    s.extra_pieces.as_mut().unwrap()[0].spawns.clear();
+    s.piece.spawns = vec![[7., 2.5, 1.5]];
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, 100, Input::default());
+    assert!(g.ledger.is_empty());
+    assert!(g.snapshot().pieces[0].unwrap()[2] < 1.);
 }

@@ -34,6 +34,7 @@ pub(super) fn stage(season: &Season, balls: &mut Vec<Ball>) -> Vec<Gate> {
             let start = balls.len();
             for _ in 0..s.stock {
                 balls.push(Ball {
+                    kind: season.piece_index(s.piece_type.as_deref()).unwrap(),
                     life: Life::Reserve(j),
                     previous: s.outlet,
                     last: None,
@@ -152,14 +153,15 @@ impl Game {
             } else {
                 (source.outlet, source.velocity, source.interval, "Feed")
             };
-            gate.blocked = !self.world.clear(origin, self.season.piece.radius);
+            let piece = self.season.piece_at(self.balls[gate.stock[0]].kind);
+            gate.blocked = !self.world.clear(origin, piece.radius);
             if gate.blocked {
                 continue;
             }
             let id = gate.stock.pop_front().unwrap();
             gate.next = self.tick + interval;
             self.balls[id].previous = origin;
-            self.balls[id].life = Life::Free(self.world.ball(&self.season.piece, origin, velocity));
+            self.balls[id].life = Life::Free(self.world.ball(piece, origin, velocity));
             self.log(
                 format!("{action} {}", source.id),
                 None,

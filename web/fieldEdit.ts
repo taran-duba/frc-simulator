@@ -15,9 +15,20 @@ export const groups = {
 export type Group = keyof typeof groups;
 export type Selection = { kind: Group; index: number };
 export type Edit = { selection: Selection; values: string[] };
+export function pieces(s: Season) {
+  return [s.piece, ...(s.extra_pieces ?? [])];
+}
+function spawn(s: Season, index: number) {
+  for (const kind of pieces(s)) {
+    if (index < kind.spawns.length) return { kind, index };
+    index -= kind.spawns.length;
+  }
+}
 export function labels(s: Season, tags: Tag[], kind: Group) {
   if (kind === "spawns")
-    return s.piece.spawns.map((_, i) => "Spawn " + (i + 1));
+    return pieces(s).flatMap((p) =>
+      p.spawns.map((_, i) => p.id + " " + (i + 1)),
+    );
   if (kind === "tags") return tags.map((t) => "ID " + t.ID);
   if (kind === "cad") return ["Field mesh"];
   return (s[kind] ?? []).map((item) => item.id);
@@ -38,8 +49,10 @@ export function fields(
       return tags[index] && [xyz, tagPose(tags[index]).position];
     case "robots":
       return s.robots[index] && [["X", "Y", "Heading"], s.robots[index].start];
-    case "spawns":
-      return s.piece.spawns[index] && [xyz, s.piece.spawns[index]];
+    case "spawns": {
+      const entry = spawn(s, index);
+      return entry && [xyz, entry.kind.spawns[entry.index]];
+    }
     case "sources": {
       const a = s.sources?.[index];
       return a && [xyz, a.outlet];
@@ -89,7 +102,10 @@ export function revise(s: Season, edit: Edit): Season {
       next.robots[index].start = [axes[0], axes[1], values[2]];
       break;
     case "spawns":
-      next.piece.spawns[index] = axes;
+      {
+        const entry = spawn(next, index)!;
+        entry.kind.spawns[entry.index] = axes;
+      }
       break;
     case "sources":
       next.sources![index].outlet = axes;

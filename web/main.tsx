@@ -1,11 +1,11 @@
 import { FieldEditor } from "./FieldEditor";
-import { position, type Edit } from "./fieldEdit";
+import { pieces, position, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { controls } from "./controls";
-import { Plan, Perspective } from "./Field";
+import { Plan, Perspective, pieceColor } from "./Field";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
 const call = <T,>(op: string, data: unknown = null) =>
@@ -630,6 +630,12 @@ function App() {
                 );
                 changeRobot({
                   profile,
+                  ...(s.extra_pieces?.length
+                    ? {
+                        allowed_pieces: form.getAll("allowed"),
+                        preload_type: form.get("preload_type"),
+                      }
+                    : {}),
                   bot: form.get("role")
                     ? {
                         role: form.get("role"),
@@ -661,6 +667,35 @@ function App() {
                     <option>Hybrid</option>
                   </select>
                 </label>
+                {!!s.extra_pieces?.length && (
+                  <details open>
+                    <summary>Allowed pieces</summary>
+                    {pieces(s).map((kind, i) => (
+                      <label key={kind.id} style={{ color: pieceColor(i) }}>
+                        {kind.id}
+                        <input
+                          type="checkbox"
+                          name="allowed"
+                          value={kind.id}
+                          defaultChecked={(
+                            r.allowed_pieces ?? [s.piece.id]
+                          ).includes(kind.id)}
+                        />
+                      </label>
+                    ))}
+                    <label>
+                      Preload type
+                      <select
+                        name="preload_type"
+                        defaultValue={r.preload_type ?? s.piece.id}
+                      >
+                        {pieces(s).map((kind) => (
+                          <option key={kind.id}>{kind.id}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </details>
+                )}
                 <details open={!!r.bot}>
                   <summary>Role tuning</summary>
                   <p>
@@ -1025,12 +1060,20 @@ function App() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const form = new FormData(e.currentTarget);
-                    op(
-                      "spawn",
-                      ["X", "Y", "Z"].map((k) => Number(form.get(k))),
-                    );
+                    op("spawn", {
+                      at: ["X", "Y", "Z"].map((k) => Number(form.get(k))),
+                      kind: form.get("kind"),
+                    });
                   }}
                 >
+                  <label>
+                    Type
+                    <select name="kind">
+                      {pieces(s).map((kind) => (
+                        <option key={kind.id}>{kind.id}</option>
+                      ))}
+                    </select>
+                  </label>
                   <label>
                     {["X", "Y", "Z"].map((key, i) => (
                       <input
@@ -1114,6 +1157,22 @@ function App() {
               )}
             </article>
             <h3>Field state</h3>
+            {!!s.extra_pieces?.length &&
+              pieces(s).map((kind, i) => (
+                <p key={kind.id} style={{ color: pieceColor(i) }}>
+                  {kind.id} ·{" "}
+                  {
+                    body.inventory.filter((id) => f.piece_types?.[id] === i)
+                      .length
+                  }{" "}
+                  held ·{" "}
+                  {
+                    f.pieces.filter((v, id) => v && f.piece_types?.[id] === i)
+                      .length
+                  }{" "}
+                  visible
+                </p>
+              ))}
             <p>
               {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
               in chutes · {f.processing} processing · {f.queued} queued /{" "}

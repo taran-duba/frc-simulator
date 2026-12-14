@@ -81,6 +81,7 @@ pub struct Snapshot {
     pub entries: [u32; 2],
     pub robots: Vec<RobotState>,
     pub pieces: Vec<Option<V>>,
+    pub piece_types: Option<Vec<usize>>,
     pub sources: Vec<SourceState>,
     pub free: usize,
     pub queued: usize,
@@ -126,6 +127,7 @@ enum Life {
     Retired,
 }
 struct Ball {
+    kind: usize,
     life: Life,
     last: Option<usize>,
     previous: V,
@@ -183,23 +185,23 @@ impl Game {
             "E_SLOT human"
         );
         let mut world = Physics::field(&season);
-        let mut balls: Vec<_> = season
-            .piece
-            .spawns
-            .iter()
-            .map(|&v| Ball {
-                life: Life::Free(world.ball(&season.piece, v, [0.; 3])),
+        let mut balls = Vec::new();
+        for (kind, p) in season.pieces().enumerate() {
+            balls.extend(p.spawns.iter().map(|&v| Ball {
+                kind,
+                life: Life::Free(world.ball(p, v, [0.; 3])),
                 last: None,
                 previous: v,
                 release: None,
-            })
-            .collect();
+            }));
+        }
         let mut drivers = vec![];
         for r in &season.robots {
             let mut inventory = VecDeque::new();
             for _ in 0..r.preload {
                 inventory.push_back(balls.len());
                 balls.push(Ball {
+                    kind: season.piece_index(r.preload_type.as_deref()).unwrap(),
                     life: Life::Held,
                     last: None,
                     previous: r.start,
@@ -264,11 +266,19 @@ impl Game {
         Ok(())
     }
     pub fn spawn(&mut self, at: V) -> Result<()> {
+        self.spawn_type(at, None)
+    }
+    pub fn spawn_type(&mut self, at: V, name: Option<&str>) -> Result<()> {
+        let kind = self
+            .season
+            .piece_index(name)
+            .ok_or_else(|| anyhow::anyhow!("Unknown piece type"))?;
+        let piece = self.season.piece_at(kind);
         ensure!(
             self.sandbox && !self.done() && self.balls.len() < 1500,
             "Sandbox only, limit 1500 pieces"
         );
-        let r = self.season.piece.radius;
+        let r = piece.radius;
         let [l, w] = self.season.field;
         let [x, y, z] = at;
         ensure!(
@@ -280,7 +290,8 @@ impl Game {
         );
         let id = self.balls.len();
         self.balls.push(Ball {
-            life: Life::Free(self.world.ball(&self.season.piece, at, [0.; 3])),
+            kind,
+            life: Life::Free(self.world.ball(piece, at, [0.; 3])),
             last: None,
             previous: at,
             release: None,
@@ -329,6 +340,7 @@ impl Game {
                 driver.map(|d| *self.world.bodies[d.body].position())
             };
             let ctx = Context {
+                piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
                 side,
                 phase: &self.season.phases[self.phase].id,
                 objective: objective.map(|t| {
@@ -434,6 +446,11 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            piece_types: self
+                .season
+                .extra_pieces
+                .as_ref()
+                .map(|_| self.balls.iter().map(|b| b.kind).collect()),
             remaining: self.end - self.tick,
             done: self.done(),
             active: self.active(),
@@ -527,6 +544,10 @@ impl Game {
         let p = &r.profile;
         d.aim_angle = None;
         let previous_piece = d.memory.piece.take();
+        let held = d.inventory.front().map(|&id| self.balls[id].kind);
+        let compatible = |name: &Option<String>| {
+            held.is_some() && held == self.season.piece_index(name.as_deref())
+        };
         if phase.control == Control::Coast {
             d.mode = "Disabled".into();
             return Input::default();
@@ -561,7 +582,7 @@ impl Game {
                 .season
                 .targets
                 .iter()
-                .filter(|t| t.side == r.side)
+                .filter(|t| t.side == r.side && compatible(&t.piece_type))
                 .min_by(|a, c| {
                     (flat(a.center) - b.translation())
                         .norm_squared()
@@ -591,7 +612,11 @@ impl Game {
         if human
             && (!input.assist
                 || d.inventory.is_empty()
-                || !self.season.targets.iter().any(|t| t.side == r.side))
+                || !self
+                    .season
+                    .targets
+                    .iter()
+                    .any(|t| t.side == r.side && compatible(&t.piece_type)))
         {
             d.mode = "Human".into();
             return input;
@@ -654,7 +679,7 @@ impl Game {
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
-                            Task::Place => !d.inventory.is_empty()
+                            Task::Place => compatible(&t.piece_type)
                                 && !self.balls.iter().any(
                                     |b| matches!(b.life,Life::Placed(j) if stations[j].id==t.id),
                                 ),
@@ -727,7 +752,7 @@ impl Game {
                 .season
                 .targets
                 .iter()
-                .filter(|t| t.side == side)
+                .filter(|t| t.side == side && compatible(&t.piece_type))
                 .min_by(|a, b| {
                     (flat(a.center) - pos)
                         .norm_squared()
@@ -795,6 +820,9 @@ impl Game {
             .balls
             .iter()
             .filter_map(|ball| {
+                if !r.accepts(&self.season, ball.kind) {
+                    return None;
+                }
                 if let Life::Free(id) = ball.life {
                     Some(flat((*self.world.bodies[id].translation()).into()) - pos)
                 } else {
@@ -831,10 +859,12 @@ impl Game {
                     + b.rotation()
                         * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
                 d.fire = self.tick + p.fire_ticks;
+                let kind = self.balls[id].kind;
                 self.balls[id] = Ball {
+                    kind,
                     last: Some(i),
                     life: Life::Free(self.world.ball(
-                        &self.season.piece,
+                        self.season.piece_at(kind),
                         origin.into(),
                         velocity.into(),
                     )),
@@ -847,11 +877,14 @@ impl Game {
             }
         }
         if cmd.intake && self.tick >= d.pickup && d.inventory.len() < p.capacity {
-            let rad = self.season.piece.radius;
             for (id, ball) in self.balls.iter_mut().enumerate() {
                 let Life::Free(handle) = ball.life else {
                     continue;
                 };
+                if !r.accepts(&self.season, ball.kind) {
+                    continue;
+                }
+                let rad = self.season.piece_at(ball.kind).radius;
                 let v = b.rotation().inverse()
                     * (self.world.bodies[handle].translation() - b.translation());
                 let x = v.x - p.size[0] / 2.;
@@ -994,8 +1027,9 @@ impl Game {
                         (t.return_to.unwrap(), t.return_velocity.unwrap_or([0.; 3]))
                     };
                     let side = t.side;
-                    if self.world.clear(pos, self.season.piece.radius) {
-                        ball.life = Life::Free(self.world.ball(&self.season.piece, pos, velocity));
+                    let piece = self.season.piece_at(ball.kind);
+                    if self.world.clear(pos, piece.radius) {
+                        ball.life = Life::Free(self.world.ball(piece, pos, velocity));
                         ball.previous = pos;
                         ball.last = None;
                         ball.release = None;
@@ -1005,12 +1039,11 @@ impl Game {
                 Life::Free(id) => {
                     let pos = (*self.world.bodies[id].translation()).into();
                     let old = std::mem::replace(&mut ball.previous, pos);
-                    if let Some((target, t)) = self
-                        .season
-                        .targets
-                        .iter()
-                        .enumerate()
-                        .find(|(_, t)| crossed(old, pos, t))
+                    if let Some((target, t)) =
+                        self.season.targets.iter().enumerate().find(|(_, t)| {
+                            self.season.piece_index(t.piece_type.as_deref()) == Some(ball.kind)
+                                && crossed(old, pos, t)
+                        })
                     {
                         self.world.remove(id);
                         let ticks = t.sensor_ticks.unwrap_or_default();

@@ -121,7 +121,9 @@ impl Game {
                 continue;
             }
             let p = self.world.bodies[id].translation();
-            if p.z > r.profile.size[2] + self.season.piece.radius {
+            if !r.accepts(&self.season, ball.kind)
+                || p.z > r.profile.size[2] + self.season.piece_at(ball.kind).radius
+            {
                 continue;
             }
             let delta = flat((*p).into()) - pos;

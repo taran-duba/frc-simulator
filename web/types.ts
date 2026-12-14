@@ -16,6 +16,8 @@ export type Robot = {
     reaction_ticks: number;
     steering_noise: number;
   } | null;
+  allowed_pieces?: string[] | null;
+  preload_type?: string | null;
   auto_aim?: boolean | null;
   arm?: { reach: number; height: number; lift: number; ticks: number } | null;
   profile: {
@@ -28,6 +30,7 @@ export type Robot = {
   start: XYZ;
   preload: number;
 };
+export type Piece = { id: string; radius: number; spawns: XYZ[] };
 export type Season = {
   id: string;
   revision: string;
@@ -80,7 +83,8 @@ export type Season = {
     control: string;
     count_entries: boolean;
   }[];
-  piece: { spawns: XYZ[]; radius: number };
+  piece: Piece;
+  extra_pieces?: Piece[] | null;
   coverage: { source: string; status: string; impact: string }[];
 };
 export type Project = {
@@ -170,6 +174,7 @@ export type Frame = {
       station: string | null;
     }[];
     pieces: (XYZ | null)[];
+    piece_types?: number[] | null;
   };
 };
 export type Entry = {

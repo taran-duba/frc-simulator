@@ -1,3 +1,4 @@
+import { pieces } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
@@ -22,6 +23,13 @@ type Props = {
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
 };
+export const pieceColor = (i: number) =>
+  i === 0
+    ? "#ffbe4b"
+    : "#" +
+      new T.Color()
+        .setHSL((0.47 + 0.618 * (i - 1)) % 1, 0.84, 0.58, T.SRGBColorSpace)
+        .getHexString();
 const colors = ["#509bff", "#fa656b"];
 export function Plan({
   info,
@@ -56,6 +64,10 @@ export function Plan({
   useEffect(() => {
     const a = ref.current!,
       ctx = a.getContext("2d")!;
+    const styles = pieces(s).map((p, i) => ({
+      radius: p.radius,
+      color: pieceColor(i),
+    }));
     frames.current.push(f);
     function draw() {
       const snap = frames.current.sample();
@@ -150,12 +162,12 @@ export function Plan({
             live ? "white" : colors[t.side],
           );
         }
-      for (const p of snap.pieces)
-        if (p) {
-          circle(p, s.piece.radius, "#ffbe4b");
-          if (p[2] > 0.22)
-            circle(p, s.piece.radius + p[2] * 0.035, "#ffbe4b33", true);
-        }
+      snap.pieces.forEach((p, i) => {
+        if (!p) return;
+        const { radius, color } = styles[snap.piece_types?.[i] ?? 0];
+        circle(p, radius, color);
+        if (p[2] > 0.22) circle(p, radius + p[2] * 0.035, color + "33", true);
+      });
       if (tags)
         for (const tag of info.tags?.tags ?? []) {
           const {
@@ -445,9 +457,13 @@ export function Perspective(props: Props) {
       );
       return { g, ring };
     });
+    const styles = pieces(s).map((p, i) => ({
+      radius: p.radius,
+      color: new T.Color(pieceColor(i)),
+    }));
     const balls = new T.InstancedMesh(
-      new T.SphereGeometry(s.piece.radius, 12, 8),
-      new T.MeshStandardMaterial({ color: "#ffbc39" }),
+      new T.SphereGeometry(1, 12, 8),
+      new T.MeshStandardMaterial(),
       1500,
     );
     balls.frustumCulled = false;
@@ -555,8 +571,16 @@ export function Perspective(props: Props) {
         );
       });
       let n = 0;
-      for (const pos of snap.pieces)
-        if (pos) balls.setMatrixAt(n++, matrix.makeTranslation(...pos));
+      snap.pieces.forEach((pos, i) => {
+        if (!pos) return;
+        const { radius, color } = styles[snap.piece_types?.[i] ?? 0];
+        balls.setColorAt(n, color);
+        balls.setMatrixAt(
+          n++,
+          matrix.makeScale(radius, radius, radius).setPosition(...pos),
+        );
+      });
+      if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
       balls.count = n;
       balls.instanceMatrix.needsUpdate = true;
       try {

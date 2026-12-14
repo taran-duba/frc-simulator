@@ -48,3 +48,15 @@ test("start heading is independent of marker height, spawns retain z", () => {
   edit.selection.kind = "tags";
   expect(() => revise(s, edit)).toThrow();
 });
+
+import sorting from "../seasons/sorting.json";
+test("multiple spawn groups preserve type and stable instance order", () => {
+  const s = sorting as unknown as Season;
+  expect(labels(s, [], "spawns")).toEqual(["ball 1", "pearl 1"]);
+  const changed = revise(s, {
+    selection: { kind: "spawns", index: 1 },
+    values: ["3", "2", ".14"],
+  });
+  expect(changed.extra_pieces![0].spawns).toEqual([[3, 2, 0.14]]);
+  expect(changed.piece).toEqual(s.piece);
+});

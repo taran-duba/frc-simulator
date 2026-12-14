@@ -1,0 +1,40 @@
+{
+  "completed": true,
+  "config": "90e5815a6a6dbd0664d14d24eaccd84574c577ba00c9a0cc908ddc2761c2ab08",
+  "coverage": [
+    {
+      "impact": "Only pearls are eligible for pickup and entry. Three entry points and two type bonus points. Return after 100 ticks.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "entries": [
+    1,
+    0
+  ],
+  "events": 6,
+  "ledger": "4c4a238d135d715a46270204d879631482190e5d367ba48e08560307b91ea64d",
+  "overruns": 0,
+  "p50_us": 5,
+  "p99_us": 13,
+  "pieces": 2,
+  "robots": 1,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    5,
+    0
+  ],
+  "seconds": 0.006448709,
+  "seed": 42,
+  "tick": 1000
+}
