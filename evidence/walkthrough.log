@@ -1,0 +1,36 @@
+
+> build
+> tsc --noEmit && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 29 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:   0.30 kB
+dist/assets/index-BrmB_aey.css    2.56 kB │ gzip:   1.16 kB
+dist/assets/index-DiVJdDmt.js   830.89 kB │ gzip: 223.22 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 180ms
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+    Finished `release` profile [optimized] target(s) in 10.40s
+SESSION rebuilt-fuel-study@draft9 epoch=2 tick=0
+WALK coverage 9
+SESSION rebuilt-fuel-study@draft9 epoch=3 tick=0
+SESSION rebuilt-fuel-study@draft9 epoch=4 tick=0
+WALK edited mass and saved route [{"action":"Fire","heading":0,"speed":2,"wait":0,"x":2.9800000190734863,"y":1.9500000476837158}]
+WALK results written
+SESSION range@v1 epoch=5 tick=0
+SESSION rebuilt-fuel-study@draft9 epoch=6 tick=0
+WALK project reloaded
+WALK 2D tag toggle changed paused pixels
+WALK 3D tag toggle changed paused pixels
+SESSION rebuilt-fuel-study@draft9 epoch=7 tick=0
+WALK PASS
+
+Auto report {'completed': 105, 'missed': 0, 'stalled': False, 'timeout': False} at tick 116

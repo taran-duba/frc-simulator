@@ -163,7 +163,19 @@ fn info(s: &Session) -> Result<Value> {
         json!({"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":report(&s.game.season),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
     )
 }
+#[cfg(feature = "walkthrough")]
+fn walkthrough_enabled() -> bool {
+    std::env::var_os("FIELDLAB_WALKTHROUGH").is_some_and(|dir| {
+        std::env::var_os("HOME").as_ref() == Some(&dir)
+            && PathBuf::from(dir).join(".walkthrough").is_file()
+    })
+}
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
+    #[cfg(feature = "walkthrough")]
+    if op == "walkthrough" && walkthrough_enabled() {
+        eprintln!("WALK {}", data.as_str().context("message")?);
+        return Ok(Value::Null);
+    }
     if op == "write_project" || op == "write_route" {
         let mut project = shared.lock().unwrap().project();
         let (name, body) = if op == "write_route" {
@@ -206,6 +218,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 json!({"config":validation["configuration_sha256"],"validation":validation,"project":s.project(),"snapshot":s.game.snapshot(),"events":s.game.ledger,"draft":true})
             }
         };
+        #[cfg(feature = "walkthrough")]
+        if walkthrough_enabled() {
+            save(&home()?.join(format!("{op}.json")), &report)?;
+            return Ok(json!("Exported"));
+        }
         let dest = rfd::FileDialog::new()
             .set_file_name(if op == "export" {
                 "results.json"
@@ -289,7 +306,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             data["reason"].as_str().context("reason")?,
         )?,
         "events" => return Ok(json!(s.game.ledger)),
-        "save" => save(&home()?.join("project.json"), &s.project())?,
+        "save" => save(&home()?.join("project.json"), &json!(s.project()))?,
         "read_project" | "read_route" | "apply" | "reset" | "load" | "open" | "range" => {
             ensure!(!s.running, "Pause first");
             let p = match op {
@@ -499,7 +516,16 @@ fn main() {
     }
     let sim = shared.clone();
     thread::spawn(move || worker(sim));
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "walkthrough")]
+    let builder = builder.on_page_load(|view, event| {
+        if walkthrough_enabled() && matches!(event.event(), tauri::webview::PageLoadEvent::Finished)
+        {
+            view.eval(include_str!("../../tests/walkthrough.js"))
+                .expect("native walkthrough");
+        }
+    });
+    builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
             command, frame, ingest, cancel, mesh

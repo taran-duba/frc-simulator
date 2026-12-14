@@ -45,7 +45,7 @@ def run(label,params,expected,timeout):
                 if app.poll() is not None or 'Err(' in content:
                     raise RuntimeError(content[-1500:])
                 if label=='matches':
-                    reports=[json.loads(line[7:]) for line in content.splitlines() if line.startswith('METRIC ')]
+                    reports=[json.loads(line[7:]) for line in content.split('\n')[:-1] if line.startswith('METRIC ')]
                     if len(reports)>count:
                         print('METRIC',json.dumps(reports[-1]),flush=True)
                         count=len(reports)
@@ -54,6 +54,9 @@ def run(label,params,expected,timeout):
                         last=elapsed
                     if not reports or reports[-1]['total']<1800:continue
                     assert len({v['ledger'] for v in reports})==1
+                    if any(not v['render']['frames'] or not v['render']['polls'] for v in reports):
+                        raise RuntimeError(f'Incomplete rendering samples, peak_kib={peak}. Keep the window visible for the full run.')
+                    assert {v['render']['view'] for v in reports}=={'2D','3D'}
                 elif expected not in content:continue
                 print(label,round(elapsed,3),'s peak_kib',peak,flush=True)
                 print('\n'.join(line for line in content.splitlines() if line.startswith(('IMPORT','SESSION','Cache hit','Converting'))),flush=True)

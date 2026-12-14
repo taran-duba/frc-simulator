@@ -275,7 +275,7 @@ export function Plan({
             )
           : -1;
         drag.current = [e.clientX, e.clientY, ...offset];
-        e.currentTarget.setPointerCapture(e.pointerId);
+        if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         if (e.buttons && move && moving.current >= 0) {
@@ -604,6 +604,10 @@ export function Perspective(props: Props) {
       balls.instanceMatrix.needsUpdate = true;
       try {
         renderer.render(world, view ? mounted : cam);
+        if (renderer.domElement.dataset.camera !== p.camera) {
+          renderer.domElement.dataset.camera = p.camera;
+          renderer.domElement.dataset.rendered = "true";
+        }
         probe.draw(now, true);
       } catch (e) {
         renderer.setAnimationLoop(null);

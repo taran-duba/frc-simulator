@@ -1,4 +1,4 @@
-# Implementation handoff · December 13, 2026
+# Implementation handoff · December 14, 2026
 
 **Runnable development build. V1 remains incomplete.** See README.md for setup and ACCEPTANCE.md for release decisions. The source directory initially contained five specifications and START_HERE.md, without Git history. This run initialized a local repository. No publish or deployment.
 
@@ -86,3 +86,8 @@ web/controls.ts and BindingsEditor.tsx support persisted keys, buttons, axes and
 ## Checkpoint 3 · configurable mechanisms
 
 Robot equipment, per-piece transfer timing, deterministic spread, intake edges and width, enabled actions and telemetry are implemented in src/model.rs, sim.rs, station.rs and both views. No second simulation. Controller availability and conflicting routes are validated. cargo test --workspace --release --features reference passed 39 tests. npm test passed 11, production build, strict Clippy and CLI integration passed.
+
+
+## Checkpoint 6 · native integration
+
+Draft8 sustained run ended after eight identical matches. Render callbacks and eventually WebView polls stopped, so G13 failed. See evidence/desktop-benchmark.log. The desktop walkthrough build exercises React controls and real Rust state under a temporary HOME. Corrected quick-save numeric serialization to match result exports. Run npm run build, cargo build --release -p desktop --features walkthrough, then python3 tests/walkthrough.py. Production builds omit the harness.

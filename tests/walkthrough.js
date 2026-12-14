@@ -1,0 +1,165 @@
+// Included only in the isolated native walkthrough build.
+(async () => {
+  const invoke = (op, data = null) =>
+    window.__TAURI_INTERNALS__.invoke("command", { op, data });
+  const report = (data) => invoke("walkthrough", data);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const one = (q) => document.querySelector(q);
+  const button = (text) =>
+    Array.from(document.querySelectorAll("button")).find(
+      (b) => b.textContent.trim() === text,
+    );
+  async function wait(name, fn) {
+    for (let i = 0; i < 100; i++) {
+      if (await fn()) return;
+      await sleep(80);
+    }
+    throw Error(name + " timed out " + (one(".alert")?.textContent ?? ""));
+  }
+  async function click(text) {
+    await wait(text, () => button(text) && !button(text).disabled);
+    button(text).click();
+    await sleep(100);
+  }
+  async function apply(label) {
+    const before = await invoke("info");
+    const original = one("canvas");
+    await click(label);
+    await wait(
+      label,
+      async () =>
+        (await invoke("info")).epoch > before.epoch &&
+        one("canvas") &&
+        one("canvas") !== original,
+    );
+    return invoke("info");
+  }
+  const check = (value, name) => {
+    if (!value) throw Error(name);
+  };
+  try {
+    await wait("initial field", () => one("canvas"));
+    const initial = await invoke("info");
+    check(initial.tags.tags.length === 32, "tag count");
+    await click("Season");
+    check(
+      document.querySelectorAll("aside article").length ===
+        initial.validation.coverage.length,
+      "coverage rows",
+    );
+    await click("Export validation report…");
+    await wait("validation export", () =>
+      one(".alert")?.textContent.includes("report exported"),
+    );
+    await report("coverage " + initial.validation.coverage.length);
+    await click("Robots");
+    one("input[name=mass]").value = "53";
+    const configured = await apply("Apply & reset");
+    check(configured.project.season.robots[0].profile.mass === 53, "mass edit");
+    await click("Autos");
+    const s = configured.project.season;
+    const [x, y] = s.robots[0].start;
+    const canvas = one("canvas");
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.min(
+      (canvas.clientWidth - 44) / s.field[0],
+      (canvas.clientHeight - 44) / s.field[1],
+    );
+    const point = {
+      bubbles: true,
+      clientX: rect.left + rect.width / 2 + (x - 0.65 - s.field[0] / 2) * scale,
+      clientY: rect.top + rect.height / 2 + (s.field[1] / 2 - y) * scale,
+    };
+    canvas.dispatchEvent(
+      new PointerEvent("pointerdown", { ...point, buttons: 1 }),
+    );
+    canvas.dispatchEvent(new PointerEvent("pointerup", point));
+    await wait("point", () => one("aside article select"));
+    const action = one("aside article select");
+    action.value = "Fire";
+    action.dispatchEvent(new Event("change", { bubbles: true }));
+    const changed = await apply("Apply route & reset");
+    const route = changed.project.season.robots[0].route;
+    check(
+      route.length === 1 &&
+        route[0].action === "Fire" &&
+        Math.abs(route[0].x - x + 0.65) < 0.05,
+      "route edit",
+    );
+    await click("Save project");
+    await wait("project written", async () => (await invoke("info")).hasSave);
+    await report("edited mass and saved route " + JSON.stringify(route));
+    await click("Run bots");
+    await wait(
+      "advance",
+      () => Number(document.body.innerText.match(/Tick (\d+)/)?.[1]) > 110,
+    );
+    await click("Pause");
+    await click("Results");
+    await click("Export JSON…");
+    await wait("result export", () =>
+      one(".alert")?.textContent.includes("Results exported"),
+    );
+    await report("results written");
+    await click("Overview");
+    await apply("Synthetic range");
+    const reopened = await apply("Load saved project");
+    check(
+      JSON.stringify(changed.project) === JSON.stringify(reopened.project),
+      "reopen",
+    );
+    await report("project reloaded");
+    const plan = one("canvas");
+    const pixels = plan
+      .getContext("2d")
+      .getImageData(0, 0, plan.width, plan.height).data;
+    check(
+      pixels.some((v, i) => i % 4 === 3 && v > 0),
+      "plan blank",
+    );
+    async function overlay(three) {
+      const toggle = Array.from(document.querySelectorAll("label"))
+        .find((l) => l.textContent.trim() === "Tags")
+        .querySelector("input");
+      const ready = () =>
+        one("canvas") && (!three || one("canvas").dataset.rendered === "true");
+      await wait("initial overlay", ready);
+      const before = one("canvas").toDataURL();
+      toggle.click();
+      await wait(
+        "overlay off",
+        () =>
+          ready() && !toggle.checked && one("canvas").toDataURL() !== before,
+      );
+      const off = one("canvas").toDataURL();
+      toggle.click();
+      await wait(
+        "overlay on",
+        () => ready() && toggle.checked && one("canvas").toDataURL() !== off,
+      );
+      await report((three ? "3D" : "2D") + " tag toggle changed paused pixels");
+    }
+    await overlay(false);
+    await click("3D");
+    await overlay(true);
+    await click("2D");
+    await click("Run bots");
+    await click("3D");
+    await wait("camera", () => one('[aria-label="3D camera"]'));
+    const camera = one('[aria-label="3D camera"]');
+    check(camera.options.length === 19, "camera menu");
+    await wait("3D draw", () => one("canvas")?.dataset.rendered === "true");
+    for (const choice of ["follow1", "first3", "station5", "orbit"]) {
+      camera.value = choice;
+      camera.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(choice, () => one("canvas")?.dataset.camera === choice);
+    }
+    await click("2D");
+    await click("Pause");
+    await apply("Reset");
+    await wait("reset", () => document.body.innerText.includes("Tick 0 "));
+    await report("PASS");
+  } catch (e) {
+    await report("FAIL " + String(e));
+  }
+})();

@@ -1,0 +1,77 @@
+desktop definition f48bdc40631be8f33d8019fde143955e72be2b8e5ec4d136168f9527ca4a9c2a 229bb8229290ba0f488b265f150392e5def92ff25459665986f8dcc43e97af08
+30.5s rss_kib=279856 peak_kib=302832
+60.6s rss_kib=179168 peak_kib=302832
+91.2s rss_kib=179328 peak_kib=302832
+121.9s rss_kib=280816 peak_kib=302832
+152.5s rss_kib=284288 peak_kib=314960
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 580, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 1, "max_us": 188393, "overruns": 42, "p50_us": 1472, "p99_us": 4015, "pieces": 504, "render": {"frames": 493, "hidden": 0, "mean_fps": 2.8587055340214116, "median_fps": 58.8235294117647, "p01_fps": 50.0, "polls": 565, "seconds": 172.455677625, "view": "2D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 172.455677625}
+183.1s rss_kib=304960 peak_kib=314960
+213.7s rss_kib=312896 peak_kib=314960
+244.4s rss_kib=312880 peak_kib=314960
+274.4s rss_kib=321184 peak_kib=321184
+304.9s rss_kib=325984 peak_kib=327136
+334.9s rss_kib=321536 peak_kib=342720
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 659, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 2, "max_us": 255949, "overruns": 27, "p50_us": 2056, "p99_us": 3930, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 1261, "seconds": 173.938453916, "view": "3D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 346.394131541}
+365.1s rss_kib=336336 peak_kib=342720
+395.1s rss_kib=339664 peak_kib=342720
+425.1s rss_kib=968944 peak_kib=973088
+455.4s rss_kib=292240 peak_kib=973088
+485.6s rss_kib=275200 peak_kib=973088
+516.6s rss_kib=272784 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 722, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 3, "max_us": 790829, "overruns": 112, "p50_us": 1997, "p99_us": 5652, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 326, "seconds": 180.145826875, "view": "2D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 526.539958416}
+546.7s rss_kib=272368 peak_kib=973088
+577.2s rss_kib=272464 peak_kib=973088
+608.0s rss_kib=272560 peak_kib=973088
+638.8s rss_kib=272544 peak_kib=973088
+669.6s rss_kib=282592 peak_kib=973088
+700.5s rss_kib=272752 peak_kib=973088
+730.8s rss_kib=920528 peak_kib=973088
+761.6s rss_kib=254256 peak_kib=973088
+792.0s rss_kib=221984 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 2226, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 4, "max_us": 314897, "overruns": 40, "p50_us": 1914, "p99_us": 4126, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 0, "seconds": 288.350578084, "view": "3D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 814.8905365}
+822.6s rss_kib=222880 peak_kib=973088
+853.4s rss_kib=223040 peak_kib=973088
+884.2s rss_kib=222832 peak_kib=973088
+914.9s rss_kib=222784 peak_kib=973088
+945.8s rss_kib=222816 peak_kib=973088
+976.3s rss_kib=222768 peak_kib=973088
+1006.7s rss_kib=200080 peak_kib=973088
+1037.5s rss_kib=861040 peak_kib=973088
+1068.3s rss_kib=214768 peak_kib=973088
+1099.0s rss_kib=201168 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 2230, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 5, "max_us": 399992, "overruns": 64, "p50_us": 1908, "p99_us": 4166, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 0, "seconds": 290.886122042, "view": "2D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 1105.776658542}
+1129.5s rss_kib=171072 peak_kib=973088
+1160.3s rss_kib=171168 peak_kib=973088
+1191.2s rss_kib=171216 peak_kib=973088
+1222.0s rss_kib=171248 peak_kib=973088
+1252.9s rss_kib=171264 peak_kib=973088
+1283.8s rss_kib=172752 peak_kib=973088
+1314.6s rss_kib=855616 peak_kib=973088
+1345.5s rss_kib=192224 peak_kib=973088
+1376.4s rss_kib=191872 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 2204, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 6, "max_us": 42157, "overruns": 8, "p50_us": 2315, "p99_us": 4078, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 0, "seconds": 289.013109083, "view": "3D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 1394.789767625}
+1407.3s rss_kib=192752 peak_kib=973088
+1438.2s rss_kib=192704 peak_kib=973088
+1469.0s rss_kib=169072 peak_kib=973088
+1499.9s rss_kib=169168 peak_kib=973088
+1530.8s rss_kib=169248 peak_kib=973088
+1561.7s rss_kib=169360 peak_kib=973088
+1592.5s rss_kib=169376 peak_kib=973088
+1623.4s rss_kib=820608 peak_kib=973088
+1654.3s rss_kib=182128 peak_kib=973088
+1685.2s rss_kib=182096 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 2241, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 7, "max_us": 45043, "overruns": 6, "p50_us": 2404, "p99_us": 4012, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 0, "seconds": 292.501927167, "view": "2D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 1687.291694792}
+1716.1s rss_kib=183264 peak_kib=973088
+1746.9s rss_kib=183312 peak_kib=973088
+1777.8s rss_kib=189888 peak_kib=973088
+1808.7s rss_kib=189984 peak_kib=973088
+1839.6s rss_kib=190016 peak_kib=973088
+1870.5s rss_kib=190016 peak_kib=973088
+1901.4s rss_kib=190016 peak_kib=973088
+1932.2s rss_kib=847040 peak_kib=973088
+1963.1s rss_kib=210112 peak_kib=973088
+METRIC {"config": "96d193a3b6c2880a954d8f3a9fb2f9491e4595756c8c695a2077954138593995", "late": 2244, "ledger": "27f20881d9b8903fe80709cc0b5169f43c87c85ab5487c2143bd10254bcd0b63", "match": 8, "max_us": 68909, "overruns": 3, "p50_us": 2431, "p99_us": 3993, "pieces": 504, "render": {"frames": 0, "hidden": 0, "mean_fps": 0.0, "median_fps": null, "p01_fps": null, "polls": 0, "seconds": 291.639919958, "view": "3D", "viewport": null}, "robots": 6, "score": [68, 57], "seed": 42, "tick": 16600, "total": 1978.93161475}
+matches 1980.145 s peak_kib 973088
+SESSION rebuilt-fuel-study@draft8 epoch=3 tick=3
+SESSION rebuilt-fuel-study@draft8 epoch=4 tick=22
+SESSION rebuilt-fuel-study@draft8 epoch=5 tick=16
