@@ -1,0 +1,42 @@
+   Compiling objc2-exception-helper v0.1.1
+   Compiling objc2 v0.6.5
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+   Compiling objc2-foundation v0.3.2
+   Compiling block2 v0.6.2
+   Compiling objc2-core-foundation v0.3.2
+   Compiling wry v0.58.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-web-kit v0.3.2
+   Compiling tao v0.38.0
+   Compiling window-vibrancy v0.8.1
+   Compiling muda v0.22.2
+   Compiling rfd v0.15.4
+   Compiling tauri-runtime v2.13.1
+   Compiling tauri-runtime-wry v2.14.0
+   Compiling tauri v2.13.1
+    Finished `release` profile [optimized] target(s) in 19.94s
+SESSION rebuilt-fuel-study@draft11 epoch=2 tick=0
+WALK coverage 11
+SESSION rebuilt-fuel-study@draft11 epoch=3 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=4 tick=0
+WALK edited mass and saved route [{"action":"Fire","heading":0,"speed":2,"wait":0,"x":2.9800000190734863,"y":1.9500000476837158}]
+WALK results written
+SESSION range@v1 epoch=5 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=6 tick=0
+WALK project reloaded
+WALK named project created and removed
+WALK reading 2D buffer
+WALK 2D tag toggle changed paused pixels
+WALK entered 3D
+WALK reading 3D buffer
+WALK 3D tag toggle changed paused pixels
+WALK camera follow1
+WALK camera first3
+WALK camera station5
+WALK camera orbit
+WALK PASS
+SESSION rebuilt-fuel-study@draft11 epoch=7 tick=0
+
+Auto report {'completed': 105, 'missed': 0, 'stalled': False, 'timeout': False} at tick 133

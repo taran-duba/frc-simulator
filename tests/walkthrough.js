@@ -102,6 +102,9 @@
     );
     await report("results written");
     await click("Overview");
+    one('aside input[name="name"]').value = "walkthrough";
+    await click("Save current setup");
+    await wait("named project", () => button("Replace"));
     await apply("Synthetic range");
     const reopened = await apply("Load saved project");
     check(
@@ -109,6 +112,10 @@
       "reopen",
     );
     await report("project reloaded");
+    await click("Delete");
+    await click("Confirm delete");
+    await wait("project removed", () => !button("Replace"));
+    await report("named project created and removed");
     const plan = one("canvas");
     const pixels = plan
       .getContext("2d")
@@ -124,6 +131,7 @@
       const ready = () =>
         one("canvas") && (!three || one("canvas").dataset.rendered === "true");
       await wait("initial overlay", ready);
+      await report("reading " + (three ? "3D" : "2D") + " buffer");
       const before = one("canvas").toDataURL();
       toggle.click();
       await wait(
@@ -141,6 +149,7 @@
     }
     await overlay(false);
     await click("3D");
+    await report("entered 3D");
     await overlay(true);
     await click("2D");
     await click("Run bots");
@@ -153,6 +162,7 @@
       camera.value = choice;
       camera.dispatchEvent(new Event("change", { bubbles: true }));
       await wait(choice, () => one("canvas")?.dataset.camera === choice);
+      await report("camera " + choice);
     }
     await click("2D");
     await click("Pause");

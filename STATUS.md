@@ -108,3 +108,9 @@ Reference season.json SHA-256 0c7f4308fbb267ed6b643b3d72b232c5e426b399c2a00b216f
 ## Checkpoints 2 and 5 · named setups
 
 desktop/src/library.rs and web/ProjectShelf.tsx support newest-first local project copies, confirmed replacement and deletion, and an immutable new revision from applied edits. cargo test --release -p desktop --features reference passed all three top-level tests including subprocess create, duplicate rejection, revision creation, load, replace and delete in an isolated library. npm run build passed.
+
+## Checkpoint 6 · draft11 release checks
+
+Installed rebuilt-fuel-study@draft11 from the new 81.01 MiB macOS arm64 application. The packaged CLI produced the seed 42 ledger in evidence/packaged11.log (8.11 s during concurrent compilation, 15 ticks above 10 ms). The 2D animation loop now persists across snapshots. 3D visibility changes preserve the WebGL scene, orbit and lazily loaded mesh. View changes redraw on demand. The walkthrough stalled in background WebViews. The isolated walkthrough feature now disables WebKit background throttling for its own window. No such override in production or performance measurement. Rerun passed, see evidence/walkthrough11.log.
+
+cargo fmt --all -- --check, cargo clippy --workspace --release --all-targets --all-features -- -D warnings, cargo test --release --workspace --features reference (46 top-level tests), npm test (11), work/venv/bin/python tests/cube.py, sh tests/cli.sh, node tests/registration.mjs and npm run bundle passed. Selected command output in evidence/regression11.log. Vite chunk-size warning persists. Production bundle was built before the test-only throttling change. G06, G09, G13, G14 and G15 remain open.

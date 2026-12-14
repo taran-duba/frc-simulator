@@ -45,6 +45,7 @@ export function Plan({
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const frames = useRef(new DisplayFrames());
+  const paint = useRef<() => void>(() => {});
   const [zoom, set] = useState(1),
     [offset, pan] = useState([0, 0]);
   const moving = useRef(-1);
@@ -242,21 +243,25 @@ export function Plan({
         label(String(i + 1), x, y, "#101d22");
       });
     }
-    let id = 0;
-    function animate(now: number) {
-      draw();
-      probe.draw(now, false);
-      if (f.running) id = requestAnimationFrame(animate);
-    }
-    if (f.running) id = requestAnimationFrame(animate);
-    else draw();
-    const obs = f.running ? null : new ResizeObserver(draw);
-    obs?.observe(a);
-    return () => {
-      cancelAnimationFrame(id);
-      obs?.disconnect();
-    };
+    paint.current = draw;
+    if (!f.running) draw();
   });
+  // Snapshot polling must not cancel the next display refresh.
+  useEffect(() => {
+    if (!f.running) {
+      const obs = new ResizeObserver(() => paint.current());
+      obs.observe(ref.current!);
+      return () => obs.disconnect();
+    }
+    let id = 0;
+    const animate = (now: number) => {
+      paint.current();
+      probe.draw(now, false);
+      id = requestAnimationFrame(animate);
+    };
+    id = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(id);
+  }, [f.running]);
   return (
     <canvas
       ref={ref}
@@ -312,10 +317,11 @@ export function Plan({
   );
 }
 export function Perspective(props: Props) {
+  const refresh = useRef<() => void>(() => {});
   const host = useRef<HTMLDivElement>(null),
     latest = useRef(props);
   latest.current = props;
-  const { info, cad, tags, zones, blocks } = props;
+  const { info } = props;
   useEffect(() => {
     const div = host.current!,
       s = info.project.season,
@@ -362,94 +368,90 @@ export function Perspective(props: Props) {
     const box = (size: XYZ, c: string, at: XYZ, parent?: T.Object3D) =>
       object(new T.BoxGeometry(...size), c, at, parent);
     box([l, w, 0.06], "#283946", [l / 2, w / 2, -0.033]);
-    if (blocks)
-      for (const b of s.blocks)
-        box(
-          b.size,
-          b.side == null ? "#65737d" : colors[b.side],
-          b.center,
-        ).rotation.y = b.pitch;
-    if (zones)
-      for (const t of s.stations ?? [])
-        object(
-          new T.TorusGeometry(0.12, 0.02, 8, 24),
-          colors[t.side],
-          t.center,
-        );
+    const collisionLayer = new T.Group(),
+      goalLayer = new T.Group(),
+      tagLayer = new T.Group(),
+      cadLayer = new T.Group();
+    root.add(collisionLayer, goalLayer, tagLayer, cadLayer);
+    for (const b of s.blocks)
+      box(
+        b.size,
+        b.side == null ? "#65737d" : colors[b.side],
+        b.center,
+        collisionLayer,
+      ).rotation.y = b.pitch;
+    for (const t of s.stations ?? [])
+      object(
+        new T.TorusGeometry(0.12, 0.02, 8, 24),
+        colors[t.side],
+        t.center,
+        goalLayer,
+      );
     // Human-player markers sit behind each release point and face the feed direction.
-    const indicators = zones
-      ? (s.sources ?? []).map(({ outlet, velocity, side }) => {
-          const g = new T.Group();
-          g.position.set(...outlet);
-          g.rotation.z = Math.atan2(velocity[1], velocity[0]);
-          root.add(g);
-          const z = outlet[2];
-          const shirt = colors[side];
-          object(
-            new T.SphereGeometry(0.14, 16, 12),
-            "#dce5ed",
-            [-0.96, 0, 1.62 - z],
-            g,
-          );
-          box([0.28, 0.43, 0.57], shirt, [-0.96, 0, 1.17 - z], g);
-          for (const sign of [-1, 1]) {
-            box(
-              [0.17, 0.15, 0.91],
-              "#455569",
-              [-0.96, 0.11 * sign, 0.455 - z],
-              g,
-            );
-            box(
-              [0.52, 0.12, 0.13],
-              shirt,
-              [-0.74, 0.24 * sign, 1.18 - z],
-              g,
-            ).rotation.y = 0.48;
-          }
-          box([0.7, 0.64, 0.045], "#99abba", [-0.44, 0, -0.03], g).rotation.y =
-            0.26;
-          return box([0.04, 0.66, 0.08], "#75ebc3", [-0.13, 0, 0.07], g);
-        })
-      : [];
-    const rims = zones
-      ? s.targets.map((t) =>
-          object(
-            new T.TorusGeometry(
-              t.sides ? t.radius / Math.cos(Math.PI / t.sides) : t.radius,
-              0.035,
-              8,
-              t.sides ?? 48,
-            ),
-            colors[t.side],
-            t.center,
-          ),
-        )
-      : [];
-    if (tags)
-      for (const tag of info.tags?.tags ?? []) {
-        const { position, rotation } = tagPose(tag);
-        const g = new T.Group();
-        root.add(g);
-        g.position.set(...position);
-        g.quaternion.copy(rotation);
-        box([0.02, 0.206, 0.206], "#74ffdb", [0, 0, 0], g);
-        box([0.2, 0.025, 0.025], "white", [0.1, 0, 0], g);
-        const c = document.createElement("canvas");
-        c.width = c.height = 96;
-        const ctx = c.getContext("2d")!;
-        ctx.fillStyle = "#102030";
-        ctx.fillRect(0, 0, 96, 96);
-        ctx.fillStyle = "#74ffdb";
-        ctx.font = "bold 66px system-ui";
-        ctx.textAlign = "center";
-        ctx.fillText(String(tag.ID), 48, 72);
-        const sprite = new T.Sprite(
-          new T.SpriteMaterial({ map: new T.CanvasTexture(c) }),
-        );
-        sprite.scale.setScalar(0.26);
-        sprite.position.z = 0.25;
-        g.add(sprite);
+    const indicators = (s.sources ?? []).map(({ outlet, velocity, side }) => {
+      const g = new T.Group();
+      g.position.set(...outlet);
+      g.rotation.z = Math.atan2(velocity[1], velocity[0]);
+      goalLayer.add(g);
+      const z = outlet[2];
+      const shirt = colors[side];
+      object(
+        new T.SphereGeometry(0.14, 16, 12),
+        "#dce5ed",
+        [-0.96, 0, 1.62 - z],
+        g,
+      );
+      box([0.28, 0.43, 0.57], shirt, [-0.96, 0, 1.17 - z], g);
+      for (const sign of [-1, 1]) {
+        box([0.17, 0.15, 0.91], "#455569", [-0.96, 0.11 * sign, 0.455 - z], g);
+        box(
+          [0.52, 0.12, 0.13],
+          shirt,
+          [-0.74, 0.24 * sign, 1.18 - z],
+          g,
+        ).rotation.y = 0.48;
       }
+      box([0.7, 0.64, 0.045], "#99abba", [-0.44, 0, -0.03], g).rotation.y =
+        0.26;
+      return box([0.04, 0.66, 0.08], "#75ebc3", [-0.13, 0, 0.07], g);
+    });
+    const rims = s.targets.map((t) =>
+      object(
+        new T.TorusGeometry(
+          t.sides ? t.radius / Math.cos(Math.PI / t.sides) : t.radius,
+          0.035,
+          8,
+          t.sides ?? 48,
+        ),
+        colors[t.side],
+        t.center,
+        goalLayer,
+      ),
+    );
+    for (const tag of info.tags?.tags ?? []) {
+      const { position, rotation } = tagPose(tag);
+      const g = new T.Group();
+      tagLayer.add(g);
+      g.position.set(...position);
+      g.quaternion.copy(rotation);
+      box([0.02, 0.206, 0.206], "#74ffdb", [0, 0, 0], g);
+      box([0.2, 0.025, 0.025], "white", [0.1, 0, 0], g);
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#102030";
+      ctx.fillRect(0, 0, 96, 96);
+      ctx.fillStyle = "#74ffdb";
+      ctx.font = "bold 66px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(String(tag.ID), 48, 72);
+      const sprite = new T.Sprite(
+        new T.SpriteMaterial({ map: new T.CanvasTexture(c) }),
+      );
+      sprite.scale.setScalar(0.26);
+      sprite.position.z = 0.25;
+      g.add(sprite);
+    }
     const robots = s.robots.map((r) => {
       const g = new T.Group();
       root.add(g);
@@ -483,7 +485,10 @@ export function Perspective(props: Props) {
     balls.frustumCulled = false;
     root.add(balls);
     let disposed = false;
-    if (cad)
+    let cadRequested = false,
+      cadFailed = false;
+    function loadCad() {
+      cadRequested = true;
       Promise.all(
         [false, true].map((indices) =>
           invoke<ArrayBuffer>("mesh", { indices }),
@@ -497,20 +502,29 @@ export function Perspective(props: Props) {
             new T.BufferAttribute(new Float32Array(v), 3),
           );
           geo.setIndex(new T.BufferAttribute(new Uint32Array(i), 1));
-          const m = object(geo, "#7c8997", s.cad_offset);
+          const m = object(geo, "#7c8997", s.cad_offset, cadLayer);
           m.material.flatShading = true;
           m.material.side = T.DoubleSide;
           m.rotation.set(...s.cad_rotation);
           dirty = true;
+          refresh.current();
         })
-        .catch((e) => props.onError(String(e)));
-    const resize = new ResizeObserver(() => {
+        .catch((e) => {
+          cadFailed = true;
+          if (!disposed) props.onError(String(e));
+        });
+    }
+    const fit = () => {
       renderer.setSize(div.clientWidth, div.clientHeight);
       cam.aspect = div.clientWidth / Math.max(1, div.clientHeight);
       cam.updateProjectionMatrix();
       mounted.aspect = cam.aspect;
       mounted.updateProjectionMatrix();
       dirty = true;
+    };
+    const resize = new ResizeObserver(() => {
+      fit();
+      refresh.current();
     });
     resize.observe(div);
     const marker = new T.Mesh(
@@ -527,11 +541,20 @@ export function Perspective(props: Props) {
     const follow = new FollowCamera();
     const wall = new T.Plane();
     const cut = [wall];
-    renderer.setAnimationLoop((now) => {
+    const draw = (now?: number) => {
       const p = latest.current;
       if (!dirty && previous === p && !p.f.running && !follow.moving) return;
       dirty = false;
       previous = p;
+      tagLayer.visible = p.tags;
+      collisionLayer.visible = p.blocks;
+      goalLayer.visible = p.zones;
+      cadLayer.visible = p.cad;
+      if (p.cad && !cadRequested) loadCad();
+      if (!p.cad && cadFailed) {
+        cadRequested = false;
+        cadFailed = false;
+      }
       marker.visible = !!p.marker;
       if (p.marker) marker.position.set(...p.marker);
       frames.push(p.f);
@@ -608,14 +631,18 @@ export function Perspective(props: Props) {
           renderer.domElement.dataset.camera = p.camera;
           renderer.domElement.dataset.rendered = "true";
         }
-        probe.draw(now, true);
+        if (now !== undefined) probe.draw(now, true);
       } catch (e) {
         renderer.setAnimationLoop(null);
         props.onError(String(e));
       }
-    });
+    };
+    fit();
+    refresh.current = () => draw();
+    renderer.setAnimationLoop(draw);
     return () => {
       disposed = true;
+      refresh.current = () => {};
       resize.disconnect();
       renderer.setAnimationLoop(null);
       ctl.dispose();
@@ -630,6 +657,19 @@ export function Perspective(props: Props) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [info.epoch, cad, tags, zones, blocks]);
+  }, [info.epoch]);
+  // Apply view changes even when the WebView pauses animation callbacks.
+  useEffect(
+    () => refresh.current(),
+    [
+      info.epoch,
+      props.camera,
+      props.tags,
+      props.blocks,
+      props.zones,
+      props.cad,
+      props.f.running,
+    ],
+  );
   return <div className="viewport" ref={host} />;
 }

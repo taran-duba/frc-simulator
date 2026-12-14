@@ -1,0 +1,72 @@
+Finished `release` profile [optimized] target(s) in 1.22s
+Finished `release` profile [optimized] target(s) in 4.05s
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test portable::tests::synthetic_bundle_roundtrip_and_corruption ... ok
+test tests::imported_project_restart ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.09s
+test tests::imported_project_restart ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.39s
+test tests::imported_project_restart ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.95s
+test tests::imported_project_restart ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.20s
+test tests::imported_project_restart ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.67s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test descending_only ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
+test assessment_holds_latch_across_coast_and_checks_clearance ... ok
+test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
+test malformed_data ... ok
+test mixed_spawn_and_reference_validation ... ok
+test forward_input_uses_selected_frame ... ok
+test drive_limits ... ok
+test actual_ramp_and_clearance ... ok
+test deferred_sensor_and_grace_are_tick_exact ... ok
+test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
+test removed_piece_contact_with_second_robot ... ok
+test bounded_data_rules_and_audit ... ok
+test auto_meets_wall_then_hands_off ... ok
+test placement_uses_time_and_single_slot ... ok
+test tie_and_inactive_return ... ok
+test opponent_interaction_requires_matching_structure ... ok
+test timed_source_respects_phase_and_stock ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
+test side_pickup_transfer_and_seeded_shot ... ok
+test protected_climb_is_assessed_once_instead_of_stacking ... ok
+test policy_validation_and_synthetic_cycle ... ok
+test zone_penalty_checks_oriented_robot_at_release ... ok
+test blocked_bot_backs_out_and_acquires_another_piece ... ok
+test wrong_type_does_not_trigger_slot_or_entry ... ok
+test zone_trigger_rearms_only_after_leaving ... ok
+test mixed_piece_selection_bonus_and_return ... ok
+test sandbox_obstruction_and_time ... ok
+test bot_cycle_is_repeatable ... ok
+test tags_and_storage ... ok
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test reference_leader_cases ... ok
+test auto_full_crossing_and_contact_major_for_each_alliance ... ok
+test contact_at_a_physical_structure_is_phase_specific ... ok
+test protected_off_ground_robot_receives_one_top_level_credit ... ok
+test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test outposts_are_finite_and_independent ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test assessed_match_recycles_and_ranks ... ok
+test active_windows_and_outpost_inventory ... ok
+test source_match_and_boundaries ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.78s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Tests  11 passed (11)
+One metre cube and cache passed
+CLI integration passed
+{ tags: 32, max_mm: 0.2653278030090105, max_normal_degrees: 0 }
+✓ built in 169ms
+Finished `release` profile [optimized] target(s) in 0.22s
+Finished `release` profile [optimized] target(s) in 19.00s
+Bundling Fieldlab FRC.app (/Users/tduba/dev/frc-simulator/target/release/bundle/macos/Fieldlab FRC.app)
+Finished 1 bundle at:
+/Users/tduba/dev/frc-simulator/target/release/bundle/macos/Fieldlab FRC.app (81.01 MiB)
