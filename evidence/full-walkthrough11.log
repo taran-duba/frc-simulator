@@ -1,0 +1,40 @@
+SESSION rebuilt-fuel-study@draft11 epoch=2 tick=0
+WALK coverage 11
+SESSION rebuilt-fuel-study@draft11 epoch=3 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=4 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=5 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=6 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=7 tick=0
+WALK all six profiles configured
+SESSION rebuilt-fuel-study@draft11 epoch=8 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=9 tick=0
+WALK edited mass and saved route [{"action":"Fire","heading":0,"speed":2,"wait":0,"x":2.9800000190734863,"y":1.9500000476837158}]
+WALK match tick 0 speed 2
+WALK match tick 2042 speed 2
+WALK match tick 4059 speed 2
+WALK match tick 6033 speed 2
+WALK match tick 8041 speed 2
+WALK match tick 10057 speed 2
+WALK match tick 12057 speed 2
+WALK match tick 14031 speed 2
+WALK match tick 16011 speed 2
+WALK results written
+SESSION range@v1 epoch=10 tick=0
+SESSION rebuilt-fuel-study@draft11 epoch=11 tick=0
+WALK project reloaded
+WALK named project created and removed
+WALK reading 2D buffer
+WALK 2D tag toggle changed paused pixels
+WALK entered 3D
+WALK reading 3D buffer
+WALK 3D tag toggle changed paused pixels
+WALK camera follow1
+WALK camera first3
+WALK camera station5
+WALK camera orbit
+SESSION rebuilt-fuel-study@draft11 epoch=12 tick=0
+WALK PASS
+
+Final score [180, 200] events 1562
+Auto report {'completed': 105, 'missed': 0, 'stalled': False, 'timeout': False} at tick 16600
+CLI replay matched all events d14b4d3d8f1c5f4e8737f5859b1c746f50a2faf0f21bb08d3767e9f1544b57e5

@@ -10,17 +10,22 @@ with tempfile.TemporaryDirectory(dir="work") as root:
     with log.open('w') as stream:
         child=subprocess.Popen(["target/release/desktop"],env=env,stdout=stream,stderr=stream)
         try:
-            for _ in range(240):
+            for _ in range(960):
                 time.sleep(.5)
                 data=log.read_text(errors='replace')
                 if child.poll()!=None or 'WALK FAIL' in data or 'WALK PASS' in data:break
-            print(data[-1800:])
+            print(data)
             lib=home/'.fieldlab-frc'
             if (lib/'export.json').exists():
                 validation=json.loads((lib/'export_validation.json').read_text())
                 result=json.loads((lib/'export.json').read_text())
                 assert validation['valid'] and validation['coverage']
-                assert result['snapshot']['tick']>110
+                season=result['project']['season']
+                assert [r['profile']['mass'] for r in season['robots']]==list(range(53,59))
+                snap=result['snapshot']
+                assert snap['done'] and not snap['fault']
+                assert snap['tick']==sum(p['ticks'] for p in season['phases'])
+                print('Final score',snap['score'],'events',len(result['events']))
                 robot=result['snapshot']['robots'][0]
                 print('Auto report',robot['auto'],'at tick',result['snapshot']['tick'])
                 assert robot['auto']['completed'] is not None and robot['auto']['missed']==0
@@ -28,6 +33,17 @@ with tempfile.TemporaryDirectory(dir="work") as root:
                 assert len(result['events'])==result['snapshot']['events']
                 assert result['project']==json.loads((lib/'project.json').read_text())
                 assert result['validation']['configuration_sha256']==result['config']
+                definition=home/'edited.json'
+                events=home/'events.json'
+                definition.write_text(json.dumps(season))
+                replay=json.loads(subprocess.check_output([
+                    'target/release/frc-sim','smoke','--definition',definition,
+                    '--seed',str(result['project']['seed']),'--events',events,
+                ], env=env))
+                assert replay['config']==result['config']
+                assert replay['completed'] and replay['score']==snap['score']
+                assert json.loads(events.read_text())==result['events']
+                print('CLI replay matched all events',replay['ledger'])
             assert 'WALK PASS' in data and (lib/'export.json').exists()
         finally:
             if child.poll()==None:

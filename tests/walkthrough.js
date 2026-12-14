@@ -9,8 +9,8 @@
     Array.from(document.querySelectorAll("button")).find(
       (b) => b.textContent.trim() === text,
     );
-  async function wait(name, fn) {
-    for (let i = 0; i < 100; i++) {
+  async function wait(name, fn, attempts = 100) {
+    for (let i = 0; i < attempts; i++) {
       if (await fn()) return;
       await sleep(80);
     }
@@ -53,9 +53,26 @@
     );
     await report("coverage " + initial.validation.coverage.length);
     await click("Robots");
-    one("input[name=mass]").value = "53";
-    const configured = await apply("Apply & reset");
-    check(configured.project.season.robots[0].profile.mass === 53, "mass edit");
+    let configured;
+    const slots = initial.project.season.robots.length;
+    check(slots === 6, "six slots");
+    for (let i = slots - 1; i >= 0; --i) {
+      const select = one("aside select");
+      select.value = String(i);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(
+        "selected robot",
+        () => one("aside select").value === String(i),
+      );
+      await sleep(80);
+      one("input[name=mass]").value = String(53 + i);
+      configured = await apply("Apply & reset");
+      check(
+        configured.project.season.robots[i].profile.mass === 53 + i,
+        "mass edit " + i,
+      );
+    }
+    await report("all six profiles configured");
     await click("Autos");
     const s = configured.project.season;
     const [x, y] = s.robots[0].start;
@@ -89,13 +106,30 @@
     await click("Save project");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));
-    await click("Run bots");
-    await wait(
-      "advance",
-      () => Number(document.body.innerText.match(/Tick (\d+)/)?.[1]) > 110,
+    const speed = Array.from(document.querySelectorAll("select")).find((el) =>
+      Array.from(el.options).some((o) => o.text === "2×"),
     );
-    await click("Pause");
+    speed.value = "2";
+    speed.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait("speed", () => speed.value === "2");
+    await click("Run bots");
+    let milestone = 0;
+    await wait(
+      "full match",
+      async () => {
+        const tick = Number(document.body.innerText.match(/Tick (\d+)/)?.[1]);
+        if (tick >= milestone) {
+          await report("match tick " + tick + " speed " + speed.value);
+          milestone += 2000;
+        }
+        return one(".score").textContent.includes("FINAL");
+      },
+      3000,
+    );
     await click("Results");
+    await wait("final results", () =>
+      one("aside h3")?.textContent.includes("Final results"),
+    );
     await click("Export JSON…");
     await wait("result export", () =>
       one(".alert")?.textContent.includes("Results exported"),

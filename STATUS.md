@@ -126,3 +126,9 @@ Explicit --import-step launches now keep WebKit active so the result opens after
 - tests/desktop_run.py now checks sustained elapsed-time rates and peak RSS via tests/performance.py. Running python3 tests/performance.py evidence/desktop-benchmark.log correctly exits nonzero on the saved draft8 run, with missing samples in both views. The 30-minute visible test is still required.
 
 Draft11 ranking threshold regression in tests/reference.rs checks the pinned Regional / District Events profile (section 6.5.3) at 99, 100, 359 and 360 entries and 49 and 50 tower points. The final matrix run also passed node tests/registration.mjs, sh tests/cli.sh and work/venv/bin/python tests/cube.py.
+
+## Full desktop match and replay · December 14
+
+cargo build --release -p desktop --features walkthrough followed by caffeinate -di python3 tests/walkthrough.py passed. The isolated WebView edited six masses (53–58 kg), saved a route, ran the complete draft11 match and exported results. It reopened an identical project, exercised named save/delete, both overlays and live cameras, and reset. The first long run reached final but the test matched CSS-transformed text incorrectly. The corrected test checks the actual heading and logs progress. evidence/full-walkthrough11.log records Fire at tick 105, final at tick 16,600, 180–200 and all 1,562 events identical to the independent CLI replay. The 2× request ran slowly while backgrounded. This is functional evidence only. Normal packaged app unchanged since the import recovery build.
+
+10 of 15 gates passed. Next focus on the visible sustained rendering run and physical controller, then early end-of-match tower assessment when all robots rest, rule fidelity, native picker workflows and remaining regression coverage.
