@@ -307,6 +307,7 @@ fn actual_ramp_and_clearance() {
         s.robots[0].profile.size[2] = z;
         s.robots[0].profile.outlet[2] = 0.55;
         s.blocks = vec![Block {
+            side: None,
             id: "bridge".into(),
             center: [3., 2.5, 0.8],
             size: [0.2, 2., 0.46],
@@ -328,6 +329,7 @@ fn actual_ramp_and_clearance() {
     s.blocks = vec![];
     for sign in [-1., 1.] {
         s.blocks.push(Block {
+            side: None,
             id: if sign < 0. {
                 "up".into()
             } else {
@@ -361,4 +363,39 @@ fn sandbox_obstruction_and_time() {
     run(&mut g, 1200, Input::default());
     assert_eq!(g.snapshot().pieces.len(), 2);
     assert!(!g.done())
+}
+
+#[test]
+fn timed_source_respects_phase_and_stock() {
+    let mut s = range();
+    let mut countdown = s.phases[0].clone();
+    countdown.control = Control::Coast;
+    countdown.id = "wait".into();
+    countdown.ticks = 5;
+    s.phases.insert(0, countdown);
+    s.sources = Some(vec![Source {
+        id: "supply".into(),
+        side: 0,
+        stock: 2,
+        outlet: [3., 1., 1.],
+        velocity: [0., 2., 0.],
+        interval: 30,
+        phases: vec!["practice".into()],
+        open: true,
+    }]);
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    assert!(!g.snapshot().sources[0].enabled);
+    run(&mut g, 5, Input::default());
+    assert_eq!(g.snapshot().sources[0].remaining, 2);
+    run(&mut g, 31, Input::default());
+    assert_eq!(g.snapshot().sources[0].remaining, 0);
+    let ticks: Vec<_> = g
+        .ledger
+        .iter()
+        .filter(|e| e.kind == "Feed supply")
+        .map(|e| e.tick)
+        .collect();
+    assert_eq!(ticks, [5, 35]);
+    s.sources.as_mut().unwrap()[0].outlet = s.blocks[0].center;
+    assert!(s.validate().is_err());
 }

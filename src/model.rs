@@ -71,7 +71,18 @@ record!(Phase {
     active: Active,
     count_entries: bool
 });
+record!(Source {
+    id: String,
+    side: usize,
+    stock: usize,
+    outlet: V,
+    velocity: V,
+    interval: u32,
+    phases: Vec<String>,
+    open: bool
+});
 record!(Block {
+    side: Option<usize>,
     id: String,
     center: V,
     size: V,
@@ -139,6 +150,7 @@ record!(Season {
     field:[f32;2],
     cad_offset:V,
     cad_rotation:V,
+    sources: Option<Vec<Source>>,
     stations: Option<Vec<Station>>,
     hidden_parts: Option<Vec<String>>,
     rules: Option<Vec<crate::rules::Rule>>,
@@ -312,6 +324,7 @@ impl Season {
         for (i, b) in self.blocks.iter().enumerate() {
             ensure!(
                 inside(b.center, 0.)
+                    && b.side.is_none_or(|v| v < 2)
                     && b.size.iter().all(|s| (0.005..=50.).contains(s))
                     && b.pitch.abs() <= 3.15,
                 "E_RANGE /blocks/{i}"
@@ -327,6 +340,41 @@ impl Season {
                 && p.spawns.len() <= 1024,
             "E_RANGE /piece"
         );
+        let sources = self.sources.as_deref().unwrap_or_default();
+        ensure!(sources.len() <= 16, "E_LIMIT /sources");
+        let mut total = p.spawns.len();
+        for (i, source) in sources.iter().enumerate() {
+            ensure!(
+                valid_id(&source.id)
+                    && ids.insert(&source.id)
+                    && source.side < 2
+                    && (1..=1024).contains(&source.stock)
+                    && inside(source.outlet, r)
+                    && source.velocity.iter().all(|x| x.abs() <= 10.)
+                    && (1..=60000).contains(&source.interval)
+                    && (1..=32).contains(&source.phases.len())
+                    && source.phases.iter().all(|id| self
+                        .phases
+                        .iter()
+                        .any(|p| p.id == *id && p.control != Control::Coast)),
+                "E_SOURCE /sources/{i}"
+            );
+            total += source.stock;
+            let [x, y, z] = source.outlet;
+            for (other, object) in self.blocks.iter().map(obstacle) {
+                ensure!(
+                    !intersection_test(
+                        &Isometry3::translation(x, y, z),
+                        &Ball::new(r),
+                        &other,
+                        &object
+                    )
+                    .map_err(|_| anyhow::anyhow!("intersection"))?,
+                    "E_OVERLAP /sources/{i}/outlet"
+                );
+            }
+        }
+        ensure!(total <= 1024, "E_LIMIT spawns and reserves");
         for (i, t) in self.targets.iter().enumerate() {
             ensure!(
                 t.side < 2

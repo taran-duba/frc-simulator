@@ -41,7 +41,10 @@ export type Season = {
       }[]
     | null;
   targets: { id: string; side: number; center: XYZ; radius: number }[];
-  blocks: { center: XYZ; size: XYZ; pitch: number }[];
+  sources?:
+    | { id: string; side: number; outlet: XYZ; velocity: XYZ; stock: number }[]
+    | null;
+  blocks: { side?: number | null; center: XYZ; size: XYZ; pitch: number }[];
   phases: {
     id: string;
     ticks: number;
@@ -55,6 +58,7 @@ export type Season = {
 export type Project = {
   season: Season;
   sandbox: boolean;
+  practice_phase: string | null;
   human: number | null;
   seed: number;
   package: string | null;
@@ -88,6 +92,12 @@ export type Frame = {
     entries: number[];
     events: number;
     fault: string | null;
+    sources: {
+      open: boolean;
+      enabled: boolean;
+      remaining: number;
+      blocked: boolean;
+    }[];
     free: number;
     queued: number;
     rules: { ranking: number; counters: Record<string, number> }[];

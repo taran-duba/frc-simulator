@@ -17,6 +17,7 @@ use tauri::State;
 struct Project {
     #[serde(default)]
     sandbox: bool,
+    practice_phase: Option<String>,
     season: Season,
     human: Option<usize>,
     seed: u32,
@@ -46,6 +47,11 @@ impl Session {
     fn project(&self) -> Project {
         Project {
             sandbox: self.game.sandbox,
+            practice_phase: self.game.sandbox.then(|| {
+                self.game.season.phases[self.game.snapshot().phase]
+                    .id
+                    .clone()
+            }),
             season: self.game.season.clone(),
             seed: self.game.seed,
             human: self.game.human,
@@ -55,7 +61,7 @@ impl Session {
     fn reset(&mut self, p: Project, tags: Option<Layout>) -> Result<()> {
         let mut game = Game::new(p.season, p.seed, p.human)?;
         if p.sandbox {
-            game.sandbox()?
+            game.practice(p.practice_phase.as_deref())?
         }
         self.game = game;
         self.epoch += 1;
@@ -188,6 +194,24 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             ensure!([0.5, 1., 2.].contains(&speed), "Invalid speed");
             s.speed = speed
         }
+        "gate" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game.gate(
+                serde_json::from_value(data["index"].clone())?,
+                data["open"].as_bool().context("gate state")?,
+            )?
+        }
+        "drive" => {
+            ensure!(!s.running && s.game.tick == 0, "Reset first");
+            let slot: usize = serde_json::from_value(data["slot"].clone())?;
+            ensure!(slot < s.game.season.robots.len(), "Invalid slot");
+            s.game.practice(data["phase"].as_str())?;
+            s.game.human = Some(slot);
+            s.input = Input::default();
+            s.epoch += 1;
+            s.running = true;
+            return info(&s);
+        }
         "spawn" => {
             ensure!(!s.running, "Pause first");
             s.game.spawn(serde_json::from_value(data)?)?
@@ -223,6 +247,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                     let (season, _) = open(&installed(name)?)?;
                     Project {
                         sandbox: false,
+                        practice_phase: None,
                         season,
                         seed: 42,
                         human: None,
@@ -334,6 +359,7 @@ async fn mesh(state: State<'_, Shared>, indices: bool) -> Result<tauri::ipc::Res
 fn range() -> Project {
     Project {
         sandbox: false,
+        practice_phase: None,
         season: serde_json::from_str(include_str!("../../seasons/range.json")).unwrap(),
         seed: 42,
         human: Some(0),
@@ -353,6 +379,22 @@ fn main() {
         tags: None,
         pkg: None,
     }));
+    // Reopen the newest installation, leaving any saved working copy untouched.
+    if let Ok(dir) = home().and_then(|p| Ok(fs::read_dir(p)?)) {
+        let newest = dir
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                installed(&name).ok()?;
+                Some((entry.metadata().ok()?.modified().ok()?, name))
+            })
+            .max();
+        if let Some((_, name)) = newest {
+            if let Err(err) = operation(&shared, "open", json!(name)) {
+                eprintln!("Could not open {name}, using synthetic range. {err:#}");
+            }
+        }
+    }
     let sim = shared.clone();
     thread::spawn(move || worker(sim));
     tauri::Builder::default()
@@ -411,6 +453,12 @@ mod tests {
         let session = s.lock().unwrap();
         assert_eq!(session.epoch, 2);
         assert_eq!(session.game.tick, 0);
-        assert_eq!(session.game.season.robots[0].route.len(), 1)
+        assert_eq!(session.game.season.robots[0].route.len(), 1);
+        drop(session);
+        assert!(operation(&s, "drive", json!({"slot":0,"phase":"missing"})).is_err());
+        operation(&s, "drive", json!({"slot":0,"phase":"practice"})).unwrap();
+        let session = s.lock().unwrap();
+        assert!(session.running && session.game.sandbox);
+        assert_eq!(session.game.human, Some(0));
     }
 }

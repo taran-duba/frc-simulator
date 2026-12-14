@@ -1,0 +1,39 @@
+    Finished `release` profile [optimized] target(s) in 3.95s
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test descending_only ... ok
+test malformed_data ... ok
+test drive_limits ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test removed_piece_contact_with_second_robot ... ok
+test placement_uses_time_and_single_slot ... ok
+test tie_and_inactive_return ... ok
+test timed_source_respects_phase_and_stock ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test auto_meets_wall_then_hands_off ... ok
+test actual_ramp_and_clearance ... ok
+test tags_and_storage ... ok
+test bounded_data_rules_and_audit ... ok
+test sandbox_obstruction_and_time ... ok
+test bot_cycle_is_repeatable ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test reference_leader_cases ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test outposts_are_finite_and_independent ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test source_match_and_boundaries ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.71s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 1.03s
+      Tests  4 passed (4)
+✓ built in 169ms
+    Finished `release` profile [optimized] target(s) in 3.80s
+    Finished `release` profile [optimized] target(s) in 20.14s
+       Built application at: ./target/release/desktop
+    Finished 1 bundle at:
+        ./target/release/bundle/macos/Fieldlab FRC.app (80.12 MiB)
+5d8ce9d4de987a1474287204c68c6f08ee6ba2b71780d74cc2576ba9f2dddba9  work/draft5/season.json
+1669a8824888709a13abf51f2d87d08f260f303743d128ed772c7d6db1354579  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+73c0ce7879498ab0d61904e6bfb2d343a6ae116bd9b9f06436013f45758ead10  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim

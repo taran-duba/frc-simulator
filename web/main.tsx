@@ -35,9 +35,9 @@ function App() {
   function init(v: Info) {
     epoch.current = v.epoch;
     setInfo(v);
-    select(0);
+    select(v.project.human ?? 0);
     edit(pretty(v.project.season));
-    path(v.project.season.robots[0].route);
+    path(v.project.season.robots[v.project.human ?? 0].route);
     log([]);
     mesh(false);
   }
@@ -87,6 +87,7 @@ function App() {
         x: k("D") - k("A") || axis(g?.axes[0] ?? 0),
         y: k("W") - k("S") || -axis(g?.axes[1] ?? 0),
         turn: k("Q") - k("E") || -axis(g?.axes[2] ?? 0),
+        assist: !!k("R"),
         intake: !!(k("I") || g?.buttons[0]?.pressed),
         climb: !!(k("C") || g?.buttons[3]?.pressed),
         place: !!(k("P") || g?.buttons[2]?.pressed),
@@ -252,7 +253,7 @@ function App() {
           <b>BLUE {f.score[0]}</b>
           <div>
             {p.sandbox
-              ? "SANDBOX"
+              ? "SANDBOX · " + s.phases[f.phase].id.toUpperCase()
               : f.done
                 ? "FINAL"
                 : s.phases[f.phase].id.toUpperCase()}{" "}
@@ -322,8 +323,20 @@ function App() {
             disabled={busy || f.done}
             onClick={() => op(frame.running ? "pause" : "run")}
           >
-            {frame.running ? "Pause" : "Run"}
+            {frame.running ? "Pause" : p.human === null ? "Run bots" : "Run"}
           </button>
+          {page === "Simulator" &&
+            !frame.running &&
+            f.tick === 0 &&
+            s.phases.some((x) => x.control === "Drive") && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => op("drive", { slot, phase: p.practice_phase })}
+              >
+                Drive {r.id} now
+              </button>
+            )}
           <button disabled={locked || f.done} onClick={() => op("step")}>
             Step
           </button>
@@ -344,8 +357,17 @@ function App() {
           Tick {f.tick} · {frame.late} overruns
         </div>
         <p>
-          WASD drive · Q/E turn · I intake · F fire · P place · C climb · Sticks
-          + A/B/X/Y
+          {p.human === null
+            ? "All bots"
+            : s.robots[p.human].id +
+              " · " +
+              f.robots[p.human].controller +
+              " · " +
+              f.robots[p.human].inventory.length +
+              " held"}{" "}
+          · WASD move · Q/E turn · I intake · F fire · P place · C climb
+          <br />
+          Hold R to line up with cargo · R + F to fire when aligned
         </p>
       </section>
       <aside>
@@ -668,7 +690,69 @@ function App() {
         )}
         {page === "Simulator" && (
           <>
+            {f.sources.length > 0 && (
+              <>
+                <h3>Human players</h3>
+                {f.sources.map((gate, i) => {
+                  const source = s.sources![i];
+                  return (
+                    <div className="row" key={source.id}>
+                      <strong
+                        style={{
+                          color: source.side === 0 ? "#73b1ff" : "#ff828c",
+                        }}
+                      >
+                        {source.id}
+                      </strong>
+                      {gate.remaining}/{source.stock}
+                      <div className="grow" />
+                      {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
+                      <button
+                        disabled={busy || f.done || !gate.remaining}
+                        onClick={() =>
+                          op("gate", {
+                            epoch: info.epoch,
+                            index: i,
+                            open: !gate.open,
+                          })
+                        }
+                      >
+                        {!gate.remaining
+                          ? "Empty"
+                          : gate.open
+                            ? "Close chute"
+                            : "Open chute"}
+                      </button>
+                    </div>
+                  );
+                })}
+                <p>Open chutes feed automatically during enabled phases.</p>
+              </>
+            )}
             <h3>Driver station</h3>
+            {robotSelect}
+            {f.tick === 0 && !frame.running && (
+              <p>
+                Drive now starts sandbox with this robot. Run follows the mode
+                and driver below.
+              </p>
+            )}
+            {p.sandbox && (
+              <label>
+                Practice phase
+                <select
+                  value={p.practice_phase ?? ""}
+                  disabled={locked}
+                  onChange={(e) => apply({ practice_phase: e.target.value })}
+                >
+                  {s.phases
+                    .filter((x) => x.control === "Drive")
+                    .map((x) => (
+                      <option key={x.id}>{x.id}</option>
+                    ))}
+                </select>
+              </label>
+            )}
             <label>
               Mode
               <select
@@ -744,7 +828,7 @@ function App() {
               </label>
             </form>
             <label>
-              Human
+              Driver
               <select
                 value={p.human ?? -1}
                 disabled={locked}
@@ -764,8 +848,7 @@ function App() {
               Changing driver resets the run. Human input starts in Drive
               phases.
             </p>
-            <h3>Telemetry</h3>
-            {robotSelect}
+            <h3>Telemetry · {r.id}</h3>
             <article>
               {body.controller} {body.station} · {body.inventory.length} held
               <p>XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m</p>
@@ -788,7 +871,8 @@ function App() {
             </article>
             <h3>Field state</h3>
             <p>
-              {f.free} free · {f.queued} queued / {f.pieces.length} total
+              {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
+              in chutes · {f.queued} queued / {f.pieces.length} total
             </p>
             {["Blue", "Red"].map((a, i) => (
               <p key={i}>

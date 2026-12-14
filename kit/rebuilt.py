@@ -1,6 +1,9 @@
 """Generate the limited FUEL-only exercise from a local verified FIRST assembly."""
 from pathlib import Path
-import json, hashlib, math
+import json, hashlib, math, argparse
+parser=argparse.ArgumentParser()
+parser.add_argument('--draft4',action='store_true',help='Reproduce the frozen pre-chute regression')
+legacy=parser.parse_args().draft4
 root=Path('work')
 for file,digest in {
 'field.step':'2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671',
@@ -26,6 +29,8 @@ s=json.loads(Path('seasons/range.json').read_text())
 s.update(id='rebuilt-fuel-study',revision='draft4',stations=[],rules=[],hidden_parts=['GE-26900: Fuel'],manual='FIRST REBUILT HTML 2026-04-22 SHA256 3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a',variant='WPILib v2026.2.2 welded',field=[L,W],cad_offset=[L/2,W/2,0],cad_rotation=[0,0,math.pi],blocks=[],targets=[],robots=[],phases=[],coverage=[])
 def phase(id,seconds,control='Drive',active='Both',count=False):
     s['phases'].append(dict(id=id,ticks=seconds*100,control=control,active=active,count_entries=count))
+if not legacy:
+    s.update(revision='draft5',sources=[])
 phase('auto',20,'Auto',count=True)
 phase('assessment',3,'Coast',count=True)
 phase('transition',10)
@@ -53,10 +58,35 @@ for side in range(2):
     for i,y in enumerate([1.95,3.3,5.55]):
         profile=dict(com=[0,0,-.05],drive='Swerve',size=[.75,.72,.45],mass=54,speed=4,accel=7,yaw_rate=5,grip=1,capacity=12,intake=.28,pickup_ticks=10,outlet=[.25,0,.37],launch=6.9,elevation=1.05,fire_ticks=20)
         s['robots'].append(dict(arm=dict(reach=.78,height=1.45,lift=[.18,.82,1.28][i],ticks=250),id='BR'[side]+str(i+1),side=side,start=point(3.63,y,math.pi*side),preload=8,route=[],profile=profile))
-    for dy in [-.43,.43]:
-        block(1.062,3.746+dy,.915,.089,.038,1.83)
+    if not legacy:
+        # Simplified solid envelopes in field coordinates from GE-26501 through GE-26510.
+        # Thin bottom plate with separate feet avoids filling the entire base AABB.
+        def frame(name,*dims):
+            block(*dims)
+            s['blocks'][-1].update(id=f'{name}{side}',side=side)
+        frame('towerBase',.572,3.746,.005,1.144,.990,.010)
+        frame('towerWall',.005,3.746,.992,.010,1.251,1.984)
+        for j,dy in enumerate([-.429,.429]):
+            frame(f'towerRail{j}',.506,3.746+dy,.9145,1.012,.045,.045)
+            frame(f'towerFoot{j}',1.062,3.746+dy,.022,.165,.102,.036)
+        # GE-26002/3 wall approximations around the upper chute. Bottom return is closed.
+        frame('outpostLower',.005,.666,.357,.01,1.25,.714)
+        frame('outpostUpper',.005,.666,1.438,.01,1.25,1.092)
+        for j,y in enumerate([.15,1.182]):
+            frame(f'outpostEdge{j}',.005,y,.803,.01,.218,.178)
+        s['sources'].append(dict(id=['Blue','Red'][side],side=side,stock=24,
+            outlet=point(.09,.666,.803),velocity=[-1.55 if side else 1.55,0,-.415],
+            interval=25,open=True,phases=[p['id'] for p in s['phases'] if p['control']!='Coast']))
+    for j,dy in enumerate([-.43,.43]):
+        if legacy:
+            block(1.062,3.746+dy,.915,.089,.038,1.83)
+        else:
+            frame(f'towerPost{j}',1.062,3.746+dy,.9185,.089,.039,1.827)
     for level,z in enumerate([.6858,1.143,1.6002]):
-        block(1.062,3.746,z,.042,1.194,.042)
+        if legacy:
+            block(1.062,3.746,z,.042,1.194,.042)
+        else:
+            frame(f'towerRung{level}',1.062,3.746,z,.042,1.194,.042)
         for period,points in [('auto',15),('endgame',10*(level+1))]:
             if period=='auto' and level>0:
                 continue
@@ -67,7 +97,7 @@ for side in range(2):
     s['rules'].append(dict(id=f'zone{side}',source='G407',on='Entry',when=dict(All=[dict(Side=side),dict(Not=dict(Inside=zone)),dict(Inside=dict(min=[0,0,0],max=[L,W,10]))]),effects=[dict(OpponentAward=15)]))
     for i in range(24):
         spawns.append(point(.095+.154*(i%4),W/2+1.9304+.155*(i//4-2.5),.076))
-        spawns.append(point(.145+.157*(i%4),.49+.157*(i//4),.076))
+        if legacy: spawns.append(point(.145+.157*(i%4),.49+.157*(i//4),.076))
     for i in range(180):
         spawns.append(point(L/2-.105-.153*(i%6),W/2+.155*(i//6-14.5),.076))
 for ref,status,note in [
@@ -84,4 +114,9 @@ for name,condition,award in [
     ('energized',dict(EntriesAtLeast=100),1),('supercharged',dict(EntriesAtLeast=360),1),
     ('traversal',dict(CounterAtLeast=dict(key='tower',value=50)),1),('win','Winning',3),('tie','Tied',1)]:
     s['rules'].append(dict(id=name,source='6.5.3',on='Finish',when=condition,effects=[dict(Rank=award)]))
-(root/'rebuilt.json').write_text(json.dumps(s,indent=2))
+if not legacy:
+    s['coverage'][0]['impact']='Simplified hubs, trenches, paired ramps, tower plates, rails, wall, uprights and square rungs. Missing back net, gussets and depot barriers.'
+    s['coverage'][1]['impact']='504 total. 48 preloaded, 360 grid, 48 depot, 48 held in chutes. Starts estimated.'
+    s['coverage'].append(dict(source='G402 G425 G427',status='Approximate',required=False,
+        impact='Human player chute gates, estimated exit speed and quarter-second cadence. No lower exchange, corral, throws or storage adjudication.'))
+(root/('legacy.json' if legacy else 'rebuilt.json')).write_text(json.dumps(s,indent=2))

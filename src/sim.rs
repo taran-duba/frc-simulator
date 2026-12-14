@@ -1,10 +1,12 @@
 mod navigation;
+mod source;
 mod station;
 use crate::rules::{Context, Effect, State, Trigger};
 use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
+use source::{Gate, SourceState};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -13,6 +15,8 @@ pub struct Input {
     pub x: f32,
     pub y: f32,
     pub turn: f32,
+    #[serde(default)]
+    pub assist: bool,
     pub intake: bool,
     pub fire: bool,
     pub place: bool,
@@ -66,6 +70,7 @@ pub struct Snapshot {
     pub entries: [u32; 2],
     pub robots: Vec<RobotState>,
     pub pieces: Vec<Option<V>>,
+    pub sources: Vec<SourceState>,
     pub free: usize,
     pub queued: usize,
     pub events: usize,
@@ -97,6 +102,7 @@ struct Driver {
     task: Option<(usize, u32, bool)>,
 }
 enum Life {
+    Reserve(usize),
     Free(RigidBodyHandle),
     Held,
     Queued(u32, usize),
@@ -118,6 +124,7 @@ pub struct Game {
     pub ledger: Vec<Event>,
     world: Physics,
     drivers: Vec<Driver>,
+    gates: Vec<Gate>,
     balls: Vec<Ball>,
     score: [i32; 2],
     rules: [State; 2],
@@ -190,7 +197,9 @@ impl Game {
                 task: None,
             })
         }
+        let gates = source::stage(&season, &mut balls);
         Ok(Self {
+            gates,
             end: season.phases[0].ticks,
             season,
             seed,
@@ -210,12 +219,15 @@ impl Game {
         })
     }
     pub fn sandbox(&mut self) -> Result<()> {
+        self.practice(None)
+    }
+    pub fn practice(&mut self, phase: Option<&str>) -> Result<()> {
         ensure!(self.tick == 0, "Reset first");
         self.phase = self
             .season
             .phases
             .iter()
-            .position(|p| p.control == Control::Drive)
+            .position(|p| p.control == Control::Drive && phase.is_none_or(|id| id == p.id))
             .context("No Drive phase for sandbox")?;
         self.end = u32::MAX - 60001;
         self.sandbox = true;
@@ -386,6 +398,7 @@ impl Game {
         Snapshot {
             tick: self.tick,
             phase: self.phase,
+            sources: self.source_states(),
             remaining: self.end - self.tick,
             done: self.done(),
             active: self.active(),
@@ -436,8 +449,16 @@ impl Game {
                 n[id] += 1
             }
         }
+        for (j, g) in self.gates.iter().enumerate() {
+            for &id in &g.stock {
+                if !matches!(self.balls[id].life, Life::Reserve(k) if k == j) {
+                    return false;
+                }
+                n[id] += 1;
+            }
+        }
         self.balls.iter().enumerate().all(|(i, b)| {
-            n[i] == usize::from(matches!(b.life, Life::Held))
+            n[i] == usize::from(matches!(b.life, Life::Held | Life::Reserve(_)))
                 && match b.life {
                     Life::Free(id) => self.world.bodies.contains(id),
                     _ => true,
@@ -453,7 +474,12 @@ impl Game {
             d.mode = "Disabled".into();
             return Input::default();
         }
-        if phase.control == Control::Drive && self.human == Some(i) {
+        let human = phase.control == Control::Drive && self.human == Some(i);
+        if human
+            && (!input.assist
+                || d.inventory.is_empty()
+                || !self.season.targets.iter().any(|t| t.side == r.side))
+        {
             d.mode = "Human".into();
             return input;
         }
@@ -502,7 +528,7 @@ impl Game {
             }
             return cmd;
         }
-        if let (Some(arm), Some(stations)) = (&r.arm, &self.season.stations) {
+        if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
             if let Some(t) =
                 stations
                     .iter()
@@ -597,6 +623,12 @@ impl Game {
                 && angle(heading - yaw).abs() < 0.05
                 && b.linvel().norm() < 0.28
                 && self.active()[side];
+            if human {
+                if cmd.fire {
+                    self.drivers[i].mode = "Ready to fire".into();
+                }
+                cmd.fire &= input.fire;
+            }
             return cmd;
         }
         d.mode = "Collect".into();
@@ -717,6 +749,7 @@ impl Game {
         if self.tick == 0 {
             self.boundary(Trigger::PhaseStart)
         }
+        self.feed();
         let input = if [input.x, input.y, input.turn]
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.)

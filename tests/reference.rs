@@ -79,3 +79,101 @@ fn reference_leader_cases() {
         assert!(game.active()[1 - side]);
     }
 }
+
+#[test]
+fn outposts_are_finite_and_independent() {
+    let (mut s, _) = open(Path::new("work/draft5")).unwrap();
+    let mut game = Game::new(s.clone(), 42, None).unwrap();
+    let initial = game.snapshot();
+    assert_eq!((initial.free, initial.pieces.len()), (408, 504));
+    assert_eq!(initial.sources.len(), 2);
+    assert!(initial.sources.iter().all(|g| g.remaining == 24));
+    game.gate(0, false).unwrap();
+    for _ in 0..50 {
+        game.step(Input::default());
+    }
+    assert_eq!(game.snapshot().sources[0].remaining, 24);
+    assert_eq!(game.snapshot().sources[1].remaining, 22);
+    game.gate(0, true).unwrap();
+    for _ in 0..650 {
+        game.step(Input::default());
+        assert!(game.conserved());
+    }
+    let fed: Vec<_> = game
+        .ledger
+        .iter()
+        .filter(|e| e.kind.starts_with("Feed "))
+        .collect();
+    assert_eq!(fed.len(), 48);
+    assert_eq!(
+        fed.iter()
+            .map(|e| e.piece.unwrap())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        48
+    );
+    assert!(game.snapshot().sources.iter().all(|g| g.remaining == 0));
+    assert!(game.gate(0, false).is_err());
+    s.piece.spawns.push(s.sources.as_ref().unwrap()[0].outlet);
+    let mut blocked = Game::new(s.clone(), 42, None).unwrap();
+    blocked.step(Input::default());
+    assert!(blocked.snapshot().sources[0].blocked);
+    assert_eq!(blocked.snapshot().sources[0].remaining, 24);
+    s.sources.as_mut().unwrap()[0].interval = 0;
+    assert!(s.validate().is_err());
+}
+
+#[test]
+fn tower_is_solid_and_climbable_in_practice() {
+    let (mut s, _) = open(Path::new("work/draft5")).unwrap();
+    s.robots.truncate(1);
+    s.robots[0].start = [1.7, 3.746, std::f32::consts::PI];
+    let mut game = Game::new(s, 42, Some(0)).unwrap();
+    game.practice(Some("endgame")).unwrap();
+    for position in [
+        [1.062, 3.746, 0.6858],
+        [0.50, 3.317, 0.915],
+        [1.062, 4.176, 1.4],
+        [0.52, 3.746, 0.076],
+    ] {
+        assert!(game.spawn(position).is_err());
+    }
+    game.spawn([0.52, 3.746, 0.2]).unwrap();
+    for _ in 0..400 {
+        game.step(Input {
+            climb: true,
+            ..Input::default()
+        });
+    }
+    assert_eq!(game.snapshot().score, [10, 0]);
+    assert_eq!(
+        game.ledger
+            .iter()
+            .filter(|e| e.kind.starts_with("Climb "))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn drive_now_assist_requires_fire_and_scores() {
+    let (s, _) = open(Path::new("work/draft5")).unwrap();
+    let mut game = Game::new(s, 42, Some(0)).unwrap();
+    game.sandbox().unwrap();
+    let mut cmd = Input {
+        assist: true,
+        ..Input::default()
+    };
+    for _ in 0..320 {
+        game.step(cmd);
+    }
+    assert_eq!(game.snapshot().robots[0].inventory.len(), 8);
+    cmd.fire = true;
+    for _ in 0..400 {
+        game.step(cmd);
+    }
+    assert!(game
+        .ledger
+        .iter()
+        .any(|e| e.robot == Some(0) && e.kind.starts_with("Entry ") && e.delta > 0));
+}

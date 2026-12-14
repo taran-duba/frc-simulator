@@ -67,6 +67,14 @@
           "format": "float",
           "type": "number"
         },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "size": {
           "items": {
             "format": "float",
@@ -693,6 +701,67 @@
       ],
       "type": "object"
     },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "interval": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "outlet": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "phases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stock": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "side",
+        "stock",
+        "outlet",
+        "velocity",
+        "interval",
+        "phases",
+        "open"
+      ],
+      "type": "object"
+    },
     "Station": {
       "additionalProperties": false,
       "properties": {
@@ -971,6 +1040,15 @@
     "rules": {
       "items": {
         "$ref": "#/$defs/Rule"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
       },
       "type": [
         "array",

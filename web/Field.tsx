@@ -98,12 +98,15 @@ export function Plan({
       ctx.strokeRect(0, 0, l, w);
       if (blocks)
         for (const b of s.blocks) {
-          ctx.fillStyle = "#536473";
+          ctx.fillStyle =
+            b.side == null
+              ? "#536473"
+              : colors[b.side] + (b.size[2] < 0.02 ? "44" : "dd");
           ctx.fillRect(
             b.center[0] - b.size[0] / 2,
             b.center[1] - b.size[1] / 2,
-            b.size[0],
-            b.size[1],
+            Math.max(b.size[0], 1.5 / scale),
+            Math.max(b.size[1], 1.5 / scale),
           );
         }
       if (zones)
@@ -119,8 +122,13 @@ export function Plan({
       if (zones)
         for (const t of s.stations ?? []) {
           circle(t.center, 0.13, colors[t.side]);
-          if (t.phases.includes(s.phases[f.snap.phase].id))
-            label(t.kind, t.center[0], t.center[1] + 0.3);
+          const live = t.phases.includes(s.phases[f.snap.phase].id);
+          label(
+            t.kind,
+            t.center[0],
+            t.center[1] + 0.36,
+            live ? "white" : colors[t.side],
+          );
         }
       for (const p of snap.pieces)
         if (p) {
@@ -140,6 +148,23 @@ export function Plan({
           ctx.stroke();
           label(String(tag.ID), x, y, "#7ef5d6");
         }
+      if (zones)
+        s.sources?.forEach(({ outlet, side }, i) => {
+          const g = snap.sources[i];
+          const x =
+            outlet[0] +
+            (outlet[0] < l / 2 ? 1 : -1) * Math.max(0.65, 29 / scale);
+          label("HP " + g.remaining, x, outlet[1], colors[side]);
+          circle(
+            outlet,
+            0.105,
+            g.blocked
+              ? "#ffbe4b"
+              : g.open && g.remaining && g.enabled
+                ? "#75ebc3"
+                : "#89939a",
+          );
+        });
       snap.robots.forEach(({ pose }, i) => {
         const r = s.robots[i],
           [a, b] = r.profile.size,
@@ -290,7 +315,11 @@ export function Perspective(props: Props) {
     box([l, w, 0.06], "#283946", [l / 2, w / 2, -0.033]);
     if (blocks)
       for (const b of s.blocks)
-        box(b.size, "#65737d", b.center).rotation.y = b.pitch;
+        box(
+          b.size,
+          b.side == null ? "#65737d" : colors[b.side],
+          b.center,
+        ).rotation.y = b.pitch;
     if (zones)
       for (const t of s.stations ?? [])
         object(
@@ -298,6 +327,41 @@ export function Perspective(props: Props) {
           colors[t.side],
           t.center,
         );
+    // Human-player markers sit behind each release point and face the feed direction.
+    const indicators = zones
+      ? (s.sources ?? []).map(({ outlet, velocity, side }) => {
+          const g = new T.Group();
+          g.position.set(...outlet);
+          g.rotation.z = Math.atan2(velocity[1], velocity[0]);
+          root.add(g);
+          const z = outlet[2];
+          const shirt = colors[side];
+          object(
+            new T.SphereGeometry(0.14, 16, 12),
+            "#dce5ed",
+            [-0.96, 0, 1.62 - z],
+            g,
+          );
+          box([0.28, 0.43, 0.57], shirt, [-0.96, 0, 1.17 - z], g);
+          for (const sign of [-1, 1]) {
+            box(
+              [0.17, 0.15, 0.91],
+              "#455569",
+              [-0.96, 0.11 * sign, 0.455 - z],
+              g,
+            );
+            box(
+              [0.52, 0.12, 0.13],
+              shirt,
+              [-0.74, 0.24 * sign, 1.18 - z],
+              g,
+            ).rotation.y = 0.48;
+          }
+          box([0.7, 0.64, 0.045], "#99abba", [-0.44, 0, -0.03], g).rotation.y =
+            0.26;
+          return box([0.04, 0.66, 0.08], "#75ebc3", [-0.13, 0, 0.07], g);
+        })
+      : [];
     const rims = zones
       ? s.targets.map((t) =>
           object(
@@ -401,6 +465,16 @@ export function Perspective(props: Props) {
         g.position.set(...pose.pos);
         g.quaternion.set(...pose.rotation);
         ring.visible = i === p.selected;
+      });
+      indicators.forEach((bar, i) => {
+        const g = snap.sources[i];
+        bar.material.color.set(
+          g.blocked
+            ? "#ffbe4b"
+            : g.open && g.remaining && g.enabled
+              ? "#75ebc3"
+              : "#89939a",
+        );
       });
       rims.forEach((r, i) => {
         const side = s.targets[i].side;
