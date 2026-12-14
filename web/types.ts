@@ -136,6 +136,7 @@ export type Info = {
   epoch: number;
   hasSave: boolean;
   installed: string[];
+  projects: string[];
 };
 export type Frame = {
   benchmarkView: boolean | null;

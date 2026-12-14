@@ -104,3 +104,7 @@ Generic post-step RobotEnter, OpponentContact and OpponentInteraction triggers a
 ## Checkpoint 4 · draft11
 
 Reference season.json SHA-256 0c7f4308fbb267ed6b643b3d72b232c5e426b399c2a00b216fd3e471468a82f3. Added contact-triggered deferred climb credit using named station data, rotated chassis height and active attachments. A synthetic protected lift and an isolated interaction on reference geometry each credit the assigned level once. G420 uses a 10 mm clearance tolerance. sh kit/reference.sh, python3 tests/matches.py work/draft11, sh tests/cli.sh and node tests/registration.mjs passed. See evidence/matches11.jsonl.
+
+## Checkpoints 2 and 5 · named setups
+
+desktop/src/library.rs and web/ProjectShelf.tsx support newest-first local project copies, confirmed replacement and deletion, and an immutable new revision from applied edits. cargo test --release -p desktop --features reference passed all three top-level tests including subprocess create, duplicate rejection, revision creation, load, replace and delete in an isolated library. npm run build passed.

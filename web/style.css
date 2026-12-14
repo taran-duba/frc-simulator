@@ -234,3 +234,14 @@ summary {
 .review {
   color: #ffd69b;
 }
+
+aside input[type="text"] {
+  width: 52%;
+  min-width: 0;
+}
+aside article {
+  overflow-wrap: anywhere;
+}
+aside select {
+  max-width: 100%;
+}

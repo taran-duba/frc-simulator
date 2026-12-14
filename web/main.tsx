@@ -1,3 +1,4 @@
+import { ProjectShelf } from "./ProjectShelf";
 import { FieldEditor } from "./FieldEditor";
 import { pieces, position, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
@@ -81,7 +82,12 @@ function App() {
     try {
       fail("");
       const v = await call<Info>(name, data);
-      if (name === "aim") {
+      if (["create_named", "replace_named", "delete_named"].includes(name)) {
+        setInfo(v);
+        fail(
+          name === "delete_named" ? "Project deleted" : "Project saved locally",
+        );
+      } else if (name === "aim") {
         setInfo(v);
         edit(pretty(v.project.season));
       } else if (v?.project)
@@ -516,6 +522,7 @@ function App() {
         {page === "Overview" && (
           <>
             <h3>Local projects</h3>
+            <ProjectShelf info={info} locked={locked} op={op} />
             <button disabled={locked} onClick={() => op("read_bundle")}>
               Open project folder…
             </button>
@@ -540,8 +547,8 @@ function App() {
               Load saved project
             </button>
             <p>
-              Save replaces the single local project. Opening a draft discards
-              unsaved changes.
+              Save project replaces the quick-save slot. Opening a draft
+              discards unsaved changes.
             </p>
             <h3>Season library</h3>
             <button disabled={locked} onClick={() => op("range")}>

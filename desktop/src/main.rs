@@ -1,4 +1,5 @@
 mod diagnostics;
+mod library;
 mod portable;
 use anyhow::{ensure, Context, Result};
 use frc_sim::{model::*, package::*, sim::*, validation::report};
@@ -161,7 +162,7 @@ fn info(s: &Session) -> Result<Value> {
         .collect();
     items.sort();
     Ok(
-        json!({"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":report(&s.game.season),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":report(&s.game.season),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]
@@ -323,11 +324,28 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             data["reason"].as_str().context("reason")?,
         )?,
         "events" => return Ok(json!(s.game.ledger)),
+        "create_named" | "replace_named" | "delete_named" => {
+            ensure!(!s.running, "Pause first");
+            let name = data["name"].as_str().context("Project name")?;
+            if op != "create_named" {
+                ensure!(data["confirmed"] == true, "Confirm the action");
+            }
+            if op == "delete_named" {
+                library::delete(name)?;
+            } else {
+                library::write(name, &s.project(), op == "replace_named")?;
+            }
+            return info(&s);
+        }
         "save" => save(&home()?.join("project.json"), &json!(s.project()))?,
-        "read_bundle" | "read_project" | "read_route" | "apply" | "reset" | "load" | "open"
-        | "range" => {
+        "load_named" | "new_revision" | "read_bundle" | "read_project" | "read_route" | "apply"
+        | "reset" | "load" | "open" | "range" => {
             ensure!(!s.running, "Pause first");
             let p = match op {
+                "load_named" => load(&library::path(data.as_str().context("Project name")?)?)?,
+                "new_revision" => {
+                    library::revision(s.project(), data.as_str().context("Revision")?)?
+                }
                 "read_bundle" => portable::restore(&selected.context("bundle")?)?,
                 "read_project" => load(&selected.context("project")?)?,
                 "read_route" => {
@@ -649,6 +667,14 @@ mod tests {
             )?;
             operation(&s, "save", Value::Null)?;
             portable::write(&s.lock().unwrap().project(), &library.join("bundle"))?;
+            let item = json!({"name":"test-copy"});
+            assert!(operation(&s, "create_named", json!({"name":"../bad"})).is_err());
+            operation(&s, "create_named", item.clone())?;
+            assert!(operation(&s, "create_named", item.clone()).is_err());
+            assert!(operation(&s, "delete_named", item).is_err());
+            let copy = operation(&s, "new_revision", json!("custom"))?;
+            assert_eq!(copy["project"]["season"]["revision"], "custom");
+            assert!(operation(&s, "new_revision", json!("custom")).is_err());
         } else if stage == "portable" {
             let folder = library.join("bundle");
             let expected: Value = load(&library.join("expected.json"))?;
@@ -664,6 +690,12 @@ mod tests {
             assert!(open(&base).is_ok());
         } else if stage == "load" {
             let expected: Value = load(&library.join("expected.json"))?;
+            let named = operation(&s, "load_named", json!("test-copy"))?;
+            assert_eq!(named["project"], expected[0]);
+            let confirmed = json!({"name":"test-copy","confirmed":true});
+            operation(&s, "replace_named", confirmed.clone())?;
+            operation(&s, "delete_named", confirmed)?;
+            assert!(library::list()?.is_empty());
             let loaded = operation(&s, "load", Value::Null)?;
             assert_eq!(json!([loaded["project"], loaded["tags"]]), expected);
             assert_eq!(loaded["tags"]["tags"].as_array().unwrap().len(), 32);
