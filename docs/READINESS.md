@@ -1,0 +1,32 @@
+# Fieldlab readiness review · December 14, 2026
+
+## What changed for the driver
+
+The first screen previously opened directly into controls. A permanent left rail competed with field space, 32 tag labels covered normal play and the human supply list came before the selected robot. The main risk was interpreting inspector selection as driver assignment. Results grouped unrelated positive events as scores.
+
+Home now identifies the active setup and offers a temporary lesson, one-setting comparison, timed bots and import. The horizontal task bar leaves more room for the field. The compact status line names the inspected robot, driver, mode and active sides. Structures remain visible by default because they provide the field silhouette. Tags start off. Controls, supply and telemetry expand on demand. Use Simulate for driver assignment and Seasons for alignment and coverage. On smaller windows the inspector may scroll. Test a robot widens it for the delta table. Low-level edit controls remain dense.
+
+See [before 2D](../evidence/before-2d.png), [before 3D](../evidence/before-3d.png), [Home](../evidence/after-home.png), [after 2D](../evidence/after-2d.png) and [after 3D](../evidence/after-3d.png). These are 1280×800 Chromium renders of the production frontend using a captured Rust draft12 snapshot over a replayed transport. Body width was 1280 in all three after views. They show the legacy draft and simplified geometry. They cannot establish native control behavior, live FPS or STEP quality. The independent native walkthrough used draft13.
+
+## Experiment interpretation
+
+Run Test a robot from the applied project. A gets the applied season. B differs by one robot profile value. The paired records include the actual configuration, build and ledger hashes, timed mode, seed, revision, final snapshots and events. Both start fresh with the same routes and bot inputs policy. Player input, current possession, sandbox modifications and manual corrections from a live run do not carry over. The single saved pair survives restart. Export before replacing. An export is for inspection, not an importable project. Use Projects for named setup variants.
+
+For a concrete check use draft13, seed 42, B1 and top speed 4 → 3 m/s. The release test measured 61 → 62 direct points over 166 s, or 22.05 → 22.41 points/min. Final blue/red totals were 204/184 → 205/179. Both games used six robots and 504 pieces. A speed change can change interactions with every other bot. This one seed gives no evidence of a general advantage. Review more seeds and compare the event and phase breakdown before choosing a design.
+
+Direct credits require a positive Entry, Place or Climb event for that robot's own alliance. These reflect the engine's attribution, including the last robot associated with a piece. A zero-point entry remains separate. A release is observable, but no release-to-credit accuracy is inferred. Rule awards, penalties, corrections and unattributed supply scores remain in alliance totals. Modeled contacts, sensors, timing, human supply and climb approximations need independent checks.
+
+## REEFSCAPE field rehearsal
+
+The local source set in ignored work/reef consists of the [manual PDF](https://firstfrc.blob.core.windows.net/frc2025/Manual/2025GameManual.pdf) (164 pages, section 5 V4 and section 6 V13), owner-supplied Onshape FE-2025 STEP, owner-supplied AndyMark layout and [WPILib welded layout v2026.2.2](https://github.com/wpilibsuite/allwpilib/blob/v2026.2.2/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2025-reefscape-welded.json). Hashes are recorded in evidence/reef13.log. Use welded for this assembly. The original 24 missing faces were four fence surfaces and twenty GE-25228 surfaces. The converter now retries OCCT, then attempts bounded planar/cylindrical UV trim triangulation with an area check. This is visual tessellation only. Unrecovered faces still block publication. Inspect repaired geometry manually.
+
+Run `prepare-field --step "work/reef/input/REEFSCAPE FIELD (FE-2025).step" --out work/reef/prepared` with the CLI, put welded.json in work/reef and the AndyMark JSON in work/reef/input/2025-reefscape-andymark.json, then run `python3 tests/reef_registration.py`. The test uses fixed labeled front/back pairs and estimates a translation independently for each layout. All 22 IDs are checked. The face choices were informed by layout normals, so this is a registration consistency check, not an independent drawing audit. The packaged converter reproduced the development cache hashes.
+
+This is **field only**. Section 5 describes hollow CORAL pipe and spherical ALGAE. A sphere plus the current single-slot placement abstraction cannot represent pipe orientation, engagement with branches, trough occupancy or contact-based removal. No playable REEFSCAPE definition was generated or installed. Next, add a generic oriented hollow piece with stable possession and release pose, typed station engagement and removal, plus contact and scoring tests. Review cage support, bonuses and all mandatory exercise rules against section 6. Only then run a fresh external agent rehearsal with the pinned sources and no engine changes. Record setup time, transcript, approval interruptions, source diff including untracked files, retries and independently scored examples. The synthetic offline check cannot replace this.
+
+## Outstanding human checks
+
+- With the team's physical controller, compare swerve and differential saves. Test turn, movement frames, intake, shoot, supported place/climb, neutral on blur and disconnect, reconnect, deadzone, remap persistence, focused inputs and dialog focus.
+- In the production app, cancel at each picker, cancel during conversion, retry with a path containing spaces and Unicode and check for partial installs. Check duplicate/corrupt recovery and native open/export for packages, projects, portable folders, routes, comparisons, validation and results.
+- Time a first-time user without the README. Record stalls, first scoring action and first understood comparison. Targets are five and ten minutes excluding import and full match runtime. Verify restart/resume, skip, restoration, field edits and keyboard traversal on a small window.
+- Follow README's 30-minute benchmark procedure in the foreground. Keep Fieldlab active before the first ten-second focus check. Capture display refresh, actual mesh visibility, late ticks, memory growth and visible stalls. Repeat at a practical lower quality once added. No confirmation of sustained performance yet.

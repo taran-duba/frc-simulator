@@ -1,0 +1,27 @@
+a55ce2539fb4f805c4f0b051cc16ee2b783f4c1a
+Mac16,12
+Apple M4
+17179869184
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)
+cargo 1.99.1 (5f94df478 2026-08-27) (Homebrew)
+v24.18.0
+Python 3.13.2
+cadquery-ocp-novtk==7.9.3.1.1
+pyinstaller==6.22.3
+shapely==2.1.2
+numpy==2.5.5
+919502aac04530b5b53378367d8e8c87e8b5044a6b4652e819d9189b23c7a8a3  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+85330aff16b1707a2723c0ef6fb64a6a79d5b053bb707e6d8deb6dc3bbb3f3a4  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a  work/manual.html
+2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671  work/field.step
+315f71b1cfd7291a656f99fb4a8762d4fe4a31019a9784ec674119c0ea727f5a  work/tags.json
+5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d  work/rebuilt.json
+    Finished `release` profile [optimized] target(s) in 23.55s
+       Built application at: /Users/tduba/dev/frc-simulator/target/release/desktop
+    Bundling Fieldlab FRC.app (/Users/tduba/dev/frc-simulator/target/release/bundle/macos/Fieldlab FRC.app)
+    Finished 1 bundle at:
+        /Users/tduba/dev/frc-simulator/target/release/bundle/macos/Fieldlab FRC.app (88.54 MiB)

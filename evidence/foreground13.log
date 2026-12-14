@@ -1,0 +1,8 @@
+desktop definition 919502aac04530b5b53378367d8e8c87e8b5044a6b4652e819d9189b23c7a8a3 5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d
+Traceback (most recent call last):
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 89, in <module>
+    run('matches',['--benchmark',Path(dest['installed']).name],'',2400)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 58, in run
+    raise RuntimeError(f'Foreground lost at {elapsed:.1f}s. Keep Fieldlab active and retry.')
+RuntimeError: Foreground lost at 10.5s. Keep Fieldlab active and retry.

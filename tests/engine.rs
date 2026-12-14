@@ -872,6 +872,7 @@ fn protected_climb_is_assessed_once_instead_of_stacking() {
         {"id":"protect","source":"Exercise 1","on":"OpponentInteraction","when":{"All":[{"OpponentAttached":["slot"]},{"OpponentAbove":0.01}]},"effects":[{"CreditOpponentClimb":"upper"}]},
         {"id":"count","source":"Exercise 1","on":"Climb","when":{"Objective":"upper"},"effects":[{"Add":{"key":"credits","value":1}}]}
     ])).unwrap());
+    // A contact during the lift can occur before the attachment is qualified.
     let mut g = Game::new(s, 42, Some(1)).unwrap();
     run(
         &mut g,
@@ -881,6 +882,13 @@ fn protected_climb_is_assessed_once_instead_of_stacking() {
             ..Default::default()
         },
     );
+    let latch = g.ledger.iter().find(|e| e.kind == "Latch slot").unwrap();
+    let protect = g
+        .ledger
+        .iter()
+        .find(|e| e.kind.starts_with("Rule protect "))
+        .unwrap();
+    assert!(protect.tick >= latch.tick);
     run(&mut g, 174, Input::default());
     assert_eq!(g.snapshot().score, [0, 0]);
     run(&mut g, 1, Input::default());

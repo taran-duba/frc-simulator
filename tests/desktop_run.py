@@ -47,6 +47,15 @@ def run(label,params,expected,timeout):
                 if app.poll() is not None or 'Err(' in content:
                     raise RuntimeError(content[-1500:])
                 if label=='matches':
+                    # A background WebView may suspend entirely and never report
+                    # its own visibility. Stop invalid trials early on macOS.
+                    if elapsed >= 10 and int(elapsed) % 10 == 0:
+                        front = subprocess.check_output([
+                            'osascript', '-l', 'JavaScript', '-e',
+                            'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'
+                        ], text=True).strip()
+                        if front != str(app.pid):
+                            raise RuntimeError(f'Foreground lost at {elapsed:.1f}s. Keep Fieldlab active and retry.')
                     reports=[json.loads(line[7:]) for line in content.split('\n')[:-1] if line.startswith('METRIC ')]
                     for report in reports[count:]:
                         print('METRIC',json.dumps(report),flush=True)

@@ -11,14 +11,39 @@ All gates below were explicitly confirmed by the owner. Partial runs documented 
 | G05 | Imported seasons, robots and autonomous routines persist across application restarts. | Save, quit, relaunch, reload; values/reference equality and corrupted-input behavior | PASS · isolated desktop command processes and packaged season restart |
 | G06 | Users can create and physically drive configurable robot archetypes. | Two different profiles (swerve/differential), keyboard and real gamepad tests, actual physics movement and input neutralization | BLOCKED · physical gamepad |
 | G07 | Both 2D and 3D views accurately represent the same simulation state. | Shared snapshot/tick tests, pose/tag/score consistency, switching view while running and after reset | PASS · shared snapshots and live view switching |
-| G08 | Six robots can complete an entire REBUILT match. | Official field and full piece load, six active slots, full match timing, results and no crash | PASS · draft12 full match participation, rules assessed separately under G09 |
+| G08 | Six robots can complete an entire REBUILT match. | Official field and full piece load, six active slots, full match timing, results and no crash | PASS · draft13 full match participation, rules assessed separately under G09 |
 | G09 | Scoring, hub activation and match timing pass rule validation tests. | Version-pinned official rule cases, active/inactive goals, AUTO fuel tie/non-tie, all shift boundaries and final scoring, climb/penalties | PASS · pinned regional/district rule cases, approximations below |
 | G10 | Autonomous routines execute through physics rather than teleportation. | Visual waypoint author/save/run, constrained motion, mechanism actions, collision interruption, phase cancellation | PASS · native editor and constrained Rust execution |
 | G11 | Bots acquire pieces, score and respond to changing match states. | Multiple deterministic seeds, acquisition/score events, active/inactive objective changes and stuck recovery | PASS · two full seeds and synthetic recovery |
 | G12 | Unsupported game rules are explicitly reported. | Coverage view and exported report with source refs, severity and limitations; unsupported mandatory mechanics block verified play | PASS · native coverage and isolated export |
 | G13 | Performance benchmarks recorded on target hardware. | M4 Air release build, full fixture, OS/RAM, 30-min repeated match run, render/tick/memory and cold/warm CAD metrics; minimum thresholds from PRD | FAIL · sustained run lost render samples |
-| G14 | Automated regression tests pass. | Exact commands, versions, counts and logs for Rust/frontend/integration/reference rule tests; no skipped mandatory tests | PASS · automated matrix, 61 Rust and 13 frontend tests plus integration runs |
+| G14 | Automated regression tests pass. | Exact commands, versions, counts and logs for Rust/frontend/integration/reference rule tests; no skipped mandatory tests | PASS · automated matrix, 65 Rust and 14 frontend tests plus integration runs |
 | G15 | No nonfunctional buttons, fake data or placeholder implementations. | UI walkthrough each required workflow, controls backed by real state, no fake official assets/statistics, known limitations explicitly marked | BLOCKED · live file pickers and remaining interactive controls |
+
+## December 14, 2026 · draft13 remediation
+
+Production sources at `a55ce2539fb4f805c4f0b051cc16ee2b783f4c1a` plus follow-up test assertions and documentation. Mac16,12 Apple M4, 16 GiB, macOS 27.0.1 (26A434). [Package, version and input hashes](evidence/package13.log). Existing toolchain and pinned local assets reused. No new fetch of the REBUILT sources or clean dependency installation claimed.
+
+| Executed | Evidence |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --release --locked --workspace --all-features --all-targets -- -D warnings`, `cargo test --release --locked --workspace --features reference -- --nocapture` | [Passed](evidence/matrix13.log). 5 desktop, 41 engine and 19 reference tests. No ignored or filtered top-level tests. Nested restart processes each intentionally select one test. Includes corrupt pair rejection, cross-process reload, latch ordering, overlapping targets, inactive/grace credit and trigger compatibility. |
+| `npm test`, `npm run build`, `node tests/registration.mjs`, `python3 tests/registration.py`, `sh tests/cli.sh`, `work/venv/bin/python tests/cube.py`, `sh kit/reference.sh` | Passed. 14 frontend tests in four files. An initial Vitest run also collected unrelated Playwright dependency templates from the temporary screenshot tools. Moved those tools under ignored work/node_modules and reran without changing test filters. Vite still warns about bundle size. [CLI and geometry checks](evidence/matrix13.log) include expected negative cases. Legacy draft12 validation passed. |
+| `npm run bundle`, `caffeinate -di python3 tests/desktop_run.py` | [Production STEP import](evidence/desktop-import13.log). Cold 23.579 s, restart 1.269 s, warm 3.031 s wall time. Warm missed the 3 s target and stayed below the 10 s maximum. Separate walkthrough activity overlapped. No sustained performance inference. Installed draft13 locally with the bundled CLI and compared season bytes. |
+| `python3 tests/matches.py work/draft13 --cli "target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim"` | [Three headless runs](evidence/matches13.jsonl), 16,600 ticks, six participating robots, 504 pieces. Blue/red scores 204/184, 180/196, 204/184. Seed, score, slots, event count and ledger digest matched draft12 for all three. Config changed with provenance and revision. |
+| `cargo build --release --locked -p desktop --features walkthrough`, `caffeinate -di python3 tests/walkthrough.py` | [Native test WebView](evidence/full-walkthrough13.log) passed after correcting the initial lesson flag. Temporary range, saved pair, restore, alignment preview, six profiles, physical route, save/export/reopen, overlays and cameras. Score 182/195. Auto completed tick 105 with zero misses. CLI replay matched all 1,546 events. File paths supplied by test harness. Normal bundle rebuilt separately. |
+| `work/venv/bin/python tests/kickoff.py` | [Bundled synthetic exercise](evidence/kickoff13.log) passed in 7.55 s with unchanged source checks. This is the limited G04 plumbing evidence only. |
+| `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft13` | [Aborted at 10.5 s](evidence/foreground13.log). Fieldlab was not foreground. No valid sustained result. G13 remains FAIL. `python3 tests/performance.py evidence/desktop-benchmark.log` also rejected historical missing samples. |
+
+### Supplemental kickoff checks
+
+| ID | Status and next test |
+|---|---|
+| K01 | **Blocked.** [REEFSCAPE input hashes, initial rejection, recovery and packaged output](evidence/reef13.log). Development and bundled prepare-field outputs matched cache hashes. 1,749 parts, 1,619,918 triangles, 24 recovered faces. No playable second game, external agent transcript or independent timed rehearsal. See [mechanics blockers](docs/READINESS.md). |
+| K02 | **Partial.** REBUILT 32 landmarks, max 0.2654 mm, RMS 0.1875 mm, max 0°. A 100 mm edit fails CLI and native preview. `python3 tests/reef_registration.py` also passed with the packaged CLI. Welded 22 landmarks, max 2.7795 mm and 0.2655° rounded up. AndyMark failed six IDs, max 72.87 mm. Human source review and actual independent registration still required. |
+| K03 | **Partial.** Automated temporary lesson, comparison and original-session return checked. Time a first-time user driving, scoring, resetting, skipping and resuming. |
+| K04 | **Partial.** Controlled seed 42 B1 top speed 4 → 3 m/s, direct points 61 → 62. See [method and caveats](docs/READINESS.md). Automated replay, delta classification, pair persistence, corruption and deletion covered. Owner interpretation and native export pending. |
+| K05 | **Partial.** [Before/after inspection](docs/READINESS.md) and native workflow passed for listed cases. G06 and G15 still need physical interaction. |
+| K06 | **Documented, rehearsal pending.** [Runbook](docs/KICKOFF.md) includes staging, packaged paths, external prompt, bounded retry and fallback. Verify with the intended agent and permissions. |
 
 ## Minimum regression matrix
 

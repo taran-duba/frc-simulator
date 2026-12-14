@@ -1,0 +1,106 @@
+Converting 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4
+Meshing 1 roots
+{'unmeshed_faces': {'fence 2x6': 2, 'fence': 2, 'GE-25228': 20}, 'bounds': [[-11.27761173248291, -6.2484002113342285, -0.004775200039148331], [11.27761173248291, 5.186807155609131, 2.566850423812866]], 'vertices': 1599102, 'triangles': 1610454, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1749
+Error: E_MESH units, missing faces or invalid parts
+        8.51 real        10.08 user         1.63 sys
+          1519616000  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              143164  page reclaims
+                9199  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 918  voluntary context switches
+              103565  involuntary context switches
+          2561105739  instructions retired
+           623100518  cycles elapsed
+            60621184  peak memory footprint
+Converting 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[-11.27761173248291, -6.2484002113342285, -0.004775200039148331], [11.27761173248291, 5.186807155609131, 2.566850423812866]], 'vertices': 1627494, 'triangles': 1619918, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6, 'recovered_faces': {'fence 2x6': 2, 'fence': 2, 'GE-25228': 20}} 1749
+{
+  "angular": 0.6,
+  "backend": "cadquery-ocp-novtk 7.9.3.1.1",
+  "bounds": [
+    [
+      -11.27761173248291,
+      -6.2484002113342285,
+      -0.004775200039148331
+    ],
+    [
+      11.27761173248291,
+      5.186807155609131,
+      2.566850423812866
+    ]
+  ],
+  "deflection_mm": 3,
+  "parts": 1749,
+  "recovered_faces": {
+    "GE-25228": 20,
+    "fence": 2,
+    "fence 2x6": 2
+  },
+  "triangles": 1619918,
+  "unit": "m",
+  "unmeshed_faces": {},
+  "vertices": 1627494
+}
+        8.28 real         9.79 user         1.43 sys
+          1496416256  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              163769  page reclaims
+                9338  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 698  voluntary context switches
+               89744  involuntary context switches
+          3645288613  instructions retired
+           882015534  cycles elapsed
+           102629832  peak memory footprint
+Converting 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[-11.27761173248291, -6.2484002113342285, -0.004775200039148331], [11.27761173248291, 5.186807155609131, 2.566850423812866]], 'vertices': 1627494, 'triangles': 1619918, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6, 'recovered_faces': {'fence 2x6': 2, 'fence': 2, 'GE-25228': 20}} 1749
+{
+  "angular": 0.6,
+  "backend": "cadquery-ocp-novtk 7.9.3.1.1",
+  "bounds": [
+    [
+      -11.27761173248291,
+      -6.2484002113342285,
+      -0.004775200039148331
+    ],
+    [
+      11.27761173248291,
+      5.186807155609131,
+      2.566850423812866
+    ]
+  ],
+  "deflection_mm": 3,
+  "parts": 1749,
+  "recovered_faces": {
+    "GE-25228": 20,
+    "fence": 2,
+    "fence 2x6": 2
+  },
+  "triangles": 1619918,
+  "unit": "m",
+  "unmeshed_faces": {},
+  "vertices": 1627494
+}
+welded 82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89 aligned 22 2.7794618606567383 0.9617196321487427 0.2654081881046295 []
+andymark 1d5b00655528b2b5baea4822744db924291a1f8e727c9d3cdb40f770e8e14af4 failed 22 72.86882019042969 24.349409103393555 0.2654081881046295 ['Tag 1 exceeds 20 mm or 2°', 'Tag 2 exceeds 20 mm or 2°', 'Tag 3 exceeds 20 mm or 2°', 'Tag 12 exceeds 20 mm or 2°', 'Tag 13 exceeds 20 mm or 2°', 'Tag 16 exceeds 20 mm or 2°']
+1d5b00655528b2b5baea4822744db924291a1f8e727c9d3cdb40f770e8e14af4  work/reef/input/2025-reefscape-andymark.json
+dc6aa9ddbeba25c679c58bae746bde14dba2af79a61a65d8c5f575ca6cdfd523  work/reef/input/2025GameManual.pdf
+91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4  work/reef/input/REEFSCAPE FIELD (FE-2025).step
+82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89  work/reef/welded.json

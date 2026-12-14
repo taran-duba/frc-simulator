@@ -1,0 +1,13 @@
+desktop step definition tags 919502aac04530b5b53378367d8e8c87e8b5044a6b4652e819d9189b23c7a8a3 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671 5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d 315f71b1cfd7291a656f99fb4a8762d4fe4a31019a9784ec674119c0ea727f5a
+cold 23.579 s peak_kib 2148992
+SESSION range@v1 epoch=1 tick=0
+Converting 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671
+IMPORT 21.931s Ok("rebuilt-fuel-study@draft13")
+SESSION rebuilt-fuel-study@draft13 epoch=2 tick=0
+restart 1.269 s peak_kib 566400
+SESSION rebuilt-fuel-study@draft13 epoch=2 tick=0
+warm 3.031 s peak_kib 1045600
+SESSION rebuilt-fuel-study@draft13 epoch=2 tick=0
+Cache hit
+IMPORT 0.832s Ok("rebuilt-fuel-study@warm-test")
+SESSION rebuilt-fuel-study@warm-test epoch=3 tick=0
