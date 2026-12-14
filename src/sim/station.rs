@@ -79,6 +79,12 @@ impl Game {
             let dv = (correction * 8. - b.linvel() + Vector::z() * (9.81 * crate::DT))
                 .cap_magnitude(0.28);
             b.apply_impulse(dv * b.mass(), true);
+            // The virtual attachment resists swing. Limit the restoring torque so
+            // contacts can still displace or break the latch. Never write a pose.
+            let up = b.rotation() * Vector::z();
+            let swing = up.cross(&Vector::z()) * 5. - b.angvel();
+            let torque = (swing * (b.mass() * 0.8)).cap_magnitude(b.mass() * 1.5);
+            b.apply_torque_impulse(torque * crate::DT, true);
             if latched
                 || elapsed < arm.ticks
                 || b.translation().z < goal - 0.03

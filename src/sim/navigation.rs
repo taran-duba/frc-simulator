@@ -50,6 +50,29 @@ impl Grid {
         let row = ((p.y / CELL) as usize).min(self.open.len() / self.width - 1);
         row * self.width + ((p.x / CELL) as usize).min(self.width - 1)
     }
+    // Search nearby firing poses when the requested point lies inside an obstacle.
+    pub fn approach(
+        &self,
+        target: Vector<f32>,
+        heading: f32,
+        range: f32,
+        retries: usize,
+    ) -> Option<Vector<f32>> {
+        let mut skipped = 0;
+        for n in 0usize..48 {
+            let offset = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
+            let h = heading + if n % 2 == 0 { -offset } else { offset };
+            let v = target - vector![h.cos(), h.sin(), 0.] * range;
+            let index = self.index(v);
+            if self.open[index] && (self.point(index) - v).norm() < CELL {
+                if skipped == retries % 5 {
+                    return Some(v);
+                }
+                skipped += 1;
+            }
+        }
+        None
+    }
     fn clear(&self, a: Vector<f32>, b: Vector<f32>) -> bool {
         let steps = ((a - b).norm() * 2. / CELL).ceil() as usize;
         (1..=steps).all(|i| self.open[self.index(a + (b - a) * (i as f32 / steps as f32))])

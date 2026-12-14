@@ -10,6 +10,12 @@ export type Waypoint = {
 export type Robot = {
   id: string;
   side: number;
+  bot?: {
+    role: "Scorer" | "Hybrid" | "Defender";
+    speed_scale: number;
+    reaction_ticks: number;
+    steering_noise: number;
+  } | null;
   auto_aim?: boolean | null;
   arm?: { reach: number; height: number; lift: number; ticks: number } | null;
   profile: {
@@ -48,6 +54,7 @@ export type Season = {
     side: number;
     center: XYZ;
     radius: number;
+    points: number;
   }[];
   sources?:
     | {
@@ -59,7 +66,13 @@ export type Season = {
         throw?: { interval: number } | null;
       }[]
     | null;
-  blocks: { side?: number | null; center: XYZ; size: XYZ; pitch: number }[];
+  blocks: {
+    id: string;
+    side?: number | null;
+    center: XYZ;
+    size: XYZ;
+    pitch: number;
+  }[];
   phases: {
     id: string;
     ticks: number;

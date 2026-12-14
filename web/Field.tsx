@@ -10,6 +10,7 @@ import type { Frame, Info, Waypoint } from "./types";
 type Props = {
   info: Info;
   f: Frame;
+  marker?: XYZ;
   selected: number;
   camera: string;
   tags: boolean;
@@ -26,6 +27,7 @@ export function Plan({
   info,
   f,
   selected,
+  marker,
   tags,
   zones,
   blocks,
@@ -204,6 +206,11 @@ export function Plan({
         ctx.restore();
         label(r.id, x, y);
       });
+      if (marker) {
+        ctx.lineWidth = 3 / scale;
+        circle(marker, Math.max(0.2, 11 / scale), "#9dffbb30", true);
+        ctx.lineWidth = 1 / scale;
+      }
       const start = s.robots[selected].start;
       ctx.beginPath();
       ctx.moveTo(start[0], start[1]);
@@ -476,6 +483,12 @@ export function Perspective(props: Props) {
       dirty = true;
     });
     resize.observe(div);
+    const marker = new T.Mesh(
+      new T.TorusGeometry(0.24, 0.022, 8, 40),
+      new T.MeshBasicMaterial({ color: "#9dffbb", depthTest: false }),
+    );
+    marker.renderOrder = 100;
+    root.add(marker);
     const matrix = new T.Matrix4();
     let dirty = true;
     ctl.addEventListener("change", () => (dirty = true));
@@ -489,6 +502,8 @@ export function Perspective(props: Props) {
       if (!dirty && previous === p && !p.f.running && !follow.moving) return;
       dirty = false;
       previous = p;
+      marker.visible = !!p.marker;
+      if (p.marker) marker.position.set(...p.marker);
       frames.push(p.f);
       const snap = frames.sample();
       const view = follow.sample(

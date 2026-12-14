@@ -4,6 +4,7 @@ import json, hashlib, math, argparse
 parser=argparse.ArgumentParser()
 parser.add_argument('--draft4',action='store_true',help='Reproduce the frozen pre-chute regression')
 parser.add_argument('--draft5',action='store_true',help='Reproduce chute-only regression')
+parser.add_argument('--draft8',action='store_true',help='Reproduce original assessment policies')
 parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-assessment regression')
 options=parser.parse_args()
 legacy=options.draft4
@@ -167,5 +168,9 @@ if s['revision']=='draft7' and not options.draft7:
     for row in s['coverage']:
         if row['source'] in notes:
             row['impact']=notes[row['source']]
-out={'draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if s['revision']=='draft8' and not options.draft8:
+    s['revision']='draft9'
+    for i,r in enumerate(s['robots']):
+        r['bot']=dict(role='Hybrid' if i%3==1 else 'Scorer',speed_scale=.92,reaction_ticks=5,steering_noise=.012)
+out={'draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

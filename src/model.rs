@@ -145,7 +145,19 @@ record!(Waypoint {
     wait: u32,
     action: Action
 });
+choice!(Role {
+    Scorer,
+    Defender,
+    Hybrid
+});
+record!(Bot {
+    role: Role,
+    speed_scale: f32,
+    reaction_ticks: u32,
+    steering_noise: f32
+});
 record!(Robot {
+    bot:Option<Bot>,
     auto_aim: Option<bool>,
     arm: Option<Arm>,
     id: String,
@@ -495,6 +507,14 @@ impl Season {
                         && (1..=6000).contains(&arm.ticks),
                     "E_ARM /robots/{i}"
                 )
+            }
+            if let Some(bot) = &a.bot {
+                ensure!(
+                    (0.1..=1.).contains(&bot.speed_scale)
+                        && (1..=50).contains(&bot.reaction_ticks)
+                        && (0.0..=0.25).contains(&bot.steering_noise),
+                    "E_BOT /robots/{i}/bot"
+                );
             }
             let q = &a.profile;
             let [x, y, h] = a.start;

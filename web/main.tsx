@@ -1,3 +1,5 @@
+import { FieldEditor } from "./FieldEditor";
+import { position, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,6 +26,7 @@ function App() {
     [blocks, block] = useState(true),
     [zones, zone] = useState(true),
     [cad, mesh] = useState(false);
+  const [draft, setDraft] = useState<Edit>();
   const [raw, edit] = useState(""),
     [route, path] = useState<Waypoint[]>([]),
     [events, log] = useState<Entry[]>([]);
@@ -48,7 +51,8 @@ function App() {
   function report(e: unknown) {
     fail(String(e));
   }
-  function init(v: Info) {
+  function init(v: Info, preferred?: number) {
+    setDraft(undefined);
     epoch.current = v.epoch;
     setInfo(v);
     setCamera((c) =>
@@ -57,9 +61,13 @@ function App() {
         ? "orbit"
         : c,
     );
-    select(v.project.human ?? 0);
+    const selected =
+      preferred !== undefined && v.project.season.robots[preferred]
+        ? preferred
+        : (v.project.human ?? 0);
+    select(selected);
     edit(pretty(v.project.season));
-    path(v.project.season.robots[v.project.human ?? 0].route);
+    path(v.project.season.robots[selected].route);
     log([]);
     mesh(false);
   }
@@ -70,7 +78,11 @@ function App() {
       if (name === "aim") {
         setInfo(v);
         edit(pretty(v.project.season));
-      } else if (v?.project) init(v);
+      } else if (v?.project)
+        init(
+          v,
+          ["apply", "read_route", "reset"].includes(name) ? slot : undefined,
+        );
       if (name === "save") {
         setInfo(await call<Info>("info"));
         fail("Project saved locally");
@@ -207,7 +219,10 @@ function App() {
       setBusy(false);
     }
   }
+  const fieldEdit =
+    page === "Season" && !locked && raw === pretty(s) ? draft : undefined;
   const view = {
+    marker: fieldEdit && position(fieldEdit),
     info,
     f: frame,
     selected: slot,
@@ -237,7 +252,13 @@ function App() {
                 wait: 0,
               },
             ])
-        : undefined,
+        : fieldEdit && fieldEdit.selection.kind !== "tags"
+          ? (x: number, y: number) =>
+              setDraft({
+                ...fieldEdit,
+                values: [String(x), String(y), ...fieldEdit.values.slice(2)],
+              })
+          : undefined,
   };
   const robotSelect = (
     <select
@@ -511,8 +532,25 @@ function App() {
             <p>
               {s.variant} · {info.tags?.tags.length ?? 0} tags
             </p>
+            <FieldEditor
+              s={s}
+              tags={info.tags?.tags ?? []}
+              locked={locked || raw !== pretty(s)}
+              draft={draft}
+              set={setDraft}
+              apply={(season) => apply({ season })}
+            />
+            {raw !== pretty(s) && (
+              <p>Apply or discard JSON edits before editing field objects.</p>
+            )}
             <details>
               <summary>Definition editor</summary>
+              <button
+                disabled={locked || raw === pretty(s)}
+                onClick={() => edit(pretty(s))}
+              >
+                Discard JSON edits
+              </button>
               <textarea
                 spellCheck={false}
                 value={raw}
@@ -592,6 +630,14 @@ function App() {
                 );
                 changeRobot({
                   profile,
+                  bot: form.get("role")
+                    ? {
+                        role: form.get("role"),
+                        speed_scale: Number(form.get("speed_scale")),
+                        reaction_ticks: Number(form.get("reaction_ticks")),
+                        steering_noise: Number(form.get("steering_noise")),
+                      }
+                    : null,
                   arm: form.has("arm")
                     ? {
                         reach: Number(form.get("reach")),
@@ -606,6 +652,57 @@ function App() {
               }}
             >
               <fieldset disabled={locked}>
+                <label>
+                  Bot role
+                  <select name="role" defaultValue={r.bot?.role ?? ""}>
+                    <option value="">Basic collector</option>
+                    <option>Scorer</option>
+                    <option>Defender</option>
+                    <option>Hybrid</option>
+                  </select>
+                </label>
+                <details open={!!r.bot}>
+                  <summary>Role tuning</summary>
+                  <p>
+                    Hybrid defends while scoring is inactive. Basic collectors
+                    ignore these settings.
+                  </p>
+                  <label>
+                    Speed fraction
+                    <input
+                      type="number"
+                      name="speed_scale"
+                      step="any"
+                      min=".1"
+                      max="1"
+                      required
+                      defaultValue={r.bot?.speed_scale ?? 1}
+                    />
+                  </label>
+                  <label>
+                    Reaction ticks
+                    <input
+                      type="number"
+                      name="reaction_ticks"
+                      min="1"
+                      max="50"
+                      required
+                      defaultValue={r.bot?.reaction_ticks ?? 5}
+                    />
+                  </label>
+                  <label>
+                    Steering error
+                    <input
+                      type="number"
+                      name="steering_noise"
+                      min="0"
+                      max=".25"
+                      step="any"
+                      required
+                      defaultValue={r.bot?.steering_noise ?? 0}
+                    />
+                  </label>
+                </details>
                 <label>
                   Placement / climb
                   <input type="checkbox" name="arm" defaultChecked={!!r.arm} />

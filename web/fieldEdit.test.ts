@@ -1,0 +1,50 @@
+import { expect, test } from "vitest";
+import { fields, labels, position, revise, type Edit } from "./fieldEdit";
+import type { Season } from "./types";
+import range from "../seasons/range.json";
+const s = range as unknown as Season;
+test("collider and scoring edits preserve source and unrelated rules", () => {
+  const block: Edit = {
+    selection: { kind: "blocks", index: 0 },
+    values: ["2", "2", "0.3", "1", "2", "3", "-0.4"],
+  };
+  expect(labels(s, [], "blocks")).toEqual(["rail"]);
+  expect(fields(s, [], block.selection)?.[1]).toEqual([
+    5, 1, 0.3, 0.2, 2, 0.6, 0,
+  ]);
+  const changed = revise(s, block);
+  expect(changed.blocks[0]).toMatchObject({
+    center: [2, 2, 0.3],
+    size: [1, 2, 3],
+    pitch: -0.4,
+  });
+  const updated = revise(changed, {
+    selection: { kind: "targets", index: 0 },
+    values: ["8", "3", "1", ".4", "7"],
+  });
+  expect(updated.targets[0]).toMatchObject({
+    id: "basket",
+    side: 0,
+    points: 7,
+    radius: 0.4,
+    center: [8, 3, 1],
+  });
+  expect(s.blocks[0].center).toEqual([5, 1, 0.3]);
+  expect(s.targets[0].points).toBe(3);
+  expect(updated.phases).toEqual(s.phases);
+});
+test("start heading is independent of marker height, spawns retain z", () => {
+  const edit: Edit = {
+    selection: { kind: "robots", index: 0 },
+    values: ["2", "3", "1.2"],
+  };
+  expect(position(edit)).toEqual([2, 3, 0]);
+  expect(revise(s, edit).robots[0].start).toEqual([2, 3, 1.2]);
+  edit.selection.kind = "spawns";
+  expect(revise(s, edit).piece.spawns[0]).toEqual([2, 3, 1.2]);
+  edit.values[0] = "";
+  expect(() => revise(s, edit)).toThrow();
+  edit.values[0] = "2";
+  edit.selection.kind = "tags";
+  expect(() => revise(s, edit)).toThrow();
+});

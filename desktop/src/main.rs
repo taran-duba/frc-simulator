@@ -47,6 +47,13 @@ struct Session {
 }
 type Shared = Arc<Mutex<Session>>;
 impl Session {
+    fn fresh_input(&self) -> Input {
+        if self.received.elapsed() < Duration::from_millis(200) {
+            self.input
+        } else {
+            Input::default()
+        }
+    }
     fn project(&self) -> Project {
         Project {
             sandbox: self.game.sandbox,
@@ -97,11 +104,7 @@ fn worker(shared: Shared) {
             debt = 0.08
         }
         while debt >= 0.01 {
-            let input = if s.received.elapsed() < Duration::from_millis(200) {
-                s.input
-            } else {
-                Input::default()
-            };
+            let input = s.fresh_input();
             let start = Instant::now();
             s.game.step(input);
             if let Some(ref mut timing) = s.timing {
@@ -227,7 +230,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         "pause" => s.running = false,
         "step" => {
             ensure!(!s.running, "Pause first");
-            let input = s.input;
+            let input = s.fresh_input();
             s.game.step(input)
         }
         "speed" => {
@@ -442,11 +445,9 @@ fn range() -> Project {
         package: None,
     }
 }
-fn main() {
+fn new_session(benchmark: bool) -> Shared {
     let p = range();
-    let benchmark =
-        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark"));
-    let shared = Arc::new(Mutex::new(Session {
+    Arc::new(Mutex::new(Session {
         timing: benchmark.then(diagnostics::Timing::default),
         reported: 0,
         game: Game::new(p.season, p.seed, p.human).unwrap(),
@@ -458,7 +459,13 @@ fn main() {
         speed: 1.,
         tags: None,
         pkg: None,
-    }));
+    }))
+}
+
+fn main() {
+    let benchmark =
+        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark"));
+    let shared = new_session(benchmark);
     // Reopen the newest installation, leaving any saved working copy untouched.
     if let Ok(dir) = home().and_then(|p| Ok(fs::read_dir(p)?)) {
         let newest = dir
@@ -497,20 +504,13 @@ mod tests {
     use super::*;
     #[test]
     fn desktop_lifecycle_and_corrupt_apply() {
-        let p = range();
-        let s = Arc::new(Mutex::new(Session {
-            timing: None,
-            reported: 0,
-            game: Game::new(p.season, 42, Some(0)).unwrap(),
-            epoch: 1,
-            running: false,
-            input: Default::default(),
-            received: Instant::now(),
-            late: 0,
-            speed: 1.,
-            tags: None,
-            pkg: None,
-        }));
+        let s = new_session(false);
+        {
+            let mut session = s.lock().unwrap();
+            session.input.fire = true;
+            session.received = Instant::now() - Duration::from_secs(1);
+            assert!(!session.fresh_input().fire);
+        }
         operation(&s, "step", Value::Null).unwrap();
         assert_eq!(s.lock().unwrap().game.tick, 1);
         operation(&s, "run", Value::Null).unwrap();
@@ -552,5 +552,72 @@ mod tests {
         let session = s.lock().unwrap();
         assert!(session.running && session.game.sandbox);
         assert_eq!(session.game.human, Some(0));
+    }
+
+    #[cfg(feature = "reference")]
+    #[test]
+    fn imported_project_restart() -> Result<()> {
+        // Child processes exercise production command handling with a private library.
+        let Some(stage) = std::env::var_os("FIELDLAB_RESTART_STAGE") else {
+            let dir = tempfile::tempdir()?;
+            for step in ["save", "load", "corrupt"] {
+                let status = std::process::Command::new(std::env::current_exe()?)
+                    .args(["--exact", "tests::imported_project_restart", "--nocapture"])
+                    .env("HOME", dir.path())
+                    .env("FIELDLAB_RESTART_STAGE", step)
+                    .status()?;
+                assert!(status.success(), "{step}");
+            }
+            return Ok(());
+        };
+        let library = home()?;
+        let s = new_session(false);
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../work/draft9");
+        if stage == "save" {
+            let folder = install(&fixture)?;
+            let mut config = operation(
+                &s,
+                "open",
+                json!(folder.file_name().unwrap().to_str().unwrap()),
+            )?["project"]
+                .take();
+            config["human"] = json!(1);
+            config["seed"] = json!(237);
+            let robot = &mut config["season"]["robots"][1];
+            robot["profile"]["drive"] = json!("Differential");
+            robot["bot"]["reaction_ticks"] = json!(17);
+            robot["route"] =
+                json!([{"x":2.0,"y":3.0,"heading":0.5,"speed":1.0,"wait":12,"action":"Intake"}]);
+            let active = operation(&s, "apply", config)?;
+            save(
+                &library.join("expected.json"),
+                &json!([active["project"], active["tags"]]),
+            )?;
+            operation(&s, "save", Value::Null)?;
+        } else if stage == "load" {
+            let expected: Value = load(&library.join("expected.json"))?;
+            let loaded = operation(&s, "load", Value::Null)?;
+            assert_eq!(json!([loaded["project"], loaded["tags"]]), expected);
+            assert_eq!(loaded["tags"]["tags"].as_array().unwrap().len(), 32);
+            assert_eq!(
+                loaded["project"]["season"]["robots"][1]["route"][0]["wait"],
+                12
+            );
+            operation(&s, "step", Value::Null)?;
+            assert_eq!(s.lock().unwrap().game.tick, 1);
+        } else {
+            let before = operation(&s, "info", Value::Null)?;
+            let file = library.join("project.json");
+            let mut invalid: Value = load(&file)?;
+            invalid["season"]["revision"] = json!("wrong");
+            save(&file, &invalid)?;
+            assert!(operation(&s, "load", Value::Null).is_err());
+            fs::write(&file, b"{")?;
+            assert!(operation(&s, "load", Value::Null).is_err());
+            let after = operation(&s, "info", Value::Null)?;
+            assert_eq!(after["project"], before["project"]);
+            assert_eq!(after["epoch"], before["epoch"]);
+        }
+        Ok(())
     }
 }

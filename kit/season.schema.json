@@ -116,6 +116,34 @@
       ],
       "type": "object"
     },
+    "Bot": {
+      "additionalProperties": false,
+      "properties": {
+        "reaction_ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "speed_scale": {
+          "format": "float",
+          "type": "number"
+        },
+        "steering_noise": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "role",
+        "speed_scale",
+        "reaction_ticks",
+        "steering_noise"
+      ],
+      "type": "object"
+    },
     "Condition": {
       "oneOf": [
         {
@@ -736,6 +764,16 @@
             "null"
           ]
         },
+        "bot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "type": "string"
         },
@@ -777,6 +815,14 @@
         "route"
       ],
       "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "Scorer",
+        "Defender",
+        "Hybrid"
+      ],
+      "type": "string"
     },
     "Rule": {
       "additionalProperties": false,

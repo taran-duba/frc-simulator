@@ -1,3 +1,4 @@
+mod bot;
 mod navigation;
 mod source;
 mod station;
@@ -97,6 +98,7 @@ pub struct AutoReport {
     pub missed: u32,
 }
 struct Driver {
+    memory: bot::Memory,
     auto: AutoReport,
     progress: u32,
     best: f32,
@@ -205,6 +207,7 @@ impl Game {
                 })
             }
             drivers.push(Driver {
+                memory: Default::default(),
                 body: world.robot(r),
                 auto: Default::default(),
                 progress: 0,
@@ -508,12 +511,22 @@ impl Game {
                 }
         })
     }
-    fn control(&mut self, i: usize, mut input: Input) -> Input {
+    fn plan(&mut self, i: usize, mut input: Input) -> Input {
+        let shadow = self.shadow(i);
+        let climb = if self.season.robots[i].bot.is_some()
+            && self.season.phases[self.phase].control == Control::Drive
+        {
+            self.climb_choice(i)
+        } else {
+            None
+        };
+        let enabled = self.active()[self.season.robots[i].side];
         let phase = &self.season.phases[self.phase];
         let d = &mut self.drivers[i];
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
+        let previous_piece = d.memory.piece.take();
         if phase.control == Control::Coast {
             d.mode = "Disabled".into();
             return Input::default();
@@ -586,13 +599,14 @@ impl Game {
         let b = &self.world.bodies[d.body];
         let pos = flat((*b.translation()).into());
         let yaw = b.rotation().euler_angles().2;
+        let (max_speed, yaw_rate) = (p.speed, p.yaw_rate);
         let steer = |delta: Vector<f32>, heading: f32, speed: f32| {
             let e = angle(heading - yaw);
-            let v = delta.cap_magnitude(speed / 2.) * 2. / p.speed;
+            let v = delta.cap_magnitude(speed / 2.) * 2. / max_speed;
             Input {
                 x: v.x,
                 y: v.y,
-                turn: (e * 4. / p.yaw_rate).clamp(-1., 1.),
+                turn: (e * 4. / yaw_rate).clamp(-1., 1.),
                 ..Default::default()
             }
         };
@@ -632,15 +646,21 @@ impl Game {
             if let Some(t) =
                 stations
                     .iter()
-                    .filter(|t| {
+                    .enumerate()
+                    .filter(|(j, t)| {
                         t.side == r.side && t.phases.contains(&phase.id) && match t.kind {
-                            Task::Climb => t.lift <= arm.lift && phase.control == Control::Drive,
+                            Task::Climb => {
+                                t.lift <= arm.lift
+                                    && phase.control == Control::Drive
+                                    && (r.bot.is_none() || climb == Some(*j))
+                            }
                             Task::Place => !d.inventory.is_empty()
                                 && !self.balls.iter().any(
                                     |b| matches!(b.life,Life::Placed(j) if stations[j].id==t.id),
                                 ),
                         }
                     })
+                    .map(|(_, t)| t)
                     .max_by_key(|t| t.points)
             {
                 d.mode = format!("{:?}", t.kind);
@@ -658,9 +678,20 @@ impl Game {
                 return cmd;
             }
         }
-        if self.tick.is_multiple_of(160) {
-            if self.tick > 0 && (pos - flat(d.anchor)).norm() < 0.14 && d.mode == "Collect" {
+        if r.bot.is_some() && self.tick >= d.memory.check_at
+            || r.bot.is_none() && self.tick.is_multiple_of(160)
+        {
+            d.memory.check_at = self.tick.saturating_add(160);
+            if self.tick > 0
+                && (pos - flat(d.anchor)).norm() < 0.14
+                && (d.mode == "Collect"
+                    || (r.bot.is_some() && d.mode == "Aim" && !d.memory.command.fire && enabled))
+            {
                 d.recover = self.tick + 65;
+                d.memory.retries += 1;
+                if d.mode == "Collect" {
+                    d.memory.avoid = previous_piece.map(|id| (id, self.tick.saturating_add(500)));
+                }
             }
             d.anchor = pos.into()
         }
@@ -678,8 +709,19 @@ impl Game {
                 ..Default::default()
             };
         }
-        if !d.inventory.is_empty() {
-            d.mode = "Aim".into();
+        if let Some(goal) = shadow {
+            d.mode = "Defend".into();
+            let nav = d.grid.steer(self.tick, pos, goal - pos);
+            return steer(nav, nav.y.atan2(nav.x), p.speed);
+        }
+        let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
+        if !d.inventory.is_empty() && !stockpile {
+            d.mode = if enabled || r.bot.is_none() {
+                "Aim"
+            } else {
+                "Stage"
+            }
+            .into();
             let side = r.side;
             let Some(t) = self
                 .season
@@ -703,7 +745,14 @@ impl Game {
             let heading = delta.y.atan2(delta.x);
             let travel = if let Some(headings) = &t.approach {
                 let h = headings[i % headings.len()];
-                delta - vector![h.cos(), h.sin(), 0.] * range
+                let preferred = delta - vector![h.cos(), h.sin(), 0.] * range;
+                if r.bot.is_some() {
+                    d.grid
+                        .approach(flat(t.center), h, range, d.memory.retries)
+                        .map_or(preferred, |v| v - pos)
+                } else {
+                    preferred
+                }
             } else {
                 delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
             };
@@ -732,6 +781,16 @@ impl Game {
             return cmd;
         }
         d.mode = "Collect".into();
+        if r.bot.is_some() {
+            let speed = p.speed;
+            let Some(delta) = self.collect(i, pos) else {
+                return Input::default();
+            };
+            let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
+            let mut cmd = steer(nav, nav.y.atan2(nav.x), speed);
+            cmd.intake = true;
+            return cmd;
+        }
         let Some(delta) = self
             .balls
             .iter()
@@ -987,6 +1046,7 @@ impl Game {
         }
         if self.tick == self.end && !self.done() {
             for d in &mut self.drivers {
+                d.memory = Default::default();
                 d.task = d.task.filter(|&(j, _, latched)| {
                     latched
                         && self.season.stations.as_ref().unwrap()[j]

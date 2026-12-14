@@ -1,0 +1,118 @@
+import {
+  fields,
+  groups,
+  labels,
+  position,
+  revise,
+  type Edit,
+  type Group,
+} from "./fieldEdit";
+import type { Season, Tag } from "./types";
+export function FieldEditor({
+  s,
+  tags,
+  draft,
+  set,
+  apply,
+  locked,
+}: {
+  s: Season;
+  tags: Tag[];
+  draft?: Edit;
+  set: (e?: Edit) => void;
+  apply: (s: Season) => void;
+  locked: boolean;
+}) {
+  const kind = draft?.selection.kind;
+  const choose = (kind: Group, index = 0) => {
+    const selection = { kind, index },
+      data = fields(s, tags, selection);
+    set(data ? { selection, values: data[1].map(String) } : undefined);
+  };
+  const selected = draft && fields(s, tags, draft.selection);
+  return (
+    <fieldset disabled={locked}>
+      <h3>Field objects</h3>
+      <label>
+        Edit
+        <select
+          value={kind ?? ""}
+          onChange={(e) =>
+            e.target.value ? choose(e.target.value as Group) : set()
+          }
+        >
+          <option value="">Off</option>
+          {(Object.keys(groups) as Group[])
+            .filter((k) => labels(s, tags, k).length)
+            .map((k) => (
+              <option value={k} key={k}>
+                {groups[k]}
+              </option>
+            ))}
+        </select>
+      </label>
+      {kind && draft && selected && (
+        <>
+          <label>
+            Selection
+            <select
+              value={draft.selection.index}
+              onChange={(e) => choose(kind, +e.target.value)}
+            >
+              {labels(s, tags, kind).map((label, i) => (
+                <option key={i} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {kind === "tags"
+              ? "Read-only layout in meters. Use CAD registration to align the mesh."
+              : "Click in 2D to set X and Y. The ring previews the new position. Distances in meters and angles in radians. Changing selection discards pending edits."}
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              apply(revise(s, draft));
+            }}
+          >
+            {selected[0].map((label, i) => (
+              <label key={label}>
+                {label}
+                <input
+                  type="number"
+                  step={label === "Points" ? 1 : "any"}
+                  required
+                  readOnly={kind === "tags"}
+                  value={draft.values[i]}
+                  onChange={(e) =>
+                    set({
+                      ...draft,
+                      values: draft.values.map((v, j) =>
+                        i === j ? e.target.value : v,
+                      ),
+                    })
+                  }
+                />
+              </label>
+            ))}
+            {kind !== "tags" && (
+              <>
+                <button className="primary" disabled={!position(draft)}>
+                  Validate & reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => choose(kind, draft.selection.index)}
+                >
+                  Revert
+                </button>
+              </>
+            )}
+          </form>
+        </>
+      )}
+    </fieldset>
+  );
+}

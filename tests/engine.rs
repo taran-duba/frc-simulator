@@ -577,3 +577,66 @@ fn zone_penalty_checks_oriented_robot_at_release() {
         assert_eq!(g.snapshot().score[1], expected);
     }
 }
+
+fn policy(role: Role) -> Bot {
+    Bot {
+        role,
+        speed_scale: 0.85,
+        reaction_ticks: 7,
+        steering_noise: 0.01,
+    }
+}
+#[test]
+fn policy_validation_and_synthetic_cycle() {
+    let mut s = range();
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    let mut g = Game::new(s.clone(), 12, None).unwrap();
+    run(&mut g, 1000, Input::default());
+    assert_eq!(g.snapshot().score, [3, 0]);
+    s.robots[0].bot.as_mut().unwrap().reaction_ticks = 0;
+    assert!(Game::new(s.clone(), 12, None).is_err());
+    let mut value = serde_json::to_value(&s).unwrap();
+    value["robots"][0]["bot"]["role"] = serde_json::json!("Unknown");
+    assert!(serde_json::from_value::<Season>(value).is_err());
+}
+#[test]
+fn hybrid_reacts_at_phase_boundary_even_during_reaction_delay() {
+    let mut s = range();
+    s.robots[0].bot = Some(policy(Role::Hybrid));
+    let mut other = s.robots[0].clone();
+    other.side = 1;
+    other.id = "guest".into();
+    other.start = [8., 3., 0.];
+    other.bot = None;
+    s.robots.push(other);
+    let mut first = phase("closed", 12, Active::None);
+    first.control = Control::Drive;
+    s.phases.insert(0, first);
+    let mut g = Game::new(s, 1, None).unwrap();
+    run(&mut g, 12, Input::default());
+    assert_eq!(g.snapshot().robots[0].controller, "Defend");
+    run(&mut g, 1, Input::default());
+    assert_eq!(g.snapshot().robots[0].controller, "Collect");
+}
+
+#[test]
+fn blocked_bot_backs_out_and_acquires_another_piece() {
+    let mut s = range();
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    s.blocks[0].center = [1.65, 2.5, 0.5];
+    s.blocks[0].size = [0.2, 5., 1.];
+    s.piece.spawns = vec![[1.95, 2.5, 0.091], [0.9, 0.75, 0.091]];
+    let mut g = Game::new(s, 42, None).unwrap();
+    let mut recovered = false;
+    for _ in 0..1000 {
+        g.step(Input::default());
+        recovered |= g.snapshot().robots[0].controller == "Recover";
+        assert!(g.conserved());
+    }
+    assert!(recovered);
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind == "Pickup" && e.piece == Some(1)));
+    assert!(!g.ledger.iter().any(|e| e.piece == Some(0)));
+}
