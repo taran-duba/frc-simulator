@@ -526,6 +526,20 @@ async fn command(state: State<'_, Shared>, op: String, data: Value) -> Result<Va
 }
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// Source citations open in the default browser. Only web links pass, since
+/// `open` would also launch local files and apps.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only web links can be opened".into());
+    }
+    // shortcut: macOS `open` only; add the Windows launcher with the Windows build.
+    std::process::Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
 #[tauri::command]
 fn cancel() {
     CANCEL.store(true, Ordering::Relaxed)
@@ -693,7 +707,7 @@ fn main() {
     builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh
+            command, frame, ingest, cancel, mesh, open_url
         ])
         .run(context)
         .unwrap()

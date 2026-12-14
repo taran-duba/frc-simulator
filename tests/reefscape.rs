@@ -264,7 +264,10 @@ fn paused_removal_debits_lowest_pooled_credit_and_restores_in_reverse_order() {
         placement: Some(a),
         ..Default::default()
     };
-    run(&mut g, 200, place);
+    // Release place once both slots are filled; holding it with the third piece
+    // would auto align the robot to the next open slot in the pooled trough.
+    run(&mut g, 140, place);
+    run(&mut g, 60, Input::default());
     let f = g.snapshot();
     assert_eq!(f.score, [11, 0]);
     assert_eq!(f.rules[0].counters["L1"], 2);

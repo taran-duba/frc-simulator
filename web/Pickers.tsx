@@ -1,19 +1,22 @@
 import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Glyph } from "./Glyph";
 import { parts, partById, type Part, type Spec, type System } from "./library";
 import { archetypes, deleteArchetype, presets, type Archetype, type Fitted } from "./robots";
 import { num, show, type UnitSystem } from "./units";
 
-/** The desktop shell has no external browser hook, so source links copy instead of navigating away. */
+/** Source links open in the default browser; where the shell can't, the link is copied instead. */
 function Source({ url, children }: { url: string; children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <a
       href={url}
-      title={"Copy " + url}
+      title={"Open " + url}
       onClick={(e) => {
         e.preventDefault();
-        void navigator.clipboard?.writeText(url).then(() => setCopied(true));
+        invoke("open_url", { url }).catch(
+          () => void navigator.clipboard?.writeText(url).then(() => setCopied(true)),
+        );
       }}
     >
       {children}

@@ -774,6 +774,9 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
+        let align = (self.human == Some(i))
+            .then(|| self.align(i, input))
+            .flatten();
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         let r = &self.season.robots[i];
@@ -846,6 +849,19 @@ impl Game {
                 }
                 return cmd;
             }
+        }
+        // Auto align is standard on any pick-and-place arm; see station::align.
+        if let (true, Some((travel, heading))) = (human, align) {
+            let b = &self.world.bodies[d.body];
+            let error = angle(heading - b.rotation().euler_angles().2);
+            let v = travel.cap_magnitude(p.speed / 2.) * 2. / p.speed;
+            d.mode = "Aligning".into();
+            return Input {
+                x: v.x,
+                y: v.y,
+                turn: (error * 4. / p.yaw_rate).clamp(-1., 1.),
+                ..input
+            };
         }
         if human
             && (!input.assist

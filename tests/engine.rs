@@ -276,6 +276,29 @@ fn placement_uses_time_and_single_slot() {
     assert_eq!(snap.pieces[1], Some([1.5, 2.5, 0.8]));
 }
 #[test]
+fn holding_place_auto_aligns_from_out_of_reach() {
+    let mut s = station_fixture(Task::Place);
+    s.robots[0].preload = 1;
+    // Facing away and 1.1 m off: out of reach and facing, but inside the align range.
+    s.robots[0].start = [0.6, 3.2, std::f32::consts::PI];
+    let cmd = Input {
+        place: true,
+        ..Default::default()
+    };
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 400, cmd);
+    assert_eq!(g.snapshot().score, [9, 0]);
+    // Without a held piece there is nothing to align for, so the robot stays put.
+    s.robots[0].preload = 0;
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, 100, cmd);
+    let pos = g.snapshot().robots[0].pose.pos;
+    assert!(
+        (pos[0] - 0.6).abs() < 0.02 && (pos[1] - 3.2).abs() < 0.02,
+        "{pos:?}"
+    );
+}
+#[test]
 fn climb_requires_physical_lift_and_reach() {
     let mut s = station_fixture(Task::Climb);
     let cmd = Input {

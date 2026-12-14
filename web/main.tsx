@@ -1306,9 +1306,9 @@ function App() {
                       : f.ready_stations == null
                         ? "Driver control starts in Drive."
                         : pilot.inventory.length
-                          ? "Face an open slot within reach. Hold " +
+                          ? "Drive near an open slot and hold " +
                             key("place") +
-                            " to place."
+                            ". Auto align lines the robot up."
                           : "Hold " + key("intake") + " to collect a piece."}
                 </p>
                 {(s.stations ?? [])

@@ -110,6 +110,109 @@ impl Game {
         Ok(())
     }
 
+    /// Whether the chassis pose puts the arm on the station: reach, height,
+    /// facing and, for a socket, the peg clearance of the tilted piece.
+    pub(super) fn posed(&self, i: usize, station: &Station) -> bool {
+        let Some(arm) = &self.season.robots[i].arm else {
+            return false;
+        };
+        let b = &self.world.bodies[self.drivers[i].body];
+        let yaw = b.rotation().euler_angles().2;
+        let delta = Vector::from(station.center) - b.translation();
+        delta.x.hypot(delta.y) <= arm.reach
+            && delta.z.abs() <= arm.height
+            && angle(delta.y.atan2(delta.x) - yaw).abs() <= station.tolerance
+            && (station.kind != Task::Place
+                || station.socket.as_ref().is_none_or(|socket| {
+                    let error = angle(yaw - socket.yaw - std::f32::consts::PI);
+                    let piece = self.season.piece_at(
+                        self.season
+                            .piece_index(station.piece_type.as_deref())
+                            .unwrap(),
+                    );
+                    let clearance = piece.tube.as_ref().unwrap().bore - socket.peg_radius;
+                    error.abs() <= station.tolerance
+                        && (socket.peg_radius == 0.
+                            || piece.height_radius() * socket.tilt.sin().abs() * error.sin().abs()
+                                < clearance)
+                }))
+    }
+
+    /// Auto align for a driver holding place: the field-frame travel and heading
+    /// that bring the arm onto the chosen slot, or the nearest open one it pools
+    /// with. None when the pose is already on a station, so a robot waiting for
+    /// a slot to clear or a handoff to finish is never moved.
+    pub(super) fn align(&self, i: usize, cmd: Input) -> Option<(Vector<f32>, f32)> {
+        let r = &self.season.robots[i];
+        let d = &self.drivers[i];
+        let arm = r.arm.as_ref()?;
+        let stations = self.season.stations.as_deref()?;
+        let held = self.balls[*d.inventory.front()?].kind;
+        if !cmd.place
+            || cmd.assist
+            || d.task.is_some()
+            || !r.can(Action::Place)
+            || self.transfer_remaining(d) > 0
+            || self.candidates(i, cmd).next().is_some()
+        {
+            return None;
+        }
+        let b = &self.world.bodies[d.body];
+        let pos = flat((*b.translation()).into());
+        let phase = &self.season.phases[self.phase].id;
+        let pooled = |j: usize, t: &Station| {
+            t.socket.is_none()
+                || cmd.placement.is_none_or(|k| {
+                    k == j
+                        || stations
+                            .get(k)
+                            .is_some_and(|a| a.group.is_some() && a.group == t.group)
+                })
+        };
+        let (_, t) = stations
+            .iter()
+            .enumerate()
+            .filter(|(j, t)| {
+                t.kind == Task::Place
+                    && t.side == r.side
+                    && t.phases.contains(phase)
+                    && pooled(*j, t)
+                    && self.season.piece_index(t.piece_type.as_deref()) == Some(held)
+                    && (t.center[2] - b.translation().z).abs() <= arm.height
+                    && (flat(t.center) - pos).norm() <= arm.reach + 1.
+                    && !self
+                        .balls
+                        .iter()
+                        .any(|b| matches!(b.life, Life::Placed(n, _) if n == *j))
+            })
+            .min_by(|(j, a), (k, c)| {
+                (Some(*j) != cmd.placement)
+                    .cmp(&(Some(*k) != cmd.placement))
+                    .then(
+                        (flat(a.center) - pos)
+                            .norm_squared()
+                            .total_cmp(&(flat(c.center) - pos).norm_squared()),
+                    )
+            })?;
+        if self.posed(i, t) {
+            return None;
+        }
+        let delta = flat(t.center) - pos;
+        Some(match &t.socket {
+            Some(socket) => (
+                delta
+                    + vector![socket.yaw.cos(), socket.yaw.sin(), 0.]
+                        * (arm.reach * 0.85).min(0.92),
+                socket.yaw + std::f32::consts::PI,
+            ),
+            None => (
+                delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                    * (delta.norm() - (r.profile.size[0] / 2. + 0.14).min(arm.reach * 0.85)),
+                delta.y.atan2(delta.x),
+            ),
+        })
+    }
+
     // The display and the actual operation use exactly the same reach, inventory,
     // pose, timing and capacity checks. No reservation is made by a preview.
     pub(super) fn candidates(
@@ -122,41 +225,16 @@ impl Game {
         let stations = self.season.stations.as_deref().unwrap_or_default();
         let phase = &self.season.phases[self.phase];
         let driver = &self.drivers[i];
-        let b = &self.world.bodies[driver.body];
         let eligible = move |station: &&Station| {
             let Some(arm) = &r.arm else { return false };
-            let delta = Vector::from(station.center) - b.translation();
-            let horizontal = delta.x.hypot(delta.y);
             station.side == side
                 && station.phases.contains(&phase.id)
-                && horizontal <= arm.reach
-                && delta.z.abs() <= arm.height
-                && angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2).abs()
-                    <= station.tolerance
+                && self.posed(i, station)
                 && match station.kind {
                     Task::Place => {
                         r.can(Action::Place)
-                            && station.socket.as_ref().is_none_or(|socket| {
-                                let error = angle(
-                                    b.rotation().euler_angles().2
-                                        - socket.yaw
-                                        - std::f32::consts::PI,
-                                );
-                                let piece = self.season.piece_at(
-                                    self.season
-                                        .piece_index(station.piece_type.as_deref())
-                                        .unwrap(),
-                                );
-                                let clearance =
-                                    piece.tube.as_ref().unwrap().bore - socket.peg_radius;
-                                error.abs() <= station.tolerance
-                                    && (socket.peg_radius == 0.
-                                        || piece.height_radius()
-                                            * socket.tilt.sin().abs()
-                                            * error.sin().abs()
-                                            < clearance)
-                                    && !obstructed(&self.season, &self.world, &self.balls, station)
-                            })
+                            && (station.socket.is_none()
+                                || !obstructed(&self.season, &self.world, &self.balls, station))
                             && self.transfer_remaining(driver) == 0
                             && cmd.place
                             && driver.inventory.front().is_some_and(|&id| {

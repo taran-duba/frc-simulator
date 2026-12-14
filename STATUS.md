@@ -1,5 +1,12 @@
 # Implementation handoff · December 14, 2026
 
+## Auto align and source links · December 14
+
+- Auto align for pick-and-place: a human driver holding place with a piece is driven and turned onto the chosen slot, or the nearest open slot it pools with, within arm reach + 1 m (`station::align` in src/sim/station.rs). It never moves a robot whose pose is already on a station (shared `posed()` check, also used by `candidates()`), so a robot waiting for a slot to clear or a handoff to finish stays put. Placement itself still goes through the unchanged reach, facing, peg and obstruction checks. Always on, no toggle. HUD mode reads "Aligning". Bots and replays are unaffected.
+- Source links open in the default browser through the `open_url` desktop command (http/https only, macOS `open`). If opening fails, such as in a plain browser dev build, the link is copied as before.
+- New test `holding_place_auto_aligns_from_out_of_reach`. The pooled-trough removal test now releases place once both slots are filled, because holding it with a third piece would now align to the next open slot. Its assertions are unchanged.
+- Results: cargo fmt, strict clippy, `cargo test --release --locked --workspace --features reference,reefscape` (42 engine, 9 reefscape, 19 reference, 5 desktop, 1 unit), npm test 24, npm run build and tests/cli.sh passed. Native walkthroughs and a hands-on gamepad check of auto align were not rerun.
+
 ## REEFSCAPE gameplay checkpoint · uncommitted, verified December 14
 
 Working tree on 7e96a45. See [HANDOFF.md](HANDOFF.md) for the change inventory and [REEFSCAPE study](docs/REEFSCAPE.md) for setup, controls and approximations. Evidence in [evidence/reef14.log](evidence/reef14.log). Not committed; `tests/kickoff.py` therefore not rerun.
