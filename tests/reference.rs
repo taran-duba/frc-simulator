@@ -468,3 +468,50 @@ fn cancelled_conversion_does_not_publish_an_incomplete_cache() {
     assert!(!out.exists());
     assert_eq!(temp.path().read_dir().unwrap().count(), 0);
 }
+
+#[test]
+fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
+    use frc_sim::rules::{Context, Effect, State, Trigger};
+    let (s, _) = open(Path::new("work/draft11")).unwrap();
+    let rules = s.rules.as_ref().unwrap();
+    // Section 6.5.3, Regional / District Events column. Exercise the imported
+    // predicates separately from the full physical match and dispatch tests.
+    for (entries, tower, score, opponent, expected) in [
+        (99, 49, 200, 201, vec![]),
+        (100, 49, 200, 201, vec!["energized"]),
+        (359, 50, 409, 409, vec!["energized", "traversal", "tie"]),
+        (360, 49, 409, 408, vec!["energized", "supercharged", "win"]),
+        (0, 50, 500, 499, vec!["traversal", "win"]),
+    ] {
+        let mut state = State::default();
+        state.counters.insert("tower".into(), tower);
+        let context = Context {
+            opponent_bottom: None,
+            opponent_station: None,
+            opponent_blocks: vec![],
+            piece_type: None,
+            phase: &s.phases.last().unwrap().id,
+            side: 0,
+            objective: None,
+            pos: None,
+            robot_side: None,
+            footprint: None,
+            held: 0,
+            active: true,
+            entries,
+            score,
+            opponent,
+            state: &state,
+        };
+        let actual: Vec<_> = rules
+            .iter()
+            .filter(|r| r.on == Trigger::Finish && r.when.test(&context))
+            .map(|r| {
+                let points = if r.id == "win" { 3 } else { 1 };
+                assert!(matches!(r.effects.as_slice(), [Effect::Rank(n)] if *n==points));
+                r.id.as_str()
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+}
