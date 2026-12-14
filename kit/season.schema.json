@@ -194,6 +194,21 @@
         {
           "additionalProperties": false,
           "properties": {
+            "OpponentTouching": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "OpponentTouching"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "Side": {
               "format": "uint",
               "minimum": 0,
@@ -1269,6 +1284,9 @@
     },
     "Trigger": {
       "enum": [
+        "RobotEnter",
+        "OpponentContact",
+        "OpponentInteraction",
         "PhaseStart",
         "PhaseEnd",
         "Pickup",

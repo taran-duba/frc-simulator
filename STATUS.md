@@ -95,3 +95,7 @@ Draft8 sustained run ended after eight identical matches. Render callbacks and e
 ## Checkpoints 2 and 5 · portable projects
 
 desktop/src/portable.rs adds versioned folder export and import, using fixed filenames and the shared package checker. Synthetic and installed projects round-trip. npm run build, cargo test --release -p desktop --features reference (3 tests), cargo clippy --release --workspace --all-targets --all-features -- -D warnings passed. Native folder picker not manually tested.
+
+## Checkpoint 4 · draft10
+
+Generic post-step RobotEnter, OpponentContact and OpponentInteraction triggers and OpponentTouching predicate. Reference package SHA-256 of season.json fbb71a5b7baa218f67f0e05ef53dac7745d96738587561fa06a5e9e97209ee8f. sh kit/reference.sh, cargo test --release --test engine (31 tests), cargo test --release --features reference --test reference contact (2), strict workspace Clippy and python3 tests/matches.py work/draft10 passed. G403 midplane and G420 structure proximity use actual collision geometry, with documented limitations on tape, bumper representation and contact interruptions. G420 off-ground credit pending.

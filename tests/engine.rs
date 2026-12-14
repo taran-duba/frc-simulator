@@ -786,3 +786,55 @@ fn disabled_equipment_blocks_inputs_and_conflicting_routes() {
     s.robots[0].equipment.as_mut().unwrap().intake_width = Some(1.5);
     assert!(s.validate().is_err());
 }
+
+#[test]
+fn zone_trigger_rearms_only_after_leaving() {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.rules=Some(serde_json::from_value(serde_json::json!([
+        {"id":"outside","on":"RobotEnter","source":"Exercise 1","when":{"Not":{"Overlaps":{"min":[0,0,0],"max":[2,5,4]}}},"effects":[{"OpponentAward":7}]}
+    ])).unwrap());
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    let drive = |x| Input {
+        x,
+        ..Default::default()
+    };
+    run(&mut g, 110, drive(1.));
+    assert_eq!(g.snapshot().score, [0, 7]);
+    run(&mut g, 200, drive(-1.));
+    assert_eq!(g.snapshot().score, [0, 7]);
+    run(&mut g, 160, drive(1.));
+    assert_eq!(g.snapshot().score, [0, 14]);
+}
+#[test]
+fn opponent_interaction_requires_matching_structure() {
+    let mut s = range();
+    s.piece.spawns.clear();
+    let mut guest = s.robots[0].clone();
+    guest.start = [3., 2.5, 0.];
+    guest.id = "visitor".into();
+    guest.side = 1;
+    s.robots.push(guest);
+    s.blocks[0].center = [3.6, 2.5, 0.3];
+    s.rules=Some(serde_json::from_value(serde_json::json!([
+        {"id":"direct","on":"OpponentContact","source":"Exercise 1","when":{"Side":0},"effects":[{"OpponentAward":3}]},
+        {"id":"protected","on":"OpponentInteraction","source":"Exercise 1","when":{"All":[{"Side":0},{"OpponentTouching":["rail"]}]},"effects":[{"OpponentAward":7}]}
+    ])).unwrap());
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        180,
+        Input {
+            x: 1.,
+            ..Default::default()
+        },
+    );
+    assert!(g.ledger.iter().any(|e| e.kind.starts_with("Rule direct")));
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind.starts_with("Rule protected")));
+    assert!(g.ledger.iter().all(|e| e.robot == Some(0) && e.side == 1));
+    s.blocks.clear();
+    assert!(s.validate().is_err());
+}

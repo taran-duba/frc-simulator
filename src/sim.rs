@@ -153,6 +153,7 @@ pub struct Game {
     entries: [u32; 2],
     count: [u32; 2],
     deactivated: [Option<u32>; 2],
+    observed: std::collections::BTreeMap<(usize, usize, Option<usize>), u32>,
     phase: usize,
     end: u32,
 }
@@ -250,6 +251,7 @@ impl Game {
             entries: [0; 2],
             count: [0; 2],
             deactivated: [None; 2],
+            observed: Default::default(),
             phase: 0,
         })
     }
@@ -327,6 +329,17 @@ impl Game {
         piece: Option<usize>,
         objective: Option<usize>,
     ) {
+        self.dispatch_event(on, side, robot, piece, objective, None);
+    }
+    fn dispatch_event(
+        &mut self,
+        on: Trigger,
+        side: usize,
+        robot: Option<usize>,
+        piece: Option<usize>,
+        objective: Option<usize>,
+        opponent: Option<(usize, &Contacts)>,
+    ) {
         let Some(ref rules) = self.season.rules else {
             return;
         };
@@ -343,6 +356,15 @@ impl Game {
                 driver.map(|d| *self.world.bodies[d.body].position())
             };
             let ctx = Context {
+                opponent_blocks: opponent
+                    .into_iter()
+                    .flat_map(|(_, contacts)| {
+                        contacts
+                            .blocks
+                            .iter()
+                            .map(|&k| self.season.blocks[k].id.as_str())
+                    })
+                    .collect(),
                 piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
                 side,
                 phase: &self.season.phases[self.phase].id,
@@ -368,13 +390,30 @@ impl Game {
             if !rule.when.test(&ctx) {
                 continue;
             }
+            // Rising edge per rule, actor and counterpart. A false tick rearms the rule.
+            if matches!(
+                on,
+                Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+            ) {
+                let key = (index, robot.unwrap(), opponent.map(|(i, _)| i));
+                if self
+                    .observed
+                    .insert(key, self.tick)
+                    .is_some_and(|t| self.tick - t <= 1)
+                {
+                    continue;
+                }
+            }
             let id = rule.id.clone();
             for e in rule.effects.clone() {
                 if self.ledger.len() >= 100000 {
                     self.fault = Some("Event limit reached. Discard this run.".into());
                     return;
                 }
-                let label = format!("Rule {id} {e:?}");
+                let mut label = format!("Rule {id} {e:?}");
+                if let Some((other, _)) = opponent {
+                    label.push_str(&format!(" vs {}", self.season.robots[other].id));
+                }
                 let state = &mut self.rules[side];
                 let mut recipient = side;
                 let points = match e {
@@ -398,6 +437,66 @@ impl Game {
                     }
                 };
                 self.log(label, robot, piece, recipient, points)
+            }
+        }
+    }
+    fn observe_robots(&mut self) {
+        let Some(rules) = &self.season.rules else {
+            return;
+        };
+        let enter = rules.iter().any(|r| r.on == Trigger::RobotEnter);
+        let contact = rules.iter().any(|r| {
+            matches!(
+                r.on,
+                Trigger::OpponentContact | Trigger::OpponentInteraction
+            )
+        });
+        if !enter && !contact {
+            return;
+        }
+        let contacts: Vec<_> = if contact {
+            self.drivers
+                .iter()
+                .map(|d| self.world.contacts(d.body))
+                .collect()
+        } else {
+            vec![]
+        };
+        for i in 0..self.drivers.len() {
+            let side = self.season.robots[i].side;
+            if enter {
+                self.dispatch(Trigger::RobotEnter, side, Some(i), None, None);
+            }
+            for (j, other) in contacts.iter().enumerate() {
+                if self.season.robots[j].side == side {
+                    continue;
+                }
+                let direct = contacts[i].robots.contains(&self.drivers[j].body);
+                if direct {
+                    self.dispatch_event(
+                        Trigger::OpponentContact,
+                        side,
+                        Some(i),
+                        None,
+                        None,
+                        Some((j, other)),
+                    );
+                }
+                if direct
+                    || contacts[i]
+                        .pieces
+                        .iter()
+                        .any(|piece| other.pieces.contains(piece))
+                {
+                    self.dispatch_event(
+                        Trigger::OpponentInteraction,
+                        side,
+                        Some(i),
+                        None,
+                        None,
+                        Some((j, other)),
+                    );
+                }
             }
         }
     }
@@ -1056,6 +1155,7 @@ impl Game {
         }
         self.world.step();
         self.tick += 1;
+        self.observe_robots();
         let active = self.active();
         for i in 0..self.balls.len() {
             let ball = &mut self.balls[i];

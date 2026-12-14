@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Trigger {
+    RobotEnter,
+    OpponentContact,
+    OpponentInteraction,
     PhaseStart,
     PhaseEnd,
     Pickup,
@@ -29,6 +32,7 @@ pub enum Condition {
     Phase(String),
     Objective(String),
     PieceType(String),
+    OpponentTouching(Vec<String>),
     Side(usize),
     RobotSide(usize),
     Overlaps { min: V, max: V },
@@ -66,6 +70,7 @@ pub struct State {
     pub ranking: u32,
 }
 pub struct Context<'a> {
+    pub opponent_blocks: Vec<&'a str>,
     pub piece_type: Option<&'a str>,
     pub phase: &'a str,
     pub side: usize,
@@ -81,10 +86,16 @@ pub struct Context<'a> {
     pub state: &'a State,
 }
 impl Condition {
-    fn validate(&self, s: &Season, depth: usize, left: &mut usize) -> Result<()> {
+    fn validate(&self, s: &Season, depth: usize, left: &mut usize, on: Trigger) -> Result<()> {
         ensure!(depth <= 8 && *left > 0, "E_LIMIT predicate");
         *left -= 1;
         match self {
+            Self::OpponentTouching(blocks) => ensure!(
+                matches!(on, Trigger::OpponentContact | Trigger::OpponentInteraction)
+                    && (1..=64).contains(&blocks.len())
+                    && blocks.iter().all(|id| s.blocks.iter().any(|b| b.id == *id)),
+                "E_CONTACT /rules opponent blocks"
+            ),
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
             Self::PieceType(id) => ensure!(s.piece_index(Some(id)).is_some(), "E_PIECE {id}"),
             Self::Objective(id) => {
@@ -103,10 +114,10 @@ impl Condition {
             Self::All(cs) | Self::Any(cs) => {
                 ensure!(!cs.is_empty(), "E_EMPTY");
                 for c in cs {
-                    c.validate(s, depth + 1, left)?
+                    c.validate(s, depth + 1, left, on)?
                 }
             }
-            Self::Not(c) => c.validate(s, depth + 1, left)?,
+            Self::Not(c) => c.validate(s, depth + 1, left, on)?,
             _ => {}
         }
         Ok(())
@@ -118,6 +129,9 @@ impl Condition {
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
             Self::Phase(p) => p == c.phase,
+            Self::OpponentTouching(blocks) => blocks
+                .iter()
+                .any(|id| c.opponent_blocks.contains(&id.as_str())),
             Self::PieceType(id) => Some(id.as_str()) == c.piece_type,
             Self::Objective(id) => Some(id.as_str()) == c.objective,
             Self::Side(i) => *i == c.side,
@@ -163,7 +177,7 @@ pub fn validate(s: &Season) -> Result<()> {
                     )),
             "E_RULE /rules/{i} id or source"
         );
-        r.when.validate(s, 0, &mut 64)?;
+        r.when.validate(s, 0, &mut 64, r.on)?;
         ensure!(
             (1..=8).contains(&r.effects.len()),
             "E_LIMIT /rules/{i}/effects"

@@ -12,7 +12,39 @@ pub struct Physics {
     multi: MultibodyJointSet,
     ccd: CCDSolver,
 }
+#[derive(Default)]
+pub(crate) struct Contacts {
+    pub robots: Vec<RigidBodyHandle>,
+    pub pieces: Vec<RigidBodyHandle>,
+    pub blocks: Vec<usize>,
+}
 impl Physics {
+    pub(crate) fn contacts(&self, id: RigidBodyHandle) -> Contacts {
+        let mut result = Contacts::default();
+        let own = self.bodies[id].colliders()[0];
+        for pair in self
+            .narrow
+            .contact_pairs_with(own)
+            .filter(|p| p.has_any_active_contact)
+        {
+            let other = &self.colliders[if pair.collider1 == own {
+                pair.collider2
+            } else {
+                pair.collider1
+            }];
+            if let Some(body) = other.parent() {
+                if other.shape().as_ball().is_some() {
+                    result.pieces.push(body)
+                } else {
+                    result.robots.push(body)
+                }
+            } else if other.user_data > 0 {
+                result.blocks.push(other.user_data as usize - 1);
+            }
+        }
+        result
+    }
+
     pub fn field(s: &Season) -> Self {
         let mut world = Self::default();
         let [l, w] = s.field;
@@ -23,18 +55,19 @@ impl Physics {
             ([l / 2., -0.05, 0.3], [l, 0.1, 0.6]),
             ([l / 2., w + 0.05, 0.3], [l, 0.1, 0.6]),
         ] {
-            world.block(center, size, 0.)
+            world.block(center, size, 0., 0)
         }
-        for b in &s.blocks {
-            world.block(b.center, b.size, b.pitch)
+        for (index, b) in s.blocks.iter().enumerate() {
+            world.block(b.center, b.size, b.pitch, index as u128 + 1)
         }
         world
     }
-    fn block(&mut self, center: V, [x, y, z]: V, pitch: f32) {
+    fn block(&mut self, center: V, [x, y, z]: V, pitch: f32, label: u128) {
         self.colliders.insert(
             ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
                 .translation(center.into())
                 .rotation(vector![0., pitch, 0.])
+                .user_data(label)
                 .friction(0.5),
         );
     }

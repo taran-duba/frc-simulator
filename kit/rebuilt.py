@@ -1,4 +1,4 @@
-"""Generate the limited FUEL-only exercise from a local verified FIRST assembly."""
+"""Build the reference draft from a local verified FIRST assembly."""
 from pathlib import Path
 import json, hashlib, math, argparse
 parser=argparse.ArgumentParser()
@@ -6,6 +6,7 @@ parser.add_argument('--draft4',action='store_true',help='Reproduce the frozen pr
 parser.add_argument('--draft5',action='store_true',help='Reproduce chute-only regression')
 parser.add_argument('--draft8',action='store_true',help='Reproduce original assessment policies')
 parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-assessment regression')
+parser.add_argument('--draft9',action='store_true',help='Reproduce original bot policies before contact rules')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -172,5 +173,19 @@ if s['revision']=='draft8' and not options.draft8:
     s['revision']='draft9'
     for i,r in enumerate(s['robots']):
         r['bot']=dict(role='Hybrid' if i%3==1 else 'Scorer',speed_scale=.92,reaction_ticks=5,steering_noise=.012)
-out={'draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if s['revision']=='draft9' and not options.draft9:
+    s['revision']='draft10'
+    s['coverage'].extend([
+        dict(source='G403',status='Approximate',required=True,impact='One major per full chassis crossing of the AUTO midplane, plus each direct opponent contact while over. Review tape width, contact chatter and bumper envelope.'),
+        dict(source='G420',status='Approximate',required=True,impact='Major for endgame opponent interaction while the other chassis touches tower geometry. Includes shared piece contact. Review virtual attachment contact and award or correct off-ground level credit manually.')])
+    for side in range(2):
+        home=dict(min=[0 if side==0 else L/2,0,0],max=[L/2 if side==0 else L,W,10])
+        crossed=dict(All=[dict(Phase='auto'),dict(Side=side),dict(Not=dict(Overlaps=home))])
+        for name,trigger in [('crossing','RobotEnter'),('interference','OpponentContact')]:
+            s['rules'].append(dict(id=f'{name}{side}',source='G403',on=trigger,when=crossed,effects=[dict(OpponentAward=15)]))
+        structures=[b['id'] for b in s['blocks'] if b['id'].startswith('tower') and b.get('side')==1-side]
+        s['rules'].append(dict(id=f'protection{side}',source='G420',on='OpponentInteraction',
+            when=dict(All=[dict(Phase='endgame'),dict(Side=side),dict(OpponentTouching=structures)]),
+            effects=[dict(OpponentAward=15)]))
+out={'draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

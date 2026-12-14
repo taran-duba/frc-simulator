@@ -308,3 +308,85 @@ fn assessed_match_recycles_and_ranks() {
     assert_eq!(snap.rules[0].ranking, 3);
     assert_eq!(snap.rules[1].ranking, 0);
 }
+
+#[test]
+fn auto_full_crossing_and_contact_major_for_each_alliance() {
+    use frc_sim::model::{Action, Waypoint};
+    let (base, _) = open(Path::new("work/draft10")).unwrap();
+    for side in 0..2 {
+        let mut s = base.clone();
+        s.sources = None;
+        s.piece.spawns.clear();
+        let x = s.field[0] / 2.;
+        let sign = if side == 0 { 1. } else { -1. };
+        s.robots = vec![
+            base.robots[side * 3].clone(),
+            base.robots[(1 - side) * 3].clone(),
+        ];
+        for r in &mut s.robots {
+            r.preload = 0;
+            r.arm = None;
+        }
+        s.robots[0].start = [x - sign, 3., 0.];
+        s.robots[1].start = [x + sign * 1.7, 3., 0.];
+        s.robots[0].route.push(Waypoint {
+            x: x + sign * 1.7,
+            y: 3.,
+            heading: 0.,
+            speed: 1.,
+            wait: 0,
+            action: Action::Idle,
+        });
+        let mut g = Game::new(s, 42, Some(1)).unwrap();
+        for _ in 0..500 {
+            g.step(Input::default());
+            if g.ledger
+                .iter()
+                .any(|e| e.kind.starts_with("Rule interference"))
+            {
+                break;
+            }
+            if (g.snapshot().robots[0].pose.pos[0] - x) * sign < 0.35 {
+                assert_eq!(g.snapshot().score, [0, 0]);
+            }
+        }
+        assert_eq!(g.snapshot().score[1 - side], 30);
+        assert_eq!(g.snapshot().score[side], 0);
+        assert_eq!(g.ledger.len(), 2);
+        assert!(g.ledger[0].kind.starts_with("Rule crossing"));
+        assert!(g.ledger[1].kind.starts_with("Rule interference"));
+    }
+}
+
+#[test]
+fn contact_at_a_physical_structure_is_phase_specific() {
+    let (mut s, _) = open(Path::new("work/draft10")).unwrap();
+    s.sources = None;
+    s.piece.spawns.clear();
+    s.robots = vec![s.robots[0].clone(), s.robots[3].clone()];
+    for r in &mut s.robots {
+        r.preload = 0;
+        r.arm = None;
+    }
+    s.robots[0].start = [1.65, 3.5, 0.];
+    s.robots[1].start = [2.65, 3.5, 0.];
+    for phase in ["transition", "endgame"] {
+        let mut g = Game::new(s.clone(), 42, Some(1)).unwrap();
+        g.practice(Some(phase)).unwrap();
+        for _ in 0..250 {
+            g.step(Input {
+                x: -1.,
+                ..Default::default()
+            });
+            if !g.ledger.is_empty() {
+                break;
+            }
+        }
+        if phase == "transition" {
+            assert!(g.ledger.is_empty());
+        } else {
+            assert_eq!(g.snapshot().score, [15, 0]);
+            assert!(g.ledger[0].kind.starts_with("Rule protection1"));
+        }
+    }
+}
