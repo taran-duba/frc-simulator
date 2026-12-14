@@ -41,11 +41,51 @@
     await wait("initial field", () => one("canvas"));
     const initial = await invoke("info");
     check(initial.tags.tags.length === 32, "tag count");
-    await click("Season");
+    await click("Learn the simulator");
+    await wait("lesson", () => one('[data-testid="lesson"]'));
+    await click("Test a robot");
+    await wait("comparison", () => one('[aria-label="Variant value"]:enabled'));
+    const variant = one('[aria-label="Variant value"]');
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(variant, "2");
+    variant.dispatchEvent(new Event("input", { bubbles: true }));
+    await click("Run and save both");
+    await wait("saved", () => one('[data-testid="comparison"]'));
+    await click("Return to project");
+    await wait("restored", async () => !(await invoke("info")).lesson);
+    check(
+      JSON.stringify(initial.project) ===
+        JSON.stringify((await invoke("info")).project),
+      "restore",
+    );
+    await click("Test a robot");
+    await wait("reopen comparison", () => one('[data-testid="comparison"]'));
+    await report("range lesson, two runs saved and reopened, restored project");
+    await click("Seasons");
     check(
       document.querySelectorAll("aside article").length ===
         initial.validation.coverage.length,
       "coverage rows",
+    );
+    await click("Check definition without applying");
+    await wait("preview", () =>
+      document.body.innerText.includes("Preview · CAD aligned"),
+    );
+    const bad = structuredClone(initial.project.season);
+    bad.cad_offset[0] += 0.1;
+    const preview = await invoke("preview_registration", bad);
+    check(
+      preview.registration.state === "failed" && !preview.playable,
+      "invalid preview",
+    );
+    check(
+      (await invoke("info")).validation.registration.state === "aligned",
+      "unchanged alignment",
+    );
+    await report(
+      "32 tags aligned, rejected 100 mm preview, active project unchanged",
     );
     await click("Export validation report…");
     await wait("validation export", () =>
@@ -66,7 +106,7 @@
       );
       await sleep(80);
       one("input[name=mass]").value = String(53 + i);
-      configured = await apply("Apply & reset");
+      configured = await apply("Apply changes and restart");
       check(
         configured.project.season.robots[i].profile.mass === 53 + i,
         "mass edit " + i,
@@ -114,7 +154,7 @@
       await wait("message cleared", () => !one(".alert"));
     }
     await saveFile("Export…");
-    await click("Overview");
+    await click("Projects");
     await saveFile("Save a copy…");
     await saveFile("Export portable folder…");
     for (const label of ["Open project file…", "Open project folder…"]) {
@@ -135,7 +175,7 @@
       "route import",
     );
     await report("route file restored");
-    await click("Overview");
+    await click("Projects");
     await apply("Open project file…");
     await click("Save project");
     await wait("project written", async () => (await invoke("info")).hasSave);
@@ -169,7 +209,7 @@
       one(".alert")?.textContent.includes("Results exported"),
     );
     await report("results written");
-    await click("Overview");
+    await click("Projects");
     one('aside input[name="name"]').value = "walkthrough";
     await click("Save current setup");
     await wait("named project", () => button("Replace"));
@@ -198,6 +238,10 @@
         .querySelector("input");
       const ready = () =>
         one("canvas") && (!three || one("canvas").dataset.rendered === "true");
+      if (!toggle.checked) {
+        toggle.click();
+        await sleep(250);
+      }
       await wait("initial overlay", ready);
       await report("reading " + (three ? "3D" : "2D") + " buffer");
       const before = one("canvas").toDataURL();

@@ -1118,3 +1118,52 @@ fn route_rotates_before_firing_and_rejects_unknown_actions() {
     assert_eq!(game.snapshot().robots[0].auto.missed, 0);
     assert!(game.snapshot().robots[0].auto.completed.is_some());
 }
+
+#[test]
+fn rules_require_matching_trigger_context() {
+    for (on, when) in [
+        ("PhaseStart", serde_json::json!({"Not":{"HeldAtLeast":1}})),
+        ("Release", serde_json::json!({"Objective":"basket"})),
+        ("Climb", serde_json::json!({"PieceType":"ball"})),
+        ("Pickup", serde_json::json!("Credited")),
+        ("Placement", serde_json::json!({"Objective":"basket"})),
+    ] {
+        let mut s = range();
+        s.rules=Some(serde_json::from_value(serde_json::json!([{"id":"invalid","source":"Exercise 1","on":on,"when":when,"effects":[{"Award":1}]}])).unwrap());
+        assert!(s.validate().is_err(), "{on}");
+    }
+}
+#[test]
+fn entries_have_distinct_activation_eligibility_and_attribution() {
+    let mut s = range();
+    s.piece.spawns = vec![[7., 2.5, 1.1]];
+    s.targets[0].sensor_ticks = Some(40);
+    let mut duplicate = s.targets[0].clone();
+    duplicate.id = "second".into();
+    duplicate.points = 99;
+    s.targets.push(duplicate);
+    s.rules=Some(serde_json::from_value(serde_json::json!([
+        {"id":"credited","source":"Exercise 1","on":"Entry","when":"Credited","effects":[{"Award":1}]},
+        {"id":"active","source":"Exercise 1","on":"Entry","when":"Active","effects":[{"Award":2}]},
+        {"id":"unknown","source":"Exercise 1","on":"Entry","when":{"Not":{"RobotSide":1}},"effects":[{"Award":100}]}
+    ])).unwrap());
+    for (active, grace, score) in [
+        (Active::None, 0, 0),
+        (Active::None, 100, 4),
+        (Active::Both, 0, 6),
+    ] {
+        s.phases = vec![phase("start", 20, Active::Both), phase("next", 100, active)];
+        s.targets[0].grace_ticks = Some(grace);
+        let mut g = Game::new(s.clone(), 1, Some(0)).unwrap();
+        run(&mut g, 110, Input::default());
+        assert_eq!(g.snapshot().score, [score, 0]);
+        assert_eq!(
+            g.ledger
+                .iter()
+                .filter(|e| e.kind.starts_with("Entry "))
+                .count(),
+            1
+        );
+        assert!(g.ledger.iter().any(|e| e.kind == "Entry basket"));
+    }
+}

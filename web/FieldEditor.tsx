@@ -24,7 +24,14 @@ export function FieldEditor({
   locked: boolean;
 }) {
   const kind = draft?.selection.kind;
+  const dirty =
+    draft &&
+    fields(s, tags, draft.selection)?.[1].some(
+      (v, i) => String(v) !== draft.values[i],
+    );
+  const discard = () => !dirty || confirm("Discard pending field edits?");
   const choose = (kind: Group, index = 0) => {
+    if (!discard()) return;
     const selection = { kind, index },
       data = fields(s, tags, selection);
     set(data ? { selection, values: data[1].map(String) } : undefined);
@@ -38,7 +45,9 @@ export function FieldEditor({
         <select
           value={kind ?? ""}
           onChange={(e) =>
-            e.target.value ? choose(e.target.value as Group) : set()
+            e.target.value
+              ? choose(e.target.value as Group)
+              : discard() && set()
           }
         >
           <option value="">Off</option>

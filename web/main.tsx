@@ -1,6 +1,10 @@
+import { Experiment } from "./Experiment";
+import { Lesson, progressKey } from "./Lesson";
+import { Registration } from "./Registration";
+import { metrics, fmt } from "./metrics";
 import { ProjectShelf } from "./ProjectShelf";
 import { FieldEditor } from "./FieldEditor";
-import { pieces, position, type Edit } from "./fieldEdit";
+import { pieces, position, revise, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,19 +23,29 @@ import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
-const tabs = ["Overview", "Season", "Robots", "Autos", "Simulator", "Results"];
+const labels: Record<string, string> = {
+  Home: "Home",
+  Overview: "Projects",
+  Season: "Seasons",
+  Robots: "Robots",
+  Autos: "Autos",
+  Simulator: "Simulate",
+  Results: "Results",
+  Test: "Test a robot",
+};
+const tabs = Object.keys(labels);
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 function App() {
   const [info, setInfo] = useState<Info>(),
     [frame, setFrame] = useState<Frame>(),
     [error, fail] = useState(""),
     [busy, setBusy] = useState(false);
-  const [page, go] = useState("Simulator"),
+  const [page, go] = useState("Home"),
     [slot, select] = useState(0),
     [camera, setCamera] = useState("orbit"),
     [three, setThree] = useState(false),
     [reset, home] = useState(0);
-  const [tags, tag] = useState(true),
+  const [tags, tag] = useState(false),
     [blocks, block] = useState(true),
     [zones, zone] = useState(true),
     [cad, mesh] = useState(false);
@@ -42,6 +56,17 @@ function App() {
   const [delta, points] = useState(1),
     [reason, note] = useState(""),
     [side, team] = useState(0);
+  const [notice, notify] = useState(""),
+    [progress, step] = useState(
+      () => Number(localStorage.getItem(progressKey)) || 0,
+    ),
+    [compared, comparedOnce] = useState(false),
+    [didReset, markReset] = useState(false);
+  const dirty = useRef(false);
+  function advance(n: number) {
+    step(n);
+    localStorage.setItem(progressKey, String(n));
+  }
   const epoch = useRef(0);
   const [padStatus, showPad] = useState("");
   const readout = useRef<HTMLParagraphElement>(null);
@@ -65,9 +90,16 @@ function App() {
       void op("supply", { epoch: info.epoch, index, mode: "Dump" });
   };
   function report(e: unknown) {
+    if (/cancelled/i.test(String(e))) {
+      fail("");
+      notify("Cancelled. No changes applied.");
+      return;
+    }
+    notify("");
     fail(String(e));
   }
   function init(v: Info, preferred?: number) {
+    dirty.current = false;
     setDraft(undefined);
     epoch.current = v.epoch;
     setInfo(v);
@@ -90,10 +122,12 @@ function App() {
   async function op(name: string, data: unknown = null) {
     try {
       fail("");
+      notify("");
       const v = await call<Info>(name, data);
+      if (name === "reset") markReset(true);
       if (["create_named", "replace_named", "delete_named"].includes(name)) {
         setInfo(v);
-        fail(
+        notify(
           name === "delete_named" ? "Project deleted" : "Project saved locally",
         );
       } else if (name === "aim") {
@@ -106,11 +140,11 @@ function App() {
         );
       if (name === "save") {
         setInfo(await call<Info>("info"));
-        fail("Project saved locally");
+        notify("Project saved locally");
       }
-      if (name === "export") fail("Results exported");
-      if (name === "export_validation") fail("Validation report exported");
-      if (name.startsWith("write_")) fail("Saved locally");
+      if (name === "export") notify("Results exported");
+      if (name === "export_validation") notify("Validation report exported");
+      if (name.startsWith("write_")) notify("Saved locally");
     } catch (e) {
       report(e);
     }
@@ -121,6 +155,7 @@ function App() {
         init(v);
         if (v.startupImport) await ingest(false, true);
         if (v.benchmark) {
+          go("Simulator");
           probe.begin();
           await call("run");
         }
@@ -137,6 +172,7 @@ function App() {
         e.altKey ||
         e.metaKey ||
         e.ctrlKey ||
+        (e.target instanceof HTMLButtonElement && e.code === "Space") ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
@@ -196,11 +232,13 @@ function App() {
         movement: movement.current,
       };
       try {
+        const start = performance.now();
         const v = await invoke<Frame>("frame", {
           epoch: epoch.current,
           input,
           sample: probe.drain(),
         });
+        if (v.benchmarkView != null) probe.latency(performance.now() - start);
         if (
           alive &&
           v.benchmarkView != null &&
@@ -209,6 +247,8 @@ function App() {
         ) {
           init(await call<Info>("info"));
           setThree(v.benchmarkView);
+          mesh(v.benchmarkView);
+          go("Simulator");
           probe.begin();
         }
         if (alive && v.epoch === epoch.current)
@@ -239,7 +279,7 @@ function App() {
   }, []);
   useEffect(() => {
     let current = true;
-    if (page === "Results")
+    if (page === "Results" || info?.lesson)
       call<Entry[]>("events")
         .then((v) => {
           if (current) log(v);
@@ -257,6 +297,62 @@ function App() {
     r = s.robots[slot],
     body = f.robots[slot],
     locked = frame.running || busy;
+  async function runMatch() {
+    if (
+      f.tick &&
+      !confirm(
+        "Restart from the applied setup with all bots? This clears the current run.",
+      )
+    )
+      return;
+    try {
+      await call("pause");
+      const next = await call<Info>("apply", {
+        ...p,
+        sandbox: false,
+        practice_phase: null,
+        human: null,
+      });
+      init(next);
+      go("Simulator");
+      await call("run");
+    } catch (e) {
+      report(e);
+    }
+  }
+  async function startLesson(current = false, restart = false) {
+    try {
+      const next = await call<Info>("lesson", current);
+      init(next);
+      if (restart) advance(0);
+      comparedOnce(false);
+      markReset(false);
+      go("Simulator");
+    } catch (e) {
+      report(e);
+    }
+  }
+  function navigate(t: string) {
+    if (page === t) return;
+    if (dirty.current && !confirm("Discard unapplied robot edits?")) return;
+    if (
+      t === "Test" &&
+      (pretty(route) !== pretty(r.route) ||
+        raw !== pretty(s) ||
+        (draft &&
+          draft.selection.kind !== "tags" &&
+          position(draft) &&
+          pretty(revise(s, draft)) !== pretty(s)))
+    ) {
+      report(
+        "Apply or revert pending field, definition and route edits before testing.",
+      );
+      return;
+    }
+    dirty.current = false;
+    go(t);
+    if (t === "Autos") setThree(false);
+  }
   function apply(changes: Partial<Project>) {
     void op("apply", { ...p, ...changes });
   }
@@ -275,11 +371,18 @@ function App() {
       const name = await invoke<string>("ingest", { folder, startup });
       await op("open", name);
     } catch (e) {
-      report(e);
+      report(
+        String(e).includes("Cancelled")
+          ? "Import cancelled. Your setup is unchanged."
+          : String(e) +
+              " Check the source files, layout variant and revision in Seasons.",
+      );
     } finally {
       setBusy(false);
     }
   }
+  const pendingCad =
+    raw === pretty(s) && draft?.selection.kind === "cad" ? draft : undefined;
   const fieldEdit =
     page === "Season" && !locked && raw === pretty(s) ? draft : undefined;
   const view = {
@@ -323,8 +426,15 @@ function App() {
   };
   const robotSelect = (
     <select
+      aria-label="Inspected robot"
       value={slot}
       onChange={(e) => {
+        if (
+          (dirty.current || pretty(route) !== pretty(r.route)) &&
+          !confirm("Discard unapplied edits for this robot?")
+        )
+          return;
+        dirty.current = false;
         const i = +e.target.value;
         select(i);
         e.target.blur();
@@ -341,49 +451,88 @@ function App() {
   return (
     <main>
       <nav>
-        <h2>◩ Fieldlab</h2>
-        <small>FRC SIMULATOR</small>
+        <h2>Fieldlab</h2>
         {tabs.map((t) => (
           <button
             key={t}
+            data-testid={"nav-" + t}
+            aria-current={page === t ? "page" : undefined}
             className={page === t ? "on" : ""}
-            onClick={() => {
-              go(t);
-              if (t === "Autos") setThree(false);
-            }}
+            onClick={() => navigate(t)}
           >
-            {t}
+            {labels[t]}
           </button>
         ))}
-        <footer>
-          LOCAL DRAFT
-          <br />
-          {s.id} / {s.revision}
-        </footer>
+        <div className="grow" />
+        <button
+          disabled={locked && !info.lesson}
+          onClick={() =>
+            info.lesson
+              ? void op("end_lesson").then(() => go("Home"))
+              : navigate("Home")
+          }
+        >
+          {info.lesson ? "Exit lesson" : "Help / Learn"}
+        </button>
       </nav>
       <section>
         <header>
-          <h1>{page}</h1>
+          <h1>
+            {s.id} / {s.revision}
+          </h1>
           {info.benchmark && <b>Benchmark</b>}
           <span className="badge">
-            {p.package ? "Imported draft" : "Synthetic exercise"}
+            {p.package ? "Imported draft" : "Synthetic exercise"} ·{" "}
+            {info.validation.review_status ?? "Review required"}
           </span>
           <div className="grow" />
-          <button disabled={busy} onClick={() => op("save")}>
+          <button disabled={busy || info.lesson} onClick={() => op("save")}>
             Save project
           </button>
         </header>
+        {notice && (
+          <div
+            className="alert success"
+            role="status"
+            onClick={() => notify("")}
+          >
+            {notice} ×
+          </div>
+        )}
         {f.fault && <div className="alert">{f.fault}</div>}
         {error && (
-          <div className="alert" onClick={() => fail("")}>
+          <div className="alert" role="alert" onClick={() => fail("")}>
             {error} ×
           </div>
+        )}
+        <div className="row">
+          <strong>
+            {f.done ? "Complete" : frame.running ? "Running" : "Paused"} ·{" "}
+            {p.sandbox
+              ? "Sandbox"
+              : s.robots.length === 6
+                ? "Match"
+                : "Practice"}
+          </strong>{" "}
+          · Inspecting {r.id} ·{" "}
+          {p.human === null ? "All bots" : "Driving " + s.robots[p.human].id}
+          <div className="grow" />
+          {s.targets.length > 0 &&
+            "Active goals · " +
+              (["Blue", "Red"].filter((_, i) => f.active[i]).join(" + ") ||
+                "none")}
+        </div>
+        {(raw !== pretty(s) || pretty(route) !== pretty(r.route)) && (
+          <p className="review">
+            Unapplied {raw !== pretty(s) ? "definition" : "route"} edits. Apply
+            or discard them before restarting or saving.
+          </p>
         )}
         <div className="score">
           <b>BLUE {f.score[0]}</b>
           <div>
             {p.sandbox
-              ? "SANDBOX · " + s.phases[f.phase].id.toUpperCase()
+              ? s.phases[f.phase].id.toUpperCase()
               : f.done
                 ? "FINAL"
                 : s.phases[f.phase].id.toUpperCase()}{" "}
@@ -444,7 +593,7 @@ function App() {
               checked={blocks}
               onChange={() => block(!blocks)}
             />
-            Colliders
+            Structures
           </label>
           <label>
             <input
@@ -545,7 +694,96 @@ function App() {
           {key("place")} place · Hold {key("assist")} for positioning assist
         </p>
       </section>
-      <aside>
+      <aside key={page} className={page === "Test" ? "wide" : ""}>
+        {info.lesson && (
+          <Lesson
+            step={progress}
+            advance={advance}
+            f={f}
+            p={p}
+            events={events}
+            compared={compared}
+            reset={didReset}
+            page={page}
+            match={runMatch}
+            exit={() => void op("end_lesson").then(() => go("Home"))}
+          />
+        )}
+        {page === "Home" && (
+          <>
+            <h2>What do you want to try?</h2>
+            {!info.lesson && (
+              <>
+                <button
+                  className="primary"
+                  disabled={locked}
+                  onClick={() => startLesson()}
+                >
+                  {progress ? "Resume lesson" : "Learn the simulator"}
+                </button>
+                <p>
+                  Practice on a temporary offline range. Return to this setup at
+                  any time.
+                </p>
+                {progress > 0 && (
+                  <button
+                    disabled={locked}
+                    onClick={() => startLesson(false, true)}
+                  >
+                    Restart lesson
+                  </button>
+                )}
+                {p.package && (
+                  <button disabled={locked} onClick={() => startLesson(true)}>
+                    Learn on {s.id}
+                  </button>
+                )}
+              </>
+            )}
+            <button onClick={() => navigate("Test")}>Test a robot</button>
+            <p>
+              Change one setting and compare scoring throughput with the same
+              seed.
+            </p>
+            <button disabled={locked} onClick={runMatch}>
+              Run a match
+            </button>
+            <p>
+              Start a timed run with {s.robots.length} bots. Inspect scores and
+              missed actions in Results.
+            </p>
+            <h3>Field setup</h3>
+            <p>
+              {s.manual.split(" SHA256")[0]} · CAD{" "}
+              {info.validation.registration?.state ?? "unverified"}
+            </p>
+            <button disabled={locked} onClick={() => go("Season")}>
+              Import season
+            </button>
+            <button onClick={() => go("Overview")}>
+              Open a project or installed season
+            </button>
+            <p>
+              For a new game, give the external agent kit/AGENT_PROMPT.md and
+              the official files listed in docs/KICKOFF.md.
+            </p>
+          </>
+        )}
+        {page === "Test" &&
+          (frame.running ? (
+            <p>Pause the simulation to compare settings.</p>
+          ) : (
+            <Experiment
+              info={info}
+              slot={slot}
+              select={(i) => {
+                select(i);
+                path(s.robots[i].route);
+              }}
+              complete={() => comparedOnce(true)}
+            />
+          ))}
+
         {page === "Overview" && (
           <>
             <h3>Local projects</h3>
@@ -612,6 +850,25 @@ function App() {
             <p>
               {s.variant} · {info.tags?.tags.length ?? 0} tags
             </p>
+            {p.package && (
+              <p>
+                CAD in meters · intrinsic XYZ rotation · Z up. Turn on Tags and
+                3D STEP above to inspect alignment.
+              </p>
+            )}
+            {p.package && (
+              <Registration
+                key={info.epoch}
+                raw={pendingCad ? pretty(pendingCad) : raw}
+                report={info.validation}
+                preview={() =>
+                  call(
+                    "preview_registration",
+                    pendingCad ? revise(s, pendingCad) : JSON.parse(raw),
+                  )
+                }
+              />
+            )}
             <FieldEditor
               s={s}
               tags={info.tags?.tags ?? []}
@@ -671,6 +928,10 @@ function App() {
                   {c.severity.toUpperCase()} {c.required ? "· Required" : ""}{" "}
                   {c.review ? "· Review" : ""}
                 </p>
+                {c.builtin && <p>Built in · {c.builtin}</p>}
+                {c.unmapped && (
+                  <p className="review">No implementation mapped</p>
+                )}
                 <p>{c.impact}</p>
                 {!!c.rules.length && (
                   <details>
@@ -688,9 +949,15 @@ function App() {
             {robotSelect}
             <p>
               Estimated parameters in m, kg, rad and ticks. Applying resets the
-              world.
+              world. Speed limits travel, acceleration changes how quickly you
+              reach it. Intake width sets capture span. Launch speed and angle
+              set the arc. Mass and center of mass affect contacts and tipping.
+              Each tick is 0.01 s.
             </p>
             <form
+              onChange={() => {
+                dirty.current = true;
+              }}
               key={slot + "-" + info.epoch}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -970,7 +1237,7 @@ function App() {
                     )}
                   </label>
                 ))}
-                <button className="primary">Apply & reset</button>
+                <button className="primary">Apply changes and restart</button>
               </fieldset>
             </form>
           </>
@@ -1098,97 +1365,111 @@ function App() {
               <button onClick={() => changeRobot({ route })}>
                 Apply route & reset
               </button>
+              <button
+                disabled={pretty(route) === pretty(r.route)}
+                onClick={() => path(r.route)}
+              >
+                Discard route edits
+              </button>
             </fieldset>
           </>
         )}
         {page === "Simulator" && (
           <>
-            {f.sources.length > 0 && (
-              <>
-                <h3>Human players</h3>
-                {f.sources.map((gate, i) => {
-                  const source = s.sources![i];
-                  return (
-                    <div className="row" key={source.id}>
-                      <strong
-                        style={{
-                          color: source.side === 0 ? "#73b1ff" : "#ff828c",
-                        }}
-                      >
-                        {source.id}
-                      </strong>
-                      {gate.remaining}/{source.stock}
-                      <div className="grow" />
-                      {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
-                      {gate.remaining ? (
-                        <select
-                          aria-label={source.id + " human player"}
-                          value={gate.mode}
-                          disabled={busy || f.done}
-                          onChange={(e) => {
-                            void op("supply", {
-                              epoch: info.epoch,
-                              index: i,
-                              mode: e.target.value,
-                            });
-                            e.target.blur();
+            <h2>Inspect robot</h2>
+            {robotSelect}
+            <p>
+              {body.controller} · {body.inventory.length} held ·{" "}
+              {Math.hypot(...body.pose.vel).toFixed(2)} m/s
+            </p>
+            <details>
+              <summary>Controls and gamepad</summary>
+              {f.sources.length > 0 && (
+                <>
+                  <h3>Human players</h3>
+                  {f.sources.map((gate, i) => {
+                    const source = s.sources![i];
+                    return (
+                      <div className="row" key={source.id}>
+                        <strong
+                          style={{
+                            color: source.side === 0 ? "#73b1ff" : "#ff828c",
                           }}
                         >
-                          {source.throw && (
-                            <option value="Auto">Auto shoot</option>
-                          )}
-                          <option value="Hold">Hold</option>
-                          <option value="Dump">Dump</option>
-                        </select>
-                      ) : (
-                        "Empty"
-                      )}
-                    </div>
-                  );
-                })}
-                <p>
-                  {s.sources?.some((x) => x.throw) &&
-                    "Auto shoots during active phases. "}
-                  {key("dump")} dumps the{" "}
-                  {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
-                  reserve.
-                </p>
-              </>
-            )}
-            <h3>Driver station</h3>
-            <p role="status">{padStatus}</p>
-            <details>
-              <summary>Live gamepad inputs</summary>
-              <p ref={readout} />
-            </details>
-            <BindingsEditor
-              value={bindings}
-              locked={locked}
-              save={(next) => {
-                try {
-                  localStorage.setItem(bindingKey, JSON.stringify(next));
-                  configure(next);
-                  fail("Controls saved locally");
-                } catch (e) {
-                  report(e);
-                }
-              }}
-            />
-            {robotSelect}
-            <label>
-              Movement
-              <select
-                defaultValue={movement.current}
-                onChange={(e) => {
-                  movement.current = e.target.value;
-                  e.target.blur();
+                          {source.id}
+                        </strong>
+                        {gate.remaining}/{source.stock}
+                        <div className="grow" />
+                        {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
+                        {gate.remaining ? (
+                          <select
+                            aria-label={source.id + " human player"}
+                            value={gate.mode}
+                            disabled={busy || f.done}
+                            onChange={(e) => {
+                              void op("supply", {
+                                epoch: info.epoch,
+                                index: i,
+                                mode: e.target.value,
+                              });
+                              e.target.blur();
+                            }}
+                          >
+                            {source.throw && (
+                              <option value="Auto">Auto shoot</option>
+                            )}
+                            <option value="Hold">Hold</option>
+                            <option value="Dump">Dump</option>
+                          </select>
+                        ) : (
+                          "Empty"
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p>
+                    {s.sources?.some((x) => x.throw) &&
+                      "Auto shoots during active phases. "}
+                    {key("dump")} dumps the{" "}
+                    {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
+                    reserve.
+                  </p>
+                </>
+              )}
+              <h3>Driver station</h3>
+              <p role="status">{padStatus}</p>
+              <details>
+                <summary>Live gamepad inputs</summary>
+                <p ref={readout} />
+              </details>
+              <BindingsEditor
+                value={bindings}
+                locked={locked}
+                save={(next) => {
+                  try {
+                    localStorage.setItem(bindingKey, JSON.stringify(next));
+                    configure(next);
+                    notify("Controls saved locally");
+                  } catch (e) {
+                    report(e);
+                  }
                 }}
-              >
-                <option value="Field">Field relative</option>
-                <option value="Alliance">Alliance relative</option>
-                <option value="Robot">Robot relative</option>
-              </select>
-            </label>
+              />
+              <label>
+                Movement
+                <select
+                  defaultValue={movement.current}
+                  onChange={(e) => {
+                    movement.current = e.target.value;
+                    e.target.blur();
+                  }}
+                >
+                  <option value="Field">Field relative</option>
+                  <option value="Alliance">Alliance relative</option>
+                  <option value="Robot">Robot relative</option>
+                </select>
+              </label>
+            </details>
             <label>
               Auto aim on shoot · {r.id}
               <input
@@ -1254,7 +1535,7 @@ function App() {
                 Practice with {r.id} only
               </button>
             )}
-            {p.sandbox && (
+            {p.sandbox && !locked && (
               <details key={"spawn-" + info.epoch}>
                 <summary>Spawn a piece</summary>
                 <form
@@ -1336,67 +1617,71 @@ function App() {
               Changing driver resets the run. Human input starts in Drive
               phases.
             </p>
-            <h3>Telemetry · {r.id}</h3>
-            <article>
-              {body.controller} {body.station} · {body.inventory.length} held
-              <p>
-                Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
-                {body.pickup_remaining} · shot {body.fire_remaining}
-              </p>
-              <p>XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m</p>
-              <p>
-                Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s ·{" "}
-                {body.pose.heading.toFixed(2)} rad
-              </p>
-              Waypoint {body.waypoint} of {r.route.length}
-              {r.route.length > 0 && (
+            <details>
+              <summary>Telemetry and field state</summary>
+              <article>
+                {body.controller} {body.station} · {body.inventory.length} held
                 <p>
-                  {body.auto.completed !== null
-                    ? "Completed in " + body.auto.completed / 100 + " s"
-                    : body.auto.timeout
-                      ? "Timed out"
-                      : "Incomplete"}{" "}
-                  · {body.auto.missed} missed actions{" "}
-                  {body.auto.stalled ? "· stalled" : ""}
+                  Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
+                  {body.pickup_remaining} · shot {body.fire_remaining}
                 </p>
-              )}
-            </article>
-            <h3>Field state</h3>
-            {!!s.extra_pieces?.length &&
-              pieces(s).map((kind, i) => (
-                <p key={kind.id} style={{ color: pieceColor(i) }}>
-                  {kind.id} ·{" "}
-                  {
-                    body.inventory.filter((id) => f.piece_types?.[id] === i)
-                      .length
-                  }{" "}
-                  held ·{" "}
-                  {
-                    f.pieces.filter((v, id) => v && f.piece_types?.[id] === i)
-                      .length
-                  }{" "}
-                  visible
+                <p>
+                  XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m
+                </p>
+                <p>
+                  Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s ·{" "}
+                  {body.pose.heading.toFixed(2)} rad
+                </p>
+                Waypoint {body.waypoint} of {r.route.length}
+                {r.route.length > 0 && (
+                  <p>
+                    {body.auto.completed !== null
+                      ? "Completed in " + body.auto.completed / 100 + " s"
+                      : body.auto.timeout
+                        ? "Timed out"
+                        : "Incomplete"}{" "}
+                    · {body.auto.missed} missed actions{" "}
+                    {body.auto.stalled ? "· stalled" : ""}
+                  </p>
+                )}
+              </article>
+              <h3>Field state</h3>
+              {!!s.extra_pieces?.length &&
+                pieces(s).map((kind, i) => (
+                  <p key={kind.id} style={{ color: pieceColor(i) }}>
+                    {kind.id} ·{" "}
+                    {
+                      body.inventory.filter((id) => f.piece_types?.[id] === i)
+                        .length
+                    }{" "}
+                    held ·{" "}
+                    {
+                      f.pieces.filter((v, id) => v && f.piece_types?.[id] === i)
+                        .length
+                    }{" "}
+                    visible
+                  </p>
+                ))}
+              <p>
+                {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
+                in chutes · {f.processing} processing · {f.queued} queued /{" "}
+                {f.pieces.length} total
+              </p>
+              {["Blue", "Red"].map((a, i) => (
+                <p key={i}>
+                  {a} · {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
+                  credited entries
                 </p>
               ))}
-            <p>
-              {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
-              in chutes · {f.processing} processing · {f.queued} queued /{" "}
-              {f.pieces.length} total
-            </p>
-            {["Blue", "Red"].map((a, i) => (
-              <p key={i}>
-                {a} · {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
-                credited entries
-              </p>
-            ))}
-            {s.targets.map((t, i) =>
-              f.grace_remaining[i] > 0 ? (
-                <p className="review" key={t.id}>
-                  {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s
-                  assessment remaining
-                </p>
-              ) : null,
-            )}
+              {s.targets.map((t, i) =>
+                f.grace_remaining[i] > 0 ? (
+                  <p className="review" key={t.id}>
+                    {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s
+                    assessment remaining
+                  </p>
+                ) : null,
+              )}
+            </details>
             <details>
               <summary>Manual correction</summary>
               <p>Log before the final tick. Changes points only.</p>
@@ -1451,25 +1736,43 @@ function App() {
                   .join(" / ")}
               </p>
             ))}
-            {s.robots.map((a, i) => (
-              <p key={i}>
-                {a.id} ·{" "}
-                {
-                  events.filter((e) => e.robot === i && e.kind === "Pickup")
-                    .length
-                }{" "}
-                pickups ·{" "}
-                {
-                  events.filter(
-                    (e) =>
-                      e.robot === i &&
-                      e.delta > 0 &&
-                      !e.kind.startsWith("Rule "),
-                  ).length
-                }{" "}
-                scores
-              </p>
-            ))}
+            <p>
+              Alliance totals include rule awards and corrections. Direct points
+              count only positive same-side entries, placements and climbs.
+              Check Seasons for assumptions and omissions.
+            </p>
+            {s.robots.map((a, i) => {
+              const m = metrics(events, i, a.side, f.tick),
+                auto = f.robots[i].auto;
+              return (
+                <div key={a.id}>
+                  <strong>
+                    {a.id} · {m["Direct points"]} direct points
+                  </strong>
+                  <p>
+                    {m.Pickups} pickups · {m.Releases} releases · {m.Entries}{" "}
+                    credited entries · {m["Zero-point entries"]} zero-point
+                    entries · {m.Placements} placements · {m.Climbs} climbs
+                  </p>
+                  <p>
+                    First credit{" "}
+                    {m["First credit (s)"] === null
+                      ? "unavailable"
+                      : fmt(m["First credit (s)"]) + " s"}
+                  </p>
+                  {a.route.length > 0 && (
+                    <p>
+                      {auto.completed !== null
+                        ? "Completed in " + auto.completed / 100 + " s"
+                        : auto.timeout
+                          ? "Timed out"
+                          : "Incomplete"}{" "}
+                      · {auto.missed} missed {auto.stalled ? "· stalled" : ""}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
             <h3>Latest events · {f.events}</h3>
             {events
               .slice(-50)

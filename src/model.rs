@@ -4,10 +4,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 macro_rules! record {
- ($name:ident {$($field:ident:$ty:ty),* $(,)?})=>{
+ ($name:ident {$($(#[$attr:meta])* $field:ident:$ty:ty),* $(,)?})=>{
  #[derive(Debug,Clone,Serialize,Deserialize,JsonSchema)]
  #[serde(deny_unknown_fields)]
- pub struct $name {$(pub $field:$ty),*}
+ pub struct $name {$($(#[$attr])* pub $field:$ty),*}
  }
 }
 macro_rules! choice {
@@ -207,6 +207,7 @@ record!(Piece {
     spawns: Vec<V>
 });
 record!(Season {
+    #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
     version: u32,
     id: String,
     revision: String,
@@ -742,6 +743,7 @@ impl Season {
                 }
             }
         }
+        crate::registration::validate(self)?;
         crate::rules::validate(self)
     }
     pub fn duration(&self) -> u32 {
@@ -750,7 +752,12 @@ impl Season {
             .fold(0u32, |a, p| a.saturating_add(p.ticks))
     }
     pub fn check_tags(&self, tags: &Layout) -> Result<()> {
-        let [l, w] = self.field;
+        tags.check_field(self.field)
+    }
+}
+impl Layout {
+    pub fn check_field(&self, [l, w]: [f32; 2]) -> Result<()> {
+        let tags = self;
         let mut ids = HashSet::new();
         ensure!(
             (tags.field.length - l).abs() < 0.002

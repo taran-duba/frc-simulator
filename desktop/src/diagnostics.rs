@@ -2,6 +2,10 @@ use super::*;
 #[derive(serde::Deserialize)]
 pub struct Sample {
     intervals: Vec<u64>,
+    lost: usize,
+    mesh_frames: usize,
+    poll_ms: f64,
+    ipc_ms: f64,
     three: bool,
     hidden: usize,
     width: usize,
@@ -18,15 +22,23 @@ pub struct Timing {
     hidden: usize,
     polls: usize,
     viewport: Value,
+    lost: usize,
+    mesh_frames: usize,
+    max_poll: f64,
+    max_ipc: f64,
 }
 impl Timing {
     pub fn sample(&mut self, sample: Sample) {
+        self.lost += sample.lost;
+        self.hidden += sample.hidden;
+        self.max_poll = self.max_poll.max(sample.poll_ms);
+        self.max_ipc = self.max_ipc.max(sample.ipc_ms);
         self.polls += 1;
         if sample.three != self.three() {
             return;
         }
         self.viewport = json!([sample.width, sample.height, sample.pixel_ratio]);
-        self.hidden += sample.hidden;
+        self.mesh_frames += sample.mesh_frames;
         self.frames.extend(sample.intervals.into_iter().take(512));
     }
     pub fn three(&self) -> bool {
@@ -60,6 +72,9 @@ impl Timing {
                 .map(|&us| 1e6 / us as f64)
         };
         let data = json!({"view":if self.three(){"3D"}else{"2D"},"seconds":seconds,"frames":self.frames.len(),
+            "lost":self.lost,"mesh_frames":self.mesh_frames,"max_poll_ms":self.max_poll,"max_ipc_ms":self.max_ipc,
+            "factor":game.tick as f64/(100.*seconds),
+            "p50_ms":fps(50).map(|f|1000./f),"p95_ms":fps(95).map(|f|1000./f),"p99_ms":fps(99).map(|f|1000./f),
             "median_fps":fps(50),"p01_fps":fps(99),"mean_fps":self.frames.len() as f64/seconds,
             "viewport":self.viewport,"hidden":self.hidden,"polls":self.polls});
         self.matches += 1;
@@ -75,6 +90,10 @@ impl Timing {
         ticks.clear();
         self.frames.clear();
         self.hidden = 0;
+        self.lost = 0;
+        self.mesh_frames = 0;
+        self.max_poll = 0.;
+        self.max_ipc = 0.;
         self.polls = 0;
         self.viewport = Value::Null;
         Ok(self.elapsed < 1800.)

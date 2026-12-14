@@ -9,6 +9,7 @@ parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-asses
 parser.add_argument('--draft9',action='store_true',help='Reproduce original bot policies before contact rules')
 parser.add_argument('--draft10',action='store_true',help='Reproduce the initial structure-contact rules')
 parser.add_argument('--draft11',action='store_true',help='Reproduce fixed-deadline scoring')
+parser.add_argument('--draft12',action='store_true',help='Reproduce the historical unregistered fixture')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -213,5 +214,19 @@ if s['revision']=='draft11' and not options.draft11:
             else:
                 bounds['min'][0]=L/2-.0254
     next(c for c in s['coverage'] if c['source']=='G403')['impact']='One major when the whole chassis clears the far edge of the 2-inch center tape in AUTO, plus each direct opponent contact while over. Review contact chatter and bumper envelope.'
-out={'draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if s['revision']=='draft12' and not options.draft12:
+    s['revision']='draft13'
+    cache=json.loads((root/'prepared/cache.json').read_text())
+    anchors=[]
+    for tag in tags:
+        pos=list(tag['pose']['translation'].values())
+        faces=[p for p in parts if f"-ID{tag['ID']}-Vinyl:" in p['name']]
+        front,back=sorted(faces,key=lambda p: math.dist(pos,center(p)))
+        anchors.append(dict(tag=tag['ID'],name=front['name'],part=front['id'],back=back['id']))
+    s['evidence']=dict(manual_sha256=hashlib.sha256((root/'manual.html').read_bytes()).hexdigest(),
+        manual_ref='https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm',
+        updates=[],event_profile='Regional / District Events',builtins={'6.4':'Phases'},
+        registration=dict(variant=s['variant'],step_sha256=cache['source'],geometry_sha256=cache['files'][0],
+        layout_sha256=hashlib.sha256((root/'tags.json').read_bytes()).hexdigest(),landmarks=anchors))
+out={'draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

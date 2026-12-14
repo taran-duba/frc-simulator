@@ -46,6 +46,20 @@ enum Cmd {
         #[arg(long)]
         prepared: PathBuf,
     },
+    CheckRegistration {
+        #[arg(
+            long,
+            required_unless_present = "alignment",
+            conflicts_with = "alignment"
+        )]
+        definition: Option<PathBuf>,
+        #[arg(long)]
+        alignment: Option<PathBuf>,
+        #[arg(long)]
+        tags: PathBuf,
+        #[arg(long)]
+        prepared: PathBuf,
+    },
     ImportSeason {
         #[arg(long)]
         definition: PathBuf,
@@ -68,6 +82,8 @@ enum Cmd {
         seed: u32,
         #[arg(long)]
         events: Option<PathBuf>,
+        #[arg(long)]
+        expect: Option<PathBuf>,
     },
 }
 fn main() -> Result<()> {
@@ -79,6 +95,30 @@ fn main() -> Result<()> {
             g
         }
         Cmd::InspectField { prepared } => inspect(&prepared)?,
+        Cmd::CheckRegistration {
+            definition,
+            alignment: spec,
+            tags,
+            prepared,
+        } => {
+            let bytes = read(&tags, LIMIT)?;
+            let tags = serde_json::from_slice(&bytes)?;
+            let r = if let Some(file) = spec {
+                alignment(&load(&file)?, &tags, &prepared, &hash(&bytes))?
+            } else {
+                registration(
+                    &load(&definition.unwrap())?,
+                    &tags,
+                    &prepared,
+                    &hash(&bytes),
+                )?
+            };
+            if r["state"] != "aligned" {
+                println!("{r}");
+                anyhow::bail!("E_REGISTRATION missing or failed");
+            }
+            r
+        }
         Cmd::ImportSeason {
             definition,
             tags,
@@ -108,6 +148,7 @@ fn main() -> Result<()> {
             source,
             seed,
             events,
+            expect,
         } => {
             let s = source.get()?;
             let config = hash(&serde_json::to_vec(&s)?);
@@ -131,7 +172,34 @@ fn main() -> Result<()> {
                 ensure!(!file.exists(), "E_EXISTS");
                 save(&file, &game.ledger)?
             }
-            json!({"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done})
+            let mut result = json!({"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});
+            if let Some(path) = expect {
+                let requirements: serde_json::Value = load(&path)?;
+                let checks = requirements
+                    .as_object()
+                    .filter(|o| !o.is_empty() && o.len() <= 64)
+                    .ok_or_else(|| anyhow::anyhow!("E_EXPECT supply 1–64 checks"))?;
+                let mut failed = vec![];
+                for (key, want) in checks {
+                    let got = if let Some(kind) = key.strip_prefix("event:") {
+                        json!(game.ledger.iter().filter(|e| e.kind == kind).count())
+                    } else {
+                        result
+                            .pointer(key)
+                            .ok_or_else(|| anyhow::anyhow!("E_EXPECT unknown JSON pointer {key}"))?
+                            .clone()
+                    };
+                    if got != *want {
+                        failed.push(json!({"check":key,"expected":want,"actual":got}));
+                    }
+                }
+                result["failed_checks"] = json!(failed);
+                if !failed.is_empty() {
+                    println!("{result}");
+                    anyhow::bail!("E_EXPECT smoke mismatch");
+                }
+            }
+            result
         }
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);

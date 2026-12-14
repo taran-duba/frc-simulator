@@ -631,7 +631,12 @@ export function Perspective(props: Props) {
           renderer.domElement.dataset.camera = p.camera;
           renderer.domElement.dataset.rendered = "true";
         }
-        if (now !== undefined) probe.draw(now, true);
+        if (now !== undefined)
+          probe.draw(
+            now,
+            true,
+            cadLayer.visible && cadLayer.children.length > 0,
+          );
       } catch (e) {
         renderer.setAnimationLoop(null);
         props.onError(String(e));

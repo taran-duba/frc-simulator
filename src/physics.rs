@@ -1,5 +1,7 @@
 use crate::{model::*, DT};
 use rapier3d::prelude::*;
+// Dynamic collider identities are independent of their collision geometry.
+const PIECE: u128 = 1;
 #[derive(Default)]
 pub struct Physics {
     pipeline: PhysicsPipeline,
@@ -33,7 +35,7 @@ impl Physics {
                 pair.collider1
             }];
             if let Some(body) = other.parent() {
-                if other.shape().as_ball().is_some() {
+                if other.user_data == PIECE {
                     result.pieces.push(body)
                 } else {
                     result.robots.push(body)
@@ -104,6 +106,7 @@ impl Physics {
         );
         self.colliders.insert_with_parent(
             ColliderBuilder::ball(p.radius)
+                .user_data(PIECE)
                 .mass(p.mass)
                 .friction(p.friction)
                 .restitution(p.bounce),

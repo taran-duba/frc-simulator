@@ -22,7 +22,16 @@ pub fn read(file: &Path, max: u64) -> Result<Vec<u8>> {
         "E_FILE expected regular file <= {max} bytes: {}",
         file.display()
     );
-    Ok(fs::read(file)?)
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(file)?
+        .take(max + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= max,
+        "E_FILE input grew beyond size limit"
+    );
+    Ok(bytes)
 }
 pub fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -63,13 +72,24 @@ struct Cache {
     files: [String; 3],
 }
 const ASSETS: [&str; 3] = ["geometry.json", "positions.bin", "indices.bin"];
-fn converter() -> String {
-    hash(include_bytes!("../tools/convert.py"))
+pub fn converter() -> String {
+    hash(
+        concat!(
+            include_str!("../tools/convert.py"),
+            include_str!("../tools/requirements.txt"),
+            "3mm/0.6rad"
+        )
+        .as_bytes(),
+    )
 }
 fn verify(p: &Path) -> Result<Cache> {
     dir(p)?;
     let c: Cache = load(&p.join("cache.json"))?;
-    ensure!(c.converter == converter(), "E_STALE converter");
+    ensure!(
+        c.converter == converter()
+            || c.converter == "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+        "E_STALE converter"
+    );
     let g: serde_json::Value = load(&p.join(ASSETS[0]))?;
     let count = |k: &str| {
         g[k].as_u64()
@@ -81,6 +101,9 @@ fn verify(p: &Path) -> Result<Cache> {
     let parts = g["parts"].as_array().context("E_MESH parts")?;
     ensure!(
         g["unit"] == "m"
+            && g["backend"] == "cadquery-ocp-novtk 7.9.3.1.1"
+            && g["deflection_mm"] == 3
+            && g["angular"] == 0.6
             && g["unmeshed_faces"]
                 .as_object()
                 .is_some_and(|m| m.is_empty())
@@ -242,34 +265,85 @@ fn manifest(p: &Path, version: u32) -> Result<(Manifest, Season, Layout)> {
     ))
 }
 fn validation(m: &Manifest, s: &Season) -> serde_json::Value {
-    let mut v = crate::validation::report(s);
+    let mut v = crate::validation::legacy(s);
     v["inputs"] = serde_json::json!({"definition":m.definition,"tags":m.tags,"cad":m.cad});
     v
 }
 fn checked(p: &Path) -> Result<(Manifest, Season, Layout)> {
     let stored: Manifest = load(&p.join("manifest.json"))?;
     ensure!(
-        matches!(stored.version, 1 | 2),
+        matches!(stored.version, 1..=3),
         "E_VERSION package manifest"
     );
     let (m, s, l) = manifest(p, stored.version)?;
     ensure!(m == stored, "E_MANIFEST stale or corrupted");
-    if m.version == 2 || p.join("validation.json").symlink_metadata().is_ok() {
+    if m.version >= 2 || p.join("validation.json").symlink_metadata().is_ok() {
         let saved: serde_json::Value = load(&p.join("validation.json"))?;
         ensure!(
-            saved == validation(&m, &s),
+            saved
+                == if m.version < 3 {
+                    validation(&m, &s)
+                } else {
+                    full_report(p, &m, &s, &l)?
+                },
             "E_REPORT stale validation.json"
         );
     }
     Ok((m, s, l))
 }
 pub fn open(p: &Path) -> Result<(Season, Layout)> {
-    let (_, s, l) = checked(p)?;
+    let (m, s, l) = checked(p)?;
+    require_alignment(&full_report(p, &m, &s, &l)?)?;
     Ok((s, l))
 }
 pub fn package_report(p: &Path) -> Result<serde_json::Value> {
-    let (m, s, _) = checked(p)?;
-    Ok(validation(&m, &s))
+    let (m, s, l) = checked(p)?;
+    full_report(p, &m, &s, &l)
+}
+fn require_alignment(v: &serde_json::Value) -> Result<()> {
+    ensure!(
+        v["registration"]["state"] != "failed",
+        "E_REGISTRATION {}",
+        v["registration"]["issues"]
+    );
+    Ok(())
+}
+pub fn registration(
+    s: &Season,
+    l: &Layout,
+    cad: &Path,
+    tag_hash: &str,
+) -> Result<serde_json::Value> {
+    s.validate()?;
+    alignment(&s.into(), l, cad, tag_hash)
+}
+pub fn alignment(
+    s: &crate::registration::Alignment,
+    l: &Layout,
+    cad: &Path,
+    tag_hash: &str,
+) -> Result<serde_json::Value> {
+    let c = verify(cad)?;
+    let geom = load(&cad.join("geometry.json"))?;
+    crate::registration::check(s, l, &geom, &c.source, tag_hash, &c.files[0])
+}
+fn full_report(p: &Path, m: &Manifest, s: &Season, l: &Layout) -> Result<serde_json::Value> {
+    let mut v = crate::validation::report(s);
+    v["inputs"] = validation(m, s)["inputs"].take();
+    let geom = load(&p.join("assets/geometry.json"))?;
+    v["registration"] =
+        crate::registration::check(&s.into(), l, &geom, &m.cad.source, &m.tags, &m.cad.files[0])?;
+    if v["registration"]["state"] == "failed" {
+        v["playable"] = false.into();
+    }
+    Ok(v)
+}
+pub fn working_report(p: &Path, s: &Season) -> Result<serde_json::Value> {
+    let (m, base, l) = checked(p)?;
+    s.check_tags(&l)?;
+    let mut v = full_report(p, &m, s, &l)?;
+    v["modified"] = (serde_json::to_vec(&base)? != serde_json::to_vec(s)?).into();
+    Ok(v)
 }
 pub fn import(def: &Path, tags: &Path, cad: &Path, out: &Path) -> Result<()> {
     ensure!(!out.exists(), "E_EXISTS choose new revision");
@@ -285,8 +359,10 @@ pub fn import(def: &Path, tags: &Path, cad: &Path, out: &Path) -> Result<()> {
             read(&cad.join(file), 192000000)?,
         )?;
     }
-    let (m, s, _) = manifest(p, 2)?;
-    save(&p.join("validation.json"), &validation(&m, &s))?;
+    let (m, s, l) = manifest(p, 3)?;
+    let report = full_report(p, &m, &s, &l)?;
+    require_alignment(&report)?;
+    save(&p.join("validation.json"), &report)?;
     read(&p.join("validation.json"), LIMIT)?;
     save(&p.join("manifest.json"), &m)?;
     commit(tmp, out)

@@ -245,3 +245,110 @@ aside article {
 aside select {
   max-width: 100%;
 }
+main {
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 390px);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+main:has(.wide) {
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 36vw);
+}
+nav {
+  grid-column: 1/-1;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 16px;
+  border-bottom: 1px solid #364655;
+  flex-wrap: wrap;
+}
+nav h2 {
+  margin-right: 16px;
+}
+nav button {
+  padding: 9px 11px;
+}
+section {
+  padding: 14px 18px;
+  gap: 10px;
+  overflow: auto;
+}
+aside {
+  padding: 18px;
+  gap: 10px;
+}
+h3 {
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #c4d6e4;
+}
+h1 {
+  font-size: 19px;
+}
+.score {
+  padding: 9px 14px;
+}
+.success,
+.lesson {
+  background: #173e37;
+  color: #baf2e2;
+}
+.lesson {
+  padding: 14px;
+  border-radius: 8px;
+}
+.lesson p {
+  color: #d0e8e1;
+  margin: 6px 0;
+}
+.experiment p {
+  margin: 9px 0;
+}
+.experiment fieldset {
+  margin-bottom: 20px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  border-bottom: 1px solid #354453;
+  text-align: right;
+  padding: 6px 2px;
+  font-size: 13px;
+}
+th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+pre {
+  overflow: auto;
+  max-height: 280px;
+}
+:focus-visible {
+  outline: 2px solid #89efd5;
+  outline-offset: 2px;
+}
+::selection {
+  background: #89efd5;
+  color: #112a23;
+}
+@media (max-width: 800px) {
+  main,
+  main:has(.wide) {
+    grid-template-columns: 100%;
+    grid-template-rows: auto auto auto;
+    height: auto;
+  }
+  section {
+    min-height: 600px;
+  }
+  header {
+    flex-wrap: wrap;
+  }
+  aside {
+    overflow: visible;
+  }
+}

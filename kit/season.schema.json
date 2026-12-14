@@ -144,6 +144,16 @@
       ],
       "type": "object"
     },
+    "Builtin": {
+      "enum": [
+        "Phases",
+        "Entry",
+        "Placement",
+        "Climb",
+        "Supply"
+      ],
+      "type": "string"
+    },
     "Condition": {
       "oneOf": [
         {
@@ -151,7 +161,8 @@
             "Always",
             "Winning",
             "Tied",
-            "Active"
+            "Active",
+            "Credited"
           ],
           "type": "string"
         },
@@ -662,6 +673,106 @@
       ],
       "type": "object"
     },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "builtins": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Builtin"
+          },
+          "type": "object"
+        },
+        "event_profile": {
+          "type": "string"
+        },
+        "manual_ref": {
+          "type": "string"
+        },
+        "manual_sha256": {
+          "type": "string"
+        },
+        "registration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Registration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "manual_sha256",
+        "manual_ref",
+        "updates",
+        "event_profile",
+        "builtins"
+      ],
+      "type": "object"
+    },
+    "Landmark": {
+      "additionalProperties": false,
+      "properties": {
+        "back": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "normal": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "part": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "point": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "part",
+        "name",
+        "tag"
+      ],
+      "type": "object"
+    },
     "Outlet": {
       "additionalProperties": false,
       "properties": {
@@ -874,6 +985,37 @@
         "launch",
         "elevation",
         "fire_ticks"
+      ],
+      "type": "object"
+    },
+    "Registration": {
+      "additionalProperties": false,
+      "properties": {
+        "geometry_sha256": {
+          "type": "string"
+        },
+        "landmarks": {
+          "items": {
+            "$ref": "#/$defs/Landmark"
+          },
+          "type": "array"
+        },
+        "layout_sha256": {
+          "type": "string"
+        },
+        "step_sha256": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "step_sha256",
+        "layout_sha256",
+        "geometry_sha256",
+        "landmarks"
       ],
       "type": "object"
     },
@@ -1459,6 +1601,16 @@
       "type": [
         "array",
         "null"
+      ]
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Evidence"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "extra_pieces": {

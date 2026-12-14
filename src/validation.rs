@@ -2,7 +2,7 @@
 use crate::model::{Season, Status};
 use serde_json::{json, Value};
 
-pub fn report(s: &Season) -> Value {
+pub(crate) fn legacy(s: &Season) -> Value {
     let coverage: Vec<_> = s
         .coverage
         .iter()
@@ -31,4 +31,28 @@ pub fn report(s: &Season) -> Value {
         "draft":true,"valid":error.is_none(),"error":error,"human_review_required":true,
         "scope":"Declared coverage only. Check for omitted rules against the manual.",
         "coverage":coverage,"units":"m","field":s.field,"cad_offset":s.cad_offset,"cad_rotation":s.cad_rotation})
+}
+
+pub fn report(s: &Season) -> Value {
+    let mut v = legacy(s);
+    v["validation_version"] = json!(2);
+    v["playable"] = v["valid"].clone();
+    v["review_status"] = json!(if s.evidence.is_some() {
+        "Human review required"
+    } else {
+        "Legacy · evidence missing"
+    });
+    v["registration"] = json!({"state":"missing"});
+    v["evidence"] = json!(s.evidence);
+    for row in v["coverage"].as_array_mut().unwrap() {
+        let builtin = s
+            .evidence
+            .as_ref()
+            .and_then(|e| e.builtins.get(row["source"].as_str()?));
+        row["builtin"] = json!(builtin);
+        if builtin.is_none() && row["rules"] == json!([]) {
+            row["unmapped"] = json!(true);
+        }
+    }
+    v
 }

@@ -16,15 +16,21 @@ npm run desktop
 
 For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The local bundle is unsigned for distribution. See NOTICES.md.
 
+## Start with a task
+
+Home shows the active season and its review status. **Learn the simulator** opens an isolated copy with a short offline exercise. Exit returns to your parked session. Progress saves the lesson step locally. **Run a match** resets to the applied setup with all bots. **Test a robot** runs two fresh timed simulations with one changed setting. It uses the applied configuration, seed and routes, excluding manual inputs. The one saved pair lives in ~/.fieldlab-frc/comparison.json. Export it before replacing or deleting it. Results estimate simulated performance under the current assumptions.
+
+See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direct STEP workflow, recovery and human review. The field-only REEFSCAPE check does not constitute a playable season.
+
 ## Controller check
 
-In Simulator, open **Live gamepad inputs** under Driver station. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against **Keyboard & gamepad** before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.
+In Simulate, open **Live gamepad inputs** under Controls and gamepad. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against **Keyboard & gamepad** before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.
 
 ## First drive
 
-The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft12** in Overview if needed. Older drafts and saved projects keep their original geometry.
+The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft13** in Projects if needed. Older drafts and saved projects keep their original geometry.
 
-1. Choose Simulator and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
+1. Choose Simulate and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
 2. Both human players start in **Auto shoot**. They attempt a throw when an active phase starts and every four seconds during active play, including AUTO, transition and endgame. **Hold** saves stock. **V** switches your alliance to **Dump**, feeding the remaining stock down the chute at four per second. With all bots, V follows the inspected slot. Choose Hold or Auto shoot to interrupt. Each alliance shares 24 pieces across both methods. Reset restores the initial stock and mode.
 3. To practice climbing, pause, choose Sandbox and select **endgame** as the practice phase. Choose a single robot for less traffic. Drive toward the alliance-colored frame with Colliders enabled, face the center of the rungs within 0.78 m and hold C for at least 2.5 seconds. The plate, wall, rails, uprights, feet and rungs are simplified physical boxes visible without STEP. Goals toggles the human-player markers and station indicators.
 
@@ -38,11 +44,11 @@ The app tries the most recently installed season at startup and falls back to th
 | Dump outpost | V |
 | Assisted positioning | Hold R with cargo |
 
-**Auto aim on shoot** is off by default. Enable it under Driver station for each equipped robot. Hold shoot to turn toward the nearest allied target and select a high arc at configured speed. Translation remains manual. Releasing shoot cancels. Moving shots can miss. R separately requests automated positioning with the fixed profile angle and takes priority over auto aim. Gamepad left stick moves, right stick X turns, A/B/X/Y intake, shoot, place and climb.
+**Auto aim on shoot** is off by default. Enable it under Simulate for each equipped robot. Hold shoot to turn toward the nearest allied target and select a high arc at configured speed. Translation remains manual. Releasing shoot cancels. Moving shots can miss. R separately requests automated positioning with the fixed profile angle and takes priority over auto aim. Gamepad left stick moves, right stick X turns, A/B/X/Y intake, shoot, place and climb.
 
 In **3D**, choose Free orbit, Follow or First person for any robot, or one of six driver stations. Follow tracks translation from the robot’s alliance end and keeps the far side in view through turns. Choose Alliance relative movement for W to drive toward the top of this view. Changing the camera leaves the driver assignment alone. Orbit with drag, pan with right drag and zoom with scroll. Recenter restores free orbit. STEP displays the imported mesh. Movement defaults to field relative (W toward map top). Alliance relative points W away from the driver's wall, robot relative points W along the chassis. The choice lasts for the app session and also applies to the gamepad. The sandbox **Spawn a piece** panel takes field coordinates in meters while paused.
 
-Applying a project resets simulation. The per-slot auto aim toggle takes effect live and is included in saved projects. Apply your edits before saving. Save project writes one local input snapshot at ~/.fieldlab-frc/project.json. Load from Overview, or use Save a copy and Open project file for named projects referencing installed revisions. Practice with one robot removes other slots from that working copy. Reopen the installed draft for the original setup. Results exports the active ledger, configuration and final or current snapshot. Imported packages are immutable directories at ~/.fieldlab-frc/ID@revision.
+Applying a project resets simulation. The per-slot auto aim toggle takes effect live and is included in saved projects. Apply your edits before saving. Save project writes one local input snapshot at ~/.fieldlab-frc/project.json. Load from Projects, or use Save a copy and Open project file for named projects referencing installed revisions. Practice with one robot removes other slots from that working copy. Reopen the installed draft for the original setup. Results exports the active ledger, configuration and final or current snapshot. Imported packages are immutable directories at ~/.fieldlab-frc/ID@revision.
 
 ## Prepare the reference study
 
@@ -51,7 +57,7 @@ The acquisition step downloads [FIRST field assets](https://www.firstinspires.or
 ```sh
 sh kit/fetch.sh
 sh kit/reference.sh
-target/release/frc-sim install-season --package work/draft12
+target/release/frc-sim install-season --package work/draft13
 ```
 
 Skip install when that revision already exists. For the desktop import path on a clean library choose Season → STEP + definition + tags, then work/field.step, work/rebuilt.json and work/tags.json. A changed source requires review and a new revision. See kit/MECHANICS.md for the schema and CLI.
@@ -68,13 +74,13 @@ work/venv/bin/python tests/cube.py
 sh tests/cli.sh
 ```
 
-Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8, work/draft9, work/draft10, work/draft11 and work/draft12 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
+Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8, work/draft9, work/draft10, work/draft11, work/draft12 and work/draft13 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
 
 After building the app, run `work/venv/bin/python tests/kickoff.py` from a clean committed simulator checkout for a synthetic floor, tag and placement exercise using the bundled CLI. The test checks the engine Git diff before and after and uses an isolated temporary installation.
 
 ## Desktop diagnostics
 
-From the repository root after bundling, run `python3 tests/desktop_run.py` to test actual desktop STEP import, a process restart and cache reuse in a temporary home. Add `--sustain` for 30 minutes of repeated full matches with alternating 2D and 3D views. Keep the window visible and leave the controls untouched during measurement. To measure just the installed draft from an existing package, run `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft12 > work/benchmark12.log 2>&1`. Review the recorded run with `python3 tests/performance.py work/benchmark12.log`. The checker divides frame counts and tick counts by the full elapsed time in each view, including stalls. It errors on absent samples, missing matches, inconsistent ledgers, below-minimum sustained rates or excessive peak memory. Verify the fixture size, graphics settings, device and visibility separately. Override the input paths with `--step`, `--definition` and `--tags`. These runs require a GUI session. The launcher terminates only its own child processes and deletes the isolated test library on exit.
+From the repository root after bundling, run `python3 tests/desktop_run.py` to test actual desktop STEP import, a process restart and cache reuse in a temporary home. Add `--sustain` for 30 minutes of repeated full matches with alternating 2D and 3D views. Keep the window visible and leave the controls untouched during measurement. To measure just the installed draft from an existing package, run `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft13 > work/benchmark13.log 2>&1`. Review the recorded run with `python3 tests/performance.py work/benchmark13.log`. The checker divides frame counts and tick counts by the full elapsed time in each view, including stalls. It errors on absent samples, missing matches, inconsistent ledgers, below-minimum sustained rates or excessive peak memory. Verify the fixture size, graphics settings, device and visibility separately. Override the input paths with `--step`, `--definition` and `--tags`. These runs require a GUI session. The launcher terminates only its own child processes and deletes the isolated test library on exit.
 
 For normal use the app executable under Contents/MacOS accepts `--import-step FIELD.step SEASON.json TAGS.json` as an alternative to file selection. It installs a new revision in the current home and opens it. Existing revisions are protected.
 
@@ -83,10 +89,10 @@ In **Season**, select a collider, scoring volume, spawn, robot start, station, s
 
 In **Robots**, choose Scorer, Defender or Hybrid and adjust speed fraction, steering error and reaction ticks. Hybrid defends in inactive scoring periods. Basic collector preserves the original policy. These choices apply to bot-controlled play. Applying resets the simulation.
 
-**Simulator → Keyboard & gamepad** lets you assign keys, axes and zero-based gamepad buttons while paused. Each key or gamepad control has one action. Save controls stores the settings on this device independently of season and project. Load defaults then Save controls restores the original bindings. The first connected gamepad supplies axes 0/1 for movement and 2 for turn by default. Buttons 0–5 control intake, shoot, place, climb, positioning assist and supply dump respectively.
+**Simulate → Controls and gamepad → Keyboard & gamepad** lets you assign keys, axes and zero-based gamepad buttons while paused. Each key or gamepad control has one action. Save controls stores the settings on this device independently of season and project. Load defaults then Save controls restores the original bindings. The first connected gamepad supplies axes 0/1 for movement and 2 for turn by default. Buttons 0–5 control intake, shoot, place, climb, positioning assist and supply dump respectively.
 
-**Overview → Export portable folder** writes a new directory containing the working project and, for imported seasons, the verified base definition, processed mesh and tag layout. Copy the entire directory. **Open project folder** validates the hashes, driver, practice phase and edits before installing any missing base. It reuses an identical installation and refuses conflicting revisions. Existing files are never replaced by the portable export. The original STEP and manual are not copied. Respect the applicable asset redistribution terms.
+**Projects → Export portable folder** writes a new directory containing the working project and, for imported seasons, the verified base definition, processed mesh and tag layout. Copy the entire directory. **Open project folder** validates the hashes, driver, practice phase and edits before installing any missing base. It reuses an identical installation and refuses conflicting revisions. Existing files are never replaced by the portable export. The original STEP and manual are not copied. Respect the applicable asset redistribution terms.
 
-**Overview → Local projects** stores named copies of applied setups in ~/.fieldlab-frc/projects. Save under a fresh name to duplicate a project. Existing local copies require a separate confirmation to replace or delete. The top Save project button still uses the independent quick-save slot. With a season installed, Duplicate season validates the applied definition with a new revision, copies the original processed assets and opens the new draft. Existing revisions are never replaced.
+**Projects → Local projects** stores named copies of applied setups in ~/.fieldlab-frc/projects. Save under a fresh name to duplicate a project. Existing local copies require a separate confirmation to replace or delete. The top Save project button still uses the independent quick-save slot. With a season installed, Duplicate season validates the applied definition with a new revision, copies the original processed assets and opens the new draft. Existing revisions are never replaced.
 
 To run the automated WebView walkthrough, prepare the reference fixtures, then run `npm run build`, `cargo build --release -p desktop --features walkthrough` and `python3 tests/walkthrough.py`. The test configures six robots, plays a complete match, reopens the setup and compares every exported event with a CLI replay. Allow several minutes. It launches a separate instance in a temporary home, redirects file selection for routine, project, portable folder and report operations to local test paths and keeps that test WebView active in the background. It does not measure sustained performance. Use the normal packaged build for benchmarking.

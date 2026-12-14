@@ -43,6 +43,54 @@ def walk(label,loc,depth=0):
         text=name.Get().ToExtString() if label.FindAttribute(TDataStd_Name.GetID_s(),name) else ''
         yield text[:160],ST.GetShape_s(label).Moved(loc)
 
+def recover(face):
+    from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve2d
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.GeomAbs import GeomAbs_Plane,GeomAbs_Cylinder
+    from OCP.TopAbs import TopAbs_WIRE
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from shapely import Polygon,constrained_delaunay_triangles,box,orient_polygons
+    import math
+    surface=BRepAdaptor_Surface(face)
+    kind=surface.GetType()
+    if kind not in [GeomAbs_Plane,GeomAbs_Cylinder]:return
+    rings=[]
+    it=TopExp_Explorer(face,TopAbs_WIRE)
+    while it.More():
+        ex=BRepTools_WireExplorer(TopoDS.Wire_s(it.Current()),face)
+        it.Next()
+        points=[]
+        while ex.More():
+            if len(points)>=32768:return
+            edge=ex.Current()
+            c=BRepAdaptor_Curve2d(edge,face)
+            a,b=c.FirstParameter(),c.LastParameter()
+            if edge.Orientation()==TopAbs_REVERSED:a,b=b,a
+            points.extend(c.Value(a+(b-a)*i/64).Coord() for i in range(64))
+            ex.Next()
+        if len(points)<3 or len(points)>32768:return
+        rings.append(points)
+    if not rings:return
+    rings.sort(key=lambda r:Polygon(r).area,reverse=True)
+    p=Polygon(rings[0],rings[1:])
+    if not p.is_valid:p=p.buffer(0)
+    props=GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face,props)
+    scale=surface.Cylinder().Radius() if kind==GeomAbs_Cylinder else 1
+    # Refuse repairs whose parametric area disagrees with OCCT by over 1%.
+    if not props.Mass()>0 or abs(p.area*scale/props.Mass()-1)>.01:return
+    patches=[p]
+    if kind==GeomAbs_Cylinder:
+        low,y,high,z=p.bounds
+        if high-low>13:return
+        patches=[p.intersection(box(low+i*.15,y-1,low+(i+1)*.15,z+1)) for i in range(math.ceil((high-low)/.15))]
+    triangles=[]
+    for patch in patches:
+        for tri in orient_polygons(constrained_delaunay_triangles(patch)).geoms:
+            triangles.append([surface.Value(u,v).Coord() for u,v in list(tri.exterior.coords)[:3]])
+    return triangles
+
 def convert(source,out):
     if sys.byteorder!='little':
         raise ValueError('little endian host required')
@@ -56,6 +104,7 @@ def convert(source,out):
     print('Meshing',roots.Length(),'roots',file=sys.stderr)
     parts=[]
     missing=collections.Counter()
+    repaired=collections.Counter()
     vertices=triangles=0
     for root in children(roots):
         shape=ST.GetShape_s(root)
@@ -76,7 +125,19 @@ def convert(source,out):
                         BRepMesh_IncrementalMesh(face,0.1,False,0.35,False)
                         mesh=BRep_Tool.Triangulation_s(face,loc)
                         if mesh is None:
-                            missing[name]+=1
+                            # Last resort for narrow planar slivers and invalid
+                            # periodic seams. Preserve the original trim and pose.
+                            patches=recover(face)
+                            if patches:
+                                repaired[name]+=1
+                                for triangle in patches:
+                                    if face.Orientation()==TopAbs_REVERSED:
+                                        triangle.reverse()
+                                    for corner in triangle:
+                                        indices.append(vertices+len(xyz)//3)
+                                        xyz.extend(v/1000 for v in corner)
+                            else:
+                                missing[name]+=1
                             continue
                     tr=loc.Transformation()
                     base=vertices+len(xyz)//3-1
@@ -101,6 +162,7 @@ def convert(source,out):
                 indices.tofile(idx)
     bounds=[[fn(p['box'][i][j] for p in parts) for j in range(3)] for i,fn in enumerate((min,max))]
     summary=dict(unmeshed_faces=dict(missing),bounds=bounds,vertices=vertices,triangles=triangles,unit='m',backend='cadquery-ocp-novtk 7.9.3.1.1',deflection_mm=3,angular=0.6)
+    if repaired:summary['recovered_faces']=dict(repaired)
     print(summary,len(parts),file=sys.stderr)
     (out/'geometry.json').write_text(json.dumps(dict(**summary,parts=parts),allow_nan=False))
 

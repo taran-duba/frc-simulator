@@ -118,6 +118,19 @@ export type Tag = {
   };
 };
 export type Validation = {
+  playable?: boolean;
+  review_status?: string;
+  registration?: {
+    state: string;
+    count?: number;
+    max_mm?: number;
+    rms_mm?: number;
+    max_degrees?: number;
+    issues?: string[];
+    unmatched_tags: number[];
+    hidden: { name: string; matches: number }[];
+    landmarks: { tag: number; part: number; mm: number; degrees: number }[];
+  };
   valid: boolean;
   error: string | null;
   scope: string;
@@ -126,6 +139,8 @@ export type Validation = {
     source: string;
     status: string;
     impact: string;
+    builtin?: string;
+    unmapped?: boolean;
     severity: string;
     review: boolean;
     rules: string[];
@@ -133,6 +148,7 @@ export type Validation = {
   }[];
 };
 export type Info = {
+  lesson?: boolean;
   validation: Validation;
   startupImport: boolean;
   benchmark: boolean;

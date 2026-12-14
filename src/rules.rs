@@ -29,6 +29,7 @@ pub enum Condition {
     Winning,
     Tied,
     Active,
+    Credited,
     Phase(String),
     Objective(String),
     PieceType(String),
@@ -85,6 +86,7 @@ pub struct Context<'a> {
     pub footprint: Option<(Isometry3<f32>, V)>,
     pub held: usize,
     pub active: bool,
+    pub credited: bool,
     pub entries: u32,
     pub score: i32,
     pub opponent: i32,
@@ -94,6 +96,18 @@ impl Condition {
     fn validate(&self, s: &Season, depth: usize, left: &mut usize, on: Trigger) -> Result<()> {
         ensure!(depth <= 8 && *left > 0, "E_LIMIT predicate");
         *left -= 1;
+        if matches!(
+            self,
+            Self::Inside { .. } | Self::Overlaps { .. } | Self::HeldAtLeast(_) | Self::RobotSide(_)
+        ) {
+            ensure!(
+                !matches!(
+                    on,
+                    Trigger::Finish | Trigger::PhaseStart | Trigger::PhaseEnd
+                ),
+                "E_CONTEXT {on:?} has no robot"
+            );
+        }
         match self {
             Self::OpponentAbove(h) => ensure!(
                 matches!(on, Trigger::OpponentContact | Trigger::OpponentInteraction)
@@ -117,12 +131,28 @@ impl Condition {
                 "E_CONTACT /rules opponent blocks"
             ),
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
-            Self::PieceType(id) => ensure!(s.piece_index(Some(id)).is_some(), "E_PIECE {id}"),
+            Self::Credited => ensure!(on == Trigger::Entry, "E_CONTEXT Credited needs Entry"),
+            Self::PieceType(id) => {
+                ensure!(
+                    matches!(
+                        on,
+                        Trigger::Pickup | Trigger::Release | Trigger::Entry | Trigger::Placement
+                    ),
+                    "E_CONTEXT PieceType needs a piece"
+                );
+                ensure!(s.piece_index(Some(id)).is_some(), "E_PIECE {id}")
+            }
             Self::Objective(id) => {
                 ensure!(
-                    s.targets.iter().any(|p| p.id == *id)
-                        || s.stations.iter().flatten().any(|p| p.id == *id),
-                    "E_OBJECTIVE {id}"
+                    match on {
+                        Trigger::Entry => s.targets.iter().any(|t| t.id == *id),
+                        Trigger::Placement | Trigger::Climb =>
+                            s.stations.iter().flatten().any(|t| t.id == *id
+                                && (t.kind == crate::model::Task::Place)
+                                    == (on == Trigger::Placement)),
+                        _ => false,
+                    },
+                    "E_OBJECTIVE {id} unavailable for {on:?}"
                 )
             }
             Self::Side(i) | Self::RobotSide(i) => ensure!(*i < 2, "E_SIDE"),
@@ -143,7 +173,16 @@ impl Condition {
         Ok(())
     }
     pub fn test(&self, c: &Context) -> bool {
-        match self {
+        self.evaluate(c) == Some(true)
+    }
+    // An unattributed entry has no robot or release pose. Negating an
+    // unknown predicate must not turn it into a match.
+    fn evaluate(&self, c: &Context) -> Option<bool> {
+        Some(match self {
+            Self::Credited => c.credited,
+            Self::Inside { .. } if c.pos.is_none() => return None,
+            Self::Overlaps { .. } if c.footprint.is_none() => return None,
+            Self::RobotSide(_) | Self::HeldAtLeast(_) if c.robot_side.is_none() => return None,
             Self::Always => true,
             Self::Winning => c.score > c.opponent,
             Self::Tied => c.score == c.opponent,
@@ -180,10 +219,20 @@ impl Condition {
             Self::Inside { min, max } => c
                 .pos
                 .is_some_and(|p| (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i])),
-            Self::All(cs) => cs.iter().all(|x| x.test(c)),
-            Self::Any(cs) => cs.iter().any(|x| x.test(c)),
-            Self::Not(x) => !x.test(c),
-        }
+            Self::All(cs) | Self::Any(cs) => {
+                let all = matches!(self, Self::All(_));
+                let mut result = Some(all);
+                for item in cs {
+                    match item.evaluate(c) {
+                        Some(v) if v != all => return Some(v),
+                        None => result = None,
+                        _ => {}
+                    }
+                }
+                return result;
+            }
+            Self::Not(x) => !x.evaluate(c)?,
+        })
     }
 }
 pub fn validate(s: &Season) -> Result<()> {

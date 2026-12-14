@@ -365,6 +365,7 @@ impl Game {
                 opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
                 opponent_station: opponent
                     .and_then(|(j, _)| self.drivers[j].task)
+                    .filter(|(_, _, latched)| *latched)
                     .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
                     .filter(|st| st.kind == Task::Climb)
                     .map(|st| st.id.as_str()),
@@ -394,6 +395,8 @@ impl Game {
                 robot_side: robot.map(|i| self.season.robots[i].side),
                 held: driver.map_or(0, |d| d.inventory.len()),
                 active: self.active()[side],
+                credited: on == Trigger::Entry
+                    && objective.is_some_and(|j| self.eligible_entry(&self.season.targets[j])),
                 entries: self.entries[side],
                 score: self.score[side],
                 opponent: self.score[1 - side],
@@ -1118,10 +1121,13 @@ impl Game {
     fn grace_until(&self, t: &Target) -> u32 {
         self.deactivated[t.side].map_or(0, |at| at + t.grace_ticks.unwrap_or_default())
     }
+    fn eligible_entry(&self, t: &Target) -> bool {
+        self.active()[t.side] || self.tick <= self.grace_until(t)
+    }
     fn assess_entry(&mut self, i: usize, j: usize) {
         let t = &self.season.targets[j];
         let side = t.side;
-        let credit = self.active()[side] || self.tick <= self.grace_until(t);
+        let credit = self.eligible_entry(t);
         let robot = self.balls[i].last;
         self.balls[i].life = if t.return_to.is_some() || t.outlets.is_some() {
             Life::Queued(self.tick + t.delay, j)

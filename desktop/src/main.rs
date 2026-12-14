@@ -1,4 +1,5 @@
 mod diagnostics;
+mod experiment;
 mod library;
 mod portable;
 use anyhow::{ensure, Context, Result};
@@ -35,6 +36,7 @@ struct Routine {
     route: Vec<Waypoint>,
 }
 struct Session {
+    parked: Option<Box<Session>>,
     timing: Option<diagnostics::Timing>,
     reported: u64,
     game: Game,
@@ -154,6 +156,12 @@ fn installed(name: &str) -> Result<PathBuf> {
     ensure!(valid_id(id) && valid_id(rev), "Invalid name");
     Ok(home()?.join(name))
 }
+fn current_report(s: &Session) -> Result<Value> {
+    match &s.pkg {
+        Some(name) => working_report(&installed(name)?, &s.game.season),
+        None => Ok(report(&s.game.season)),
+    }
+}
 fn info(s: &Session) -> Result<Value> {
     let mut items: Vec<_> = fs::read_dir(home()?)?
         .flatten()
@@ -162,7 +170,7 @@ fn info(s: &Session) -> Result<Value> {
         .collect();
     items.sort();
     Ok(
-        json!({"projects":library::list()?,"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":report(&s.game.season),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]
@@ -184,6 +192,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     if op == "walkthrough" && walkthrough_enabled() {
         eprintln!("WALK {}", data.as_str().context("message")?);
         return Ok(Value::Null);
+    }
+    if op.starts_with("experiment_") {
+        return experiment::operation(shared, op, data);
     }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
@@ -252,7 +263,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     if matches!(op, "export" | "export_validation") {
         let report = {
             let s = shared.lock().unwrap();
-            let mut validation = report(&s.game.season);
+            let mut validation = current_report(&s)?;
             validation["configuration_sha256"] = json!(hash(&serde_json::to_vec(&s.game.season)?));
             validation["package"] = json!(s.pkg);
             if op == "export_validation" {
@@ -280,6 +291,57 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     let mut s = shared.lock().unwrap();
     match op {
         "info" => return info(&s),
+        "lesson" => {
+            ensure!(
+                !s.running && s.parked.is_none() && s.timing.is_none(),
+                "Pause and exit any lesson first"
+            );
+            let mut lesson = Arc::try_unwrap(new_session(false))
+                .ok()
+                .unwrap()
+                .into_inner()
+                .unwrap();
+            let (mut p, tags) = if data == true {
+                (s.project(), s.tags.clone())
+            } else {
+                let mut p = range();
+                let mut auto = p.season.phases[0].clone();
+                auto.id = "Route".into();
+                auto.control = Control::Auto;
+                auto.ticks = 500;
+                p.season.phases.insert(0, auto);
+                p.season.revision = "lesson".into();
+                (p, None)
+            };
+            p.human = Some(0);
+            p.sandbox = true;
+            p.practice_phase = None;
+            lesson.reset(p, tags)?;
+            lesson.epoch = s.epoch + 1;
+            let mut result = info(&lesson)?;
+            result["lesson"] = json!(true);
+            let parked = std::mem::replace(&mut *s, lesson);
+            s.parked = Some(Box::new(parked));
+            return Ok(result);
+        }
+        "end_lesson" => {
+            let mut prior = s.parked.take().context("No lesson")?;
+            prior.epoch = s.epoch + 1;
+            prior.input = Input::default();
+            *s = *prior;
+            return info(&s);
+        }
+        "save" | "replace_named" | "delete_named" if s.parked.is_some() => {
+            anyhow::bail!("Exit lesson before modifying existing saves")
+        }
+        "preview_registration" => {
+            let candidate: Season = serde_json::from_value(data)?;
+            candidate.validate()?;
+            return working_report(
+                &installed(s.pkg.as_deref().context("Open an imported season")?)?,
+                &candidate,
+            );
+        }
         "run" => {
             ensure!(!s.game.done(), "Reset before running");
             if let Some(timing) = &mut s.timing {
@@ -412,6 +474,25 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                     "Package identity changed"
                 );
                 p.season.check_tags(&l)?;
+                if p.season.cad_offset != base.cad_offset
+                    || p.season.cad_rotation != base.cad_rotation
+                    || p.season.evidence.is_some() != base.evidence.is_some()
+                    || p.season.hidden_parts != base.hidden_parts
+                    || json!(p.season.evidence) != json!(base.evidence)
+                {
+                    let report = working_report(&installed(name)?, &p.season)?;
+                    let state = &report["registration"]["state"];
+                    ensure!(
+                        state != "failed"
+                            && (base
+                                .evidence
+                                .as_ref()
+                                .is_none_or(|e| e.registration.is_none())
+                                || state == "aligned"),
+                        "E_REGISTRATION Check the definition in Seasons before applying. {}",
+                        report["registration"]["issues"]
+                    );
+                }
                 Some(l)
             } else {
                 None
@@ -487,7 +568,7 @@ fn build_package(folder: bool, startup: bool) -> Result<String> {
     let cache = home()?.join(format!(
         "{}-{}",
         hash(&read(&step, 512 << 20)?),
-        hash(include_bytes!("../../tools/convert.py"))
+        converter()
     ));
     prepare(&step, &cache, &CANCEL)?;
     ensure!(!CANCEL.load(Ordering::Relaxed), "Cancelled");
@@ -536,6 +617,7 @@ fn range() -> Project {
 fn new_session(benchmark: bool) -> Shared {
     let p = range();
     Arc::new(Mutex::new(Session {
+        parked: None,
         timing: benchmark.then(diagnostics::Timing::default),
         reported: 0,
         game: Game::new(p.season, p.seed, p.human).unwrap(),
@@ -684,6 +766,12 @@ mod tests {
         let s = new_session(false);
         let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../work/draft9");
         if stage == "save" {
+            let run = operation(
+                &s,
+                "experiment_run",
+                json!({"epoch":1,"slot":0,"key":"speed","value":2}),
+            )?;
+            save(&library.join("expected-pair.json"), &run)?;
             let folder = install(&fixture)?;
             let mut config = operation(
                 &s,
@@ -727,6 +815,14 @@ mod tests {
             assert!(portable::restore(&folder).is_err());
             assert!(open(&base).is_ok());
         } else if stage == "load" {
+            let run = operation(&s, "experiment_load", Value::Null)?;
+            assert_eq!(run, load::<Value>(&library.join("expected-pair.json"))?);
+            let mut corrupt = run;
+            corrupt["variant"]["snapshot"]["tick"] = json!(1);
+            save(&library.join("comparison.json"), &corrupt)?;
+            assert!(operation(&s, "experiment_load", Value::Null).is_err());
+            operation(&s, "experiment_delete", json!(true))?;
+            assert!(operation(&s, "experiment_load", Value::Null)?.is_null());
             let expected: Value = load(&library.join("expected.json"))?;
             let named = operation(&s, "load_named", json!("test-copy"))?;
             assert_eq!(named["project"], expected[0]);
