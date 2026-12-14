@@ -33,25 +33,25 @@ function App() {
   const epoch = useRef(0);
   const movement = useRef("Field");
   const dump = useRef<() => void>(() => {});
+  const measured = useRef(0);
+  useEffect(() => {
+    if (
+      !info?.benchmark ||
+      !frame?.snap.done ||
+      frame.epoch !== info.epoch ||
+      measured.current === frame.epoch
+    )
+      return;
+    measured.current = frame.epoch;
+    probe
+      .finish(frame, three)
+      .then((again) => {
+        if (again) return nextMatch(init, setThree, !three);
+        fail("Benchmark complete");
+      })
+      .catch(report);
+  }, [frame, info, three]);
   dump.current = () => {
-    const measured = useRef(0);
-    useEffect(() => {
-      if (
-        !info?.benchmark ||
-        !frame?.snap.done ||
-        frame.epoch !== info.epoch ||
-        measured.current === frame.epoch
-      )
-        return;
-      measured.current = frame.epoch;
-      probe
-        .finish(frame, three)
-        .then((again) => {
-          if (again) return nextMatch(init, setThree, !three);
-          fail("Benchmark complete");
-        })
-        .catch(report);
-    }, [frame, info, three]);
     if (!info || !frame || frame.snap.done || info.epoch !== frame.epoch)
       return;
     const { human, season } = info.project;
