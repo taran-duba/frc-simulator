@@ -183,7 +183,7 @@ export function BuildPicker({
     (["drive", "intake", "shooter", "arm", "endgame"] as System[])
       .map((s) => partById(f[s] ?? ""))
       .filter((p) => p && !/^no-/.test(p.id))
-      .map((p) => p!.name)
+      .map((p) => p!.short)
       .join(" · ");
   return (
     <section className="picker" aria-label="Start from a build">

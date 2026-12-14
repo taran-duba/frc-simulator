@@ -9,6 +9,7 @@ import { pieces, position, revise, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ControlsDialog } from "./BindingsEditor";
 import {
@@ -991,11 +992,11 @@ function App() {
               </button>
             </details>
             <p>
-              Field {s.field.join(" × ")} m · {s.blocks.length} blocks
+              Field {s.field.map((a) => +a.toFixed(3)).join(" × ")} m · {s.blocks.length} blocks
             </p>
             <p>
               CAD rotation {s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")}{" "}
-              rad · offset {s.cad_offset.join(" / ")} m
+              rad · offset {s.cad_offset.map((a) => +a.toFixed(3)).join(" / ")} m
             </p>
             <h3>Rule coverage</h3>
             <p>{info.validation.scope}</p>
@@ -1601,65 +1602,88 @@ function App() {
                 Ranking points · {f.rules.map((x) => x.ranking).join(" / ")}
               </p>
             ) : null}
-            {s.phases.map((a, i) => (
-              <p key={i}>
-                {a.id} ·{" "}
-                {[0, 1]
-                  .map((n) =>
-                    events
-                      .filter((e) => e.side === n && e.phase === i)
-                      .reduce((v, e) => v + e.delta, 0),
-                  )
-                  .join(" / ")}
-              </p>
-            ))}
-            <p>
-              Alliance totals include rule awards and corrections. Direct points
-              count only positive same-side entries, placements and climbs.
-              Check Seasons for assumptions and omissions.
+            <table className="results">
+              <thead>
+                <tr>
+                  <th>Phase</th>
+                  <th className="num side-blue">Blue</th>
+                  <th className="num side-red">Red</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.phases.map((a, i) => (
+                  <tr key={i}>
+                    <td>{a.id}</td>
+                    {[0, 1].map((n) => (
+                      <td key={n} className="num m">
+                        {events.filter((e) => e.side === n && e.phase === i).reduce((v, e) => v + e.delta, 0)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="note">
+              Alliance totals include rule awards and corrections. Direct points count only positive same-side entries,
+              placements and climbs. Check Seasons for assumptions and omissions.
             </p>
-            {s.robots.map((a, i) => {
-              const m = metrics(events, i, a.side, f.tick),
-                auto = f.robots[i].auto;
+            {(() => {
+              const rows = s.robots.map((a, i) => ({ a, m: metrics(events, i, a.side, f.tick), auto: f.robots[i].auto }));
+              const line = (label: string, cell: (r: (typeof rows)[number]) => ReactNode) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  {rows.map((r) => (
+                    <td key={r.a.id} className="num m">
+                      {cell(r)}
+                    </td>
+                  ))}
+                </tr>
+              );
               return (
-                <div key={a.id}>
-                  <strong>
-                    {a.id} · {m["Direct points"]} direct points
-                  </strong>
-                  <p>
-                    {m.Pickups} pickups · {m.Releases} releases · {m.Entries}{" "}
-                    credited entries · {m["Zero-point entries"]} zero-point
-                    entries · {m.Placements} placements · {m.Climbs} climbs
-                  </p>
-                  <p>
-                    First credit{" "}
-                    {m["First credit (s)"] === null
-                      ? "unavailable"
-                      : fmt(m["First credit (s)"]) + " s"}
-                  </p>
-                  {a.route.length > 0 && (
-                    <p>
-                      {auto.completed !== null
-                        ? "Completed in " + auto.completed / 100 + " s"
-                        : auto.timeout
-                          ? "Timed out"
-                          : "Incomplete"}{" "}
-                      · {auto.missed} missed {auto.stalled ? "· stalled" : ""}
-                    </p>
-                  )}
+                <div className="results-wrap">
+                  <table className="results robots">
+                    <thead>
+                      <tr>
+                        <th>Robot</th>
+                        {rows.map(({ a }) => (
+                          <th key={a.id} className={"num " + (a.side === 0 ? "side-blue" : "side-red")}>
+                            {a.id}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {line("Direct points", (r) => <b>{r.m["Direct points"]}</b>)}
+                      {line("Pickups", (r) => r.m.Pickups)}
+                      {line("Releases", (r) => r.m.Releases)}
+                      {line("Credited entries", (r) => r.m.Entries)}
+                      {line("Zero-point entries", (r) => r.m["Zero-point entries"])}
+                      {line("Placements", (r) => r.m.Placements)}
+                      {line("Climbs", (r) => r.m.Climbs)}
+                      {line("First credit", (r) => (r.m["First credit (s)"] === null ? "–" : fmt(r.m["First credit (s)"]) + "s"))}
+                      {line("Auto path", ({ a, auto }) =>
+                        !a.route.length ? "–" : auto.completed !== null ? auto.completed / 100 + "s" : auto.timeout ? "timeout" : "running",
+                      )}
+                      {line("Auto missed", ({ a, auto }) => (!a.route.length ? "–" : auto.missed + (auto.stalled ? " stalled" : "")))}
+                    </tbody>
+                  </table>
                 </div>
               );
-            })}
+            })()}
             <h3>Latest events · {f.events}</h3>
-            {events
-              .slice(-50)
-              .reverse()
-              .map((e) => (
-                <article key={e.id}>
-                  {e.tick} · {e.robot != null ? s.robots[e.robot]?.id : ""}{" "}
-                  {e.kind} {e.delta !== 0 ? e.delta : ""}
-                </article>
-              ))}
+            <ol className="events m">
+              {events
+                .slice(-50)
+                .reverse()
+                .map((e) => (
+                  <li key={e.id}>
+                    <span>{e.tick}</span>
+                    <span>{e.robot != null ? s.robots[e.robot]?.id : ""}</span>
+                    <span>{e.kind}</span>
+                    <span>{e.delta !== 0 ? (e.delta > 0 ? "+" : "") + e.delta : ""}</span>
+                  </li>
+                ))}
+            </ol>
           </>
         )}
       </aside>

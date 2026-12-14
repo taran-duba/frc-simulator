@@ -66,6 +66,8 @@ export type Part = {
   id: string;
   system: System;
   name: string;
+  /** A few words for tabs, the robot band and preset lines. */
+  short: string;
   /** First season the design was common in FRC, when a source says so. */
   since: number | null;
   sinceNote?: string | null;
@@ -87,7 +89,7 @@ export type Part = {
   confidence?: "high" | "medium" | "low";
 };
 const none = (system: System, id: string, name: string, summary: string, cons: string, set: Partial<Spec>): Part => ({
-  id, system, name, since: null, glyph: "none", summary, pros: ["Saves weight, space and build time"], cons: [cons], set,
+  id, system, name, short: name, since: null, glyph: "none", summary, pros: ["Saves weight, space and build time"], cons: [cons], set,
 });
 /** Researched mechanisms (web/mechanisms.json, built from cited sources) plus a "none" choice per system. */
 export const parts: Part[] = [

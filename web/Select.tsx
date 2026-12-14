@@ -1,5 +1,5 @@
 import * as R from "@radix-ui/react-select";
-import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from "react";
 
 /** Radix reserves "" for "nothing selected", so an empty option value travels under this name. */
 const EMPTY = "⁣empty";
@@ -14,7 +14,8 @@ type GroupProps = { label?: string; children?: ReactNode };
 const text = (n: ReactNode) => Children.toArray(n).join("");
 const option = (el: ReactElement<OptionProps>): Opt => ({
   value: el.props.value === undefined ? text(el.props.children) : String(el.props.value),
-  label: el.props.children,
+  // A bare number label would be dropped when Radix portals it into the trigger if it is 0.
+  label: typeof el.props.children === "number" ? String(el.props.children) : el.props.children,
   disabled: el.props.disabled,
 });
 /** Reads <option> and <optgroup> children the way a native select would. */
@@ -71,6 +72,9 @@ export function Select({
   "aria-label"?: string;
 }) {
   const groups = read(children);
+  // A modal <dialog> sits in the top layer, so the menu must render inside it to be seen.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const trigger = useCallback((n: HTMLButtonElement | null) => setHost(n?.closest("dialog") ?? null), []);
   // Like a native select, an uncontrolled one starts on its first option.
   const initial = defaultValue !== undefined ? String(defaultValue) : value === undefined ? groups[0]?.options[0]?.value : undefined;
   const items = (g: Group) =>
@@ -90,13 +94,13 @@ export function Select({
       disabled={disabled}
       name={name}
     >
-      <R.Trigger className={"select" + (className ? " " + className : "")} aria-label={label}>
+      <R.Trigger ref={trigger} className={"select" + (className ? " " + className : "")} aria-label={label}>
         <R.Value />
         <R.Icon className="select-icon">
           <Chevron />
         </R.Icon>
       </R.Trigger>
-      <R.Portal>
+      <R.Portal container={host ?? undefined}>
         <R.Content
           className="select-menu"
           position="popper"

@@ -66,7 +66,7 @@ export function Builder({
   const size = r.profile.size;
   // Without a saved name, describe the build by its drivetrain and main scorer.
   const scorer = spec.shooter ? fitted.shooter : spec.arm && spec.place ? fitted.arm : fitted.intake;
-  const label = name || [fitted.drive, scorer].map((id) => partById(id ?? "")?.name).filter(Boolean).join(" · ");
+  const label = name || [fitted.drive, scorer].map((id) => partById(id ?? "")?.short).filter(Boolean).join(" · ");
   function setPart(system: System, id: string) {
     setFitted((f) => ({ ...f, [system]: id }));
     setSpec((s) => fit(s, partById(id)!));
@@ -130,17 +130,31 @@ export function Builder({
         <PartPicker system={browsing} current={fitted[browsing]} units={units} close={() => browse(null)} pick={(p) => setPart(p.system, p.id)} />
       ) : (
         <>
-          <div className="steps" role="tablist" aria-label="Robot systems">
+          <div
+            className="steps"
+            role="tablist"
+            aria-label="Robot systems"
+            onKeyDown={(e) => {
+              // Arrow keys move between tabs, as the tab pattern expects.
+              const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+              if (!d) return;
+              e.preventDefault();
+              const i = (systems.findIndex((x) => x.id === step) + d + systems.length) % systems.length;
+              setStep(systems[i].id);
+              (e.currentTarget.children[i] as HTMLElement).focus();
+            }}
+          >
             {systems.map(({ id, label }) => (
               <button
                 key={id}
                 role="tab"
+                tabIndex={step === id ? 0 : -1}
                 aria-selected={step === id}
                 className={owns[id].some((k) => spec[k] !== base[k]) ? "edited" : ""}
                 onClick={() => setStep(id)}
               >
-                {label}
-                <i className="m">{present[id](spec) ? partById(fitted[id] ?? "")?.name ?? "Custom" : "None"}</i>
+                <b>{label}</b>
+                <i className="m">{present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None"}</i>
               </button>
             ))}
           </div>
@@ -225,7 +239,7 @@ export function Builder({
         </>
       )}
       <div className="foot">
-        {changed && saving === null ? <span className="restart m">Applying restarts the match.</span> : <span className="grow" />}
+        {changed && saving === null ? <span className="restart">Applying restarts the match.</span> : <span className="grow" />}
         {saving === null ? (
           <button disabled={locked} onClick={() => setSaving(name)}>
             Save as archetype

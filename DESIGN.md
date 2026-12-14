@@ -13,7 +13,8 @@ Students and mentors around one laptop in a lit shop, classroom or gym, often of
 | `--ink` | `#17171A` | Top bar, primary buttons, section rules (2px), selected tabs |
 | `--paper` | `#F6F6F2` | Work area ground |
 | `--sheet` | `#FFFFFF` | Inspector panel, inputs |
-| `--line` | `#D9D9D2` | 1px row hairlines, slider track |
+| `--line` | `#D9D9D2` | 1px row hairlines, slider track (decorative only) |
+| `--edge` | `#878882` | Input, number box and dropdown borders (3.6:1, meets the 3:1 control rule) |
 | `--muted` | `#5C5D58` | Hints, explanation lines (≥ 6:1 on sheet) |
 | `--blue` / `--red` | `#1F5FB5` / `#C8232A` | Alliance only: score blocks, bumper band, chips, field robots |
 | `--blue-tint` / `--red-tint` | `#D6E1F2` / `#F4D6D7` | Unselected bumper chips, with `--blue-ink` / `--red-ink` text |
@@ -21,7 +22,7 @@ Students and mentors around one laptop in a lit shop, classroom or gym, often of
 | `--hl` | `#F5D63D` | Highlighter: changed values, edited-system dot, game pieces |
 | `--warn*`, `--ok*`, `--err*` | | Review notes, success notices, errors |
 
-Red and blue never mean warning or error. Warnings use amber on cream.
+Red and blue never mean warning or error. Warnings use amber on cream. Text drawn on the carpet uses the light alliance tints `#8DB4F0` / `#F4999C` (6:1+), never the saturated alliance colors.
 
 ## Type
 
@@ -33,7 +34,8 @@ Red and blue never mean warning or error. Warnings use amber on cream.
 
 - 52px ink top bar: wordmark, three jobs (Drive, Build robot, Compare), then Controls, Help and the project button (opens Projects and Seasons).
 - Left: status line, scoreboard (blue | clock | red), view toolbar, field stage, transport, one-line key hints.
-- Right inspector (380–480px, 2px ink left rule): sub-tabs for the job, then the page.
+- Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
+- Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.
 - Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 7px chips, 12px bumper band.
 
 ## Signature: the bumper band
@@ -44,7 +46,10 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 
 - Every setting is a spec row: label + plain hint at left; slider with a value readout, or a number box with its unit, at right; one monospace line below saying what the number means ("crosses the 54 ft field in 3.9 s"). That line never wraps.
 - Changed values get the highlighter, a tick on the slider at the old value, and "was X" leading the explanation line.
-- Imperial is the default display; a footer toggle switches to metric. The sim stores SI.
+- Imperial is the default display; a toggle under the bumper band switches to metric. The sim stores SI.
+- Robot systems are a 3×2 tab grid (system, then the fitted part's short name in mono, plus the highlighter dot when edited). Arrow keys move between tabs.
+- Dropdowns are `web/Select.tsx` (Radix Select, styled here), never native `<select>`: a field-like trigger with a chevron, a sheet menu with an ink highlight and a check on the current choice. Inside a modal dialog the menu renders in the dialog.
+- Results and other numbers-by-robot views are tables: rows are metrics, columns are robots with alliance-colored headers, tabular numerals.
 - Assists are not options: shooters auto-aim. There is no toggle.
 
 ## Motion
@@ -57,3 +62,4 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 - No uppercase tracked labels except the monospace bumper spec line and status tags.
 - No unicode or emoji icons: mechanism glyphs are authored SVG in `web/Glyph.tsx`, one stroke weight.
 - No modals for picking parts: the library opens inside the inspector.
+- No native `<select>`; no full-width buttons except menu rows.

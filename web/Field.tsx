@@ -32,6 +32,8 @@ export const pieceColor = (i: number) =>
         .getHexString();
 // Alliance bumper colors, matching --blue and --red in style.css.
 const colors = ["#2B6CD0", "#D9333A"];
+// Lighter alliance tints for text on the carpet (4.5:1 or better).
+const textColors = ["#8DB4F0", "#F4999C"];
 export function Plan({
   info,
   f,
@@ -89,7 +91,7 @@ export function Plan({
         ctx.scale(1 / scale, -1 / scale);
         ctx.font = "800 12px Archivo, system-ui";
         ctx.textAlign = "center";
-        ctx.fillStyle = color;
+        ctx.fillStyle = colors.includes(color) ? textColors[colors.indexOf(color)] : color;
         ctx.fillText(v, 0, 4);
         ctx.restore();
       };

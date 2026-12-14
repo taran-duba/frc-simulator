@@ -19,6 +19,8 @@
   --paper: #f6f6f2;
   --sheet: #ffffff;
   --line: #d9d9d2;
+  /* Control boundaries need 3:1 against the page (WCAG 1.4.11). */
+  --edge: #878882;
   --muted: #5c5d58;
   --on-ink: #ffffff;
   --on-ink-muted: #b0b0a9;
@@ -147,13 +149,13 @@ button.on {
 }
 input:not([type="checkbox"]):not([type="range"]),
 textarea {
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--sheet);
   border-radius: 3px;
   padding: 6px 8px;
 }
 input:hover:not(:disabled) {
-  border-color: #b9b9b1;
+  border-color: var(--muted);
 }
 /* Dropdowns (web/Select.tsx): a field-like trigger and a sheet menu. */
 button.select {
@@ -164,7 +166,7 @@ button.select {
   min-width: 0;
   max-width: 100%;
   padding: 6px 8px 6px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 3px;
   background: var(--sheet);
   font-weight: 500;
@@ -177,7 +179,7 @@ button.select > span:first-child {
 }
 button.select:hover:not(:disabled) {
   background: var(--sheet);
-  border-color: #b9b9b1;
+  border-color: var(--muted);
 }
 button.select[data-state="open"] {
   border-color: var(--ink);
@@ -318,7 +320,7 @@ main {
   min-height: 560px;
 }
 main:has(.wide) {
-  grid-template-columns: minmax(0, 1fr) clamp(420px, 40vw, 620px);
+  grid-template-columns: minmax(0, 1fr) clamp(440px, 40vw, 620px);
 }
 .top {
   grid-column: 1/-1;
@@ -542,13 +544,28 @@ aside > * {
 aside > .bleed {
   margin: 0;
 }
+/* Panels without a tab bar get the same breathing room at the top. */
+aside > :first-child:not(.subtabs) {
+  margin-top: 16px;
+}
 aside label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 6px 0;
+  /* Vertical only, so labels placed directly in the panel keep its side margins. */
+  margin-top: 6px;
+  margin-bottom: 6px;
   color: var(--ink);
+}
+aside > button {
+  align-self: flex-start;
+}
+/* Plain wrappers around side-by-side buttons become spaced rows. */
+aside div:not([class]):has(> button + button) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 /* Grouped actions: normal-width buttons in a wrapping row, note underneath. */
 .actions {
@@ -625,6 +642,13 @@ aside article strong {
   background: var(--sheet);
   z-index: 2;
 }
+/* Full width with a cover above, so scrolled content never shows around the sticky bar. */
+aside > .subtabs {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 4px 16px 0;
+  box-shadow: 0 -24px 0 var(--sheet);
+}
 .subtabs button {
   border: 0;
   border-bottom: 3px solid transparent;
@@ -692,8 +716,23 @@ aside article strong {
   color: #dcdcd5;
   margin: 6px 0;
 }
+/* Buttons on the dark lesson card: light primary, outlined secondary. */
 .lesson button {
+  margin: 6px 8px 0 0;
+  border-color: rgb(255 255 255 / 0.55);
+  background: none;
+  color: var(--on-ink);
+}
+.lesson button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.1);
+}
+.lesson button.primary {
+  background: var(--on-ink);
   border-color: var(--on-ink);
+  color: var(--ink);
+}
+.lesson button.primary:hover:not(:disabled) {
+  background: #e4e4de;
 }
 .experiment {
   display: flex;
@@ -705,7 +744,7 @@ aside article strong {
 }
 /* Dialog */
 dialog.controls {
-  width: min(560px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow: auto;
   padding: 18px 20px;
@@ -717,12 +756,39 @@ dialog.controls {
 dialog.controls::backdrop {
   background: rgb(23 23 26 / 0.45);
 }
-.bindings label {
-  justify-content: space-between;
-  margin: 4px 0;
+/* Controls dialog: one binding per row, two columns of rows. */
+.bindings > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
 }
-.bindings label > button {
-  min-width: 112px;
+.bindings h3 {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+}
+.bindings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0;
+  font-size: 13px;
+}
+.bindings label > button,
+.bindings label > .select {
+  flex-shrink: 0;
+  min-width: 96px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.bindings > label {
+  flex-direction: column;
+  align-items: stretch;
+}
+@media (max-width: 520px) {
+  .bindings > div {
+    grid-template-columns: 1fr;
+  }
 }
 .bindings .clash,
 .bindings .clash small {
@@ -744,8 +810,12 @@ dialog.controls::backdrop {
     padding: 8px 10px;
   }
   .work {
-    min-height: 620px;
     padding: 12px;
+  }
+  /* Stacked: the field gets a fixed share of the width; the page scrolls to the panel. */
+  .stage {
+    flex: none;
+    height: clamp(260px, 56vw, 520px);
   }
   aside {
     border-left: 0;
@@ -758,4 +828,59 @@ dialog.controls::backdrop {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Results: compact numeric tables, alliance-colored headers. */
+.results {
+  /* Stretch to the panel margins; 100% plus margins would overflow. */
+  width: auto;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.results th,
+.results td {
+  padding: 6px 6px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+.results thead th {
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+}
+.results tbody th {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.results .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.side-blue {
+  color: var(--blue);
+}
+.side-red {
+  color: var(--red);
+}
+.results-wrap {
+  overflow-x: auto;
+}
+.results-wrap .results {
+  width: 100%;
+}
+.events {
+  list-style: none;
+  margin-top: 0;
+  padding: 0;
+  font-size: 11px;
+}
+.events li {
+  display: grid;
+  grid-template-columns: 5ch 4ch 1fr auto;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.events li span:first-child {
+  color: var(--muted);
 }
