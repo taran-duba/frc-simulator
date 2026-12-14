@@ -91,3 +91,7 @@ Robot equipment, per-piece transfer timing, deterministic spread, intake edges a
 ## Checkpoint 6 · native integration
 
 Draft8 sustained run ended after eight identical matches. Render callbacks and eventually WebView polls stopped, so G13 failed. See evidence/desktop-benchmark.log. The desktop walkthrough build exercises React controls and real Rust state under a temporary HOME. Corrected quick-save numeric serialization to match result exports. Run npm run build, cargo build --release -p desktop --features walkthrough, then python3 tests/walkthrough.py. Production builds omit the harness.
+
+## Checkpoints 2 and 5 · portable projects
+
+desktop/src/portable.rs adds versioned folder export and import, using fixed filenames and the shared package checker. Synthetic and installed projects round-trip. npm run build, cargo test --release -p desktop --features reference (3 tests), cargo clippy --release --workspace --all-targets --all-features -- -D warnings passed. Native folder picker not manually tested.

@@ -516,6 +516,17 @@ function App() {
         {page === "Overview" && (
           <>
             <h3>Local projects</h3>
+            <button disabled={locked} onClick={() => op("read_bundle")}>
+              Open project folder…
+            </button>
+            <button disabled={locked} onClick={() => op("write_bundle")}>
+              Export portable folder…
+            </button>
+            <p>
+              Portable folders include the installed season's processed mesh and
+              tags. Only share assets you have permission to redistribute. JSON
+              copies need that season installed separately.
+            </p>
             <button disabled={locked} onClick={() => op("read_project")}>
               Open project file…
             </button>

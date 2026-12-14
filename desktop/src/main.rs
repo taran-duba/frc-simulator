@@ -1,4 +1,5 @@
 mod diagnostics;
+mod portable;
 use anyhow::{ensure, Context, Result};
 use frc_sim::{model::*, package::*, sim::*, validation::report};
 use serde_json::{json, Value};
@@ -176,6 +177,16 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         eprintln!("WALK {}", data.as_str().context("message")?);
         return Ok(Value::Null);
     }
+    if op == "write_bundle" {
+        let p = shared.lock().unwrap().project();
+        let out = rfd::FileDialog::new()
+            .set_title("Create a new portable project folder")
+            .set_file_name(format!("{}-{}.fieldlab", p.season.id, p.season.revision))
+            .save_file()
+            .context("Cancelled")?;
+        portable::write(&p, &out)?;
+        return Ok(Value::Null);
+    }
     if op == "write_project" || op == "write_route" {
         let mut project = shared.lock().unwrap().project();
         let (name, body) = if op == "write_route" {
@@ -203,6 +214,12 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         return Ok(Value::Null);
     }
     let selected = match op {
+        "read_bundle" => Some(
+            rfd::FileDialog::new()
+                .set_title("Open a portable project folder")
+                .pick_folder()
+                .context("Cancelled")?,
+        ),
         "read_project" | "read_route" => Some(select("Open JSON", &["json"])?),
         _ => None,
     };
@@ -307,9 +324,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         )?,
         "events" => return Ok(json!(s.game.ledger)),
         "save" => save(&home()?.join("project.json"), &json!(s.project()))?,
-        "read_project" | "read_route" | "apply" | "reset" | "load" | "open" | "range" => {
+        "read_bundle" | "read_project" | "read_route" | "apply" | "reset" | "load" | "open"
+        | "range" => {
             ensure!(!s.running, "Pause first");
             let p = match op {
+                "read_bundle" => portable::restore(&selected.context("bundle")?)?,
                 "read_project" => load(&selected.context("project")?)?,
                 "read_route" => {
                     let imported: Routine = load(&selected.context("routine")?)?;
@@ -595,7 +614,7 @@ mod tests {
         // Child processes exercise production command handling with a private library.
         let Some(stage) = std::env::var_os("FIELDLAB_RESTART_STAGE") else {
             let dir = tempfile::tempdir()?;
-            for step in ["save", "load", "corrupt"] {
+            for step in ["save", "load", "portable", "corrupt"] {
                 let status = std::process::Command::new(std::env::current_exe()?)
                     .args(["--exact", "tests::imported_project_restart", "--nocapture"])
                     .env("HOME", dir.path())
@@ -629,6 +648,20 @@ mod tests {
                 &json!([active["project"], active["tags"]]),
             )?;
             operation(&s, "save", Value::Null)?;
+            portable::write(&s.lock().unwrap().project(), &library.join("bundle"))?;
+        } else if stage == "portable" {
+            let folder = library.join("bundle");
+            let expected: Value = load(&library.join("expected.json"))?;
+            let name = expected[0]["package"].as_str().unwrap();
+            let base = installed(name)?;
+            fs::rename(&base, library.join("old-base"))?;
+            let restored = portable::restore(&folder)?;
+            assert_eq!(json!(restored), expected[0]);
+            assert_eq!(json!(open(&base)?.1), expected[1]);
+            assert!(portable::restore(&folder).is_ok());
+            fs::write(folder.join("season/assets/indices.bin"), b"corrupt")?;
+            assert!(portable::restore(&folder).is_err());
+            assert!(open(&base).is_ok());
         } else if stage == "load" {
             let expected: Value = load(&library.join("expected.json"))?;
             let loaded = operation(&s, "load", Value::Null)?;
