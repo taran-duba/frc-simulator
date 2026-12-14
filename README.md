@@ -67,3 +67,9 @@ sh tests/cli.sh
 Reference tests require the locally prepared work/draft4, work/draft5 and work/draft7 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
 
 After building the app, run `work/venv/bin/python tests/kickoff.py` from a clean committed simulator checkout for a synthetic floor, tag and placement exercise using the bundled CLI. The test checks the engine Git diff before and after and uses an isolated temporary installation.
+
+## Desktop diagnostics
+
+From the repository root after bundling, run `python3 tests/desktop_run.py` to test actual desktop STEP import, a process restart and cache reuse in a temporary home. Add `--sustain` for 30 minutes of repeated full matches with alternating 2D and 3D views. Keep the window visible and leave the controls untouched during measurement. Override the input paths with `--step`, `--definition` and `--tags`. These runs require a GUI session. The launcher terminates only its own child processes and deletes the isolated test library on exit.
+
+For normal use the app executable under Contents/MacOS accepts `--import-step FIELD.step SEASON.json TAGS.json` as an alternative to file selection. It installs a new revision in the current home and opens it. Existing revisions are protected.

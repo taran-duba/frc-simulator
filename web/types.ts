@@ -80,6 +80,8 @@ export type Tag = {
   };
 };
 export type Info = {
+  startupImport: boolean;
+  benchmark: boolean;
   project: Project;
   tags: { tags: Tag[] } | null;
   epoch: number;

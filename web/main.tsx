@@ -1,3 +1,4 @@
+import { probe, nextMatch } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -33,6 +34,24 @@ function App() {
   const movement = useRef("Field");
   const dump = useRef<() => void>(() => {});
   dump.current = () => {
+    const measured = useRef(0);
+    useEffect(() => {
+      if (
+        !info?.benchmark ||
+        !frame?.snap.done ||
+        frame.epoch !== info.epoch ||
+        measured.current === frame.epoch
+      )
+        return;
+      measured.current = frame.epoch;
+      probe
+        .finish(frame, three)
+        .then((again) => {
+          if (again) return nextMatch(init, setThree, !three);
+          fail("Benchmark complete");
+        })
+        .catch(report);
+    }, [frame, info, three]);
     if (!info || !frame || frame.snap.done || info.epoch !== frame.epoch)
       return;
     const { human, season } = info.project;
@@ -81,7 +100,13 @@ function App() {
     }
   }
   useEffect(() => {
-    void op("info");
+    void call<Info>("info")
+      .then(async (v) => {
+        init(v);
+        if (v.startupImport) await ingest(false, true);
+        if (v.benchmark) await probe.begin(v.epoch, false);
+      })
+      .catch(report);
     let alive = true,
       focused = true;
     const keys = new Set<string>();
@@ -170,11 +195,11 @@ function App() {
       },
     });
   }
-  async function ingest(folder: boolean) {
+  async function ingest(folder: boolean, startup = false) {
     setBusy(true);
     fail("");
     try {
-      const name = await invoke<string>("ingest", { folder });
+      const name = await invoke<string>("ingest", { folder, startup });
       await op("open", name);
     } catch (e) {
       report(e);
@@ -257,6 +282,7 @@ function App() {
       <section>
         <header>
           <h1>{page}</h1>
+          {info.benchmark && <b>Benchmark</b>}
           <span className="badge">
             {p.package ? "Imported draft" : "Synthetic exercise"}
           </span>

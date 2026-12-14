@@ -1,3 +1,4 @@
+mod diagnostics;
 use anyhow::{ensure, Context, Result};
 use frc_sim::{model::*, package::*, sim::*};
 use serde_json::{json, Value};
@@ -32,6 +33,8 @@ struct Routine {
     route: Vec<Waypoint>,
 }
 struct Session {
+    timing: Option<diagnostics::Timing>,
+    reported: u64,
     game: Game,
     epoch: u64,
     running: bool,
@@ -99,7 +102,11 @@ fn worker(shared: Shared) {
             } else {
                 Input::default()
             };
+            let start = Instant::now();
             s.game.step(input);
+            if let Some(ref mut timing) = s.timing {
+                timing.ticks.push(start.elapsed().as_micros() as u64);
+            }
             debt -= 0.01;
             if s.game.done() {
                 s.running = false;
@@ -112,6 +119,13 @@ fn worker(shared: Shared) {
 fn frame(state: State<Shared>, input: Input, epoch: u64) -> Value {
     let mut s = state.lock().unwrap();
     if s.epoch == epoch {
+        if s.reported != epoch {
+            eprintln!(
+                "SESSION {}@{} epoch={} tick={}",
+                s.game.season.id, s.game.season.revision, epoch, s.game.tick
+            );
+            s.reported = epoch;
+        }
         s.input = input;
         s.received = Instant::now()
     }
@@ -130,7 +144,7 @@ fn info(s: &Session) -> Result<Value> {
         .collect();
     items.sort();
     Ok(
-        json!({"project":s.project(),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
+        json!({"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
@@ -179,6 +193,15 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     let mut s = shared.lock().unwrap();
     match op {
         "info" => return info(&s),
+        "measure" => {
+            let Session {
+                timing, game, late, ..
+            } = &mut *s;
+            return Ok(json!(timing
+                .as_mut()
+                .context("Benchmark not enabled")?
+                .report(data, game, *late)?));
+        }
         "run" => {
             ensure!(!s.game.done(), "Reset before running");
             s.running = true
@@ -313,7 +336,10 @@ fn select(title: &str, extensions: &[&str]) -> Result<PathBuf> {
         .pick_file()
         .context("Cancelled")
 }
-fn build_package(folder: bool) -> Result<String> {
+fn startup_import() -> bool {
+    std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--import-step"))
+}
+fn build_package(folder: bool, startup: bool) -> Result<String> {
     if folder {
         let path = rfd::FileDialog::new()
             .set_title("Season package")
@@ -325,9 +351,21 @@ fn build_package(folder: bool) -> Result<String> {
             .to_string_lossy()
             .into());
     }
-    let step = select("Field STEP", &["step", "stp"])?;
-    let def = select("Season definition", &["json"])?;
-    let tags = select("WPILib layout", &["json"])?;
+    let (step, def, tags) = if startup {
+        ensure!(startup_import(), "No startup files");
+        let paths: Vec<_> = std::env::args_os().skip(2).map(PathBuf::from).collect();
+        let [step, def, tags] = paths.try_into().map_err(|_| {
+            anyhow::anyhow!("Expected --import-step FIELD.step SEASON.json TAGS.json")
+        })?;
+        (step, def, tags)
+    } else {
+        (
+            select("Field STEP", &["step", "stp"])?,
+            select("Season definition", &["json"])?,
+            select("WPILib layout", &["json"])?,
+        )
+    };
+    ensure!(!CANCEL.load(Ordering::Relaxed), "Cancelled");
     let s: Season = load(&def)?;
     s.validate()?;
     s.check_tags(&load(&tags)?)?;
@@ -345,13 +383,16 @@ fn build_package(folder: bool) -> Result<String> {
     Ok(name)
 }
 #[tauri::command]
-async fn ingest(folder: bool) -> Result<String, String> {
+async fn ingest(folder: bool, startup: bool) -> Result<String, String> {
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("Busy".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     let r = tauri::async_runtime::spawn_blocking(move || {
-        build_package(folder).map_err(|e| format!("{e:#}"))
+        let start = Instant::now();
+        let result = build_package(folder, startup).map_err(|e| format!("{e:#}"));
+        eprintln!("IMPORT {:.3}s {result:?}", start.elapsed().as_secs_f64());
+        result
     })
     .await;
     BUSY.store(false, Ordering::SeqCst);
@@ -382,7 +423,11 @@ fn range() -> Project {
 }
 fn main() {
     let p = range();
+    let benchmark =
+        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark"));
     let shared = Arc::new(Mutex::new(Session {
+        timing: benchmark.then(diagnostics::Timing::default),
+        reported: 0,
         game: Game::new(p.season, p.seed, p.human).unwrap(),
         running: false,
         input: Input::default(),
@@ -409,6 +454,12 @@ fn main() {
             }
         }
     }
+    if benchmark {
+        let name = std::env::args()
+            .nth(2)
+            .expect("Expected --benchmark id@revision");
+        operation(&shared, "open", json!(name)).expect("Failed to open benchmark package");
+    }
     let sim = shared.clone();
     thread::spawn(move || worker(sim));
     tauri::Builder::default()
@@ -427,6 +478,8 @@ mod tests {
     fn desktop_lifecycle_and_corrupt_apply() {
         let p = range();
         let s = Arc::new(Mutex::new(Session {
+            timing: None,
+            reported: 0,
             game: Game::new(p.season, 42, Some(0)).unwrap(),
             epoch: 1,
             running: false,

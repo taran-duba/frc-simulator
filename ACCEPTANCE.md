@@ -5,7 +5,7 @@ All gates below were explicitly confirmed by the owner. Partial runs documented 
 | ID | Confirmed gate | Required evidence | Status |
 |---|---|---|---|
 | G01 | Desktop application builds and launches on Apple Silicon. | Release macOS arm64 build/package, launch and functional UI smoke on physical Mac | PASS · arm64 build and window smoke |
-| G02 | Official REBUILT STEP assembly imports without external conversion. | Actual unmodified official STEP hash/revision; cold import through app, cached reload; real output and timings | BLOCKED · app cold path pending |
+| G02 | Official REBUILT STEP assembly imports without external conversion. | Actual unmodified official STEP hash/revision; cold import through app, cached reload; real output and timings | PASS · packaged WebView import, cold and warm, restart |
 | G03 | AprilTag positions and field geometry are correctly aligned. | Official layout variant; dimension/landmark checks; tag ID/pose overlay in both views and transform tests | BLOCKED · rotations pending |
 | G04 | A season can be imported through external AI and CLI without source code changes for supported mechanics. | Local agent workflow transcript/commands, package and validation/smoke evidence, before/after git diff showing no engine changes | PASS · synthetic supported mechanics |
 | G05 | Imported seasons, robots and autonomous routines persist across application restarts. | Save, quit, relaunch, reload; values/reference equality and corrupted-input behavior | BLOCKED · complete restart matrix pending |
@@ -69,3 +69,7 @@ Implementation b94849f on Apple M4 arm64 with 16 GiB, macOS 27.0.1. See STATUS.m
 - G14 regression in evidence/draft7.log includes 24 Rust tests (16 engine, seven reference, one desktop), six frontend tests and bundle hashes. CLI integration, schema comparison, format, strict Clippy and production builds passed.
 
 Follow camera follow-up for G07 and G15. npm test passed seven frontend tests including fixed downfield framing for both sides through a half turn, smoothing over different frame intervals, stationary settling and switching robots. npm run bundle succeeded. Native visual comparison with the recording and obstruction checks remain pending.
+
+## Overnight desktop import
+
+G02 PASS. See evidence/desktop-import.log for executable and input SHA-256 values. On Mac16,12 Apple M4, 16 GiB, macOS 27.0.1, the packaged Tauri app processed the pinned full STEP in an isolated HOME. python3 tests/desktop_run.py supplies paths through --import-step and the WebView calls the same ingest and open operations as the native dialog. Measured cold conversion plus validation and installation 21.045 s, 22.738 s launch to first imported session poll. Sampled cold peak 2,194,592 KiB including new WebKit services. Fresh process reopened the installed draft in 0.711 s. Second revision using the same STEP hit cache and imported in 0.715 s, 1.952 s end to end. Native chooser interaction and user cancellation remain separate walkthrough items.

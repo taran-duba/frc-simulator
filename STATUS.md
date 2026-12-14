@@ -53,3 +53,7 @@ Built on the in-progress local Rust supply and aim work. Installed rebuilt-fuel-
 ## Follow camera adjustment
 
 Reviewed the supplied recording. Updated web/camera.ts and web/Field.tsx to keep the downfield heading stable through turns, aim slightly ahead of the robot, damp motion over bumps and cut away the near wall. Framing is estimated from the recording. No simulation or season changes. npm test passed seven tests and npm run bundle built the arm64 app. Launched a fresh instance. Verify sight lines near towers and the net during the native walkthrough.
+
+## Overnight checkpoints 0, 2 and 6
+
+Packaged WebView now supports startup import through --import-step FIELD.step SEASON.json TAGS.json. Native dialog and supplied paths use the same Rust import worker. npm run bundle and tests/desktop_run.py with isolated HOME completed cold import, session poll, restart and cache reuse. See evidence/desktop-import.log and G02. Three gates now have passing evidence (G01, G02, G04). The --benchmark ID@revision desktop mode uses normal input polling and actual render callbacks. Tests issue no gameplay inputs. Record each run independently of later code edits.

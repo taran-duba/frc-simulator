@@ -1,3 +1,4 @@
+import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
 import { useEffect, useRef, useState } from "react";
@@ -199,11 +200,13 @@ export function Plan({
       });
     }
     let id = 0;
-    function animate() {
+    function animate(now: number) {
       draw();
+      probe.draw(now, false);
       if (f.running) id = requestAnimationFrame(animate);
     }
-    animate();
+    if (f.running) id = requestAnimationFrame(animate);
+    else draw();
     const obs = f.running ? null : new ResizeObserver(draw);
     obs?.observe(a);
     return () => {
@@ -461,7 +464,7 @@ export function Perspective(props: Props) {
     const follow = new FollowCamera();
     const wall = new T.Plane();
     const cut = [wall];
-    renderer.setAnimationLoop(() => {
+    renderer.setAnimationLoop((now) => {
       const p = latest.current;
       if (!dirty && previous === p && !p.f.running && !follow.moving) return;
       dirty = false;
@@ -517,6 +520,7 @@ export function Perspective(props: Props) {
       balls.instanceMatrix.needsUpdate = true;
       try {
         renderer.render(world, view ? mounted : cam);
+        probe.draw(now, true);
       } catch (e) {
         renderer.setAnimationLoop(null);
         props.onError(String(e));
