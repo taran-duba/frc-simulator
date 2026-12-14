@@ -1,0 +1,150 @@
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+   Compiling frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
+    Finished `release` profile [optimized] target(s) in 4.61s
+     Running unittests src/main.rs (target/release/deps/desktop-74df3e07e0e4255a)
+
+running 3 tests
+
+running 1 test
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test portable::tests::synthetic_bundle_roundtrip_and_corruption ... ok
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 2.94s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.38s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.80s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.20s
+
+test tests::imported_project_restart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.35s
+
+     Running unittests src/lib.rs (target/release/deps/frc_sim-a0c9b5ddc7e44344)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/frc_sim-5948bc1f066c5e30)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/engine.rs (target/release/deps/engine-f21f218cbef47768)
+
+running 37 tests
+test descending_only ... ok
+test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test assessment_holds_latch_across_coast_and_checks_clearance ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test drive_limits ... ok
+test full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity ... ok
+test deferred_sensor_and_grace_are_tick_exact ... ok
+test forward_input_uses_selected_frame ... ok
+test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
+test actual_ramp_and_clearance ... ok
+test mixed_spawn_and_reference_validation ... ok
+test malformed_data ... ok
+test oversized_project_and_linked_inputs_are_rejected ... ok
+test auto_meets_wall_then_hands_off ... ok
+test placement_uses_time_and_single_slot ... ok
+test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
+test opponent_interaction_requires_matching_structure ... ok
+test protected_climb_is_assessed_once_instead_of_stacking ... ok
+test side_pickup_transfer_and_seeded_shot ... ok
+test removed_piece_contact_with_second_robot ... ok
+test tie_and_inactive_return ... ok
+test simultaneous_entries_precede_phase_change_in_piece_order ... ok
+test policy_validation_and_synthetic_cycle ... ok
+test bounded_data_rules_and_audit ... ok
+test timed_source_respects_phase_and_stock ... ok
+test blocked_bot_backs_out_and_acquires_another_piece ... ok
+test high_center_of_mass_can_tip_over_a_low_obstacle ... ok
+test mixed_piece_selection_bonus_and_return ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
+test tags_and_storage ... ok
+test traction_limits_acceleration_and_speed_is_bounded ... ok
+test bot_cycle_is_repeatable ... ok
+test wrong_type_does_not_trigger_slot_or_entry ... ok
+test sandbox_obstruction_and_time ... ok
+test zone_penalty_checks_oriented_robot_at_release ... ok
+test zone_trigger_rearms_only_after_leaving ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/reference.rs (target/release/deps/reference-4b6dc6bec52bf32d)
+
+running 12 tests
+test auto_full_crossing_and_contact_major_for_each_alliance ... ok
+test contact_at_a_physical_structure_is_phase_specific ... ok
+test reference_leader_cases ... ok
+test protected_off_ground_robot_receives_one_top_level_credit ... ok
+test cancelled_conversion_does_not_publish_an_incomplete_cache ... ok
+test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
+test outposts_are_finite_and_independent ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test assessed_match_recycles_and_ranks ... ok
+test active_windows_and_outpost_inventory ... ok
+test source_match_and_boundaries ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.98s
+
+   Doc-tests frc_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+    Checking frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
+    Finished `release` profile [optimized] target(s) in 1.10s
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/tduba/dev/frc-simulator
+
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  06:58:11
+   Duration  97ms (import 68%, transform 18%, tests 8%, worker 5%)
+
+
+> build
+> tsc --noEmit && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:   0.30 kB
+dist/assets/index-b5fEfmPV.css    2.67 kB │ gzip:   1.19 kB
+dist/assets/index-BWlC51eE.js   833.65 kB │ gzip: 224.67 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 161ms

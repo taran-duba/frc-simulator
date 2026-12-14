@@ -905,3 +905,123 @@ fn oversized_project_and_linked_inputs_are_rejected() {
             .contains("E_FILE"));
     }
 }
+
+#[test]
+fn simultaneous_entries_precede_phase_change_in_piece_order() {
+    let mut s = range();
+    s.piece.spawns = vec![[6.8, 2.5, 1.1], [7.2, 2.5, 1.1]];
+    let mut trial = Game::new(s.clone(), 7, None).unwrap();
+    run(&mut trial, 50, Input::default());
+    let crossing = trial.ledger[0].tick;
+    s.phases = vec![
+        Phase {
+            count_entries: true,
+            ..phase("open", crossing, Active::Both)
+        },
+        phase("closed", 100, Active::Trailer),
+    ];
+    let mut g = Game::new(s, 7, None).unwrap();
+    run(&mut g, crossing as usize - 1, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    g.step(Input::default());
+    assert_eq!(g.active(), [false, true]);
+    assert_eq!(g.ledger.len(), 2);
+    for (i, e) in g.ledger.iter().enumerate() {
+        assert_eq!(
+            (e.tick, e.phase, e.piece, e.delta),
+            (crossing, 0, Some(i), 3)
+        );
+    }
+    run(&mut g, 100, Input::default());
+    assert_eq!(g.snapshot().score, [6, 0]);
+}
+
+#[test]
+fn traction_limits_acceleration_and_speed_is_bounded() {
+    for grip in [0.2, 1.] {
+        let mut s = range();
+        s.piece.spawns.clear();
+        s.robots[0].profile.grip = grip;
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        let cmd = Input {
+            x: 1.,
+            ..Default::default()
+        };
+        run(&mut g, 40, cmd);
+        let v = g.snapshot().robots[0].pose.vel[0];
+        if grip < 1. {
+            assert!((0.3..0.8).contains(&v), "{v}");
+        } else {
+            assert!((1.9..2.41).contains(&v), "{v}");
+            run(&mut g, 65, cmd);
+            let v = g.snapshot().robots[0].pose.vel[0];
+            assert!((3.45..3.51).contains(&v), "{v}");
+        }
+    }
+}
+
+#[test]
+fn high_center_of_mass_can_tip_over_a_low_obstacle() {
+    for com in [-0.55, 0.55] {
+        let mut s = range();
+        s.piece.spawns.clear();
+        s.robots[0].start = [1., 1., 0.];
+        let p = &mut s.robots[0].profile;
+        p.size = [0.55, 0.7, 1.4];
+        p.com = Some([0., 0., com]);
+        p.outlet[2] = 0.9;
+        s.blocks[0].size[2] = 0.24;
+        s.blocks[0].center[2] = 0.12;
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        run(
+            &mut g,
+            300,
+            Input {
+                x: 1.,
+                ..Default::default()
+            },
+        );
+        let [x, y, _, _] = g.snapshot().robots[0].pose.rotation;
+        let up = 1. - 2. * (x * x + y * y);
+        assert_eq!(up < 0.55, com > 0., "com={com}, up={up}");
+    }
+}
+
+#[test]
+fn full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity() {
+    let mut s = range();
+    s.robots[0].profile.capacity = 1;
+    s.piece.spawns = vec![[1.55, 2.35, 0.091], [1.55, 2.65, 0.091]];
+    let mut g = Game::new(s, 11, Some(0)).unwrap();
+    let collect = Input {
+        intake: true,
+        ..Default::default()
+    };
+    run(&mut g, 80, collect);
+    let before = g.snapshot();
+    assert_eq!(before.free, 1);
+    assert_eq!(before.robots[0].inventory.len(), 1);
+    let first = before.robots[0].inventory[0];
+    run(
+        &mut g,
+        1,
+        Input {
+            fire: true,
+            ..Default::default()
+        },
+    );
+    let height = |g: &Game| g.snapshot().pieces[first].unwrap()[2];
+    let start = height(&g);
+    run(&mut g, 20, collect);
+    let mid = height(&g);
+    run(&mut g, 20, collect);
+    let end = height(&g);
+    assert!(start < mid && mid < end);
+    // The second difference over two equal flight intervals is g * dt².
+    assert!((end - 2. * mid + start + 9.81 * 0.2 * 0.2).abs() < 0.005);
+    assert_eq!(g.snapshot().robots[0].inventory, vec![1 - first]);
+    assert_eq!(
+        g.ledger.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(),
+        ["Pickup", "Release", "Pickup"]
+    );
+}

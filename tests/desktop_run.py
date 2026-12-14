@@ -1,5 +1,6 @@
 """Real packaged Tauri import, restart and optional sustained render test. Uses a clean HOME."""
 from pathlib import Path
+from performance import assess
 import json, os, subprocess, time, tempfile, hashlib, argparse
 
 parser=argparse.ArgumentParser()
@@ -47,17 +48,15 @@ def run(label,params,expected,timeout):
                     raise RuntimeError(content[-1500:])
                 if label=='matches':
                     reports=[json.loads(line[7:]) for line in content.split('\n')[:-1] if line.startswith('METRIC ')]
-                    if len(reports)>count:
-                        print('METRIC',json.dumps(reports[-1]),flush=True)
-                        count=len(reports)
+                    for report in reports[count:]:
+                        print('METRIC',json.dumps(report),flush=True)
+                    count=len(reports)
                     if elapsed-last>=30:
                         print(f'{elapsed:.1f}s rss_kib={rss} peak_kib={peak}',flush=True)
                         last=elapsed
                     if not reports or reports[-1]['total']<1800:continue
-                    assert len({v['ledger'] for v in reports})==1
-                    if any(not v['render']['frames'] or not v['render']['polls'] for v in reports):
-                        raise RuntimeError(f'Incomplete rendering samples, peak_kib={peak}. Keep the window visible for the full run.')
-                    assert {v['render']['view'] for v in reports}=={'2D','3D'}
+                    print(f'peak_kib={peak}',flush=True)
+                    assess(reports,peak)
                 elif expected not in content:
                     if 'IMPORT ' in content:
                         if imported is None:imported=elapsed
