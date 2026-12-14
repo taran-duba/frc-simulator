@@ -10,6 +10,7 @@ export type Waypoint = {
 export type Robot = {
   id: string;
   side: number;
+  auto_aim?: boolean | null;
   arm?: { reach: number; height: number; lift: number; ticks: number } | null;
   profile: {
     size: XYZ;
@@ -27,6 +28,7 @@ export type Season = {
   manual: string;
   variant: string;
   field: [number, number];
+  driver_station_y?: number[][] | null;
   cad_rotation: XYZ;
   cad_offset: XYZ;
   robots: Robot[];
@@ -42,7 +44,14 @@ export type Season = {
     | null;
   targets: { id: string; side: number; center: XYZ; radius: number }[];
   sources?:
-    | { id: string; side: number; outlet: XYZ; velocity: XYZ; stock: number }[]
+    | {
+        id: string;
+        side: number;
+        outlet: XYZ;
+        velocity: XYZ;
+        stock: number;
+        throw?: { interval: number } | null;
+      }[]
     | null;
   blocks: { side?: number | null; center: XYZ; size: XYZ; pitch: number }[];
   phases: {
@@ -93,6 +102,7 @@ export type Frame = {
     events: number;
     fault: string | null;
     sources: {
+      mode: "Auto" | "Dump" | "Hold";
       open: boolean;
       enabled: boolean;
       remaining: number;

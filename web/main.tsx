@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
-import { axis } from "./geometry";
+import { controls } from "./controls";
 import { Plan, Perspective } from "./Field";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
@@ -16,6 +16,7 @@ function App() {
     [busy, setBusy] = useState(false);
   const [page, go] = useState("Simulator"),
     [slot, select] = useState(0),
+    [camera, setCamera] = useState("orbit"),
     [three, setThree] = useState(false),
     [reset, home] = useState(0);
   const [tags, tag] = useState(true),
@@ -29,12 +30,32 @@ function App() {
     [reason, note] = useState(""),
     [side, team] = useState(0);
   const epoch = useRef(0);
+  const movement = useRef("Field");
+  const dump = useRef<() => void>(() => {});
+  dump.current = () => {
+    if (!info || !frame || frame.snap.done || info.epoch !== frame.epoch)
+      return;
+    const { human, season } = info.project;
+    const side = season.robots[human ?? slot].side;
+    const index =
+      season.sources?.findIndex(
+        (s, i) => s.side === side && frame.snap.sources[i].remaining > 0,
+      ) ?? -1;
+    if (index >= 0)
+      void op("supply", { epoch: info.epoch, index, mode: "Dump" });
+  };
   function report(e: unknown) {
     fail(String(e));
   }
   function init(v: Info) {
     epoch.current = v.epoch;
     setInfo(v);
+    setCamera((c) =>
+      /^(first|follow)/.test(c) &&
+      Number(c.slice(-1)) >= v.project.season.robots.length
+        ? "orbit"
+        : c,
+    );
     select(v.project.human ?? 0);
     edit(pretty(v.project.season));
     path(v.project.season.robots[v.project.human ?? 0].route);
@@ -45,7 +66,10 @@ function App() {
     try {
       fail("");
       const v = await call<Info>(name, data);
-      if (v?.project) init(v);
+      if (name === "aim") {
+        setInfo(v);
+        edit(pretty(v.project.season));
+      } else if (v?.project) init(v);
       if (name === "save") {
         setInfo(await call<Info>("info"));
         fail("Project saved locally");
@@ -63,14 +87,18 @@ function App() {
     const keys = new Set<string>();
     const down = (e: KeyboardEvent) => {
       if (
-        !e.repeat &&
-        !(
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          e.target instanceof HTMLSelectElement
-        )
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
       )
-        keys.add(e.code);
+        return;
+      if (e.code === "Space") e.preventDefault();
+      if (e.repeat) return;
+      if (e.code === "KeyV") dump.current();
+      keys.add(e.code);
     };
     const up = (e: KeyboardEvent) => keys.delete(e.code);
     window.addEventListener("keydown", down);
@@ -80,18 +108,10 @@ function App() {
       focused = false;
     };
     window.onfocus = () => (focused = true);
-    const k = (v: string) => +keys.has("Key" + v);
     async function poll() {
-      const g = focused ? navigator.getGamepads?.()[0] : null;
       const input = {
-        x: k("D") - k("A") || axis(g?.axes[0] ?? 0),
-        y: k("W") - k("S") || -axis(g?.axes[1] ?? 0),
-        turn: k("Q") - k("E") || -axis(g?.axes[2] ?? 0),
-        assist: !!k("R"),
-        intake: !!(k("I") || g?.buttons[0]?.pressed),
-        climb: !!(k("C") || g?.buttons[3]?.pressed),
-        place: !!(k("P") || g?.buttons[2]?.pressed),
-        fire: !!(k("F") || g?.buttons[1]?.pressed),
+        ...controls(keys, focused ? navigator.getGamepads?.()[0] : null),
+        movement: movement.current,
       };
       try {
         const v = await invoke<Frame>("frame", { epoch: epoch.current, input });
@@ -166,6 +186,7 @@ function App() {
     info,
     f: frame,
     selected: slot,
+    camera,
     tags,
     blocks,
     zones,
@@ -199,6 +220,7 @@ function App() {
       onChange={(e) => {
         const i = +e.target.value;
         select(i);
+        e.target.blur();
         path(s.robots[i].route);
       }}
     >
@@ -271,7 +293,42 @@ function App() {
           <button className={three ? "on" : ""} onClick={() => setThree(true)}>
             3D
           </button>
-          <button onClick={() => home(reset + 1)}>Recenter</button>
+          {three && (
+            <select
+              aria-label="3D camera"
+              value={camera}
+              onChange={(e) => {
+                setCamera(e.target.value);
+                e.target.blur();
+              }}
+            >
+              <option value="orbit">Free orbit</option>
+              {["Follow", "First person"].map((title, j) => (
+                <optgroup key={title} label={title}>
+                  {s.robots.map((bot, i) => (
+                    <option key={bot.id} value={(j ? "first" : "follow") + i}>
+                      {title} · {bot.id}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <optgroup label="Driver stations">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <option value={"station" + i} key={i}>
+                    {i < 3 ? "Blue" : "Red"} station {(i % 3) + 1}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          )}
+          <button
+            onClick={() => {
+              setCamera("orbit");
+              home(reset + 1);
+            }}
+          >
+            Recenter
+          </button>
           <div className="grow" />
           <label>
             <input
@@ -345,7 +402,10 @@ function App() {
           </button>
           <select
             value={frame.speed}
-            onChange={(e) => op("speed", +e.target.value)}
+            onChange={(e) => {
+              void op("speed", +e.target.value);
+              e.target.blur();
+            }}
           >
             {[0.5, 1, 2].map((x) => (
               <option key={x} value={x}>
@@ -365,9 +425,9 @@ function App() {
               " · " +
               f.robots[p.human].inventory.length +
               " held"}{" "}
-          · WASD move · Q/E turn · I intake · F fire · P place · C climb
-          <br />
-          Hold R to line up with cargo · R + F to fire when aligned
+          · WASD move · J/L turn · K or Space shoot · Left Shift intake
+          <br />C climb · V dump outpost · P place · Hold R for positioning
+          assist
         </p>
       </section>
       <aside>
@@ -707,30 +767,73 @@ function App() {
                       {gate.remaining}/{source.stock}
                       <div className="grow" />
                       {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
-                      <button
-                        disabled={busy || f.done || !gate.remaining}
-                        onClick={() =>
-                          op("gate", {
-                            epoch: info.epoch,
-                            index: i,
-                            open: !gate.open,
-                          })
-                        }
-                      >
-                        {!gate.remaining
-                          ? "Empty"
-                          : gate.open
-                            ? "Close chute"
-                            : "Open chute"}
-                      </button>
+                      {gate.remaining ? (
+                        <select
+                          aria-label={source.id + " human player"}
+                          value={gate.mode}
+                          disabled={busy || f.done}
+                          onChange={(e) => {
+                            void op("supply", {
+                              epoch: info.epoch,
+                              index: i,
+                              mode: e.target.value,
+                            });
+                            e.target.blur();
+                          }}
+                        >
+                          {source.throw && (
+                            <option value="Auto">Auto shoot</option>
+                          )}
+                          <option value="Hold">Hold</option>
+                          <option value="Dump">Dump</option>
+                        </select>
+                      ) : (
+                        "Empty"
+                      )}
                     </div>
                   );
                 })}
-                <p>Open chutes feed automatically during enabled phases.</p>
+                <p>
+                  {s.sources?.some((x) => x.throw) &&
+                    "Auto shoots during active phases. "}
+                  V dumps the{" "}
+                  {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
+                  reserve.
+                </p>
               </>
             )}
             <h3>Driver station</h3>
             {robotSelect}
+            <label>
+              Movement
+              <select
+                defaultValue={movement.current}
+                onChange={(e) => {
+                  movement.current = e.target.value;
+                  e.target.blur();
+                }}
+              >
+                <option value="Field">Field relative</option>
+                <option value="Alliance">Alliance relative</option>
+                <option value="Robot">Robot relative</option>
+              </select>
+            </label>
+            <label>
+              Auto aim on shoot · {r.id}
+              <input
+                type="checkbox"
+                checked={!!r.auto_aim}
+                disabled={busy || !s.targets.some((t) => t.side === r.side)}
+                onChange={(e) => {
+                  void op("aim", {
+                    slot,
+                    epoch: info.epoch,
+                    enabled: e.target.checked,
+                  });
+                  e.target.blur();
+                }}
+              />
+            </label>
             {f.tick === 0 && !frame.running && (
               <p>
                 Drive now starts sandbox with this robot. Run follows the mode
@@ -777,35 +880,37 @@ function App() {
               </button>
             )}
             {p.sandbox && (
-              <form
-                key={info.epoch}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = new FormData(e.currentTarget);
-                  op(
-                    "spawn",
-                    ["X", "Y", "Z"].map((k) => Number(form.get(k))),
-                  );
-                }}
-              >
-                <label>
-                  {["X", "Y", "Z"].map((key, i) => (
-                    <input
-                      key={key}
-                      aria-label={key}
-                      name={key}
-                      type="number"
-                      step="any"
-                      required
-                      defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
-                    />
-                  ))}
-                </label>
-                <button disabled={locked}>Spawn at XYZ</button>
-              </form>
+              <details key={"spawn-" + info.epoch}>
+                <summary>Spawn a piece</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    op(
+                      "spawn",
+                      ["X", "Y", "Z"].map((k) => Number(form.get(k))),
+                    );
+                  }}
+                >
+                  <label>
+                    {["X", "Y", "Z"].map((key, i) => (
+                      <input
+                        key={key}
+                        aria-label={key}
+                        name={key}
+                        type="number"
+                        step="any"
+                        required
+                        defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
+                      />
+                    ))}
+                  </label>
+                  <button disabled={locked}>Spawn at XYZ</button>
+                </form>
+              </details>
             )}
             <form
-              key={info.epoch}
+              key={"seed-" + info.epoch}
               onSubmit={(e) => {
                 e.preventDefault();
                 apply({

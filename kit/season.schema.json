@@ -628,6 +628,12 @@
             }
           ]
         },
+        "auto_aim": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
@@ -739,6 +745,16 @@
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "throw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Throw"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "velocity": {
           "items": {
@@ -910,6 +926,45 @@
       ],
       "type": "string"
     },
+    "Throw": {
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outlet": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "spread": {
+          "format": "float",
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "outlet",
+        "velocity",
+        "interval",
+        "spread"
+      ],
+      "type": "object"
+    },
     "Trigger": {
       "enum": [
         "PhaseStart",
@@ -994,6 +1049,23 @@
         "$ref": "#/$defs/Coverage"
       },
       "type": "array"
+    },
+    "driver_station_y": {
+      "items": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "field": {
       "items": {

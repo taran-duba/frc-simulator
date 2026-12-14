@@ -1,0 +1,42 @@
+    Finished `release` profile [optimized] target(s) in 7.36s
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test descending_only ... ok
+test malformed_data ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test forward_input_uses_selected_frame ... ok
+test removed_piece_contact_with_second_robot ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test drive_limits ... ok
+test placement_uses_time_and_single_slot ... ok
+test tie_and_inactive_return ... ok
+test actual_ramp_and_clearance ... ok
+test timed_source_respects_phase_and_stock ... ok
+test auto_meets_wall_then_hands_off ... ok
+test bounded_data_rules_and_audit ... ok
+test tags_and_storage ... ok
+test sandbox_obstruction_and_time ... ok
+test bot_cycle_is_repeatable ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test reference_leader_cases ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
+test outposts_are_finite_and_independent ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test active_windows_and_outpost_inventory ... ok
+test source_match_and_boundaries ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 1.91s
+      Tests  6 passed (6)
+✓ built in 161ms
+    Finished `release` profile [optimized] target(s) in 3.71s
+    Finished `release` profile [optimized] target(s) in 17.71s
+       Built application at: ./target/release/desktop
+    Finished 1 bundle at:
+        ./target/release/bundle/macos/Fieldlab FRC.app (80.25 MiB)
+4ff81a94d8f1c45bbe7039b3d78c23d786a1d7dd3fcfa150a90337e1df145ff3  work/draft7/season.json
+0748ab98de2912dbbf1157a5800d3df8f029e5697d85ea813029acbd007bd124  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+e09b8e8828a9cb703095c981ff22bc70dbb5fed8adadde8515f9222cffb24d5a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim

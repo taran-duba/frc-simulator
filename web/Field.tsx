@@ -1,3 +1,4 @@
+import { cameraView } from "./camera";
 import { DisplayFrames } from "./interpolate";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
@@ -9,6 +10,7 @@ type Props = {
   info: Info;
   f: Frame;
   selected: number;
+  camera: string;
   tags: boolean;
   zones: boolean;
   blocks: boolean;
@@ -289,6 +291,7 @@ export function Perspective(props: Props) {
     const world = new T.Scene();
     world.background = new T.Color("#101920");
     const cam = new T.PerspectiveCamera(42, 1, 0.02, 200);
+    const mounted = new T.PerspectiveCamera(72, 1, 0.02, 200);
     cam.position.set(l * 0.55, l * 0.72, l * 0.56);
     const ctl = new OrbitControls(cam, renderer.domElement);
     ctl.target.set(...scene([l / 2, w / 2, 0]));
@@ -445,6 +448,8 @@ export function Perspective(props: Props) {
       renderer.setSize(div.clientWidth, div.clientHeight);
       cam.aspect = div.clientWidth / Math.max(1, div.clientHeight);
       cam.updateProjectionMatrix();
+      mounted.aspect = cam.aspect;
+      mounted.updateProjectionMatrix();
       dirty = true;
     });
     resize.observe(div);
@@ -460,7 +465,14 @@ export function Perspective(props: Props) {
       previous = p;
       frames.push(p.f);
       const snap = frames.sample();
+      const view = cameraView(p.camera, s, snap.robots);
+      ctl.enabled = !view;
+      if (view) {
+        mounted.position.set(...scene(view.eye));
+        mounted.lookAt(...scene(view.target));
+      }
       robots.forEach(({ g, ring }, i) => {
+        g.visible = view?.hide !== i;
         const { pose } = snap.robots[i];
         g.position.set(...pose.pos);
         g.quaternion.set(...pose.rotation);
@@ -486,7 +498,7 @@ export function Perspective(props: Props) {
       balls.count = n;
       balls.instanceMatrix.needsUpdate = true;
       try {
-        renderer.render(world, cam);
+        renderer.render(world, view ? mounted : cam);
       } catch (e) {
         renderer.setAnimationLoop(null);
         props.onError(String(e));
@@ -508,6 +520,6 @@ export function Perspective(props: Props) {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [info, cad, tags, zones, blocks]);
+  }, [info.epoch, cad, tags, zones, blocks]);
   return <div className="viewport" ref={host} />;
 }

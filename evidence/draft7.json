@@ -1,0 +1,88 @@
+{
+  "completed": true,
+  "config": "21fc24fd79b659b825223b3cb18464a57220f3a72847e63d09eaa992cb0a4ac7",
+  "coverage": [
+    {
+      "impact": "Simplified hubs, trenches, paired ramps, tower plates, rails, wall, uprights and square rungs. Missing back net, gussets and depot barriers.",
+      "required": false,
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 held in chutes. Starts estimated.",
+      "required": false,
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "required": true,
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.",
+      "required": false,
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.",
+      "required": false,
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.",
+      "required": false,
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "required": false,
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "required": false,
+      "source": "6.6 and 7",
+      "status": "Manual"
+    },
+    {
+      "impact": "Shared 24-piece reserve. Estimated over-wall throws every 4 seconds in active play or chute dump every 0.25 seconds. No lower exchange, corral or storage adjudication.",
+      "required": false,
+      "source": "G402 G425 G427",
+      "status": "Approximate"
+    }
+  ],
+  "entries": [
+    57,
+    58
+  ],
+  "events": 438,
+  "ledger": "567e502ce4aa139e2ca3efb452292d9fe453a9d9384d951918efac6028d3f648",
+  "overruns": 0,
+  "p50_us": 324,
+  "p99_us": 409,
+  "pieces": 504,
+  "robots": 6,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 3
+    }
+  ],
+  "score": [
+    57,
+    58
+  ],
+  "seconds": 4.530414791,
+  "seed": 42,
+  "tick": 16600
+}

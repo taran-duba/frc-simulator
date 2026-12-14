@@ -1,8 +1,16 @@
 use super::*;
 
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug)]
+pub enum SupplyMode {
+    Hold,
+    Dump,
+    Auto,
+}
+
 pub(super) struct Gate {
     pub stock: VecDeque<usize>,
-    open: bool,
+    mode: SupplyMode,
+    phase: Option<usize>,
     next: u32,
     blocked: bool,
 }
@@ -11,6 +19,7 @@ pub(super) struct Gate {
 pub struct SourceState {
     pub remaining: usize,
     pub open: bool,
+    pub mode: SupplyMode,
     pub enabled: bool,
     pub blocked: bool,
 }
@@ -33,7 +42,14 @@ pub(super) fn stage(season: &Season, balls: &mut Vec<Ball>) -> Vec<Gate> {
             }
             Gate {
                 stock: (start..balls.len()).collect(),
-                open: s.open,
+                mode: if !s.open {
+                    SupplyMode::Hold
+                } else if s.throw.is_some() {
+                    SupplyMode::Auto
+                } else {
+                    SupplyMode::Dump
+                },
+                phase: None,
                 next: 0,
                 blocked: false,
             }
@@ -49,10 +65,13 @@ impl Game {
             .flatten()
             .zip(&self.gates)
             .map(|(s, g)| {
-                let enabled = !self.done() && s.phases.contains(&self.season.phases[self.phase].id);
+                let enabled = (g.mode != SupplyMode::Auto || self.active()[s.side])
+                    && !self.done()
+                    && s.phases.contains(&self.season.phases[self.phase].id);
                 SourceState {
                     remaining: g.stock.len(),
-                    open: g.open,
+                    open: g.mode != SupplyMode::Hold,
+                    mode: g.mode,
                     enabled,
                     blocked: enabled && g.blocked,
                 }
@@ -60,16 +79,30 @@ impl Game {
             .collect()
     }
     pub fn gate(&mut self, index: usize, open: bool) -> Result<()> {
+        self.supply(
+            index,
+            if open {
+                SupplyMode::Dump
+            } else {
+                SupplyMode::Hold
+            },
+        )
+    }
+    pub fn supply(&mut self, index: usize, mode: SupplyMode) -> Result<()> {
         ensure!(!self.done(), "Run ended");
         let gate = self.gates.get_mut(index).context("Unknown source")?;
+        let source = &self.season.sources.as_ref().unwrap()[index];
+        ensure!(
+            mode != SupplyMode::Auto || source.throw.is_some(),
+            "Throw unavailable"
+        );
         ensure!(!gate.stock.is_empty(), "Empty source");
-        if gate.open != open {
-            gate.open = open;
+        if gate.mode != mode {
+            gate.mode = mode;
             gate.blocked = false;
-            let source = &self.season.sources.as_ref().unwrap()[index];
-            let action = if open { "Open" } else { "Close" };
+            gate.next = self.tick;
             self.log(
-                format!("{action} {}", source.id),
+                format!("{mode:?} {}", source.id),
                 None,
                 None,
                 source.side,
@@ -79,29 +112,56 @@ impl Game {
         Ok(())
     }
     pub(super) fn feed(&mut self) {
+        let active = self.active();
         for j in 0..self.gates.len() {
             let source = &self.season.sources.as_ref().unwrap()[j];
             let gate = &mut self.gates[j];
-            if !gate.open
+            if gate.mode == SupplyMode::Hold
                 || gate.stock.is_empty()
-                || self.tick < gate.next
                 || !source.phases.contains(&self.season.phases[self.phase].id)
             {
                 continue;
             }
-            gate.blocked = !self.world.clear(source.outlet, self.season.piece.radius);
+            let auto = gate.mode == SupplyMode::Auto;
+            if auto && !active[source.side] {
+                continue;
+            }
+            if auto && gate.phase != Some(self.phase) {
+                gate.next = self.tick;
+            }
+            gate.phase = Some(self.phase);
+            if self.tick < gate.next {
+                continue;
+            }
+            let (origin, velocity, interval, action) = if auto {
+                let t = source.throw.as_ref().unwrap();
+                // Stable angular error per release, independent of rendering and bot decisions.
+                let mix = self
+                    .seed
+                    .wrapping_add(gate.stock[0] as u32)
+                    .wrapping_mul(2654435761);
+                let error = (2. * (mix as f32 / u32::MAX as f32) - 1.) * t.spread;
+                let (sin, cos) = error.sin_cos();
+                let [x, y, z] = t.velocity;
+                (
+                    t.outlet,
+                    [x * cos - y * sin, y * cos + x * sin, z],
+                    t.interval,
+                    "Throw",
+                )
+            } else {
+                (source.outlet, source.velocity, source.interval, "Feed")
+            };
+            gate.blocked = !self.world.clear(origin, self.season.piece.radius);
             if gate.blocked {
                 continue;
             }
             let id = gate.stock.pop_front().unwrap();
-            gate.next = self.tick + source.interval;
-            self.balls[id].life = Life::Free(self.world.ball(
-                &self.season.piece,
-                source.outlet,
-                source.velocity,
-            ));
+            gate.next = self.tick + interval;
+            self.balls[id].previous = origin;
+            self.balls[id].life = Life::Free(self.world.ball(&self.season.piece, origin, velocity));
             self.log(
-                format!("Feed {}", source.id),
+                format!("{action} {}", source.id),
                 None,
                 Some(id),
                 source.side,

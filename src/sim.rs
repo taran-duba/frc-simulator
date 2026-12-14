@@ -6,12 +6,22 @@ use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
+pub use source::SupplyMode;
 use source::{Gate, SourceState};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Default, Deserialize)]
+pub enum Movement {
+    #[default]
+    Field,
+    Alliance,
+    Robot,
+}
+#[derive(Clone, Copy, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
+    #[serde(default)]
+    pub movement: Movement,
     pub x: f32,
     pub y: f32,
     pub turn: f32,
@@ -94,6 +104,7 @@ struct Driver {
     inventory: VecDeque<usize>,
     pickup: u32,
     fire: u32,
+    aim_angle: Option<f32>,
     waypoint: usize,
     arrived: Option<u32>,
     mode: String,
@@ -189,6 +200,7 @@ impl Game {
                 inventory,
                 pickup: 0,
                 fire: 0,
+                aim_angle: None,
                 waypoint: 0,
                 arrived: None,
                 mode: "Ready".into(),
@@ -465,16 +477,73 @@ impl Game {
                 }
         })
     }
-    fn control(&mut self, i: usize, input: Input) -> Input {
+    fn control(&mut self, i: usize, mut input: Input) -> Input {
         let phase = &self.season.phases[self.phase];
         let d = &mut self.drivers[i];
         let r = &self.season.robots[i];
         let p = &r.profile;
+        d.aim_angle = None;
         if phase.control == Control::Coast {
             d.mode = "Disabled".into();
             return Input::default();
         }
         let human = phase.control == Control::Drive && self.human == Some(i);
+        if human {
+            let basis = match input.movement {
+                Movement::Field => Vector::y(),
+                Movement::Alliance => {
+                    if r.side == 0 {
+                        Vector::x()
+                    } else {
+                        -Vector::x()
+                    }
+                }
+                Movement::Robot => forward(&self.world.bodies[d.body]),
+            };
+            // W is forward and D is right in the chosen reference frame.
+            (input.x, input.y) = (
+                input.y * basis.x + input.x * basis.y,
+                input.y * basis.y - input.x * basis.x,
+            );
+        }
+        if human
+            && r.auto_aim == Some(true)
+            && input.fire
+            && !input.assist
+            && !d.inventory.is_empty()
+        {
+            let b = &self.world.bodies[d.body];
+            if let Some(target) = self
+                .season
+                .targets
+                .iter()
+                .filter(|t| t.side == r.side)
+                .min_by(|a, c| {
+                    (flat(a.center) - b.translation())
+                        .norm_squared()
+                        .total_cmp(&(flat(c.center) - b.translation()).norm_squared())
+                })
+            {
+                let mut cmd = input;
+                let delta = Vector::from(target.center)
+                    - b.translation()
+                    - b.rotation() * Vector::from(p.outlet);
+                let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
+                cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                cmd.fire = false;
+                let dist = delta.xy().norm();
+                let speed2 = p.launch.powi(2);
+                let disc = speed2.powi(2) - 9.81 * (9.81 * dist.powi(2) + 2. * delta.z * speed2);
+                d.mode = "Out of range".into();
+                if disc >= 0. && dist > 0.01 {
+                    // High ballistic arc at the configured speed. Rapier resolves the actual shot.
+                    d.aim_angle = Some((speed2 + disc.sqrt()).atan2(9.81 * dist));
+                    cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
+                    d.mode = if cmd.fire { "Aligned" } else { "Turning" }.into();
+                }
+                return cmd;
+            }
+        }
         if human
             && (!input.assist
                 || d.inventory.is_empty()
@@ -667,13 +736,10 @@ impl Game {
             if let Some(id) = d.inventory.pop_front() {
                 let from = (*b.translation()).into();
                 let origin = *b.translation() + b.rotation() * Vector::from(p.outlet);
+                let elevation = d.aim_angle.unwrap_or(p.elevation);
                 let velocity = *b.linvel()
                     + b.rotation()
-                        * vector![
-                            p.launch * p.elevation.cos(),
-                            0.,
-                            p.launch * p.elevation.sin()
-                        ];
+                        * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
                 d.fire = self.tick + p.fire_ticks;
                 self.balls[id] = Ball {
                     last: Some(i),

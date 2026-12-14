@@ -374,6 +374,7 @@ fn timed_source_respects_phase_and_stock() {
     countdown.ticks = 5;
     s.phases.insert(0, countdown);
     s.sources = Some(vec![Source {
+        throw: None,
         id: "supply".into(),
         side: 0,
         stock: 2,
@@ -398,4 +399,30 @@ fn timed_source_respects_phase_and_stock() {
     assert_eq!(ticks, [5, 35]);
     s.sources.as_mut().unwrap()[0].outlet = s.blocks[0].center;
     assert!(s.validate().is_err());
+}
+
+#[test]
+fn forward_input_uses_selected_frame() {
+    for (movement, side, dx, dy) in [
+        (Movement::Field, 1, 0., 1.),
+        (Movement::Alliance, 0, 1., 0.),
+        (Movement::Alliance, 1, -1., 0.),
+        (Movement::Robot, 0, 0., -1.),
+    ] {
+        let mut s = range();
+        s.robots[0].side = side;
+        s.robots[0].start[2] = -std::f32::consts::FRAC_PI_2;
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        run(
+            &mut g,
+            25,
+            Input {
+                movement,
+                y: 1.,
+                ..Input::default()
+            },
+        );
+        let [vx, vy, _] = g.snapshot().robots[0].pose.vel;
+        assert!(vx * dx + vy * dy > 0.5);
+    }
 }

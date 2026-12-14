@@ -71,7 +71,14 @@ record!(Phase {
     active: Active,
     count_entries: bool
 });
+record!(Throw {
+    outlet: V,
+    velocity: V,
+    interval: u32,
+    spread: f32
+});
 record!(Source {
+    throw: Option<Throw>,
     id: String,
     side: usize,
     stock: usize,
@@ -125,6 +132,7 @@ record!(Waypoint {
     action: Action
 });
 record!(Robot {
+    auto_aim: Option<bool>,
     arm: Option<Arm>,
     id: String,
     side: usize,
@@ -150,6 +158,7 @@ record!(Season {
     field:[f32;2],
     cad_offset:V,
     cad_rotation:V,
+    driver_station_y: Option<[[f32;3];2]>,
     sources: Option<Vec<Source>>,
     stations: Option<Vec<Station>>,
     hidden_parts: Option<Vec<String>>,
@@ -250,6 +259,17 @@ impl Season {
         let inside = |[x, y, z]: V, r: f32| {
             x >= r && x <= l - r && y >= r && y <= w - r && z >= r && z <= 10.
         };
+        if let Some(rows) = self.driver_station_y {
+            for row in rows {
+                ensure!(
+                    row.iter().all(|y| *y > 0. && *y < w)
+                        && row[0] != row[1]
+                        && row[1] != row[2]
+                        && row[0] != row[2],
+                    "E_RANGE /driver_station_y"
+                );
+            }
+        }
         let mut ids = HashSet::new();
         let stations = self.stations.as_deref().unwrap_or_default();
         ensure!(stations.len() <= 128, "E_LIMIT /stations");
@@ -360,18 +380,30 @@ impl Season {
                 "E_SOURCE /sources/{i}"
             );
             total += source.stock;
-            let [x, y, z] = source.outlet;
-            for (other, object) in self.blocks.iter().map(obstacle) {
+            if let Some(t) = &source.throw {
                 ensure!(
-                    !intersection_test(
-                        &Isometry3::translation(x, y, z),
-                        &Ball::new(r),
-                        &other,
-                        &object
-                    )
-                    .map_err(|_| anyhow::anyhow!("intersection"))?,
-                    "E_OVERLAP /sources/{i}/outlet"
+                    inside(t.outlet, r)
+                        && t.velocity.iter().all(|x| x.abs() <= 15.)
+                        && (1..=60000).contains(&t.interval)
+                        && (0.0..=1.).contains(&t.spread),
+                    "E_SOURCE /sources/{i}/throw"
                 );
+            }
+            for [x, y, z] in
+                std::iter::once(source.outlet).chain(source.throw.iter().map(|t| t.outlet))
+            {
+                for (other, object) in self.blocks.iter().map(obstacle) {
+                    ensure!(
+                        !intersection_test(
+                            &Isometry3::translation(x, y, z),
+                            &Ball::new(r),
+                            &other,
+                            &object
+                        )
+                        .map_err(|_| anyhow::anyhow!("intersection"))?,
+                        "E_OVERLAP /sources/{i}/outlet"
+                    );
+                }
             }
         }
         ensure!(total <= 1024, "E_LIMIT spawns and reserves");

@@ -177,3 +177,82 @@ fn drive_now_assist_requires_fire_and_scores() {
         .iter()
         .any(|e| e.robot == Some(0) && e.kind.starts_with("Entry ") && e.delta > 0));
 }
+
+#[test]
+fn active_windows_and_outpost_inventory() {
+    let (s, _) = open(Path::new("work/draft7")).unwrap();
+    let mut game = Game::new(s.clone(), 42, None).unwrap();
+    let mut starts = vec![];
+    let mut last = None;
+    while !game.done() {
+        let snap = game.snapshot();
+        let phase = snap.phase;
+        let active = snap.active;
+        let start = last != Some(phase);
+        last = Some(phase);
+        let before = game.ledger.len();
+        game.step(Input::default());
+        let mut threw = [false; 2];
+        for event in &game.ledger[before..] {
+            if event.kind.starts_with("Throw ") {
+                assert!(active[event.side]);
+                assert!(snap.sources[event.side].enabled);
+                assert_eq!(event.phase, phase);
+                threw[event.side] = true;
+            }
+        }
+        if start {
+            let expected = if [1, 8].contains(&phase) {
+                [false; 2]
+            } else {
+                active
+            };
+            assert_eq!(threw, expected, "phase {phase}");
+            starts.push(phase);
+        }
+        assert!(game.conserved());
+    }
+    assert_eq!(starts, (0..9).collect::<Vec<_>>());
+    assert!(game.snapshot().sources.iter().all(|g| g.remaining == 0));
+    assert!(game
+        .ledger
+        .iter()
+        .any(|e| e.kind.starts_with("Entry ") && e.robot.is_none() && e.delta > 0));
+    let mut g = Game::new(s, 42, None).unwrap();
+    g.supply(0, SupplyMode::Hold).unwrap();
+    g.supply(1, SupplyMode::Dump).unwrap();
+    for _ in 0..600 {
+        g.step(Input::default());
+    }
+    assert_eq!(g.snapshot().sources[0].remaining, 24);
+    assert_eq!(g.snapshot().sources[1].remaining, 0);
+    assert_eq!(g.ledger.iter().filter(|e| e.kind == "Feed Red").count(), 24);
+    assert!(g.conserved());
+}
+
+#[test]
+fn aim_on_shoot_is_per_robot_and_waits_for_alignment() {
+    let (mut s, _) = open(Path::new("work/draft7")).unwrap();
+    s.robots[0].auto_aim = Some(true);
+    s.robots.truncate(2);
+    let fire = Input {
+        fire: true,
+        ..Input::default()
+    };
+    let mut manual = Game::new(s.clone(), 42, Some(1)).unwrap();
+    manual.sandbox().unwrap();
+    manual.step(fire);
+    assert_eq!(manual.snapshot().robots[1].inventory.len(), 7);
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    g.sandbox().unwrap();
+    g.step(fire);
+    assert_eq!(g.snapshot().robots[0].inventory.len(), 8);
+    for _ in 0..400 {
+        g.step(fire);
+    }
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.robot == Some(0) && e.kind == "Entry blue" && e.delta == 1));
+    assert!(g.conserved());
+}

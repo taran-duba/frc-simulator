@@ -3,7 +3,9 @@ from pathlib import Path
 import json, hashlib, math, argparse
 parser=argparse.ArgumentParser()
 parser.add_argument('--draft4',action='store_true',help='Reproduce the frozen pre-chute regression')
-legacy=parser.parse_args().draft4
+parser.add_argument('--draft5',action='store_true',help='Reproduce chute-only regression')
+options=parser.parse_args()
+legacy=options.draft4
 root=Path('work')
 for file,digest in {
 'field.step':'2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671',
@@ -119,4 +121,21 @@ if not legacy:
     s['coverage'][1]['impact']='504 total. 48 preloaded, 360 grid, 48 depot, 48 held in chutes. Starts estimated.'
     s['coverage'].append(dict(source='G402 G425 G427',status='Approximate',required=False,
         impact='Human player chute gates, estimated exit speed and quarter-second cadence. No lower exchange, corral, throws or storage adjudication.'))
-(root/('legacy.json' if legacy else 'rebuilt.json')).write_text(json.dumps(s,indent=2))
+if not legacy and not options.draft5:
+    s['revision']='draft7'
+    windows=[center(part) for part in parts if part['name']=='FE-00012: Driver Station Acrylic']
+    # Left to right when facing into play from each alliance wall.
+    s['driver_station_y']=[sorted([round(y,5) for x,y,z in windows if abs(x-wall)<.05],
+                                  reverse=wall==0) for wall in [0,L]]
+    if any(len(row)!=3 for row in s['driver_station_y']):
+        raise ValueError('Expected three driver stations on each wall')
+    for side,source in enumerate(s['sources']):
+        sign=1 if not side else -1
+        x,y,_=source['outlet']
+        # Approximate crossing of the alliance wall, then free flight.
+        source['throw']=dict(outlet=[x,y,2.18],velocity=[sign*4.12,sign*3.06,5.08],
+                             interval=400,spread=.135)
+    for robot in s['robots']:
+        robot['auto_aim']=False
+    s['coverage'][-1]['impact']='Shared 24-piece reserve. Estimated over-wall throws every 4 seconds in active play or chute dump every 0.25 seconds. No lower exchange, corral or storage adjudication.'
+(root/('legacy.json' if legacy else 'chutes.json' if options.draft5 else 'rebuilt.json')).write_text(json.dumps(s,indent=2))

@@ -194,6 +194,20 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             ensure!([0.5, 1., 2.].contains(&speed), "Invalid speed");
             s.speed = speed
         }
+        "supply" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game.supply(
+                serde_json::from_value(data["index"].clone())?,
+                serde_json::from_value(data["mode"].clone())?,
+            )?
+        }
+        "aim" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            let slot: usize = serde_json::from_value(data["slot"].clone())?;
+            let enabled = data["enabled"].as_bool().context("aim setting")?;
+            s.game.season.robots.get_mut(slot).context("slot")?.auto_aim = Some(enabled);
+            return info(&s);
+        }
         "gate" => {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
             s.game.gate(
@@ -426,6 +440,10 @@ mod tests {
         operation(&s, "step", Value::Null).unwrap();
         assert_eq!(s.lock().unwrap().game.tick, 1);
         operation(&s, "run", Value::Null).unwrap();
+        assert!(operation(&s, "aim", json!({"slot":0,"epoch":0,"enabled":true})).is_err());
+        let changed = operation(&s, "aim", json!({"slot":0,"epoch":1,"enabled":true})).unwrap();
+        assert_eq!(changed["project"]["season"]["robots"][0]["auto_aim"], true);
+        assert_eq!(s.lock().unwrap().game.tick, 1);
         assert!(operation(&s, "step", Value::Null).is_err());
         assert!(operation(&s, "reset", Value::Null).is_err());
         operation(&s, "pause", Value::Null).unwrap();
