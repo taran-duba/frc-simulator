@@ -1,0 +1,8 @@
+target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop:     Mach-O 64-bit executable arm64
+target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim: Mach-O 64-bit executable arm64
+c0a6d6b2ad201d11b713ab1a19149c10cce4ee78830feb44d684c3c64a5c19b4  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+3767aa46999f5f5ba26b26c47fa50345019ac00e24c3a7ba71f1bc5cc329e9d7  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+b544cf359a7dae56ec915fa12ec1584af163847ac8de994ad89f35f766951bc9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+{
+  "installed": "/Users/tduba/.fieldlab-frc/rebuilt-fuel-study@draft12"
+}

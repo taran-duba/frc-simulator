@@ -16,9 +16,13 @@ npm run desktop
 
 For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The local bundle is unsigned for distribution. See NOTICES.md.
 
+## Controller check
+
+In Simulator, open **Live gamepad inputs** under Driver station. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against **Keyboard & gamepad** before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.
+
 ## First drive
 
-The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft11** in Overview if needed. Older drafts and saved projects keep their original geometry.
+The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft12** in Overview if needed. Older drafts and saved projects keep their original geometry.
 
 1. Choose Simulator and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
 2. Both human players start in **Auto shoot**. They attempt a throw when an active phase starts and every four seconds during active play, including AUTO, transition and endgame. **Hold** saves stock. **V** switches your alliance to **Dump**, feeding the remaining stock down the chute at four per second. With all bots, V follows the inspected slot. Choose Hold or Auto shoot to interrupt. Each alliance shares 24 pieces across both methods. Reset restores the initial stock and mode.
@@ -47,7 +51,7 @@ The acquisition step downloads [FIRST field assets](https://www.firstinspires.or
 ```sh
 sh kit/fetch.sh
 sh kit/reference.sh
-target/release/frc-sim install-season --package work/draft11
+target/release/frc-sim install-season --package work/draft12
 ```
 
 Skip install when that revision already exists. For the desktop import path on a clean library choose Season → STEP + definition + tags, then work/field.step, work/rebuilt.json and work/tags.json. A changed source requires review and a new revision. See kit/MECHANICS.md for the schema and CLI.
@@ -64,13 +68,13 @@ work/venv/bin/python tests/cube.py
 sh tests/cli.sh
 ```
 
-Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8, work/draft9, work/draft10 and work/draft11 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
+Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8, work/draft9, work/draft10, work/draft11 and work/draft12 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
 
 After building the app, run `work/venv/bin/python tests/kickoff.py` from a clean committed simulator checkout for a synthetic floor, tag and placement exercise using the bundled CLI. The test checks the engine Git diff before and after and uses an isolated temporary installation.
 
 ## Desktop diagnostics
 
-From the repository root after bundling, run `python3 tests/desktop_run.py` to test actual desktop STEP import, a process restart and cache reuse in a temporary home. Add `--sustain` for 30 minutes of repeated full matches with alternating 2D and 3D views. Keep the window visible and leave the controls untouched during measurement. To measure just the installed draft from an existing package, run `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft11 > work/benchmark11.log 2>&1`. Review the recorded run with `python3 tests/performance.py work/benchmark11.log`. The checker divides frame counts and tick counts by the full elapsed time in each view, including stalls. It errors on absent samples, missing matches, inconsistent ledgers, below-minimum sustained rates or excessive peak memory. Verify the fixture size, graphics settings, device and visibility separately. Override the input paths with `--step`, `--definition` and `--tags`. These runs require a GUI session. The launcher terminates only its own child processes and deletes the isolated test library on exit.
+From the repository root after bundling, run `python3 tests/desktop_run.py` to test actual desktop STEP import, a process restart and cache reuse in a temporary home. Add `--sustain` for 30 minutes of repeated full matches with alternating 2D and 3D views. Keep the window visible and leave the controls untouched during measurement. To measure just the installed draft from an existing package, run `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft12 > work/benchmark12.log 2>&1`. Review the recorded run with `python3 tests/performance.py work/benchmark12.log`. The checker divides frame counts and tick counts by the full elapsed time in each view, including stalls. It errors on absent samples, missing matches, inconsistent ledgers, below-minimum sustained rates or excessive peak memory. Verify the fixture size, graphics settings, device and visibility separately. Override the input paths with `--step`, `--definition` and `--tags`. These runs require a GUI session. The launcher terminates only its own child processes and deletes the isolated test library on exit.
 
 For normal use the app executable under Contents/MacOS accepts `--import-step FIELD.step SEASON.json TAGS.json` as an alternative to file selection. It installs a new revision in the current home and opens it. Existing revisions are protected.
 
@@ -85,4 +89,4 @@ In **Robots**, choose Scorer, Defender or Hybrid and adjust speed fraction, stee
 
 **Overview → Local projects** stores named copies of applied setups in ~/.fieldlab-frc/projects. Save under a fresh name to duplicate a project. Existing local copies require a separate confirmation to replace or delete. The top Save project button still uses the independent quick-save slot. With a season installed, Duplicate season validates the applied definition with a new revision, copies the original processed assets and opens the new draft. Existing revisions are never replaced.
 
-To run the automated WebView walkthrough, prepare the reference fixtures, then run `npm run build`, `cargo build --release -p desktop --features walkthrough` and `python3 tests/walkthrough.py`. The test configures six robots, plays a complete match, reopens the setup and compares every exported event with a CLI replay. Allow several minutes. It launches a separate instance in a temporary home, redirects its two export dialogs to local test files and keeps that test WebView active in the background. It does not measure sustained performance. Use the normal packaged build for benchmarking.
+To run the automated WebView walkthrough, prepare the reference fixtures, then run `npm run build`, `cargo build --release -p desktop --features walkthrough` and `python3 tests/walkthrough.py`. The test configures six robots, plays a complete match, reopens the setup and compares every exported event with a CLI replay. Allow several minutes. It launches a separate instance in a temporary home, redirects file selection for routine, project, portable folder and report operations to local test paths and keeps that test WebView active in the background. It does not measure sustained performance. Use the normal packaged build for benchmarking.

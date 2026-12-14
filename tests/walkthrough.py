@@ -5,7 +5,7 @@ with tempfile.TemporaryDirectory(dir="work") as root:
     home=Path(root).resolve()
     (home/'.walkthrough').touch()
     env=dict(os.environ,HOME=str(home),FIELDLAB_WALKTHROUGH=str(home))
-    subprocess.run(["target/release/frc-sim","install-season","--package","work/draft11"],env=env,check=True,stdout=subprocess.DEVNULL)
+    subprocess.run(["target/release/frc-sim","install-season","--package","work/draft12"],env=env,check=True,stdout=subprocess.DEVNULL)
     log=home/'test.log'
     with log.open('w') as stream:
         child=subprocess.Popen(["target/release/desktop"],env=env,stdout=stream,stderr=stream)

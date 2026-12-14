@@ -6,7 +6,14 @@ import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { BindingsEditor } from "./BindingsEditor";
-import { controls, keyLabel, readBindings, bindingKey } from "./controls";
+import {
+  gamepadGate,
+  padReadout,
+  controls,
+  keyLabel,
+  readBindings,
+  bindingKey,
+} from "./controls";
 import { Plan, Perspective, pieceColor } from "./Field";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
@@ -36,6 +43,8 @@ function App() {
     [reason, note] = useState(""),
     [side, team] = useState(0);
   const epoch = useRef(0);
+  const [padStatus, showPad] = useState("");
+  const readout = useRef<HTMLParagraphElement>(null);
   const movement = useRef("Field");
   const [bindings, configure] = useState(readBindings);
   const bindingRef = useRef(bindings);
@@ -119,9 +128,12 @@ function App() {
       .catch(report);
     let alive = true,
       focused = true;
+    const gate = gamepadGate();
     const keys = new Set<string>();
     const down = (e: KeyboardEvent) => {
       if (
+        !focused ||
+        document.hidden ||
         e.altKey ||
         e.metaKey ||
         e.ctrlKey ||
@@ -142,6 +154,7 @@ function App() {
     const blur = () => {
       keys.clear();
       focused = false;
+      gate(undefined, bindingRef.current);
     };
     const focus = () => {
       focused = true;
@@ -150,17 +163,31 @@ function App() {
     window.addEventListener("focus", focus);
     let lastDump = false;
     async function poll() {
-      let pad: Gamepad | undefined;
+      let detected: Gamepad | undefined;
+      let unavailable = false;
       if (focused && !document.hidden) {
         try {
-          pad = Array.from(navigator.getGamepads?.() ?? []).find(
+          detected = Array.from(navigator.getGamepads?.() ?? []).find(
             (p): p is Gamepad => !!p?.connected,
           );
         } catch {
-          /* Keyboard remains available when gamepad access is denied. */
+          unavailable = true;
         }
       } else keys.clear();
       const b = bindingRef.current;
+      const { pad, status } = gate(detected, b);
+      showPad(
+        !focused || document.hidden
+          ? "Driver input paused while unfocused"
+          : unavailable
+            ? "Gamepad access unavailable"
+            : status,
+      );
+      if (readout.current?.parentElement?.hasAttribute("open")) {
+        const text = detected ? padReadout(detected, b) : "";
+        if (readout.current.textContent !== text)
+          readout.current.textContent = text;
+      }
       const pressed = !!pad?.buttons[b.buttons.dump]?.pressed;
       if (pressed && !lastDump) dump.current();
       lastDump = pressed;
@@ -1129,6 +1156,11 @@ function App() {
               </>
             )}
             <h3>Driver station</h3>
+            <p role="status">{padStatus}</p>
+            <details>
+              <summary>Live gamepad inputs</summary>
+              <p ref={readout} />
+            </details>
             <BindingsEditor
               value={bindings}
               locked={locked}

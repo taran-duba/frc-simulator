@@ -38,10 +38,16 @@ if [ ! -e work/draft10 ]; then
 fi
 cmp work/draft10/season.json work/contacts.json
 "$cli" validate-season --package work/draft10
-python3 kit/rebuilt.py
+python3 kit/rebuilt.py --draft11
 if [ ! -e work/draft11 ]; then
- "$cli" import-season --definition work/rebuilt.json --prepared work/prepared --tags work/tags.json --out work/draft11
+ "$cli" import-season --definition work/protected.json --prepared work/prepared --tags work/tags.json --out work/draft11
 fi
-cmp work/draft11/season.json work/rebuilt.json
+cmp work/draft11/season.json work/protected.json
 "$cli" validate-season --package work/draft11
-"$cli" smoke --package work/draft11 --seed 42
+python3 kit/rebuilt.py
+if [ ! -e work/draft12 ]; then
+ "$cli" import-season --definition work/rebuilt.json --prepared work/prepared --tags work/tags.json --out work/draft12
+fi
+cmp work/draft12/season.json work/rebuilt.json
+"$cli" validate-season --package work/draft12
+"$cli" smoke --package work/draft12 --seed 42

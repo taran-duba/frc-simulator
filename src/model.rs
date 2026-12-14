@@ -71,13 +71,22 @@ record!(Coverage {
     impact: String,
     required: bool
 });
-record!(Phase {
-    id: String,
-    ticks: u32,
-    control: Control,
-    active: Active,
-    count_entries: bool
+record!(RestAssessment {
+    linear_mps: f32,
+    angular_rad_s: f32,
+    ticks: u32
 });
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Phase {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assess_at_rest: Option<RestAssessment>,
+    pub id: String,
+    pub ticks: u32,
+    pub control: Control,
+    pub active: Active,
+    pub count_entries: bool,
+}
 record!(Throw {
     outlet: V,
     velocity: V,
@@ -447,6 +456,20 @@ impl Season {
                     && !(p.count_entries && p.active != Active::Both),
                 "E_ORDER /phases/{i}"
             );
+            if let Some(rest) = &p.assess_at_rest {
+                ensure!(
+                    p.control == Control::Coast
+                        && (1..=p.ticks).contains(&rest.ticks)
+                        && (0.0..=0.5).contains(&rest.linear_mps)
+                        && (0.0..=1.).contains(&rest.angular_rad_s)
+                        && self
+                            .stations
+                            .iter()
+                            .flatten()
+                            .any(|s| s.assessment.as_ref().is_some_and(|a| a.phase == p.id)),
+                    "E_REST /phases/{i}/assess_at_rest"
+                );
+            }
             closed |= !p.count_entries;
         }
         ensure!(

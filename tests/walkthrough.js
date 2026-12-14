@@ -103,6 +103,40 @@
         Math.abs(route[0].x - x + 0.65) < 0.05,
       "route edit",
     );
+    async function saveFile(label) {
+      await click(label);
+      await wait(
+        label,
+        () => one(".alert")?.textContent.includes("Saved locally"),
+        400,
+      );
+      one(".alert").click();
+      await wait("message cleared", () => !one(".alert"));
+    }
+    await saveFile("Export…");
+    await click("Overview");
+    await saveFile("Save a copy…");
+    await saveFile("Export portable folder…");
+    for (const label of ["Open project file…", "Open project folder…"]) {
+      await apply("Synthetic range");
+      const copy = await apply(label);
+      check(
+        JSON.stringify(copy.project) === JSON.stringify(changed.project),
+        label,
+      );
+      await report(label + " matched all settings");
+    }
+    await apply(initial.project.package);
+    await click("Autos");
+    const restored = await apply("Import & reset…");
+    check(
+      JSON.stringify(restored.project.season.robots[0].route) ===
+        JSON.stringify(route),
+      "route import",
+    );
+    await report("route file restored");
+    await click("Overview");
+    await apply("Open project file…");
     await click("Save project");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));

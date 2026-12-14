@@ -696,6 +696,16 @@
         "active": {
           "$ref": "#/$defs/Active"
         },
+        "assess_at_rest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "control": {
           "$ref": "#/$defs/Control"
         },
@@ -864,6 +874,30 @@
         "launch",
         "elevation",
         "fire_ticks"
+      ],
+      "type": "object"
+    },
+    "RestAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "angular_rad_s": {
+          "format": "float",
+          "type": "number"
+        },
+        "linear_mps": {
+          "format": "float",
+          "type": "number"
+        },
+        "ticks": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "linear_mps",
+        "angular_rad_s",
+        "ticks"
       ],
       "type": "object"
     },

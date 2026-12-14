@@ -95,3 +95,52 @@ export function controls(
     fire: pressed("fire") || !!k("alternate"),
   };
 }
+
+// Require centered controls after focus changes or a controller handoff.
+// Keep the keyboard independent so a held pad cannot block a keyboard driver.
+export function gamepadGate() {
+  let current: string | undefined;
+  let ready = false;
+  return (pad: Gamepad | undefined, b: Bindings) => {
+    const identity = pad?.connected
+      ? JSON.stringify([pad.index, pad.id])
+      : undefined;
+    if (identity !== current) {
+      current = identity;
+      ready = false;
+    }
+    if (!pad?.connected)
+      return {
+        pad: undefined,
+        status: "No gamepad detected. Press a controller button to connect.",
+      };
+    if (!ready) {
+      ready =
+        Object.values(b.axes).every(
+          (n) => Math.abs(pad.axes[n] ?? 0) <= b.deadzone,
+        ) && Object.values(b.buttons).every((n) => !pad.buttons[n]?.pressed);
+    }
+    const status = ready
+      ? "Gamepad ready"
+      : "Center sticks and release buttons to enable gamepad";
+    return { pad: ready ? pad : undefined, status: status + " · " + pad.id };
+  };
+}
+
+export function padReadout(pad: Gamepad, b: Bindings) {
+  const axes = pad.axes.map((v, i) => i + " = " + v.toFixed(2));
+  const pressed = pad.buttons.flatMap((button, i) =>
+    button.pressed ? [i] : [],
+  );
+  const missing = [
+    ...Object.entries(b.axes).filter(([, n]) => n >= pad.axes.length),
+    ...Object.entries(b.buttons).filter(([, n]) => n >= pad.buttons.length),
+  ].map(([name]) => name);
+  return (
+    "Axes " +
+    (axes.join(", ") || "none") +
+    " · Buttons down " +
+    (pressed.join(", ") || "none") +
+    (missing.length ? " · Unavailable mappings " + missing.join(", ") : "")
+  );
+}

@@ -92,6 +92,11 @@ export type Season = {
     active: string;
     control: string;
     count_entries: boolean;
+    assess_at_rest?: {
+      linear_mps: number;
+      angular_rad_s: number;
+      ticks: number;
+    };
   }[];
   piece: Piece;
   extra_pieces?: Piece[] | null;

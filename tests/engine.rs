@@ -58,6 +58,7 @@ fn descending_only() {
 }
 fn phase(id: &str, n: u32, active: Active) -> Phase {
     Phase {
+        assess_at_rest: None,
         id: id.into(),
         ticks: n,
         control: Control::Coast,
@@ -126,6 +127,9 @@ fn auto_meets_wall_then_hands_off() {
     run(&mut g, 300, Input::default());
     let x = g.snapshot().robots[0].pose.pos[0];
     assert!((4.0..4.6).contains(&x));
+    let snap = g.snapshot();
+    assert!(snap.robots[0].auto.timeout);
+    assert!(snap.robots[0].auto.completed.is_none());
     run(
         &mut g,
         100,
@@ -1024,4 +1028,93 @@ fn full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity() {
         g.ledger.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(),
         ["Pickup", "Release", "Pickup"]
     );
+}
+
+#[test]
+fn rest_assessment_freezes_only_station_credit_and_respects_deadline() {
+    let mut s = station_fixture(Task::Climb);
+    s.phases[0].ticks = 200;
+    let mut coast = phase("evaluate", 80, Active::Both);
+    coast.assess_at_rest = Some(RestAssessment {
+        linear_mps: 0.02,
+        angular_rad_s: 0.05,
+        ticks: 5,
+    });
+    s.phases.push(coast);
+    s.stations.as_mut().unwrap()[0].assessment = Some(Assessment {
+        phase: "evaluate".into(),
+        slots: 1,
+        clearance: 0.35,
+    });
+    for deadline in [false, true] {
+        let mut fixture = s.clone();
+        if deadline {
+            let mut other = fixture.robots[0].clone();
+            other.id = "second".into();
+            // A second robot chasing a distant piece coasts past the deadline.
+            other.start = [1., 4., 0.];
+            other.profile.speed = 2.;
+            other.arm = None;
+            fixture.robots.push(other);
+            fixture.piece.spawns = vec![[9., 4., 0.091]];
+        }
+        let mut g = Game::new(fixture, 1, Some(0)).unwrap();
+        run(
+            &mut g,
+            200,
+            Input {
+                climb: true,
+                ..Input::default()
+            },
+        );
+        run(&mut g, 4, Input::default());
+        assert_eq!(g.snapshot().score, [0, 0]);
+        run(&mut g, 75, Input::default());
+        assert_eq!(g.snapshot().score, if deadline { [0, 0] } else { [9, 0] });
+        assert!(!g.done());
+        run(&mut g, 2, Input::default());
+        assert_eq!(g.tick, 280);
+        assert_eq!(g.snapshot().score, [9, 0]);
+        assert_eq!(
+            g.ledger.iter().filter(|e| e.kind == "Climb slot").count(),
+            1
+        );
+    }
+    s.phases[1].assess_at_rest.as_mut().unwrap().ticks = 81;
+    assert!(s.validate().is_err());
+    s.phases[1].assess_at_rest.as_mut().unwrap().ticks = 5;
+    s.phases[1].control = Control::Drive;
+    assert!(s.validate().is_err());
+}
+
+#[test]
+fn route_rotates_before_firing_and_rejects_unknown_actions() {
+    let mut s = range();
+    s.robots[0].preload = 1;
+    s.phases[0].control = Control::Auto;
+    s.robots[0].route.push(Waypoint {
+        x: 1.,
+        y: 2.5,
+        heading: std::f32::consts::FRAC_PI_2,
+        speed: 1.,
+        wait: 2,
+        action: Action::Fire,
+    });
+    let mut malformed = serde_json::to_value(&s).unwrap();
+    malformed["robots"][0]["route"][0]["action"] = serde_json::json!("unknown");
+    assert!(serde_json::from_value::<Season>(malformed).is_err());
+    let mut game = Game::new(s, 3, Some(0)).unwrap();
+    for _ in 0..200 {
+        game.step(Input::default());
+        let snap = game.snapshot();
+        if snap.robots[0].inventory.is_empty() {
+            assert!((snap.robots[0].pose.heading - std::f32::consts::FRAC_PI_2).abs() < 0.12);
+            assert!(snap.tick > 30);
+            break;
+        }
+    }
+    assert_eq!(game.ledger[0].kind, "Release");
+    run(&mut game, 5, Input::default());
+    assert_eq!(game.snapshot().robots[0].auto.missed, 0);
+    assert!(game.snapshot().robots[0].auto.completed.is_some());
 }

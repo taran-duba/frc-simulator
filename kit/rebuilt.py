@@ -8,6 +8,7 @@ parser.add_argument('--draft8',action='store_true',help='Reproduce original asse
 parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-assessment regression')
 parser.add_argument('--draft9',action='store_true',help='Reproduce original bot policies before contact rules')
 parser.add_argument('--draft10',action='store_true',help='Reproduce the initial structure-contact rules')
+parser.add_argument('--draft11',action='store_true',help='Reproduce fixed-deadline scoring')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -198,5 +199,19 @@ if s['revision']=='draft10' and not options.draft10:
         s['rules'].append(dict(id=f'protectedLevel{side}',source='G420',on='OpponentInteraction',
             when=dict(All=terms+[dict(OpponentAbove=.01)]),effects=[dict(CreditOpponentClimb=f'tower{1-side}_3_endgame')]))
     next(c for c in s['coverage'] if c['source']=='G420')['impact']='Endgame major for direct or shared-piece contact with an opponent touching tower geometry or attached. Off-ground credit replaces physical level at assessment. Review 10 mm clearance tolerance and contact interruptions.'
-out={'draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if s['revision']=='draft11' and not options.draft11:
+    s['revision']='draft12'
+    # Manual 6.5 D. Motion thresholds are estimates for the simulation.
+    next(p for p in s['phases'] if p['id']=='settle')['assess_at_rest']=dict(linear_mps=.02,angular_rad_s=.05,ticks=5)
+    next(c for c in s['coverage'] if c['source']=='6.5.2')['impact']='AUTO assessment at period end. Final assessment after all robots settle for 5 ticks (estimated 0.02 m/s and 0.05 rad/s limits) or at 3 seconds. Review latch, clearance and contact approximations.'
+    # Section 5 field markings, 2-inch tape centered on the bisector.
+    for rule in s['rules']:
+        if rule['source']=='G403':
+            bounds=rule['when']['All'][-1]['Not']['Overlaps']
+            if rule['when']['All'][1]['Side']==0:
+                bounds['max'][0]=L/2+.0254
+            else:
+                bounds['min'][0]=L/2-.0254
+    next(c for c in s['coverage'] if c['source']=='G403')['impact']='One major when the whole chassis clears the far edge of the 2-inch center tape in AUTO, plus each direct opponent contact while over. Review contact chatter and bumper envelope.'
+out={'draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

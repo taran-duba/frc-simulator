@@ -1,0 +1,326 @@
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)
+cargo 1.99.1 (5f94df478 2026-08-27) (Homebrew)
+v24.18.0
+11.16.0
+3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a  work/manual.html
+315f71b1cfd7291a656f99fb4a8762d4fe4a31019a9784ec674119c0ea727f5a  work/tags.json
+2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671  work/field.step
+dd2c4d3c35a67c01d6e0289a2f084ba30a1d4eec001f35d9a1cc7e2d828db683  work/draft12/season.json
+   Compiling objc2-exception-helper v0.1.1
+   Compiling objc2 v0.6.5
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+    Checking frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
+   Compiling objc2-foundation v0.3.2
+   Compiling wry v0.58.2
+    Checking block2 v0.6.2
+    Checking objc2-core-foundation v0.3.2
+    Checking dispatch2 v0.3.1
+    Checking objc2-quartz-core v0.3.2
+    Checking objc2-app-kit v0.3.2
+    Checking objc2-web-kit v0.3.2
+    Checking tao v0.38.0
+    Checking window-vibrancy v0.8.1
+    Checking muda v0.22.2
+    Checking rfd v0.15.4
+    Checking tauri-runtime v2.13.1
+    Checking tauri-runtime-wry v2.14.0
+    Checking tauri v2.13.1
+    Finished `release` profile [optimized] target(s) in 7.14s
+   Compiling objc2-exception-helper v0.1.1
+   Compiling frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+   Compiling objc2 v0.6.5
+   Compiling block2 v0.6.2
+   Compiling objc2-core-foundation v0.3.2
+   Compiling dispatch2 v0.3.1
+   Compiling objc2-foundation v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-web-kit v0.3.2
+   Compiling tao v0.38.0
+   Compiling muda v0.22.2
+   Compiling window-vibrancy v0.8.1
+   Compiling rfd v0.15.4
+   Compiling wry v0.58.2
+   Compiling tauri-runtime v2.13.1
+   Compiling tauri-runtime-wry v2.14.0
+   Compiling tauri v2.13.1
+    Finished `release` profile [optimized] target(s) in 13.12s
+     Running unittests src/main.rs (target/release/deps/desktop-74df3e07e0e4255a)
+
+running 3 tests
+
+running 1 test
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test portable::tests::synthetic_bundle_roundtrip_and_corruption ... ok
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.08s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.38s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.84s
+
+
+running 1 test
+test tests::imported_project_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.19s
+
+test tests::imported_project_restart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.53s
+
+     Running unittests src/lib.rs (target/release/deps/frc_sim-a0c9b5ddc7e44344)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/frc_sim-5948bc1f066c5e30)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/engine.rs (target/release/deps/engine-f21f218cbef47768)
+
+running 39 tests
+test descending_only ... ok
+test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test assessment_holds_latch_across_coast_and_checks_clearance ... ok
+test drive_limits ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test forward_input_uses_selected_frame ... ok
+test malformed_data ... ok
+test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
+test mixed_spawn_and_reference_validation ... ok
+test deferred_sensor_and_grace_are_tick_exact ... ok
+test oversized_project_and_linked_inputs_are_rejected ... ok
+test full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity ... ok
+test actual_ramp_and_clearance ... ok
+test auto_meets_wall_then_hands_off ... ok
+test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
+test opponent_interaction_requires_matching_structure ... ok
+test high_center_of_mass_can_tip_over_a_low_obstacle ... ok
+test placement_uses_time_and_single_slot ... ok
+test removed_piece_contact_with_second_robot ... ok
+test protected_climb_is_assessed_once_instead_of_stacking ... ok
+test route_rotates_before_firing_and_rejects_unknown_actions ... ok
+test side_pickup_transfer_and_seeded_shot ... ok
+test bounded_data_rules_and_audit ... ok
+test simultaneous_entries_precede_phase_change_in_piece_order ... ok
+test tie_and_inactive_return ... ok
+test blocked_bot_backs_out_and_acquires_another_piece ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
+test timed_source_respects_phase_and_stock ... ok
+test policy_validation_and_synthetic_cycle ... ok
+test traction_limits_acceleration_and_speed_is_bounded ... ok
+test wrong_type_does_not_trigger_slot_or_entry ... ok
+test rest_assessment_freezes_only_station_credit_and_respects_deadline ... ok
+test mixed_piece_selection_bonus_and_return ... ok
+test zone_trigger_rearms_only_after_leaving ... ok
+test sandbox_obstruction_and_time ... ok
+test tags_and_storage ... ok
+test zone_penalty_checks_oriented_robot_at_release ... ok
+test bot_cycle_is_repeatable ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/reference.rs (target/release/deps/reference-4b6dc6bec52bf32d)
+
+running 19 tests
+test cancelled_conversion_does_not_publish_an_incomplete_cache ... ok
+test auto_climb_points_do_not_choose_the_first_active_side ... ok
+test auto_full_crossing_and_contact_major_for_each_alliance ... ok
+test contact_at_a_physical_structure_is_phase_specific ... ok
+test district_finish_rules_use_separate_entry_and_structure_thresholds ... ok
+test all_three_physical_lifts_score_once_at_rest_before_final_cutoff ... ok
+test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
+test full_chassis_must_clear_far_edge_of_center_tape ... ok
+test inactive_target_recycles_without_credit_on_either_side ... ok
+test protected_off_ground_robot_receives_one_top_level_credit ... ok
+test reference_leader_cases ... ok
+test shared_piece_can_transmit_tower_contact_without_a_chassis_collision ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test outposts_are_finite_and_independent ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test current_match_checks_scoring_against_the_phase_ledger ... ok
+test assessed_match_recycles_and_ranks ... ok
+test active_windows_and_outpost_inventory ... ok
+test source_match_and_boundaries ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.24s
+
+   Doc-tests frc_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /Users/tduba/dev/frc-simulator
+
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  12:18:16
+   Duration  98ms (import 68%, transform 18%, tests 8%, worker 6%)
+
+
+> build
+> tsc --noEmit && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:   0.30 kB
+dist/assets/index-b5fEfmPV.css    2.67 kB │ gzip:   1.19 kB
+dist/assets/index-UInEMB_c.js   835.02 kB │ gzip: 225.22 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 159ms
+{ tags: 32, max_mm: 0.2653278030090105, max_normal_degrees: 0 }
+{
+  "cad_offset": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "cad_rotation": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "path": "/coverage/0",
+      "required": true,
+      "review": false,
+      "rules": [],
+      "severity": "info",
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "draft": true,
+  "error": null,
+  "field": [
+    10.0,
+    5.0
+  ],
+  "human_review_required": true,
+  "id": "range",
+  "inputs": {
+    "definition": "28609b406dc6a57de2f9336f9d76d84082fa6243e2aebb4c55b8c9107571de26"
+  },
+  "manual": "Synthetic range exercise 1",
+  "revision": "v1",
+  "scope": "Declared coverage only. Check for omitted rules against the manual.",
+  "units": "m",
+  "valid": true,
+  "validation_version": 1,
+  "variant": "synthetic"
+}
+{
+  "completed": true,
+  "config": "27b33d887327c1bd4ebdd7420e00fe19b802b988d356ee61e5ff573d83c90b10",
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "entries": [
+    1,
+    0
+  ],
+  "events": 3,
+  "ledger": "b4a2f1e4a5ee9afcb9a7415d7584c511de1422d3ac52fabd81fd2bd9a50b9497",
+  "overruns": 0,
+  "p50_us": 4,
+  "p99_us": 9,
+  "pieces": 1,
+  "robots": 1,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    3,
+    0
+  ],
+  "seconds": 0.005848167,
+  "seed": 42,
+  "tick": 1000
+}
+Error: missing field `id` at line 1 column 13
+{
+  "draft": "work/check é.0pcbSGyC/package"
+}
+Error: "E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips."
+Error: E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips.
+Error: work/check é.0pcbSGyC/package/validation.json
+
+Caused by:
+    No such file or directory (os error 2)
+Error: E_REPORT stale validation.json
+Error: E_EXISTS choose new revision
+Error: E_MANIFEST stale or corrupted
+Error: E_HASH indices.bin
+Error: E_STALE source changed, use new output
+Converting 2f05d4b689d270cafb02285f35f44866f7dc8a2d368a3f9d1124373eeab31fb1
+Traceback (most recent call last):
+  File "/Users/tduba/dev/frc-simulator/tools/convert.py", line 108, in <module>
+    convert(sys.argv[1],Path(sys.argv[2]))
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tduba/dev/frc-simulator/tools/convert.py", line 52, in convert
+    raise ValueError('STEP read failed')
+ValueError: STEP read failed
+Error: E_CAD exit status: 1
+CLI integration passed
+
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******
+
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******
+******        Transferring Shape, ShapeType = 2                      ******
+** WorkSession : Sending all data
+ Step File Name : /Users/tduba/dev/frc-simulator/work/metric é v1sm55c8/one metre.stp(350 ents)  Write  Done
+Converting 35c071a887ad87b2445458f76d52015665833d1e6f5e96d6130376bcc472c8fa
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
+Cache hit
+One metre cube and cache passed

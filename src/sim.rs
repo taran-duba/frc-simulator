@@ -157,6 +157,8 @@ pub struct Game {
     observed: std::collections::BTreeMap<(usize, usize, Option<usize>), u32>,
     phase: usize,
     end: u32,
+    resting_ticks: u32,
+    assessed: bool,
 }
 fn flat([x, y, _]: V) -> Vector<f32> {
     vector![x, y, 0.]
@@ -255,6 +257,8 @@ impl Game {
             deactivated: [None; 2],
             observed: Default::default(),
             phase: 0,
+            resting_ticks: 0,
+            assessed: false,
         })
     }
     pub fn sandbox(&mut self) -> Result<()> {
@@ -774,6 +778,15 @@ impl Game {
             let Some(w) = r.route.get(d.waypoint) else {
                 return Input::default();
             };
+            // The lift pulls the chassis toward its attachment, which can move
+            // it outside waypoint tolerance. Hold the action through the wait.
+            // station() still checks physical reach and attachment eligibility.
+            if w.action == Action::Climb && d.arrived.is_some() && d.task.is_some() {
+                return Input {
+                    climb: true,
+                    ..Default::default()
+                };
+            }
             let delta = vector![w.x, w.y, 0.] - pos;
             let near = delta.norm() < 0.1;
             if delta.norm() + 0.04 < d.best {
@@ -1176,6 +1189,21 @@ impl Game {
                 self.route_progress(i, before)
             }
         }
+        // Measure net travel across the full Rapier step. An impulse-supported
+        // body can end a solver substep with nonzero velocity while stationary.
+        let rest = self.season.phases[self.phase]
+            .assess_at_rest
+            .as_ref()
+            .filter(|_| !self.sandbox && !self.assessed)
+            .map(|policy| {
+                (
+                    policy.clone(),
+                    self.drivers
+                        .iter()
+                        .map(|d| *self.world.bodies[d.body].position())
+                        .collect::<Vec<_>>(),
+                )
+            });
         self.world.step();
         self.tick += 1;
         self.observe_robots();
@@ -1236,6 +1264,22 @@ impl Game {
                 _ => {}
             }
         }
+        // Early assessment freezes only station credit. Sensors and the phase
+        // clock continue normally until the scheduled boundary.
+        if let Some((policy, before)) = rest {
+            let still = self.drivers.iter().zip(before).all(|(d, prior)| {
+                let current = self.world.bodies[d.body].position();
+                (current.translation.vector - prior.translation.vector).norm()
+                    <= policy.linear_mps * crate::DT
+                    && current.rotation.angle_to(&prior.rotation)
+                        <= policy.angular_rad_s * crate::DT
+            });
+            self.resting_ticks = if still { self.resting_ticks + 1 } else { 0 };
+            if self.resting_ticks >= policy.ticks {
+                self.assess_latches();
+                self.assessed = true;
+            }
+        }
         if self.tick == self.end {
             if self.season.phases[self.phase].control == Control::Auto {
                 for (d, r) in self.drivers.iter_mut().zip(&self.season.robots) {
@@ -1243,7 +1287,9 @@ impl Game {
                     d.arrived = None;
                 }
             }
-            self.assess_latches();
+            if !self.assessed {
+                self.assess_latches();
+            }
             self.boundary(Trigger::PhaseEnd);
             if self.done() {
                 self.boundary(Trigger::Finish)
@@ -1261,6 +1307,8 @@ impl Game {
                 });
             }
             self.phase += 1;
+            self.resting_ticks = 0;
+            self.assessed = false;
             let next = self.active();
             for side in 0..2 {
                 if next[side] != active[side] {

@@ -515,3 +515,281 @@ fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn full_chassis_must_clear_far_edge_of_center_tape() {
+    let (base, _) = open(Path::new("work/draft12")).unwrap();
+    for side in 0..2 {
+        for (clearance, expected) in [(0.015, 0), (0.035, 15)] {
+            let mut s = base.clone();
+            s.sources = None;
+            s.piece.spawns.clear();
+            s.robots = vec![base.robots[side * 3].clone()];
+            let r = &mut s.robots[0];
+            r.preload = 0;
+            r.route.clear();
+            let sign = if side == 0 { 1. } else { -1. };
+            r.start = [
+                s.field[0] / 2. + sign * (r.profile.size[0] / 2. + clearance),
+                3.,
+                0.,
+            ];
+            let mut game = Game::new(s, 42, Some(0)).unwrap();
+            for _ in 0..10 {
+                game.step(Input::default());
+            }
+            assert_eq!(
+                game.snapshot().score[1 - side],
+                expected,
+                "side {side} clearance {clearance}"
+            );
+        }
+    }
+}
+
+#[test]
+fn current_match_checks_scoring_against_the_phase_ledger() {
+    // Independent section 6.4 and 6.5 boundaries. An event on the final
+    // tick of a phase belongs to the phase that just finished.
+    let (s, _) = open(Path::new("work/draft12")).unwrap();
+    let mut game = Game::new(s, 42, None).unwrap();
+    let mut entries = [0_u32; 2];
+    let mut points = [0; 2];
+    let mut tower = [0; 2];
+    let mut first = [false; 2];
+    let mut grace = [0; 2];
+    let mut previous = [true; 2];
+    let mut scored = 0;
+    for (phase, stop) in [2000, 2300, 3300, 5800, 8300, 10800, 13300, 16300, 16600]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(game.snapshot().phase, phase);
+        let expected = match phase {
+            3 | 5 => first,
+            4 | 6 => [first[1], first[0]],
+            _ => [true; 2],
+        };
+        for side in 0..2 {
+            if previous[side] && !expected[side] {
+                grace[side] = game.tick + 300;
+            }
+        }
+        previous = expected;
+        while game.tick < stop {
+            assert!(!game.done());
+            assert_eq!(game.active(), expected);
+            let before = game.ledger.len();
+            game.step(Input::default());
+            assert!(game.conserved());
+            for event in &game.ledger[before..] {
+                let side = event.side;
+                points[side] += event.delta;
+                if event.kind.starts_with("Entry ") {
+                    assert_eq!(event.phase, phase);
+                    let credit = expected[side] || event.tick <= grace[side];
+                    assert_eq!(event.delta, i32::from(credit));
+                    if credit {
+                        entries[side] += 1;
+                        scored += 1;
+                    }
+                }
+                if event.kind.starts_with("Climb ") {
+                    if phase == 0 {
+                        assert_eq!((event.tick, event.delta), (2000, 15));
+                    } else {
+                        assert_eq!(phase, 8);
+                        assert!((16305..=16600).contains(&event.tick));
+                        assert!([10, 20, 30].contains(&event.delta));
+                    }
+                    tower[side] += event.delta;
+                }
+            }
+        }
+        let snap = game.snapshot();
+        assert_eq!(snap.entries, entries);
+        assert_eq!(snap.score, points);
+        if phase == 1 {
+            assert_ne!(
+                entries[0], entries[1],
+                "select a non-tied seed for this test"
+            );
+            first = [entries[0] < entries[1], entries[1] < entries[0]];
+        }
+    }
+    assert!(game.done() && scored > 0);
+    let snap = game.snapshot();
+    for side in 0..2 {
+        let bonus = u32::from(entries[side] >= 100)
+            + u32::from(entries[side] >= 360)
+            + u32::from(tower[side] >= 50);
+        let outcome = match points[side].cmp(&points[1 - side]) {
+            std::cmp::Ordering::Greater => 3,
+            std::cmp::Ordering::Equal => 1,
+            std::cmp::Ordering::Less => 0,
+        };
+        assert_eq!(snap.rules[side].ranking, bonus + outcome);
+    }
+}
+
+// Scoring bots intentionally avoid inactive targets. Force a physical entry
+// from above each target in isolation so this branch is always exercised.
+#[test]
+fn inactive_target_recycles_without_credit_on_either_side() {
+    let (mut s, _) = open(Path::new("work/draft12")).unwrap();
+    s.sources = None;
+    s.robots.truncate(1);
+    s.robots[0].preload = 0;
+    s.piece.spawns = s
+        .targets
+        .iter()
+        .map(|t| {
+            let [x, y, z] = t.center;
+            [x, y, z + 0.18]
+        })
+        .collect();
+    for seed in [1, 2] {
+        let mut g = Game::new(s.clone(), seed, Some(0)).unwrap();
+        g.practice(Some("shift1")).unwrap();
+        let active = g.active();
+        assert_eq!(active, [seed == 1, seed == 2]);
+        for _ in 0..150 {
+            g.step(Input::default());
+            assert!(g.conserved());
+        }
+        let snap = g.snapshot();
+        assert_eq!(snap.entries, active.map(u32::from));
+        assert_eq!(snap.score, active.map(i32::from));
+        for (side, enabled) in active.into_iter().enumerate() {
+            assert!(g.ledger.iter().any(|e| e.kind.starts_with("Entry ")
+                && e.side == side
+                && e.delta == i32::from(enabled)));
+            assert!(g
+                .ledger
+                .iter()
+                .any(|e| e.kind == "Return" && e.piece == Some(side)));
+        }
+    }
+}
+
+#[test]
+fn all_three_physical_lifts_score_once_at_rest_before_final_cutoff() {
+    let (base, _) = open(Path::new("work/draft12")).unwrap();
+    for (index, points) in [10, 20, 30].into_iter().enumerate() {
+        let mut s = base.clone();
+        s.sources = None;
+        s.piece.spawns.clear();
+        s.robots = vec![s.robots[index].clone()];
+        let r = &mut s.robots[0];
+        r.preload = 0;
+        r.start = [1.7, 3.746, std::f32::consts::PI];
+        // Isolate the endgame without changing the assessment window.
+        for phase in &mut s.phases {
+            if !matches!(phase.id.as_str(), "endgame" | "settle") {
+                phase.ticks = 1;
+            }
+        }
+        let mut game = Game::new(s, 42, Some(0)).unwrap();
+        while !game.done() {
+            game.step(Input {
+                climb: true,
+                ..Input::default()
+            });
+            if game.tick <= 3007 {
+                assert_eq!(game.snapshot().score, [0, 0]);
+            }
+        }
+        let snap = game.snapshot();
+        assert_eq!(snap.tick, 3307);
+        assert_eq!(
+            snap.score,
+            [points, 0],
+            "level {} {:?}",
+            index + 1,
+            game.ledger
+        );
+        let credits: Vec<_> = game
+            .ledger
+            .iter()
+            .filter(|e| e.kind.starts_with("Climb "))
+            .collect();
+        assert_eq!(credits.len(), 1);
+        assert!((3012..3307).contains(&credits[0].tick));
+        assert_eq!(snap.rules[0].counters["tower"], points);
+    }
+}
+
+#[test]
+fn auto_climb_points_do_not_choose_the_first_active_side() {
+    use frc_sim::model::{Action, Waypoint};
+    let (mut s, _) = open(Path::new("work/draft12")).unwrap();
+    s.sources = None;
+    let [x, y, z] = s.targets[1].center;
+    s.piece.spawns = vec![[x, y, z + 0.18]];
+    s.robots.truncate(1);
+    let r = &mut s.robots[0];
+    r.preload = 0;
+    r.start = [1.7, 3.746, std::f32::consts::PI];
+    r.route = vec![Waypoint {
+        x: r.start[0],
+        y: r.start[1],
+        heading: r.start[2],
+        speed: 1.,
+        wait: 400,
+        action: Action::Climb,
+    }];
+    let mut game = Game::new(s, 42, Some(0)).unwrap();
+    for _ in 0..1999 {
+        game.step(Input::default());
+    }
+    assert_eq!(game.snapshot().score, [0, 1]);
+    game.step(Input::default());
+    assert_eq!(game.snapshot().score, [15, 1], "{:?}", game.ledger);
+    while game.tick < 3300 {
+        game.step(Input::default());
+    }
+    assert_eq!(game.snapshot().entries, [0, 1]);
+    assert_eq!(game.active(), [true, false]);
+}
+
+#[test]
+fn shared_piece_can_transmit_tower_contact_without_a_chassis_collision() {
+    let (mut s, _) = open(Path::new("work/draft12")).unwrap();
+    s.sources = None;
+    s.piece.spawns = vec![[1.976, 3.5, 0.076]];
+    s.robots = vec![s.robots[0].clone(), s.robots[3].clone()];
+    for r in &mut s.robots {
+        r.preload = 0;
+        r.arm = None;
+        r.bot = None;
+    }
+    s.robots[0].start = [1.523, 3.5, std::f32::consts::PI];
+    s.robots[1].start = [2.429, 3.5, 0.];
+    let mut game = Game::new(s, 42, Some(1)).unwrap();
+    game.practice(Some("endgame")).unwrap();
+    for _ in 0..250 {
+        game.step(Input {
+            x: -0.4,
+            ..Input::default()
+        });
+        if game
+            .ledger
+            .iter()
+            .any(|e| e.kind.starts_with("Rule protection1"))
+        {
+            let snap = game.snapshot();
+            assert_eq!(snap.score, [15, 0]);
+            let x = snap.pieces[0].unwrap()[0];
+            let left = snap.robots[0].pose.pos[0];
+            let right = snap.robots[1].pose.pos[0];
+            assert!(
+                left < x && x < right && right - left > 0.85,
+                "{left} {right} {:?} tick {}",
+                snap.pieces[0],
+                game.tick
+            );
+            return;
+        }
+    }
+    panic!("No shared-piece protection event: {:?}", game.ledger);
+}

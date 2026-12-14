@@ -172,6 +172,13 @@ fn walkthrough_enabled() -> bool {
             && PathBuf::from(dir).join(".walkthrough").is_file()
     })
 }
+fn project_path(_name: &str, choose: impl FnOnce() -> Result<PathBuf>) -> Result<PathBuf> {
+    #[cfg(feature = "walkthrough")]
+    if walkthrough_enabled() {
+        return Ok(home()?.join(_name));
+    }
+    choose()
+}
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
@@ -180,11 +187,13 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
-        let out = rfd::FileDialog::new()
-            .set_title("Create a new portable project folder")
-            .set_file_name(format!("{}-{}.fieldlab", p.season.id, p.season.revision))
-            .save_file()
-            .context("Cancelled")?;
+        let out = project_path("exercise.fieldlab", || {
+            rfd::FileDialog::new()
+                .set_title("Create a new portable project folder")
+                .set_file_name(format!("{}-{}.fieldlab", p.season.id, p.season.revision))
+                .save_file()
+                .context("Cancelled")
+        })?;
         portable::write(&p, &out)?;
         return Ok(Value::Null);
     }
@@ -207,21 +216,37 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         } else {
             ("project.json", json!(project))
         };
-        let dest = rfd::FileDialog::new()
-            .set_file_name(name)
-            .save_file()
-            .context("Cancelled")?;
+        let dest = project_path(
+            if op == "write_route" {
+                "routine.json"
+            } else {
+                "copy.json"
+            },
+            || {
+                rfd::FileDialog::new()
+                    .set_file_name(name)
+                    .save_file()
+                    .context("Cancelled")
+            },
+        )?;
         save(&dest, &body)?;
         return Ok(Value::Null);
     }
     let selected = match op {
-        "read_bundle" => Some(
+        "read_bundle" => Some(project_path("exercise.fieldlab", || {
             rfd::FileDialog::new()
                 .set_title("Open a portable project folder")
                 .pick_folder()
-                .context("Cancelled")?,
-        ),
-        "read_project" | "read_route" => Some(select("Open JSON", &["json"])?),
+                .context("Cancelled")
+        })?),
+        "read_project" | "read_route" => Some(project_path(
+            if op == "read_route" {
+                "routine.json"
+            } else {
+                "copy.json"
+            },
+            || select("Open JSON", &["json"]),
+        )?),
         _ => None,
     };
     if matches!(op, "export" | "export_validation") {
