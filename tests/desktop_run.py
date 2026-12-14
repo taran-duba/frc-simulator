@@ -25,6 +25,7 @@ def run(label,params,expected,timeout):
     peak=0
     count=0
     last=0
+    imported=None
     with (home/(label+'.log')).open('w+') as log:
         app=subprocess.Popen([desktop,*params],env={**os.environ,'HOME':str(home)},stderr=log,stdout=log)
         try:
@@ -57,7 +58,11 @@ def run(label,params,expected,timeout):
                     if any(not v['render']['frames'] or not v['render']['polls'] for v in reports):
                         raise RuntimeError(f'Incomplete rendering samples, peak_kib={peak}. Keep the window visible for the full run.')
                     assert {v['render']['view'] for v in reports}=={'2D','3D'}
-                elif expected not in content:continue
+                elif expected not in content:
+                    if 'IMPORT ' in content:
+                        if imported is None:imported=elapsed
+                        if elapsed-imported>30:raise RuntimeError('No WebView acknowledgement after import '+content[-750:])
+                    continue
                 print(label,round(elapsed,3),'s peak_kib',peak,flush=True)
                 print('\n'.join(line for line in content.splitlines() if line.startswith(('IMPORT','SESSION','Cache hit','Converting'))),flush=True)
                 return content

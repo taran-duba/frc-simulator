@@ -553,20 +553,19 @@ fn main() {
     }
     let sim = shared.clone();
     thread::spawn(move || worker(sim));
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    // A backgrounded WebKit window can suspend between native conversion and
+    // the WebView opening the resulting season. Keep explicit import launches
+    // active. Ordinary play and performance runs use the platform default.
+    let keep_active = startup_import();
     #[cfg(feature = "walkthrough")]
-    let context = {
-        let mut context = context;
-        // Keep the isolated automation clock alive if WebKit backgrounds the test
-        // window. Production and performance runs retain the platform default.
-        if walkthrough_enabled() {
-            for window in &mut context.config_mut().app.windows {
-                window.background_throttling =
-                    Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
-            }
+    let keep_active = keep_active || walkthrough_enabled();
+    if keep_active {
+        for window in &mut context.config_mut().app.windows {
+            window.background_throttling =
+                Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         }
-        context
-    };
+    }
     let builder = tauri::Builder::default();
     #[cfg(feature = "walkthrough")]
     let builder = builder.on_page_load(|view, event| {

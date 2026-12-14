@@ -439,3 +439,32 @@ fn protected_off_ground_robot_receives_one_top_level_credit() {
         .iter()
         .any(|e| e.kind.starts_with("Rule protectedLevel1")));
 }
+
+#[test]
+fn cancelled_conversion_does_not_publish_an_incomplete_cache() {
+    use std::{
+        sync::atomic::{AtomicBool, Ordering},
+        thread,
+        time::Duration,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let out = temp.path().join("asset");
+    let stop = AtomicBool::new(false);
+    thread::scope(|threads| {
+        threads.spawn(|| {
+            // Wait for the staging folder. Avoid cancelling before a real job starts.
+            for _ in 0..200 {
+                if temp.path().read_dir().unwrap().next().is_some() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            thread::sleep(Duration::from_millis(200));
+            stop.store(true, Ordering::Relaxed);
+        });
+        let result = prepare(Path::new("work/field.step"), &out, &stop);
+        assert!(result.unwrap_err().to_string().contains("E_STOP"));
+    });
+    assert!(!out.exists());
+    assert_eq!(temp.path().read_dir().unwrap().count(), 0);
+}

@@ -883,3 +883,25 @@ fn protected_climb_is_assessed_once_instead_of_stacking() {
     assert_eq!(g.snapshot().score, [23, 0]);
     assert_eq!(g.snapshot().rules[0].counters["credits"], 1);
 }
+
+#[test]
+fn oversized_project_and_linked_inputs_are_rejected() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("large.json");
+    std::fs::File::create(&path)
+        .unwrap()
+        .set_len(LIMIT + 1)
+        .unwrap();
+    let err = load::<Season>(&path).unwrap_err();
+    assert!(err.to_string().contains("E_FILE"));
+    #[cfg(unix)]
+    {
+        let link = folder.path().join("linked.json");
+        std::os::unix::fs::symlink(std::fs::canonicalize("seasons/range.json").unwrap(), &link)
+            .unwrap();
+        assert!(load::<Season>(&link)
+            .unwrap_err()
+            .to_string()
+            .contains("E_FILE"));
+    }
+}

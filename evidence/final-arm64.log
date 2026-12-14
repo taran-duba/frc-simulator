@@ -1,0 +1,110 @@
+target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop:     Mach-O 64-bit executable arm64
+target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim: Mach-O 64-bit executable arm64
+f9f5942960c9450bb595b43b5d5aa2ab02b3968f3b7a557f4ae355d7707b46b4  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+e71e30298fbae310ba816a5db5f4a675f80856e2bfe3ca7a05b5a575e0db7e8d  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+b544cf359a7dae56ec915fa12ec1584af163847ac8de994ad89f35f766951bc9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+0c7f4308fbb267ed6b643b3d72b232c5e426b399c2a00b216fd3e471468a82f3  work/draft11/season.json
+{
+  "completed": true,
+  "config": "f6146c6ee90c89e926c94468e49f08525abe8be80989506b71f7112bcf627a80",
+  "coverage": [
+    {
+      "impact": "Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips.",
+      "required": false,
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 held in chutes. Starts estimated.",
+      "required": false,
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "required": true,
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Hexagonal center clearance, estimated 30-tick sensor transit and seeded four-exit recycling. Credit through 300 ticks after deactivation. Internal jams not modeled.",
+      "required": false,
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Timed impulse latch and rotated chassis clearance at AUTO end or final assessment. Two AUTO slots. Contact and bumper envelope approximations require review. Bot approach is heuristic.",
+      "required": false,
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent on own-target entry from a chassis fully outside the zone at release. Body box approximates bumpers. Review misses and deflections.",
+      "required": false,
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "required": false,
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "required": false,
+      "source": "6.6 and 7",
+      "status": "Manual"
+    },
+    {
+      "impact": "Shared 24-piece reserve. Estimated over-wall throws every 4 seconds in active play or chute dump every 0.25 seconds. No lower exchange, corral or storage adjudication.",
+      "required": false,
+      "source": "G402 G425 G427",
+      "status": "Approximate"
+    },
+    {
+      "impact": "One major per full chassis crossing of the AUTO midplane, plus each direct opponent contact while over. Review tape width, contact chatter and bumper envelope.",
+      "required": true,
+      "source": "G403",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Endgame major for direct or shared-piece contact with an opponent touching tower geometry or attached. Off-ground credit replaces physical level at assessment. Review 10 mm clearance tolerance and contact interruptions.",
+      "required": true,
+      "source": "G420",
+      "status": "Approximate"
+    }
+  ],
+  "entries": [
+    174,
+    154
+  ],
+  "events": 1598,
+  "ledger": "7c2517001252d0dc2fa5a8279f1d47d0ae6122c8176ba97c9cc782f882d2b69b",
+  "overruns": 0,
+  "p50_us": 270,
+  "p99_us": 562,
+  "pieces": 504,
+  "robots": 6,
+  "rules": [
+    {
+      "counters": {
+        "tower": 30
+      },
+      "ranking": 4
+    },
+    {
+      "counters": {
+        "tower": 30
+      },
+      "ranking": 1
+    }
+  ],
+  "score": [
+    204,
+    184
+  ],
+  "seconds": 4.457410208,
+  "seed": 42,
+  "tick": 16600
+}
