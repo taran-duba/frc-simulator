@@ -90,8 +90,19 @@ fn main() -> Result<()> {
         }
         Cmd::InstallSeason { package } => json!({"installed":install(&package)?}),
         Cmd::ValidateSeason(src) => {
-            let s = src.get()?;
-            json!({"valid":true,"id":s.id,"revision":s.revision,"coverage":s.coverage,"draft":true})
+            if let Some(p) = src.package {
+                package_report(&p)?
+            } else {
+                let bytes = read(&src.definition.unwrap(), LIMIT)?;
+                let season: Season = serde_json::from_slice(&bytes)?;
+                let mut report = frc_sim::validation::report(&season);
+                report["inputs"] = json!({"definition":hash(&bytes)});
+                if !report["valid"].as_bool().unwrap_or(false) {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    anyhow::bail!("{}", report["error"]);
+                }
+                report
+            }
         }
         Cmd::Smoke {
             source,

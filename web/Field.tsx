@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { invoke } from "@tauri-apps/api/core";
-import { scene, inverse, type XYZ } from "./geometry";
+import { scene, inverse, tagPose, type XYZ } from "./geometry";
 import type { Frame, Info, Waypoint } from "./types";
 type Props = {
   info: Info;
@@ -141,13 +141,14 @@ export function Plan({
         }
       if (tags)
         for (const tag of info.tags?.tags ?? []) {
-          const { x, y } = tag.pose.translation,
-            { W, X, Y, Z } = tag.pose.rotation.quaternion;
-          const h = Math.atan2(2 * (W * Z + X * Y), 1 - 2 * (Y * Y + Z * Z));
+          const {
+            position: [x, y],
+            normal: [nx, ny],
+          } = tagPose(tag);
           ctx.strokeStyle = "#7ef5d6";
           ctx.beginPath();
           ctx.moveTo(x, y);
-          ctx.lineTo(x + 0.22 * Math.cos(h), y + 0.22 * Math.sin(h));
+          ctx.lineTo(x + 0.22 * nx, y + 0.22 * ny);
           ctx.stroke();
           label(String(tag.ID), x, y, "#7ef5d6");
         }
@@ -379,12 +380,11 @@ export function Perspective(props: Props) {
       : [];
     if (tags)
       for (const tag of info.tags?.tags ?? []) {
-        const { x, y, z } = tag.pose.translation,
-          { X, Y, Z, W } = tag.pose.rotation.quaternion;
+        const { position, rotation } = tagPose(tag);
         const g = new T.Group();
         root.add(g);
-        g.position.set(x, y, z);
-        g.quaternion.set(X, Y, Z, W);
+        g.position.set(...position);
+        g.quaternion.copy(rotation);
         box([0.02, 0.206, 0.206], "#74ffdb", [0, 0, 0], g);
         box([0.2, 0.025, 0.025], "white", [0.1, 0, 0], g);
         const c = document.createElement("canvas");

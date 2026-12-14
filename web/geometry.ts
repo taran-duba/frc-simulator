@@ -14,3 +14,15 @@ export function axis(v: number) {
     ? 0
     : Math.sign(v) * Math.min(1, (Math.abs(v) - 0.14) / 0.86);
 }
+
+import { Quaternion, Vector3 } from "three";
+import type { Tag } from "./types";
+
+// Layout rotations map tag-local axes into the WPILib field frame. +X faces out.
+export function tagPose(tag: Tag) {
+  const { x, y, z } = tag.pose.translation;
+  const { W, X, Y, Z } = tag.pose.rotation.quaternion;
+  const rotation = new Quaternion(X, Y, Z, W).normalize();
+  const normal = new Vector3(1, 0, 0).applyQuaternion(rotation).toArray();
+  return { position: [x, y, z] as XYZ, rotation, normal };
+}

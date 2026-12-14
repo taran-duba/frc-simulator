@@ -79,7 +79,23 @@ export type Tag = {
     rotation: { quaternion: { W: number; X: number; Y: number; Z: number } };
   };
 };
+export type Validation = {
+  valid: boolean;
+  error: string | null;
+  scope: string;
+  coverage: {
+    path: string;
+    source: string;
+    status: string;
+    impact: string;
+    severity: string;
+    review: boolean;
+    rules: string[];
+    required: boolean;
+  }[];
+};
 export type Info = {
+  validation: Validation;
   startupImport: boolean;
   benchmark: boolean;
   project: Project;

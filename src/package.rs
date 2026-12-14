@@ -219,7 +219,7 @@ struct Manifest {
     tags: String,
     cad: Cache,
 }
-fn manifest(p: &Path) -> Result<(Manifest, Season, Layout)> {
+fn manifest(p: &Path, version: u32) -> Result<(Manifest, Season, Layout)> {
     dir(p)?;
     let def = read(&p.join("season.json"), LIMIT)?;
     let tags = read(&p.join("apriltags.json"), LIMIT)?;
@@ -229,7 +229,7 @@ fn manifest(p: &Path) -> Result<(Manifest, Season, Layout)> {
     s.check_tags(&l)?;
     Ok((
         Manifest {
-            version: 1,
+            version,
             id: s.id.clone(),
             revision: s.revision.clone(),
             draft: true,
@@ -241,13 +241,35 @@ fn manifest(p: &Path) -> Result<(Manifest, Season, Layout)> {
         l,
     ))
 }
-pub fn open(p: &Path) -> Result<(Season, Layout)> {
-    let (m, s, l) = manifest(p)?;
+fn validation(m: &Manifest, s: &Season) -> serde_json::Value {
+    let mut v = crate::validation::report(s);
+    v["inputs"] = serde_json::json!({"definition":m.definition,"tags":m.tags,"cad":m.cad});
+    v
+}
+fn checked(p: &Path) -> Result<(Manifest, Season, Layout)> {
+    let stored: Manifest = load(&p.join("manifest.json"))?;
     ensure!(
-        m == load(&p.join("manifest.json"))?,
-        "E_MANIFEST stale or corrupted"
+        matches!(stored.version, 1 | 2),
+        "E_VERSION package manifest"
     );
+    let (m, s, l) = manifest(p, stored.version)?;
+    ensure!(m == stored, "E_MANIFEST stale or corrupted");
+    if m.version == 2 || p.join("validation.json").symlink_metadata().is_ok() {
+        let saved: serde_json::Value = load(&p.join("validation.json"))?;
+        ensure!(
+            saved == validation(&m, &s),
+            "E_REPORT stale validation.json"
+        );
+    }
+    Ok((m, s, l))
+}
+pub fn open(p: &Path) -> Result<(Season, Layout)> {
+    let (_, s, l) = checked(p)?;
     Ok((s, l))
+}
+pub fn package_report(p: &Path) -> Result<serde_json::Value> {
+    let (m, s, _) = checked(p)?;
+    Ok(validation(&m, &s))
 }
 pub fn import(def: &Path, tags: &Path, cad: &Path, out: &Path) -> Result<()> {
     ensure!(!out.exists(), "E_EXISTS choose new revision");
@@ -263,7 +285,9 @@ pub fn import(def: &Path, tags: &Path, cad: &Path, out: &Path) -> Result<()> {
             read(&cad.join(file), 192000000)?,
         )?;
     }
-    let (m, _, _) = manifest(p)?;
+    let (m, s, _) = manifest(p, 2)?;
+    save(&p.join("validation.json"), &validation(&m, &s))?;
+    read(&p.join("validation.json"), LIMIT)?;
     save(&p.join("manifest.json"), &m)?;
     commit(tmp, out)
 }

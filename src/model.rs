@@ -314,9 +314,13 @@ impl Season {
         );
         for (i, c) in self.coverage.iter().enumerate() {
             ensure!(
-                !c.source.trim().is_empty()
-                    && !c.impact.trim().is_empty()
-                    && !(c.required && c.status == Status::Unsupported),
+                !(c.required && c.status == Status::Unsupported),
+                "E_UNSUPPORTED /coverage/{i} {} · blocker · {}",
+                c.source,
+                c.impact
+            );
+            ensure!(
+                !c.source.trim().is_empty() && !c.impact.trim().is_empty(),
                 "E_COVERAGE /coverage/{i} {}",
                 c.source
             )

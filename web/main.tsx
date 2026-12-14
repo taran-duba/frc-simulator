@@ -94,6 +94,7 @@ function App() {
         fail("Project saved locally");
       }
       if (name === "export") fail("Results exported");
+      if (name === "export_validation") fail("Validation report exported");
       if (name.startsWith("write_")) fail("Saved locally");
     } catch (e) {
       report(e);
@@ -540,10 +541,26 @@ function App() {
               rad · offset {s.cad_offset.join(" / ")} m
             </p>
             <h3>Rule coverage</h3>
-            {s.coverage.map((c, i) => (
-              <article key={i}>
-                {c.source} · {c.status}
+            <p>{info.validation.scope}</p>
+            <button disabled={busy} onClick={() => op("export_validation")}>
+              Export validation report…
+            </button>
+            {info.validation.coverage.map((c) => (
+              <article key={c.path}>
+                <strong>
+                  {c.source} · {c.status}
+                </strong>
+                <p className={c.review ? "review" : ""}>
+                  {c.severity.toUpperCase()} {c.required ? "· Required" : ""}{" "}
+                  {c.review ? "· Review" : ""}
+                </p>
                 <p>{c.impact}</p>
+                {!!c.rules.length && (
+                  <details>
+                    <summary>Linked rules ({c.rules.length})</summary>
+                    {c.rules.join(", ")}
+                  </details>
+                )}
               </article>
             ))}
           </>

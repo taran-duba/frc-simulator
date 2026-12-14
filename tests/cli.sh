@@ -20,7 +20,28 @@ PY
 printf '{"version":7}' > "$tmp/bad.json"
 must_fail "$cli" validate-season --definition "$tmp/bad.json"
 "$cli" import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out "$tmp/package"
-"$cli" validate-season --package "$tmp/package"
+"$cli" validate-season --package "$tmp/package" > "$tmp/checked.json"
+python3 - "$tmp" <<'PY'
+import json,sys,pathlib
+root=pathlib.Path(sys.argv[1])
+report=json.loads((root/'checked.json').read_text())
+assert report==json.loads((root/'package/validation.json').read_text())
+assert report['inputs']['cad']['source']==json.loads((root/'package/manifest.json').read_text())['cad']['source']
+assert report['valid'] and report['draft'] and report['human_review_required']
+assert all(c['severity'] and c['source'] and c['impact'] for c in report['coverage'])
+s=json.loads((root/'package/season.json').read_text())
+s['coverage'][0].update(status='Unsupported',required=True)
+(root/'unsupported.json').write_text(json.dumps(s))
+PY
+must_fail "$cli" validate-season --definition "$tmp/unsupported.json"
+grep -q '"severity": "blocker"' "$tmp/out"
+must_fail "$cli" import-season --definition "$tmp/unsupported.json" --tags work/tags.json --prepared work/prepared --out "$tmp/refused"
+test ! -e "$tmp/refused"
+mv "$tmp/package/validation.json" "$tmp/original-report"
+must_fail "$cli" validate-season --package "$tmp/package"
+printf '{}' > "$tmp/package/validation.json"
+must_fail "$cli" validate-season --package "$tmp/package"
+mv "$tmp/original-report" "$tmp/package/validation.json"
 must_fail "$cli" import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out "$tmp/package"
 printf ' ' >> "$tmp/package/season.json"
 must_fail "$cli" validate-season --package "$tmp/package"

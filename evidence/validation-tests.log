@@ -1,0 +1,39 @@
+    Finished `release` profile [optimized] target(s) in 3.52s
+Error: "E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hubs, trenches, paired ramps, tower plates, rails, wall, uprights and square rungs. Missing back net, gussets and depot barriers."
+Error: E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hubs, trenches, paired ramps, tower plates, rails, wall, uprights and square rungs. Missing back net, gussets and depot barriers.
+Error: E_REPORT stale validation.json
+CLI integration passed
+      Tests  7 passed (7)
+    Finished `release` profile [optimized] target(s) in 13.99s
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test descending_only ... ok
+test malformed_data ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test forward_input_uses_selected_frame ... ok
+test placement_uses_time_and_single_slot ... ok
+test removed_piece_contact_with_second_robot ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test auto_meets_wall_then_hands_off ... ok
+test drive_limits ... ok
+test timed_source_respects_phase_and_stock ... ok
+test tie_and_inactive_return ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
+test actual_ramp_and_clearance ... ok
+test tags_and_storage ... ok
+test bounded_data_rules_and_audit ... ok
+test sandbox_obstruction_and_time ... ok
+test bot_cycle_is_repeatable ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test reference_leader_cases ... ok
+test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
+test tower_is_solid_and_climbable_in_practice ... ok
+test outposts_are_finite_and_independent ... ok
+test drive_now_assist_requires_fire_and_scores ... ok
+test active_windows_and_outpost_inventory ... ok
+test source_match_and_boundaries ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 7.46s

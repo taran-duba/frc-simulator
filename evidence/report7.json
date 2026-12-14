@@ -1,0 +1,150 @@
+{
+  "cad_offset": [
+    8.270500183105469,
+    4.0345001220703125,
+    0.0
+  ],
+  "cad_rotation": [
+    0.0,
+    0.0,
+    3.1415927410125732
+  ],
+  "coverage": [
+    {
+      "impact": "Simplified hubs, trenches, paired ramps, tower plates, rails, wall, uprights and square rungs. Missing back net, gussets and depot barriers.",
+      "path": "/coverage/0",
+      "required": false,
+      "review": true,
+      "rules": [],
+      "severity": "estimate",
+      "source": "5.4–5.6",
+      "status": "Approximate"
+    },
+    {
+      "impact": "504 total. 48 preloaded, 360 grid, 48 depot, 48 held in chutes. Starts estimated.",
+      "path": "/coverage/1",
+      "required": false,
+      "review": true,
+      "rules": [],
+      "severity": "estimate",
+      "source": "6.3.4",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Period ticks and AUTO entry tie selection using seed.",
+      "path": "/coverage/2",
+      "required": true,
+      "review": false,
+      "rules": [],
+      "severity": "info",
+      "source": "6.4",
+      "status": "Automatic"
+    },
+    {
+      "impact": "Circular downward crossing instead of hex and sensors. No shift processing grace. Fixed delayed outlet.",
+      "path": "/coverage/3",
+      "required": false,
+      "review": true,
+      "rules": [],
+      "severity": "estimate",
+      "source": "6.5.1",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Impulse attachment and reach test. One slot per rung. AUTO and endgame only, credit at stable lift, no final contact adjudication.",
+      "path": "/coverage/4",
+      "required": false,
+      "review": true,
+      "rules": [
+        "count_tower0_1_auto",
+        "count_tower0_1_endgame",
+        "count_tower0_2_endgame",
+        "count_tower0_3_endgame",
+        "count_tower1_1_auto",
+        "count_tower1_1_endgame",
+        "count_tower1_2_endgame",
+        "count_tower1_3_endgame"
+      ],
+      "severity": "estimate",
+      "source": "6.5.2",
+      "status": "Approximate"
+    },
+    {
+      "impact": "15 to opponent for detected entries from outside zone. Uses last release chassis center, not bumper overlap. Review deflections and misses.",
+      "path": "/coverage/5",
+      "required": false,
+      "review": true,
+      "rules": [
+        "zone0",
+        "zone1"
+      ],
+      "severity": "estimate",
+      "source": "G407",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Regional and district RP thresholds. Delayed scores and TOWER approximations affect results.",
+      "path": "/coverage/6",
+      "required": false,
+      "review": true,
+      "rules": [
+        "energized",
+        "supercharged",
+        "traversal",
+        "win",
+        "tie"
+      ],
+      "severity": "estimate",
+      "source": "6.5.3",
+      "status": "Approximate"
+    },
+    {
+      "impact": "Apply corrections manually. Other fouls and launch decisions require human review.",
+      "path": "/coverage/7",
+      "required": false,
+      "review": true,
+      "rules": [],
+      "severity": "warning",
+      "source": "6.6 and 7",
+      "status": "Manual"
+    },
+    {
+      "impact": "Shared 24-piece reserve. Estimated over-wall throws every 4 seconds in active play or chute dump every 0.25 seconds. No lower exchange, corral or storage adjudication.",
+      "path": "/coverage/8",
+      "required": false,
+      "review": true,
+      "rules": [],
+      "severity": "estimate",
+      "source": "G402 G425 G427",
+      "status": "Approximate"
+    }
+  ],
+  "draft": true,
+  "error": null,
+  "field": [
+    16.541000366210938,
+    8.069000244140625
+  ],
+  "human_review_required": true,
+  "id": "rebuilt-fuel-study",
+  "inputs": {
+    "cad": {
+      "converter": "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+      "files": [
+        "b57201c4aac28435f25e1f84fe07c1a770505e0fe142a6d24fd28990c9417183",
+        "439e26ce8abd98d7941e4169ff0be41627f88c125e088ff7c83aba9008ed2f01",
+        "186e1eb3acbf5de2932a287da0b90a6935c87dea5883dea3d46f14dd64d11f81"
+      ],
+      "source": "2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671"
+    },
+    "definition": "4ff81a94d8f1c45bbe7039b3d78c23d786a1d7dd3fcfa150a90337e1df145ff3",
+    "tags": "315f71b1cfd7291a656f99fb4a8762d4fe4a31019a9784ec674119c0ea727f5a"
+  },
+  "manual": "FIRST REBUILT HTML 2026-04-22 SHA256 3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a",
+  "revision": "draft7",
+  "scope": "Declared coverage only. Check for omitted rules against the manual.",
+  "units": "m",
+  "valid": true,
+  "validation_version": 1,
+  "variant": "WPILib v2026.2.2 welded"
+}

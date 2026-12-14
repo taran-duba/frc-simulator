@@ -57,3 +57,7 @@ Reviewed the supplied recording. Updated web/camera.ts and web/Field.tsx to keep
 ## Overnight checkpoints 0, 2 and 6
 
 Packaged WebView now supports startup import through --import-step FIELD.step SEASON.json TAGS.json. Native dialog and supplied paths use the same Rust import worker. npm run bundle and tests/desktop_run.py with isolated HOME completed cold import, session poll, restart and cache reuse. See evidence/desktop-import.log and G02. Three gates now have passing evidence (G01, G02, G04). The --benchmark ID@revision desktop mode uses normal input polling and actual render callbacks. Tests issue no gameplay inputs. Record each run independently of later code edits.
+
+## Validation and alignment
+
+Added src/validation.rs, package manifest v2 with verified validation.json and v1 read compatibility, shared CLI/desktop report, Season export and result coverage. Both views consume one normalized tag pose. tests/registration.mjs checks actual numbered CAD sheets with the pinned welded layout. Ran node tests/registration.mjs, cargo build --release, sh tests/cli.sh, npm run build, npm test, cargo test --workspace --release --features reference and strict workspace release Clippy. All passed (25 Rust and seven frontend tests). Native final export and overlay walkthrough outstanding.

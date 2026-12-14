@@ -1,6 +1,6 @@
 mod diagnostics;
 use anyhow::{ensure, Context, Result};
-use frc_sim::{model::*, package::*, sim::*};
+use frc_sim::{model::*, package::*, sim::*, validation::report};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -144,7 +144,7 @@ fn info(s: &Session) -> Result<Value> {
         .collect();
     items.sort();
     Ok(
-        json!({"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
+        json!({"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":report(&s.game.season),"tags":s.tags,"epoch":s.epoch,"installed":items,"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
@@ -178,13 +178,24 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         "read_project" | "read_route" => Some(select("Open JSON", &["json"])?),
         _ => None,
     };
-    if op == "export" {
+    if matches!(op, "export" | "export_validation") {
         let report = {
             let s = shared.lock().unwrap();
-            json!({"config":hash(&serde_json::to_vec(&s.game.season)?),"project":s.project(),"snapshot":s.game.snapshot(),"events":s.game.ledger,"draft":true})
+            let mut validation = report(&s.game.season);
+            validation["configuration_sha256"] = json!(hash(&serde_json::to_vec(&s.game.season)?));
+            validation["package"] = json!(s.pkg);
+            if op == "export_validation" {
+                validation
+            } else {
+                json!({"config":validation["configuration_sha256"],"validation":validation,"project":s.project(),"snapshot":s.game.snapshot(),"events":s.game.ledger,"draft":true})
+            }
         };
         let dest = rfd::FileDialog::new()
-            .set_file_name("results.json")
+            .set_file_name(if op == "export" {
+                "results.json"
+            } else {
+                "validation.json"
+            })
             .save_file()
             .context("Cancelled")?;
         save(&dest, &report)?;

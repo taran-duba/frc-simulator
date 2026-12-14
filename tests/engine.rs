@@ -426,3 +426,27 @@ fn forward_input_uses_selected_frame() {
         assert!(vx * dx + vy * dy > 0.5);
     }
 }
+
+#[test]
+fn validation_distinguishes_limitations_and_blockers() {
+    let mut s = range();
+    s.coverage[0].required = false;
+    for (status, severity) in [
+        (Status::Automatic, "info"),
+        (Status::Approximate, "estimate"),
+        (Status::Manual, "warning"),
+        (Status::Unsupported, "warning"),
+    ] {
+        s.coverage[0].status = status;
+        let report = frc_sim::validation::report(&s);
+        assert_eq!(report["valid"], true);
+        assert_eq!(report["coverage"][0]["severity"], severity);
+        assert_eq!(report["coverage"][0]["review"], status != Status::Automatic);
+    }
+    s.coverage[0].required = true;
+    let report = frc_sim::validation::report(&s);
+    assert_eq!(report["valid"], false);
+    assert_eq!(report["coverage"][0]["severity"], "blocker");
+    assert!(report["error"].as_str().unwrap().contains("/coverage/0"));
+    assert!(Game::new(s, 42, None).is_err());
+}
