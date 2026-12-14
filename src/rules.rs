@@ -33,6 +33,8 @@ pub enum Condition {
     Objective(String),
     PieceType(String),
     OpponentTouching(Vec<String>),
+    OpponentAttached(Vec<String>),
+    OpponentAbove(f32),
     Side(usize),
     RobotSide(usize),
     Overlaps { min: V, max: V },
@@ -51,6 +53,7 @@ pub enum Effect {
     Award(i32),
     Penalty(i32),
     OpponentAward(i32),
+    CreditOpponentClimb(String),
     Add { key: String, value: i32 },
     Set { key: String, value: i32 },
     Rank(u32),
@@ -70,6 +73,8 @@ pub struct State {
     pub ranking: u32,
 }
 pub struct Context<'a> {
+    pub opponent_bottom: Option<f32>,
+    pub opponent_station: Option<&'a str>,
     pub opponent_blocks: Vec<&'a str>,
     pub piece_type: Option<&'a str>,
     pub phase: &'a str,
@@ -90,6 +95,21 @@ impl Condition {
         ensure!(depth <= 8 && *left > 0, "E_LIMIT predicate");
         *left -= 1;
         match self {
+            Self::OpponentAbove(h) => ensure!(
+                matches!(on, Trigger::OpponentContact | Trigger::OpponentInteraction)
+                    && (0.0..=10.).contains(h),
+                "E_CONTACT /rules height"
+            ),
+            Self::OpponentAttached(ids) => ensure!(
+                matches!(on, Trigger::OpponentContact | Trigger::OpponentInteraction)
+                    && (1..=64).contains(&ids.len())
+                    && ids.iter().all(|id| s
+                        .stations
+                        .iter()
+                        .flatten()
+                        .any(|t| t.kind == crate::model::Task::Climb && t.id == *id)),
+                "E_CONTACT /rules station"
+            ),
             Self::OpponentTouching(blocks) => ensure!(
                 matches!(on, Trigger::OpponentContact | Trigger::OpponentInteraction)
                     && (1..=64).contains(&blocks.len())
@@ -128,6 +148,10 @@ impl Condition {
             Self::Winning => c.score > c.opponent,
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
+            Self::OpponentAbove(h) => c.opponent_bottom.is_some_and(|bottom| bottom > *h),
+            Self::OpponentAttached(ids) => c
+                .opponent_station
+                .is_some_and(|name| ids.iter().any(|id| id == name)),
             Self::Phase(p) => p == c.phase,
             Self::OpponentTouching(blocks) => blocks
                 .iter()
@@ -188,6 +212,17 @@ pub fn validate(s: &Season) -> Result<()> {
                 "E_FINISH ranking effects only"
             );
             match e {
+                Effect::CreditOpponentClimb(id) => ensure!(
+                    matches!(
+                        r.on,
+                        Trigger::OpponentContact | Trigger::OpponentInteraction
+                    ) && s
+                        .stations
+                        .iter()
+                        .flatten()
+                        .any(|t| t.assessment.is_some() && t.id == *id),
+                    "E_CONTACT /rules/{i} assessed climb"
+                ),
                 Effect::Rank(n) => {
                     ensure!(*n <= 100 && r.on == Trigger::Finish, "E_RANK /rules/{i}")
                 }

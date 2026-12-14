@@ -209,6 +209,34 @@
         {
           "additionalProperties": false,
           "properties": {
+            "OpponentAttached": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "OpponentAttached"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OpponentAbove": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "OpponentAbove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "Side": {
               "format": "uint",
               "minimum": 0,
@@ -505,6 +533,18 @@
           },
           "required": [
             "OpponentAward"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "CreditOpponentClimb": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "CreditOpponentClimb"
           ],
           "type": "object"
         },

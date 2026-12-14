@@ -105,7 +105,7 @@ impl Game {
             if st.assessment.is_some() && !self.sandbox {
                 self.log(format!("Latch {}", st.id), Some(i), None, side, 0);
             } else {
-                self.credit_climb(i, j);
+                self.credit_climb(i, j, false);
             }
         } else {
             self.world.drive(d.body, &r.profile, Vector::zeros(), 0.);
@@ -126,16 +126,19 @@ impl Game {
         true
     }
 
-    fn credit_climb(&mut self, i: usize, j: usize) {
+    pub(super) fn bottom(&self, i: usize) -> f32 {
+        let b = &self.world.bodies[self.drivers[i].body];
+        let half = Vector::from(self.season.robots[i].profile.size) * 0.5;
+        let vertical = b.rotation().inverse_transform_vector(&Vector::z()).abs();
+        b.translation().z - half.dot(&vertical)
+    }
+    fn credit_climb(&mut self, i: usize, j: usize, awarded: bool) {
         let st = &self.season.stations.as_ref().unwrap()[j];
         let side = st.side;
         let b = &self.world.bodies[self.drivers[i].body];
         let robot = &self.season.robots[i];
-        if let Some(a) = &st.assessment {
-            // Minimum height of the rotated chassis envelope, including pitch and roll.
-            let half = Vector::from(robot.profile.size) * 0.5;
-            let vertical = b.rotation().inverse_transform_vector(&Vector::z()).abs();
-            let bottom = b.translation().z - half.dot(&vertical);
+        if let Some(a) = st.assessment.as_ref().filter(|_| !awarded) {
+            let bottom = self.bottom(i);
             let delta = Vector::from(st.center) - b.translation();
             if bottom <= a.clearance
                 || !robot.arm.as_ref().is_some_and(|arm| {
@@ -150,18 +153,36 @@ impl Game {
         self.dispatch(Trigger::Climb, side, Some(i), None, Some(j));
     }
     pub(super) fn assess_latches(&mut self) {
-        for i in 0..self.drivers.len() {
-            let Some((j, _, true)) = self.drivers[i].task else {
-                continue;
-            };
-            let st = &self.season.stations.as_ref().unwrap()[j];
-            if st
+        let Some(stations) = &self.season.stations else {
+            return;
+        };
+        let phase = &self.season.phases[self.phase].id;
+        let due = |j: usize| {
+            stations[j]
                 .assessment
                 .as_ref()
-                .is_some_and(|a| a.phase == self.season.phases[self.phase].id)
+                .is_some_and(|a| a.phase == *phase)
+        };
+        // Resolve credits before emitting any Climb triggers. A protected slot can
+        // never stack the assigned level on top of a physical latch.
+        let mut awards = Vec::new();
+        for (i, d) in self.drivers.iter().enumerate() {
+            if let Some(j) = d
+                .credited_stations
+                .iter()
+                .copied()
+                .filter(|&j| due(j))
+                .max_by_key(|&j| stations[j].points)
             {
-                self.credit_climb(i, j);
+                awards.push((i, j, true));
+            } else if let Some((j, _, true)) = d.task {
+                if due(j) {
+                    awards.push((i, j, false));
+                }
             }
+        }
+        for (i, j, awarded) in awards {
+            self.credit_climb(i, j, awarded);
         }
     }
 }

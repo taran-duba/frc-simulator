@@ -118,6 +118,7 @@ struct Driver {
     mode: String,
     anchor: V,
     recover: u32,
+    credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
 }
 enum Life {
@@ -229,6 +230,7 @@ impl Game {
                 mode: "Ready".into(),
                 anchor: r.start,
                 recover: 0,
+                credited_stations: Vec::new(),
                 task: None,
             })
         }
@@ -356,6 +358,12 @@ impl Game {
                 driver.map(|d| *self.world.bodies[d.body].position())
             };
             let ctx = Context {
+                opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
+                opponent_station: opponent
+                    .and_then(|(j, _)| self.drivers[j].task)
+                    .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
+                    .filter(|st| st.kind == Task::Climb)
+                    .map(|st| st.id.as_str()),
                 opponent_blocks: opponent
                     .into_iter()
                     .flat_map(|(_, contacts)| {
@@ -422,6 +430,21 @@ impl Game {
                     Effect::OpponentAward(n) => {
                         recipient = 1 - side;
                         n
+                    }
+                    Effect::CreditOpponentClimb(name) => {
+                        let (j, _) = opponent.expect("validated opponent trigger");
+                        let station = self.season.stations.iter().flatten().position(|t| {
+                            t.id == name
+                                && t.side == 1 - side
+                                && t.phases.contains(&self.season.phases[self.phase].id)
+                        });
+                        let Some(k) = station else { continue };
+                        if self.sandbox || self.drivers[j].credited_stations.contains(&k) {
+                            continue;
+                        }
+                        self.drivers[j].credited_stations.push(k);
+                        recipient = 1 - side;
+                        0
                     }
                     Effect::Rank(n) => {
                         state.ranking += n;

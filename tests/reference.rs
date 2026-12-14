@@ -390,3 +390,52 @@ fn contact_at_a_physical_structure_is_phase_specific() {
         }
     }
 }
+
+#[test]
+fn protected_off_ground_robot_receives_one_top_level_credit() {
+    // Keep the real structures, collision boxes, armed profiles and scoring
+    // phases. Isolate one interaction by shortening the preceding phases.
+    let (mut s, _) = open(Path::new("work/draft11")).unwrap();
+    s.sources = None;
+    s.piece.spawns.clear();
+    s.robots = vec![s.robots[0].clone(), s.robots[3].clone()];
+    for r in &mut s.robots {
+        r.preload = 0;
+    }
+    for phase in &mut s.phases {
+        if !matches!(phase.id.as_str(), "endgame" | "settle") {
+            phase.ticks = 1;
+        }
+    }
+    s.robots[0].start = [1.7, 3.746, std::f32::consts::PI];
+    s.robots[1].start = [2.62, 3.746, 0.];
+    let mut g = Game::new(s, 42, Some(1)).unwrap();
+    while !g.done() {
+        g.step(Input {
+            x: if g.tick < 105 { -1. } else { 0. },
+            ..Default::default()
+        });
+    }
+    let snap = g.snapshot();
+    assert_eq!(
+        snap.rules[0].counters.get("tower"),
+        Some(&30),
+        "{:?}",
+        g.ledger
+    );
+    assert_eq!(
+        g.ledger
+            .iter()
+            .filter(|e| e.kind.starts_with("Climb "))
+            .count(),
+        1
+    );
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind.starts_with("Rule protection1") && e.delta == 15));
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind.starts_with("Rule protectedLevel1")));
+}

@@ -838,3 +838,48 @@ fn opponent_interaction_requires_matching_structure() {
     s.blocks.clear();
     assert!(s.validate().is_err());
 }
+
+#[test]
+fn protected_climb_is_assessed_once_instead_of_stacking() {
+    let mut s = station_fixture(Task::Climb);
+    s.piece.spawns.clear();
+    s.phases[0].ticks = 250;
+    let low = &mut s.stations.as_mut().unwrap()[0];
+    low.center = [0.88, 2.5, 0.8];
+    low.lift = 0.2;
+    low.assessment = Some(Assessment {
+        phase: "practice".into(),
+        clearance: 0.1,
+        slots: 1,
+    });
+    let mut high = low.clone();
+    high.id = "upper".into();
+    high.lift = 0.9;
+    high.points = 23;
+    s.stations.as_mut().unwrap().push(high);
+    s.robots[0].start = [1.4, 2.5, std::f32::consts::PI];
+    let mut opponent = s.robots[0].clone();
+    opponent.start = [2.25, 2.5, 0.];
+    opponent.id = "guest".into();
+    opponent.side = 1;
+    opponent.arm = None;
+    s.robots.push(opponent);
+    s.rules=Some(serde_json::from_value(serde_json::json!([
+        {"id":"protect","source":"Exercise 1","on":"OpponentInteraction","when":{"All":[{"OpponentAttached":["slot"]},{"OpponentAbove":0.01}]},"effects":[{"CreditOpponentClimb":"upper"}]},
+        {"id":"count","source":"Exercise 1","on":"Climb","when":{"Objective":"upper"},"effects":[{"Add":{"key":"credits","value":1}}]}
+    ])).unwrap());
+    let mut g = Game::new(s, 42, Some(1)).unwrap();
+    run(
+        &mut g,
+        75,
+        Input {
+            x: -1.,
+            ..Default::default()
+        },
+    );
+    run(&mut g, 174, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    run(&mut g, 1, Input::default());
+    assert_eq!(g.snapshot().score, [23, 0]);
+    assert_eq!(g.snapshot().rules[0].counters["credits"], 1);
+}

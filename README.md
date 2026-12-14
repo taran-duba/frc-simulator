@@ -18,7 +18,7 @@ For the local app with native STEP helper, CLI and kit, use `npm run bundle` and
 
 ## First drive
 
-The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft9** in Overview if needed. Older drafts and saved projects keep their original geometry.
+The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft11** in Overview if needed. Older drafts and saved projects keep their original geometry.
 
 1. Choose Simulator and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
 2. Both human players start in **Auto shoot**. They attempt a throw when an active phase starts and every four seconds during active play, including AUTO, transition and endgame. **Hold** saves stock. **V** switches your alliance to **Dump**, feeding the remaining stock down the chute at four per second. With all bots, V follows the inspected slot. Choose Hold or Auto shoot to interrupt. Each alliance shares 24 pieces across both methods. Reset restores the initial stock and mode.
@@ -47,7 +47,7 @@ The acquisition step downloads [FIRST field assets](https://www.firstinspires.or
 ```sh
 sh kit/fetch.sh
 sh kit/reference.sh
-target/release/frc-sim install-season --package work/draft9
+target/release/frc-sim install-season --package work/draft11
 ```
 
 Skip install when that revision already exists. For the desktop import path on a clean library choose Season → STEP + definition + tags, then work/field.step, work/rebuilt.json and work/tags.json. A changed source requires review and a new revision. See kit/MECHANICS.md for the schema and CLI.
@@ -64,7 +64,7 @@ work/venv/bin/python tests/cube.py
 sh tests/cli.sh
 ```
 
-Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8 and work/draft9 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
+Reference tests require the locally prepared work/draft4, work/draft5, work/draft7, work/draft8, work/draft9, work/draft10 and work/draft11 from kit/reference.sh. Use cargo test --release -p frc-sim for the source-independent suite. Missing reference data is never evidence of a passing reference run.
 
 After building the app, run `work/venv/bin/python tests/kickoff.py` from a clean committed simulator checkout for a synthetic floor, tag and placement exercise using the bundled CLI. The test checks the engine Git diff before and after and uses an isolated temporary installation.
 

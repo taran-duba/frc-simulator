@@ -7,6 +7,7 @@ parser.add_argument('--draft5',action='store_true',help='Reproduce chute-only re
 parser.add_argument('--draft8',action='store_true',help='Reproduce original assessment policies')
 parser.add_argument('--draft7',action='store_true',help='Reproduce the pre-assessment regression')
 parser.add_argument('--draft9',action='store_true',help='Reproduce original bot policies before contact rules')
+parser.add_argument('--draft10',action='store_true',help='Reproduce the initial structure-contact rules')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -187,5 +188,15 @@ if s['revision']=='draft9' and not options.draft9:
         s['rules'].append(dict(id=f'protection{side}',source='G420',on='OpponentInteraction',
             when=dict(All=[dict(Phase='endgame'),dict(Side=side),dict(OpponentTouching=structures)]),
             effects=[dict(OpponentAward=15)]))
-out={'draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if s['revision']=='draft10' and not options.draft10:
+    s['revision']='draft11'
+    for side in range(2):
+        protected=next(r for r in s['rules'] if r['id']==f'protection{side}')
+        attached=[st['id'] for st in s['stations'] if st['side']==1-side and 'endgame' in st['phases']]
+        terms=protected['when']['All']
+        terms[-1]=dict(Any=[terms[-1],dict(OpponentAttached=attached)])
+        s['rules'].append(dict(id=f'protectedLevel{side}',source='G420',on='OpponentInteraction',
+            when=dict(All=terms+[dict(OpponentAbove=.01)]),effects=[dict(CreditOpponentClimb=f'tower{1-side}_3_endgame')]))
+    next(c for c in s['coverage'] if c['source']=='G420')['impact']='Endgame major for direct or shared-piece contact with an opponent touching tower geometry or attached. Off-ground credit replaces physical level at assessment. Review 10 mm clearance tolerance and contact interruptions.'
+out={'draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))
