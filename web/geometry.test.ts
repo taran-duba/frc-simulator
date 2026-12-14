@@ -8,7 +8,7 @@ test("east north up", () => {
 test("canvas round trip", () =>
   expect(inverse(project([3, 4], 8, 15), 8, 15)).toEqual([3, 4]));
 test("deadzone", () =>
-  expect([0, 0.13, -1, 1].map(axis)).toEqual([0, 0, -1, 1]));
+  expect([0, 0.13, -1, 1].map((v) => axis(v))).toEqual([0, 0, -1, 1]));
 import { DisplayFrames } from "./interpolate";
 import type { Frame } from "./types";
 test("display interpolates only continuous poses in one epoch", () => {

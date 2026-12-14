@@ -4,7 +4,8 @@ import { probe } from "./benchmark";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
-import { controls } from "./controls";
+import { BindingsEditor } from "./BindingsEditor";
+import { controls, keyLabel, readBindings, bindingKey } from "./controls";
 import { Plan, Perspective, pieceColor } from "./Field";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
@@ -35,6 +36,11 @@ function App() {
     [side, team] = useState(0);
   const epoch = useRef(0);
   const movement = useRef("Field");
+  const [bindings, configure] = useState(readBindings);
+  const bindingRef = useRef(bindings);
+  bindingRef.current = bindings;
+  const key = (action: keyof typeof bindings.keys) =>
+    keyLabel(bindings.keys[action]);
   const dump = useRef<() => void>(() => {});
   dump.current = () => {
     if (!info || !frame || frame.snap.done || info.epoch !== frame.epoch)
@@ -118,22 +124,42 @@ function App() {
         e.target instanceof HTMLSelectElement
       )
         return;
-      if (e.code === "Space") e.preventDefault();
+      if (!Object.values(bindingRef.current.keys).includes(e.code)) return;
+      e.preventDefault();
       if (e.repeat) return;
-      if (e.code === "KeyV") dump.current();
+      if (e.code === bindingRef.current.keys.dump) dump.current();
       keys.add(e.code);
     };
     const up = (e: KeyboardEvent) => keys.delete(e.code);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.onblur = () => {
+    const blur = () => {
       keys.clear();
       focused = false;
     };
-    window.onfocus = () => (focused = true);
+    const focus = () => {
+      focused = true;
+    };
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
+    let lastDump = false;
     async function poll() {
+      let pad: Gamepad | undefined;
+      if (focused && !document.hidden) {
+        try {
+          pad = Array.from(navigator.getGamepads?.() ?? []).find(
+            (p): p is Gamepad => !!p?.connected,
+          );
+        } catch {
+          /* Keyboard remains available when gamepad access is denied. */
+        }
+      } else keys.clear();
+      const b = bindingRef.current;
+      const pressed = !!pad?.buttons[b.buttons.dump]?.pressed;
+      if (pressed && !lastDump) dump.current();
+      lastDump = pressed;
       const input = {
-        ...controls(keys, focused ? navigator.getGamepads?.()[0] : null),
+        ...controls(keys, pad, b),
         movement: movement.current,
       };
       try {
@@ -174,6 +200,8 @@ function App() {
       alive = false;
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
     };
   }, []);
   useEffect(() => {
@@ -472,9 +500,16 @@ function App() {
               " · " +
               f.robots[p.human].inventory.length +
               " held"}{" "}
-          · WASD move · J/L turn · K or Space shoot · Left Shift intake
-          <br />C climb · V dump outpost · P place · Hold R for positioning
-          assist
+          ·{" "}
+          {["forward", "left", "back", "right"]
+            .map((a) => key(a as keyof typeof bindings.keys))
+            .join(" ")}{" "}
+          move · {key("turnLeft")}/{key("turnRight")} turn · {key("fire")} or{" "}
+          {key("alternate")} shoot · {key("intake")} intake
+          <br />
+          {key("climb")} climb ·{" "}
+          {s.sources?.length ? key("dump") + " dump · " : null}
+          {key("place")} place · Hold {key("assist")} for positioning assist
         </p>
       </section>
       <aside>
@@ -970,13 +1005,26 @@ function App() {
                 <p>
                   {s.sources?.some((x) => x.throw) &&
                     "Auto shoots during active phases. "}
-                  V dumps the{" "}
+                  {key("dump")} dumps the{" "}
                   {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
                   reserve.
                 </p>
               </>
             )}
             <h3>Driver station</h3>
+            <BindingsEditor
+              value={bindings}
+              locked={locked}
+              save={(next) => {
+                try {
+                  localStorage.setItem(bindingKey, JSON.stringify(next));
+                  configure(next);
+                  fail("Controls saved locally");
+                } catch (e) {
+                  report(e);
+                }
+              }}
+            />
             {robotSelect}
             <label>
               Movement

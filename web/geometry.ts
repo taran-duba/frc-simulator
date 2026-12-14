@@ -9,10 +9,10 @@ export const inverse = ([x, y]: number[], height: number, scale: number) => [
   x / scale,
   height - y / scale,
 ];
-export function axis(v: number) {
-  return Math.abs(v) < 0.14
+export function axis(v: number, deadzone = 0.14) {
+  return !Number.isFinite(v) || Math.abs(v) <= deadzone
     ? 0
-    : Math.sign(v) * Math.min(1, (Math.abs(v) - 0.14) / 0.86);
+    : Math.sign(v) * Math.min(1, (Math.abs(v) - deadzone) / (1 - deadzone));
 }
 
 import { Quaternion, Vector3 } from "three";

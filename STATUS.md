@@ -78,3 +78,7 @@ Work/draft8 uses new optional generic mechanics for sensor transit, activation g
 ## Checkpoint 2 · multiple piece types
 
 Added extra_pieces, allowed_pieces, preload_type, source/target/placement piece_type and PieceType rule condition. One Rust lifecycle covers all spherical types with distinct material and size. Mixed type snapshots drive instanced 3D and canvas, sandbox spawning and field edits. Synthetic seasons/sorting.json SHA-256 bb1d825b26596b0c9f810e1f92a68bda2a677dbd2689aeaaf9945eb3550c2876 scores five through a typed pickup, release, entry, bonus and return. cargo test --release --workspace --features reference (37), strict Clippy, npm run build, sh tests/cli.sh passed. No non-spherical interactions yet.
+
+## Checkpoint 3 · driver bindings
+
+web/controls.ts and BindingsEditor.tsx support persisted keys, buttons, axes and deadzone with duplicate detection. Input clears on blur, hidden document or disconnect. Requested default keys remain. npm test (11) and npm run build passed. No physical gamepad was used.
