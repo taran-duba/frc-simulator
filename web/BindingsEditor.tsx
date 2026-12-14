@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import { useEffect, useRef, useState } from "react";
 import {
   validBindings,
@@ -106,17 +107,16 @@ export function BindingsEditor({
                         : keyLabel(String(v))}
                     </button>
                   ) : (
-                    <select
+                    <Select release
                       value={v}
-                      onChange={(e) => {
+                      onValueChange={(v) => {
                         set({
                           ...draft,
                           [group]: {
                             ...draft[group],
-                            [action]: Number(e.target.value),
+                            [action]: Number(v),
                           },
                         });
-                        e.currentTarget.blur();
                       }}
                     >
                       {Array.from(
@@ -125,7 +125,7 @@ export function BindingsEditor({
                           <option key={i}>{i}</option>
                         ),
                       )}
-                    </select>
+                    </Select>
                   )}
                 </label>
               );

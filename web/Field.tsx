@@ -30,7 +30,8 @@ export const pieceColor = (i: number) =>
       new T.Color()
         .setHSL((0.47 + 0.618 * (i - 1)) % 1, 0.84, 0.58, T.SRGBColorSpace)
         .getHexString();
-const colors = ["#509bff", "#fa656b"];
+// Alliance bumper colors, matching --blue and --red in style.css.
+const colors = ["#2B6CD0", "#D9333A"];
 export function Plan({
   info,
   f,
@@ -86,7 +87,7 @@ export function Plan({
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(1 / scale, -1 / scale);
-        ctx.font = "bold 11px system-ui";
+        ctx.font = "800 12px Archivo, system-ui";
         ctx.textAlign = "center";
         ctx.fillStyle = color;
         ctx.fillText(v, 0, 4);
@@ -107,19 +108,17 @@ export function Plan({
           ctx.stroke();
         }
       };
-      ctx.fillStyle = "#24333e";
+      ctx.fillStyle = "#2E312E";
       ctx.fillRect(0, 0, l, w);
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeStyle = "#334551";
-      for (let i = 1; i < l; i++) ctx.strokeRect(i, 0, 0, w);
-      for (let i = 1; i < w; i++) ctx.strokeRect(0, i, l, 0);
-      ctx.strokeStyle = "#8298a6";
+      ctx.lineWidth = 2 / scale;
+      ctx.strokeStyle = "#7A8078";
       ctx.strokeRect(0, 0, l, w);
+      ctx.lineWidth = 1 / scale;
       if (blocks)
         for (const b of s.blocks) {
           ctx.fillStyle =
             b.side == null
-              ? "#536473"
+              ? "#4B504B"
               : colors[b.side] + (b.size[2] < 0.02 ? "44" : "dd");
           ctx.save();
           ctx.translate(b.center[0], b.center[1]);
@@ -137,8 +136,8 @@ export function Plan({
           const tint = f.snap.active[t.side]
             ? colors[t.side]
             : f.snap.grace_remaining[i]
-              ? "#ffd078"
-              : "#999999";
+              ? "#F5D63D"
+              : "#8D928A";
           if (t.rectangle) {
             const [x, y] = t.rectangle;
             ctx.fillStyle = tint + "66";
@@ -194,7 +193,7 @@ export function Plan({
           ctx.restore();
           if (Math.abs(axis.z) > tube.length * 0.35) {
             circle(p, radius, color);
-            circle(p, tube.bore * 0.75, "#253744");
+            circle(p, tube.bore * 0.75, "#2E312E");
           }
           return;
         }
@@ -207,12 +206,12 @@ export function Plan({
             position: [x, y],
             normal: [nx, ny],
           } = tagPose(tag);
-          ctx.strokeStyle = "#7ef5d6";
+          ctx.strokeStyle = "#C9CEC6";
           ctx.beginPath();
           ctx.moveTo(x, y);
           ctx.lineTo(x + 0.22 * nx, y + 0.22 * ny);
           ctx.stroke();
-          label(String(tag.ID), x, y, "#7ef5d6");
+          label(String(tag.ID), x, y, "#C9CEC6");
         }
       if (zones)
         s.sources?.forEach(({ outlet, side }, i) => {
@@ -225,10 +224,10 @@ export function Plan({
             outlet,
             0.105,
             g.blocked
-              ? "#ffbe4b"
+              ? "#F5D63D"
               : g.open && g.remaining && g.enabled
-                ? "#75ebc3"
-                : "#89939a",
+                ? "#FFFFFF"
+                : "#8D928A",
           );
         });
       snap.robots.forEach(({ pose }, i) => {
@@ -239,9 +238,11 @@ export function Plan({
         ctx.translate(x, y);
         ctx.rotate(pose.heading);
         ctx.fillStyle = colors[r.side];
-        ctx.fillRect(-a / 2, -b / 2, a, b);
-        ctx.fillStyle = "#0f1b25";
-        ctx.fillRect(-a * 0.39, -b * 0.39, a * 0.78, b * 0.78);
+        ctx.beginPath();
+        ctx.roundRect(-a / 2, -b / 2, a, b, 0.09);
+        ctx.fill();
+        ctx.fillStyle = "#1B1C1B";
+        ctx.fillRect(-a * 0.36, -b * 0.36, a * 0.72, b * 0.72);
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         const robot = snap.robots[i];
@@ -249,7 +250,7 @@ export function Plan({
           circle(
             [0, 0],
             0.11,
-            robot.transfer_remaining ? "#75edd1" : "#ffbe4b",
+            robot.transfer_remaining ? "#FFFFFF" : "#F5D63D",
           );
         }
         if (i === selected) {
@@ -261,18 +262,20 @@ export function Plan({
       });
       if (marker) {
         ctx.lineWidth = 3 / scale;
-        circle(marker, Math.max(0.2, 11 / scale), "#9dffbb30", true);
+        circle(marker, Math.max(0.2, 11 / scale), "#FFFFFF30", true);
         ctx.lineWidth = 1 / scale;
       }
       const start = s.robots[selected].start;
       ctx.beginPath();
       ctx.moveTo(start[0], start[1]);
       for (const v of route) ctx.lineTo(v.x, v.y);
-      ctx.strokeStyle = "#74ebcc";
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.setLineDash([6 / scale, 5 / scale]);
       ctx.stroke();
+      ctx.setLineDash([]);
       route.forEach(({ x, y }, i) => {
-        circle([x, y], 0.14, "#75edd1");
-        label(String(i + 1), x, y, "#101d22");
+        circle([x, y], 0.15, "#FFFFFF");
+        label(String(i + 1), x, y, "#17171A");
       });
     }
     paint.current = draw;
@@ -373,7 +376,7 @@ export function Perspective(props: Props) {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     div.append(renderer.domElement);
     const world = new T.Scene();
-    world.background = new T.Color("#101920");
+    world.background = new T.Color("#1E201E");
     const cam = new T.PerspectiveCamera(42, 1, 0.02, 200);
     const mounted = new T.PerspectiveCamera(72, 1, 0.02, 200);
     cam.position.set(l * 0.55, l * 0.72, l * 0.56);
@@ -399,7 +402,7 @@ export function Perspective(props: Props) {
     };
     const box = (size: XYZ, c: string, at: XYZ, parent?: T.Object3D) =>
       object(new T.BoxGeometry(...size), c, at, parent);
-    box([l, w, 0.06], "#283946", [l / 2, w / 2, -0.033]);
+    box([l, w, 0.06], "#2E312E", [l / 2, w / 2, -0.033]);
     const collisionLayer = new T.Group(),
       goalLayer = new T.Group(),
       tagLayer = new T.Group(),
@@ -408,7 +411,7 @@ export function Perspective(props: Props) {
     for (const b of s.blocks)
       box(
         b.size,
-        b.side == null ? "#65737d" : colors[b.side],
+        b.side == null ? "#5F645E" : colors[b.side],
         b.center,
         collisionLayer,
       ).rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
@@ -456,7 +459,7 @@ export function Perspective(props: Props) {
       }
       box([0.7, 0.64, 0.045], "#99abba", [-0.44, 0, -0.03], g).rotation.y =
         0.26;
-      return box([0.04, 0.66, 0.08], "#75ebc3", [-0.13, 0, 0.07], g);
+      return box([0.04, 0.66, 0.08], "#FFFFFF", [-0.13, 0, 0.07], g);
     });
     function frame([x, y]: [number, number]) {
       const path = new T.CurvePath<T.Vector3>();
@@ -492,14 +495,14 @@ export function Perspective(props: Props) {
       tagLayer.add(g);
       g.position.set(...position);
       g.quaternion.copy(rotation);
-      box([0.02, 0.206, 0.206], "#74ffdb", [0, 0, 0], g);
+      box([0.02, 0.206, 0.206], "#E8EAE4", [0, 0, 0], g);
       box([0.2, 0.025, 0.025], "white", [0.1, 0, 0], g);
       const c = document.createElement("canvas");
       c.width = c.height = 96;
       const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#102030";
+      ctx.fillStyle = "#1B1C1B";
       ctx.fillRect(0, 0, 96, 96);
-      ctx.fillStyle = "#74ffdb";
+      ctx.fillStyle = "#E8EAE4";
       ctx.font = "bold 66px system-ui";
       ctx.textAlign = "center";
       ctx.fillText(String(tag.ID), 48, 72);
@@ -515,11 +518,11 @@ export function Perspective(props: Props) {
       root.add(g);
       const [a, b, c] = r.profile.size;
       box([a, b, c], colors[r.side], [0, 0, 0], g);
-      box([a * 0.88, b * 0.88, 0.03], "#1b2734", [0, 0, c / 2], g);
+      box([a * 0.88, b * 0.88, 0.03], "#1B1C1B", [0, 0, c / 2], g);
       box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
       const ring = object(
         new T.TorusGeometry(a * 0.8, 0.015, 6, 40),
-        "#8efad5",
+        "#FFFFFF",
         [0, 0, 0.01 - c / 2],
         g,
       );
@@ -606,7 +609,7 @@ export function Perspective(props: Props) {
     resize.observe(div);
     const marker = new T.Mesh(
       new T.TorusGeometry(0.24, 0.022, 8, 40),
-      new T.MeshBasicMaterial({ color: "#9dffbb", depthTest: false }),
+      new T.MeshBasicMaterial({ color: "#FFFFFF", depthTest: false }),
     );
     marker.renderOrder = 100;
     root.add(marker);
@@ -663,7 +666,7 @@ export function Perspective(props: Props) {
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
         load.geometry = style.tubes?.geometry ?? original;
         load.material.color.copy(style.color);
-        if (slot.transfer_remaining) load.material.color.set("#75edd1");
+        if (slot.transfer_remaining) load.material.color.set("#FFFFFF");
         g.visible = view?.hide !== i;
         const { pose } = snap.robots[i];
         g.position.set(...pose.pos);
@@ -676,7 +679,7 @@ export function Perspective(props: Props) {
           g.blocked
             ? "#ffbe4b"
             : g.open && g.remaining && g.enabled
-              ? "#75ebc3"
+              ? "#FFFFFF"
               : "#89939a",
         );
       });

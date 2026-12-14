@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import { Experiment } from "./Experiment";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
@@ -19,21 +20,34 @@ import {
   bindingKey,
 } from "./controls";
 import { Plan, Perspective, pieceColor } from "./Field";
+import { Builder } from "./Builder";
+import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
 import "./style.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
+// Three jobs in the top bar; each owns the inspector pages listed with it.
+const jobs = [
+  { id: "drive", label: "Drive", pages: ["Home", "Simulator", "Results"] },
+  { id: "build", label: "Build robot", pages: ["Robots", "Autos"] },
+  { id: "compare", label: "Compare", pages: ["Test"] },
+  { id: "project", label: "Project", pages: ["Overview", "Season"] },
+];
 const labels: Record<string, string> = {
-  Home: "Home",
-  Overview: "Projects",
-  Season: "Seasons",
-  Robots: "Robots",
-  Autos: "Autos",
+  Home: "Start here",
   Simulator: "Simulate",
   Results: "Results",
-  Test: "Test a robot",
+  Robots: "Mechanisms",
+  Autos: "Auto path",
+  Test: "Compare",
+  Overview: "Projects",
+  Season: "Seasons",
 };
-const tabs = Object.keys(labels);
+const unitKey = "fieldlab.units";
+const clock = (ticks: number) => {
+  const t = Math.max(0, ticks) / 100;
+  return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
+};
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 function App() {
   const [info, setInfo] = useState<Info>(),
@@ -74,6 +88,21 @@ function App() {
   const movement = useRef("Field");
   const [bindings, configure] = useState(readBindings);
   const [controlsOpen, showControls] = useState(false);
+  const [units, setUnitState] = useState<UnitSystem>(() => {
+    try {
+      return localStorage.getItem(unitKey) === "metric" ? "metric" : "imperial";
+    } catch {
+      return "imperial";
+    }
+  });
+  function setUnits(u: UnitSystem) {
+    setUnitState(u);
+    try {
+      localStorage.setItem(unitKey, u);
+    } catch {
+      // Blocked storage only loses the preference.
+    }
+  }
   const bindingRef = useRef(bindings);
   bindingRef.current = bindings;
   const key = (action: keyof typeof bindings.keys) =>
@@ -178,7 +207,8 @@ function App() {
         (e.target instanceof HTMLButtonElement && e.code === "Space") ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
+        // A focused dropdown or its open menu keeps the keys, as a native select did.
+        (e.target instanceof HTMLElement && !!e.target.closest('[role="combobox"], [role="listbox"]'))
       )
         return;
       if (!Object.values(bindingRef.current.keys).includes(e.code)) return;
@@ -452,19 +482,18 @@ function App() {
           : undefined,
   };
   const robotSelect = (
-    <select
+    <Select release
       aria-label="Inspected robot"
       value={slot}
-      onChange={(e) => {
+      onValueChange={(v) => {
         if (
           (dirty.current || pretty(route) !== pretty(r.route)) &&
           !confirm("Discard unapplied edits for this robot?")
         )
           return;
         dirty.current = false;
-        const i = +e.target.value;
+        const i = +v;
         select(i);
-        e.target.blur();
         path(s.robots[i].route);
       }}
     >
@@ -473,42 +502,44 @@ function App() {
           {a.id} · {a.profile.drive}
         </option>
       ))}
-    </select>
+    </Select>
   );
   return (
     <main>
-      <nav>
-        <h2>Fieldlab</h2>
-        {tabs.map((t) => (
-          <button
-            key={t}
-            data-testid={"nav-" + t}
-            aria-current={page === t ? "page" : undefined}
-            className={page === t ? "on" : ""}
-            onClick={() => navigate(t)}
-          >
-            {labels[t]}
-          </button>
-        ))}
-        <div className="grow" />
-        <button
-          data-testid="nav-controls"
-          aria-haspopup="dialog"
-          onClick={() => showControls(true)}
-        >
+      <header className="top">
+        <span className="brand">Fieldlab</span>
+        <nav className="jobs" aria-label="Jobs">
+          {jobs.slice(0, 3).map((j) => (
+            <button
+              key={j.id}
+              data-testid={"nav-" + j.id}
+              aria-current={j.pages.includes(page) ? "page" : undefined}
+              onClick={() => navigate(j.pages.includes(page) ? page : j.id === "drive" ? "Simulator" : j.pages[0])}
+            >
+              {j.label}
+            </button>
+          ))}
+        </nav>
+        <span className="grow" />
+        <button data-testid="nav-controls" aria-haspopup="dialog" onClick={() => showControls(true)}>
           Controls
         </button>
         <button
           disabled={locked && !info.lesson}
-          onClick={() =>
-            info.lesson
-              ? void op("end_lesson").then(() => go("Home"))
-              : navigate("Home")
-          }
+          onClick={() => (info.lesson ? void op("end_lesson").then(() => go("Home")) : navigate("Home"))}
         >
-          {info.lesson ? "Exit lesson" : "Help / Learn"}
+          {info.lesson ? "Exit lesson" : "Help"}
         </button>
-      </nav>
+        <button
+          className="project"
+          data-testid="nav-project"
+          title="Projects and seasons"
+          aria-current={jobs[3].pages.includes(page) ? "page" : undefined}
+          onClick={() => navigate("Overview")}
+        >
+          {s.id} · {s.revision}
+        </button>
+      </header>
       <ControlsDialog
         open={controlsOpen}
         close={() => showControls(false)}
@@ -524,27 +555,22 @@ function App() {
           }
         }}
       />
-      <section>
-        <header>
-          <h1>
-            {s.id} / {s.revision}
-          </h1>
-          {info.benchmark && <b>Benchmark</b>}
+      <section className="work">
+        <div className="status">
+          <strong>{f.done ? "Complete" : frame.running ? "Running" : "Paused"}</strong>·
+          <span>{p.sandbox ? "Sandbox" : s.robots.length === 6 ? "Match" : "Practice"}</span>·
+          <span>{p.human === null ? "All bots" : "Driving " + s.robots[p.human].id}</span>
           <span className="badge">
-            {p.package ? "Imported draft" : "Synthetic exercise"} ·{" "}
-            {info.validation.review_status ?? "Review required"}
+            {p.package ? "Imported draft" : "Synthetic exercise"} · {info.validation.review_status ?? "Review required"}
           </span>
-          <div className="grow" />
+          {info.benchmark && <span className="badge">Benchmark</span>}
+          <span className="grow" />
           <button disabled={busy || info.lesson} onClick={() => op("save")}>
             Save project
           </button>
-        </header>
+        </div>
         {notice && (
-          <div
-            className="alert success"
-            role="status"
-            onClick={() => notify("")}
-          >
+          <div className="alert success" role="status" onClick={() => notify("")}>
             {notice} ×
           </div>
         )}
@@ -554,58 +580,39 @@ function App() {
             {error} ×
           </div>
         )}
-        <div className="row">
-          <strong>
-            {f.done ? "Complete" : frame.running ? "Running" : "Paused"} ·{" "}
-            {p.sandbox
-              ? "Sandbox"
-              : s.robots.length === 6
-                ? "Match"
-                : "Practice"}
-          </strong>{" "}
-          · Inspecting {r.id} ·{" "}
-          {p.human === null ? "All bots" : "Driving " + s.robots[p.human].id}
-          <div className="grow" />
-          {s.targets.length > 0 &&
-            "Active goals · " +
-              (["Blue", "Red"].filter((_, i) => f.active[i]).join(" + ") ||
-                "none")}
-        </div>
         {(raw !== pretty(s) || pretty(route) !== pretty(r.route)) && (
           <p className="review">
-            Unapplied {raw !== pretty(s) ? "definition" : "route"} edits. Apply
-            or discard them before restarting or saving.
+            Unapplied {raw !== pretty(s) ? "definition" : "route"} edits. Apply or discard them before restarting or saving.
           </p>
         )}
-        <div className="score">
-          <b>BLUE {f.score[0]}</b>
-          <div>
-            {p.sandbox
-              ? s.phases[f.phase].id.toUpperCase()
-              : f.done
-                ? "FINAL"
-                : s.phases[f.phase].id.toUpperCase()}{" "}
-            · {((p.sandbox ? f.tick : f.remaining) / 100).toFixed(2)} s
+        <div className="scoreboard" role="group" aria-label="Score">
+          <div className="blue">
+            Blue <span className="pts m">{f.score[0]}</span>
+            {s.targets.length > 0 && f.active[0] && <span className="live m">ACTIVE</span>}
           </div>
-          <b>RED {f.score[1]}</b>
+          <div className="clock m">
+            {(p.sandbox || !f.done ? s.phases[f.phase].id : "final").toUpperCase()} {clock(p.sandbox ? f.tick : f.remaining)}
+          </div>
+          <div className="red">
+            {s.targets.length > 0 && f.active[1] && <span className="live m">ACTIVE</span>}
+            <span className="pts m">{f.score[1]}</span> Red
+          </div>
         </div>
-        <div className="row">
-          <button
-            className={!three ? "on" : ""}
-            onClick={() => setThree(false)}
-          >
-            2D
-          </button>
-          <button className={three ? "on" : ""} onClick={() => setThree(true)}>
-            3D
-          </button>
+        <div className="toolbar">
+          <span className="segmented" role="group" aria-label="View">
+            <button className={!three ? "on" : ""} aria-pressed={!three} onClick={() => setThree(false)}>
+              2D
+            </button>
+            <button className={three ? "on" : ""} aria-pressed={three} onClick={() => setThree(true)}>
+              3D
+            </button>
+          </span>
           {three && (
-            <select
+            <Select release
               aria-label="3D camera"
               value={camera}
-              onChange={(e) => {
-                setCamera(e.target.value);
-                e.target.blur();
+              onValueChange={(v) => {
+                setCamera(v);
               }}
             >
               <option value="orbit">Free orbit</option>
@@ -625,7 +632,7 @@ function App() {
                   </option>
                 ))}
               </optgroup>
-            </select>
+            </Select>
           )}
           <button
             onClick={() => {
@@ -680,7 +687,7 @@ function App() {
             <Plan key={info.epoch + "-" + reset} {...view} />
           )}
         </div>
-        <div className="row">
+        <div className="transport">
           <button
             className="primary"
             disabled={busy || f.done}
@@ -706,11 +713,10 @@ function App() {
           <button disabled={locked} onClick={() => op("reset")}>
             Reset
           </button>
-          <select
+          <Select release
             value={frame.speed}
-            onChange={(e) => {
-              void op("speed", +e.target.value);
-              e.target.blur();
+            onValueChange={(v) => {
+              void op("speed", +v);
             }}
           >
             {[0.5, 1, 2].map((x) => (
@@ -718,32 +724,41 @@ function App() {
                 {x}×
               </option>
             ))}
-          </select>
-          <div className="grow" />
-          Tick {f.tick} · {frame.late} overruns
+          </Select>
+          <span className="grow" />
+          <span className="m keys">
+            tick {f.tick} · {frame.late} overruns
+          </span>
         </div>
-        <p>
-          {p.human === null
-            ? "All bots"
-            : s.robots[p.human].id +
-              " · " +
-              f.robots[p.human].controller +
-              " · " +
-              f.robots[p.human].inventory.length +
-              " held"}{" "}
-          ·{" "}
-          {["forward", "left", "back", "right"]
-            .map((a) => key(a as keyof typeof bindings.keys))
-            .join(" ")}{" "}
-          move · {key("turnLeft")}/{key("turnRight")} turn · {key("fire")} or{" "}
-          {key("alternate")} shoot · {key("intake")} intake
-          <br />
-          {key("climb")} climb ·{" "}
-          {s.sources?.length ? key("dump") + " dump · " : null}
-          {key("place")} place · Hold {key("assist")} for positioning assist
-        </p>
+        {(() => {
+          const hint =
+            ["forward", "left", "back", "right"].map((a) => key(a as keyof typeof bindings.keys)).join("") +
+            " move · " + key("turnLeft") + "/" + key("turnRight") + " turn · " + key("fire") + " shoot · " +
+            key("intake") + " intake · " + key("climb") + " climb · " + (s.sources?.length ? key("dump") + " dump · " : "") +
+            key("place") + " place · hold " + key("assist") + " assist";
+          return (
+            <p className="keys" title={hint}>
+              {p.human === null
+                ? "All bots · "
+                : s.robots[p.human].id + " · " + f.robots[p.human].controller + " · " + f.robots[p.human].inventory.length + " held · "}
+              {hint}
+            </p>
+          );
+        })()}
       </section>
       <aside key={page} className={page === "Test" ? "wide" : ""}>
+        {(() => {
+          const job = jobs.find((j) => j.pages.includes(page))!;
+          return job.pages.length > 1 ? (
+            <nav className="subtabs" aria-label={job.label}>
+              {job.pages.map((t) => (
+                <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
+                  {labels[t]}
+                </button>
+              ))}
+            </nav>
+          ) : null;
+        })()}
         {info.lesson && (
           <Lesson
             step={progress}
@@ -760,61 +775,56 @@ function App() {
         )}
         {page === "Home" && (
           <>
-            <h2>What do you want to try?</h2>
-            {!info.lesson && (
-              <>
-                <button
-                  className="primary"
-                  disabled={locked}
-                  onClick={() => startLesson()}
-                >
-                  {progress ? "Resume lesson" : "Learn the simulator"}
+            <h2>What do you want to do?</h2>
+            <p className="lead">
+              Fieldlab runs {s.id} on this laptop, offline. Pick a starting point; the bar above takes you anywhere else.
+            </p>
+            <div className="stack">
+              {!info.lesson && (
+                <button className="choice primary" disabled={locked} onClick={() => startLesson()}>
+                  <b>{progress ? "Resume the lesson" : "Learn the simulator"}</b>
+                  <span>Short guided steps on a practice range. Your project stays as it is.</span>
                 </button>
-                <p>
-                  Practice on a temporary offline range. Return to this setup at
-                  any time.
-                </p>
-                {progress > 0 && (
-                  <button
-                    disabled={locked}
-                    onClick={() => startLesson(false, true)}
-                  >
-                    Restart lesson
-                  </button>
-                )}
-                {p.package && (
-                  <button disabled={locked} onClick={() => startLesson(true)}>
-                    Learn on {s.id}
-                  </button>
-                )}
-              </>
+              )}
+              <button className="choice" disabled={locked} onClick={() => navigate("Simulator")}>
+                <b>Drive a robot</b>
+                <span>Pick a robot in Simulate and press Drive. Keys are listed under the field.</span>
+              </button>
+              <button className="choice" onClick={() => navigate("Robots")}>
+                <b>Build a robot</b>
+                <span>Fit mechanisms from the library, start from a famous robot, then tune the numbers.</span>
+              </button>
+              <button className="choice" onClick={() => navigate("Test")}>
+                <b>Compare one change</b>
+                <span>Replay the same match with one setting changed and see the points difference.</span>
+              </button>
+              <button className="choice" disabled={locked} onClick={runMatch}>
+                <b>Run a full match</b>
+                <span>{s.robots.length} bots play the whole clock. Results lists scores and missed actions.</span>
+              </button>
+            </div>
+            {!info.lesson && progress > 0 && (
+              <button className="quiet" disabled={locked} onClick={() => startLesson(false, true)}>
+                Restart the lesson from step one
+              </button>
             )}
-            <button onClick={() => navigate("Test")}>Test a robot</button>
+            {!info.lesson && p.package && (
+              <button className="quiet" disabled={locked} onClick={() => startLesson(true)}>
+                Take the lesson on {s.id} instead of the range
+              </button>
+            )}
+            <h3>This season</h3>
             <p>
-              Change one setting and compare scoring throughput with the same
-              seed.
+              {s.manual.split(" SHA256")[0]} · CAD {info.validation.registration?.state ?? "unverified"}
             </p>
-            <button disabled={locked} onClick={runMatch}>
-              Run a match
-            </button>
+            <div className="row">
+              <button disabled={locked} onClick={() => navigate("Season")}>
+                Import season
+              </button>
+              <button onClick={() => navigate("Overview")}>Open a project</button>
+            </div>
             <p>
-              Start a timed run with {s.robots.length} bots. Inspect scores and
-              missed actions in Results.
-            </p>
-            <h3>Field setup</h3>
-            <p>
-              {s.manual.split(" SHA256")[0]} · CAD{" "}
-              {info.validation.registration?.state ?? "unverified"}
-            </p>
-            <button disabled={locked} onClick={() => go("Season")}>
-              Import season
-            </button>
-            <button onClick={() => go("Overview")}>
-              Open a project or installed season
-            </button>
-            <p>
-              For a new game, give the external agent kit/AGENT_PROMPT.md and
-              the official files listed in docs/KICKOFF.md.
+              For a new game, give the external agent kit/AGENT_PROMPT.md and the official files listed in docs/KICKOFF.md.
             </p>
           </>
         )}
@@ -830,6 +840,7 @@ function App() {
                 path(s.robots[i].route);
               }}
               complete={() => comparedOnce(true)}
+              units={units}
             />
           ))}
 
@@ -837,63 +848,72 @@ function App() {
           <>
             <h3>Local projects</h3>
             <ProjectShelf info={info} locked={locked} op={op} />
-            <button disabled={locked} onClick={() => op("read_bundle")}>
-              Open project folder…
-            </button>
-            <button disabled={locked} onClick={() => op("write_bundle")}>
-              Export portable folder…
-            </button>
-            <p>
-              Portable folders include the installed season's processed mesh and
-              tags. Only share assets you have permission to redistribute. JSON
-              copies need that season installed separately.
-            </p>
-            <button disabled={locked} onClick={() => op("read_project")}>
-              Open project file…
-            </button>
-            <button disabled={locked} onClick={() => op("write_project")}>
-              Save a copy…
-            </button>
-            <button
-              disabled={locked || !info.hasSave}
-              onClick={() => op("load")}
-            >
-              Load saved project
-            </button>
-            <p>
-              Save project replaces the quick-save slot. Opening a draft
-              discards unsaved changes.
-            </p>
+            <div className="actions">
+              <p className="actions-head">This project</p>
+              <div className="action-row">
+                <button disabled={locked || !info.hasSave} onClick={() => op("load")}>
+                  Load saved project
+                </button>
+                <button disabled={locked} onClick={() => op("write_project")}>
+                  Save a copy…
+                </button>
+                <button disabled={locked} onClick={() => op("read_project")}>
+                  Open project file…
+                </button>
+              </div>
+              <small>
+                Save project replaces the quick-save slot. Opening a draft discards unsaved changes. JSON copies need
+                their season installed separately.
+              </small>
+            </div>
+            <div className="actions">
+              <p className="actions-head">Portable folder</p>
+              <div className="action-row">
+                <button disabled={locked} onClick={() => op("read_bundle")}>
+                  Open project folder…
+                </button>
+                <button disabled={locked} onClick={() => op("write_bundle")}>
+                  Export portable folder…
+                </button>
+              </div>
+              <small>
+                Includes the installed season's processed mesh and tags. Only share assets you have permission to
+                redistribute.
+              </small>
+            </div>
             <h3>Season library</h3>
-            <button
-              disabled={locked}
-              onClick={async () => {
-                try {
-                  const { installed } = await call<Info>("info");
-                  setInfo((old) => old && { ...old, installed });
-                  notify("Season list refreshed");
-                } catch (e) {
-                  report(e);
-                }
-              }}
-            >
-              Refresh seasons
-            </button>
-            <button disabled={locked} onClick={() => op("range")}>
-              Synthetic range
-            </button>
-            {info.installed.map((name) => (
-              <button
-                key={name}
-                disabled={locked}
-                onClick={() => op("open", name)}
-              >
-                {name}
+            <ul className="seasons">
+              {info.installed.map((name) => (
+                <li key={name}>
+                  <button className="season-row" disabled={locked} onClick={() => op("open", name)}>
+                    <span className="m">{name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="action-row">
+              <button disabled={locked} onClick={() => ingest(true)}>
+                Install package…
               </button>
-            ))}
-            <button disabled={locked} onClick={() => ingest(true)}>
-              Install package…
-            </button>
+              <button disabled={locked} onClick={() => op("range")}>
+                Synthetic range
+              </button>
+              <button
+                className="quiet"
+                disabled={locked}
+                onClick={async () => {
+                  try {
+                    const { installed } = await call<Info>("info");
+                    setInfo((old) => old && { ...old, installed });
+                    notify("Season list refreshed");
+                  } catch (e) {
+                    report(e);
+                  }
+                }}
+              >
+                Refresh seasons
+              </button>
+            </div>
           </>
         )}
         {busy && (
@@ -1007,317 +1027,23 @@ function App() {
           </>
         )}
         {page === "Robots" && (
-          <>
-            <h3>Robot setup</h3>
-            {robotSelect}
-            <p>
-              Estimated parameters in m, kg, rad and ticks. Applying resets the
-              world. Speed limits travel, acceleration changes how quickly you
-              reach it. Intake width sets capture span. Launch speed and angle
-              set the arc. Mass and center of mass affect contacts and tipping.
-              Each tick is 0.01 s.
-            </p>
-            <form
-              onChange={() => {
-                dirty.current = true;
-              }}
-              key={slot + "-" + info.epoch}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = new FormData(e.currentTarget);
-                const profile = Object.fromEntries(
-                  Object.entries({
-                    ...r.profile,
-                    com: r.profile.com ?? [0, 0, 0],
-                  }).map(([k, v]) => [
-                    k,
-                    Array.isArray(v)
-                      ? v.map((_, i) => Number(form.get(k + i)))
-                      : k === "drive"
-                        ? form.get(k)
-                        : Number(form.get(k)),
-                  ]),
-                );
-                changeRobot({
-                  profile,
-                  auto_aim: form.has("shooter") ? r.auto_aim : false,
-                  equipment: {
-                    intake: form.has("collect"),
-                    shooter: form.has("shooter"),
-                    place: form.has("arm") && form.has("place"),
-                    climb: form.has("arm") && form.has("climb"),
-                    intake_edge: form.get("intake_edge"),
-                    intake_height: form.get("intake_height")
-                      ? Number(form.get("intake_height"))
-                      : null,
-                    intake_width: form.get("intake_width")
-                      ? Number(form.get("intake_width"))
-                      : null,
-                    transfer_ticks: Number(form.get("transfer_ticks")),
-                    elevation_spread: Number(form.get("elevation_spread")),
-                  },
-                  ...(s.extra_pieces?.length
-                    ? {
-                        allowed_pieces: form.getAll("allowed"),
-                        preload_type: form.get("preload_type"),
-                      }
-                    : {}),
-                  bot: form.get("role")
-                    ? {
-                        role: form.get("role"),
-                        speed_scale: Number(form.get("speed_scale")),
-                        reaction_ticks: Number(form.get("reaction_ticks")),
-                        steering_noise: Number(form.get("steering_noise")),
-                      }
-                    : null,
-                  arm: form.has("arm")
-                    ? {
-                        reach: Number(form.get("reach")),
-                        height: Number(form.get("height")),
-                        ticks: Number(form.get("ticks")),
-                        lift: Number(form.get("lift")),
-                      }
-                    : null,
-                  start: r.start.map((_, i) => Number(form.get("start" + i))),
-                  preload: Number(form.get("preload")),
-                });
-              }}
-            >
-              <fieldset disabled={locked}>
-                <label>
-                  Bot role
-                  <select name="role" defaultValue={r.bot?.role ?? ""}>
-                    <option value="">Basic collector</option>
-                    <option>Scorer</option>
-                    <option>Defender</option>
-                    <option>Hybrid</option>
-                  </select>
-                </label>
-                {!!s.extra_pieces?.length && (
-                  <details open>
-                    <summary>Allowed pieces</summary>
-                    {pieces(s).map((kind, i) => (
-                      <label key={kind.id} style={{ color: pieceColor(i) }}>
-                        {kind.id}
-                        <input
-                          type="checkbox"
-                          name="allowed"
-                          value={kind.id}
-                          defaultChecked={(
-                            r.allowed_pieces ?? [s.piece.id]
-                          ).includes(kind.id)}
-                        />
-                      </label>
-                    ))}
-                    <label>
-                      Preload type
-                      <select
-                        name="preload_type"
-                        defaultValue={r.preload_type ?? s.piece.id}
-                      >
-                        {pieces(s).map((kind) => (
-                          <option key={kind.id}>{kind.id}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </details>
-                )}
-                <details open={!!r.bot}>
-                  <summary>Role tuning</summary>
-                  <p>
-                    Hybrid defends while scoring is inactive. Basic collectors
-                    ignore these settings.
-                  </p>
-                  <label>
-                    Speed fraction
-                    <input
-                      type="number"
-                      name="speed_scale"
-                      step="any"
-                      min=".1"
-                      max="1"
-                      required
-                      defaultValue={r.bot?.speed_scale ?? 1}
-                    />
-                  </label>
-                  <label>
-                    Reaction ticks
-                    <input
-                      type="number"
-                      name="reaction_ticks"
-                      min="1"
-                      max="50"
-                      required
-                      defaultValue={r.bot?.reaction_ticks ?? 5}
-                    />
-                  </label>
-                  <label>
-                    Steering error
-                    <input
-                      type="number"
-                      name="steering_noise"
-                      min="0"
-                      max=".25"
-                      step="any"
-                      required
-                      defaultValue={r.bot?.steering_noise ?? 0}
-                    />
-                  </label>
-                </details>
-                <details open>
-                  <summary>Mechanisms</summary>
-                  <label>
-                    Intake enabled
-                    <input
-                      type="checkbox"
-                      name="collect"
-                      defaultChecked={r.equipment?.intake ?? true}
-                    />
-                  </label>
-                  <label>
-                    Intake edge
-                    <select
-                      name="intake_edge"
-                      defaultValue={r.equipment?.intake_edge ?? "Front"}
-                    >
-                      <option>Front</option>
-                      <option>Rear</option>
-                      <option>Left</option>
-                      <option>Right</option>
-                    </select>
-                  </label>
-                  <label>
-                    Width in m
-                    <input
-                      type="number"
-                      name="intake_width"
-                      min="0.001"
-                      step="any"
-                      placeholder="Full"
-                      defaultValue={r.equipment?.intake_width ?? ""}
-                    />
-                  </label>
-                  <label>
-                    Pickup center height in m
-                    <input
-                      name="intake_height"
-                      type="number"
-                      step="any"
-                      min="0.001"
-                      defaultValue={r.equipment?.intake_height ?? ""}
-                      placeholder="Ground only"
-                    />
-                  </label>
-                  <label>
-                    Transfer ticks
-                    <input
-                      type="number"
-                      name="transfer_ticks"
-                      min="0"
-                      max="6000"
-                      required
-                      defaultValue={r.equipment?.transfer_ticks ?? 0}
-                    />
-                  </label>
-                  <label>
-                    Shooter enabled
-                    <input
-                      type="checkbox"
-                      name="shooter"
-                      defaultChecked={r.equipment?.shooter ?? true}
-                    />
-                  </label>
-                  <label>
-                    Spread ±rad
-                    <input
-                      type="number"
-                      name="elevation_spread"
-                      min="0"
-                      max=".25"
-                      step="any"
-                      required
-                      defaultValue={r.equipment?.elevation_spread ?? 0}
-                    />
-                  </label>
-                  <p>
-                    Disabling the shooter clears auto aim. Remove incompatible
-                    route actions before applying.
-                  </p>
-                </details>
-                <label>
-                  Arm installed
-                  <input type="checkbox" name="arm" defaultChecked={!!r.arm} />
-                </label>
-                <p>With arm installed</p>
-                <label>
-                  Placement
-                  <input
-                    type="checkbox"
-                    name="place"
-                    defaultChecked={!r.arm || r.equipment?.place !== false}
-                  />
-                </label>
-                <label>
-                  Climb
-                  <input
-                    type="checkbox"
-                    name="climb"
-                    defaultChecked={!r.arm || r.equipment?.climb !== false}
-                  />
-                </label>
-                {Object.entries(
-                  r.arm ?? { reach: 0.75, height: 1, lift: 0.4, ticks: 150 },
-                ).map(([k, v]) => (
-                  <label key={k}>
-                    {k}
-                    <input
-                      name={k}
-                      defaultValue={v}
-                      type="number"
-                      step="any"
-                      required
-                    />
-                  </label>
-                ))}
-                {Object.entries({
-                  ...r.profile,
-                  com: r.profile.com ?? [0, 0, 0],
-                  start: r.start,
-                  preload: r.preload,
-                }).map(([k, v]) => (
-                  <label key={k}>
-                    {k}
-                    {k === "drive" ? (
-                      <select name={k} defaultValue={String(v)}>
-                        <option>Swerve</option>
-                        <option>Differential</option>
-                      </select>
-                    ) : Array.isArray(v) ? (
-                      v.map((a, i) => (
-                        <input
-                          key={i}
-                          type="number"
-                          required
-                          step="any"
-                          name={k + i}
-                          defaultValue={a}
-                        />
-                      ))
-                    ) : (
-                      <input
-                        type="number"
-                        step="any"
-                        required
-                        name={k}
-                        defaultValue={v}
-                      />
-                    )}
-                  </label>
-                ))}
-                <button className="primary">Apply changes and restart</button>
-              </fieldset>
-            </form>
-          </>
+          <Builder
+            key={slot + "-" + info.epoch}
+            season={s}
+            slot={slot}
+            select={(i) => {
+              dirty.current = false;
+              select(i);
+              path(s.robots[i].route);
+            }}
+            locked={locked}
+            units={units}
+            setUnits={setUnits}
+            apply={changeRobot}
+            dirty={(d) => {
+              dirty.current = d;
+            }}
+          />
         )}
         {page === "Autos" && (
           <>
@@ -1385,16 +1111,15 @@ function App() {
                     <label key={k}>
                       {k}
                       {k === "action" ? (
-                        <select
+                        <Select
                           value={a}
-                          onChange={(e) =>
+                          onValueChange={(v) =>
                             path(
                               route.map((b, j) =>
                                 i === j
                                   ? {
                                       ...b,
-                                      action: e.target
-                                        .value as Waypoint["action"],
+                                      action: v as Waypoint["action"],
                                     }
                                   : b,
                               ),
@@ -1406,7 +1131,7 @@ function App() {
                           <option>Intake</option>
                           <option>Place</option>
                           <option>Climb</option>
-                        </select>
+                        </Select>
                       ) : (
                         <input
                           type="number"
@@ -1470,7 +1195,7 @@ function App() {
                       <div className="row" key={source.id}>
                         <strong
                           style={{
-                            color: source.side === 0 ? "#73b1ff" : "#ff828c",
+                            color: source.side === 0 ? "var(--blue)" : "var(--red)",
                           }}
                         >
                           {source.id}
@@ -1480,17 +1205,16 @@ function App() {
                         <div className="grow" />
                         {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
                         {gate.remaining ? (
-                          <select
+                          <Select release
                             aria-label={source.id + " human player"}
                             value={gate.mode}
                             disabled={busy || f.done}
-                            onChange={(e) => {
+                            onValueChange={(v) => {
                               void op("supply", {
                                 epoch: info.epoch,
                                 index: i,
-                                mode: e.target.value,
+                                mode: v,
                               });
-                              e.target.blur();
                             }}
                           >
                             {source.throw && (
@@ -1498,7 +1222,7 @@ function App() {
                             )}
                             <option value="Hold">Hold</option>
                             <option value="Dump">Dump</option>
-                          </select>
+                          </Select>
                         ) : (
                           "Empty"
                         )}
@@ -1525,17 +1249,16 @@ function App() {
               </button>
               <label>
                 Movement
-                <select
+                <Select release
                   defaultValue={movement.current}
-                  onChange={(e) => {
-                    movement.current = e.target.value;
-                    e.target.blur();
+                  onValueChange={(v) => {
+                    movement.current = v;
                   }}
                 >
                   <option value="Field">Field relative</option>
                   <option value="Alliance">Alliance relative</option>
                   <option value="Robot">Robot relative</option>
-                </select>
+                </Select>
               </label>
             </details>
             {pilot && driver && levels.length > 0 && (
@@ -1548,13 +1271,12 @@ function App() {
                 </strong>
                 <label>
                   Placement level
-                  <select
+                  <Select release
                     key={info.epoch}
                     defaultValue={placement.current ?? ""}
-                    onChange={(e) => {
+                    onValueChange={(v) => {
                       placement.current =
-                        e.target.value === "" ? null : Number(e.target.value);
-                      e.target.blur();
+                        v === "" ? null : Number(v);
                     }}
                   >
                     <option value="">Highest available</option>
@@ -1564,7 +1286,7 @@ function App() {
                         {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <p>
                   {pilot.station
@@ -1605,26 +1327,6 @@ function App() {
                   ))}
               </article>
             )}
-            <label>
-              Auto aim on shoot · {r.id}
-              <input
-                type="checkbox"
-                checked={!!r.auto_aim}
-                disabled={
-                  busy ||
-                  r.equipment?.shooter === false ||
-                  !s.targets.some((t) => t.side === r.side)
-                }
-                onChange={(e) => {
-                  void op("aim", {
-                    slot,
-                    epoch: info.epoch,
-                    enabled: e.target.checked,
-                  });
-                  e.target.blur();
-                }}
-              />
-            </label>
             {f.tick === 0 && !frame.running && (
               <p>
                 Drive now starts sandbox with this robot. Run follows the mode
@@ -1634,31 +1336,31 @@ function App() {
             {p.sandbox && (
               <label>
                 Practice phase
-                <select
+                <Select
                   value={p.practice_phase ?? ""}
                   disabled={locked}
-                  onChange={(e) => apply({ practice_phase: e.target.value })}
+                  onValueChange={(v) => apply({ practice_phase: v })}
                 >
                   {s.phases
                     .filter((x) => x.control === "Drive")
                     .map((x) => (
                       <option key={x.id}>{x.id}</option>
                     ))}
-                </select>
+                </Select>
               </label>
             )}
             <label>
               Mode
-              <select
+              <Select
                 value={p.sandbox ? "free" : "clock"}
                 disabled={locked}
-                onChange={(e) => apply({ sandbox: e.target.value === "free" })}
+                onValueChange={(v) => apply({ sandbox: v === "free" })}
               >
                 <option value="clock">
                   {s.robots.length === 6 ? "Match" : "Practice"}
                 </option>
                 <option value="free">Sandbox</option>
-              </select>
+              </Select>
             </label>
             {s.robots.length > 1 && (
               <button
@@ -1685,11 +1387,11 @@ function App() {
                 >
                   <label>
                     Type
-                    <select name="kind">
+                    <Select name="kind">
                       {pieces(s).map((kind) => (
                         <option key={kind.id}>{kind.id}</option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label>
                     {["X", "Y", "Z"].map((key, i) => (
@@ -1733,11 +1435,11 @@ function App() {
             </form>
             <label>
               Driver
-              <select
+              <Select
                 value={p.human ?? -1}
                 disabled={locked}
-                onChange={(e) =>
-                  apply({ human: +e.target.value < 0 ? null : +e.target.value })
+                onValueChange={(v) =>
+                  apply({ human: +v < 0 ? null : +v })
                 }
               >
                 <option value="-1">All bots</option>
@@ -1746,7 +1448,7 @@ function App() {
                     {a.id}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <p>
               Changing driver resets the run. Human input starts in Drive
@@ -1835,13 +1537,13 @@ function App() {
                 >
                   <label>
                     Occupied slot
-                    <select name="station" disabled={locked}>
+                    <Select name="station" disabled={locked}>
                       {f.removable.map((j) => (
                         <option key={j} value={j}>
                           {s.stations![j].id}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <button disabled={locked}>Return piece to field</button>
                 </form>
@@ -1850,10 +1552,10 @@ function App() {
             <details>
               <summary>Manual correction</summary>
               <p>Log before the final tick. Changes points only.</p>
-              <select value={side} onChange={(e) => team(+e.target.value)}>
+              <Select value={side} onValueChange={(v) => team(+v)}>
                 <option value={0}>Blue</option>
                 <option value={1}>Red</option>
-              </select>
+              </Select>
               <input
                 type="number"
                 aria-label="Delta"

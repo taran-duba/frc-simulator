@@ -733,6 +733,8 @@ fn side_intake() -> Season {
         transfer_ticks: 25,
         elevation_spread: 0.03,
     });
+    // These tests time manual shots; auto aim would hold fire until aligned.
+    s.robots[0].auto_aim = Some(false);
     s
 }
 #[test]
@@ -1012,6 +1014,7 @@ fn full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity() {
     let mut s = range();
     s.robots[0].profile.capacity = 1;
     s.piece.spawns = vec![[1.55, 2.35, 0.091], [1.55, 2.65, 0.091]];
+    s.robots[0].auto_aim = Some(false);
     let mut g = Game::new(s, 11, Some(0)).unwrap();
     let collect = Input {
         intake: true,

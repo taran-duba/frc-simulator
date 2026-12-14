@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "resolveJsonModule": true,
     "jsx": "react-jsx",
     "skipLibCheck": true,
     "types": ["vite/client"]

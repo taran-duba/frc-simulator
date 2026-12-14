@@ -1,0 +1,257 @@
+import { useState } from "react";
+import { Glyph } from "./Glyph";
+import { parts, partById, type Part, type Spec, type System } from "./library";
+import { archetypes, deleteArchetype, presets, type Archetype, type Fitted } from "./robots";
+import { num, show, type UnitSystem } from "./units";
+
+/** The desktop shell has no external browser hook, so source links copy instead of navigating away. */
+function Source({ url, children }: { url: string; children: React.ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <a
+      href={url}
+      title={"Copy " + url}
+      onClick={(e) => {
+        e.preventDefault();
+        void navigator.clipboard?.writeText(url).then(() => setCopied(true));
+      }}
+    >
+      {children}
+      {copied && <span className="copied"> · link copied</span>}
+    </a>
+  );
+}
+const nouns: Record<System, string> = {
+  drive: "drivetrain",
+  intake: "intake",
+  storage: "storage",
+  shooter: "shooter",
+  arm: "arm or lift",
+  endgame: "endgame",
+};
+/** The two or three numbers that tell parts in one system apart. */
+export function keyNumbers(p: Part, u: UnitSystem) {
+  const s = p.set;
+  switch (p.system) {
+    case "drive":
+      return `${show(s.speed!, "speed", u)} · ${s.drive === "Swerve" ? "holonomic" : "tank"} · μ ${num(s.grip!)}`;
+    case "intake":
+      return s.intake === false
+        ? "no pickup"
+        : `${s.intake_width ? show(s.intake_width, "length", u) : "full width"} · ${s.intake_height ? "station" : s.intake_edge!.toLowerCase()} · ${show(s.pickup_ticks!, "time", u)}`;
+    case "storage":
+      return `${s.capacity} ${s.capacity === 1 ? "piece" : "pieces"} · ${show(s.transfer_ticks!, "time", u)} handoff`;
+    case "shooter":
+      return s.shooter === false
+        ? "no shooter"
+        : `${num(100 / s.fire_ticks!)} balls/s · ${show(s.rps! * Math.PI * s.wheel_d! * s.transfer!, "speed", u)} exit`;
+    case "arm":
+      return s.arm === false ? "no arm" : `${show(s.arm_reach!, "length", u)} reach · ${show(s.arm_ticks!, "time", u)} travel`;
+    case "endgame":
+      return s.climb === false ? "no climb" : `${show(s.lift!, "length", u)} lift`;
+  }
+}
+function Detail({ p }: { p: Part }) {
+  const cite = (n?: number) => {
+    const src = p.sources?.find((s) => s.id === n);
+    return src ? (
+      <Source url={src.url}>[{n}]</Source>
+    ) : null;
+  };
+  return (
+    <div className="detail">
+      <p>{p.detail ?? p.summary}</p>
+      <div className="procon">
+        <ul aria-label="Strengths">
+          {p.pros.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+        <ul aria-label="Weaknesses">
+          {p.cons.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      </div>
+      {!!p.specs?.length && (
+        <table>
+          <tbody>
+            {p.specs.map((s) => (
+              <tr key={s.label}>
+                <th>{s.label}</th>
+                <td className="m">
+                  {s.value} {cite(s.source)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!!p.examples?.length && (
+        <p>
+          Seen on{" "}
+          {p.examples.map((e, i) => (
+            <span key={i}>
+              {i ? "; " : ""}
+              <b>{e.team}</b> {e.year} {e.game} ({e.note}) {cite(e.source)}
+            </span>
+          ))}
+        </p>
+      )}
+      {!!p.failureModes?.length && <p>Watch for: {p.failureModes.join("; ")}.</p>}
+      {p.limits && <p className="review">{p.limits}</p>}
+      {(p.notes || p.confidence) && (
+        <p className="m explain-block">
+          {p.confidence && <>Source confidence: {p.confidence}. </>}
+          {p.notes}
+        </p>
+      )}
+      {!!p.sources?.length && (
+        <ol className="sources">
+          {p.sources.map((s) => (
+            <li key={s.id} value={s.id}>
+              <Source url={s.url}>{s.title}</Source>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+export function PartPicker({
+  system,
+  current,
+  units,
+  pick,
+  close,
+}: {
+  system: System;
+  current?: string;
+  units: UnitSystem;
+  pick: (p: Part) => void;
+  close: () => void;
+}) {
+  const [open, setOpen] = useState(current);
+  const list = parts.filter((p) => p.system === system).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
+  return (
+    <section className="picker" aria-label={"Choose a " + nouns[system]}>
+      <div className="picker-head">
+        <h3>Choose a {nouns[system]}</h3>
+        <button className="quiet" onClick={close}>
+          Back to settings
+        </button>
+      </div>
+      <p className="note">Numbers are typical estimates. Fitting a part replaces this system's settings; nothing applies until you press Apply.</p>
+      <ul className="parts">
+        {list.map((p) => (
+          <li key={p.id} className={(p.id === current ? "current " : "") + (open === p.id ? "open" : "")}>
+            <button className="part-row" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
+              <Glyph kind={p.glyph} size={40} />
+              <span>
+                <b>{p.name}</b>
+                <span className="m">
+                  {keyNumbers(p, units)}{p.since ? " · since " + p.since : ""}
+                </span>
+              </span>
+              {p.id === current && <span className="tag">Fitted</span>}
+            </button>
+            {open === p.id && (
+              <>
+                <Detail p={p} />
+                <button className="primary" disabled={p.id === current} onClick={() => pick(p)}>
+                  {p.id === current ? "Already fitted" : "Fit " + p.name}
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+export function BuildPicker({
+  units,
+  pick,
+  close,
+}: {
+  units: UnitSystem;
+  pick: (parts: Fitted, name: string, spec?: Spec) => void;
+  close: () => void;
+}) {
+  const [saved, setSaved] = useState<Archetype[]>(archetypes);
+  const names = (f: Fitted) =>
+    (["drive", "intake", "shooter", "arm", "endgame"] as System[])
+      .map((s) => partById(f[s] ?? ""))
+      .filter((p) => p && !/^no-/.test(p.id))
+      .map((p) => p!.name)
+      .join(" · ");
+  return (
+    <section className="picker" aria-label="Start from a build">
+      <div className="picker-head">
+        <h3>Start from a build</h3>
+        <button className="quiet" onClick={close}>
+          Back to settings
+        </button>
+      </div>
+      {saved.length > 0 && (
+        <>
+          <p className="note">Your archetypes, saved on this computer.</p>
+          <ul className="parts">
+            {saved.map((a) => (
+              <li key={a.name}>
+                <div className="part-row static">
+                  <span>
+                    <b>{a.name}</b>
+                    <span className="m">
+                      {show(a.spec.speed, "speed", units)} · {a.spec.capacity} held · {names(a.parts)}
+                    </span>
+                  </span>
+                  <span className="actions">
+                    <button onClick={() => pick(a.parts, a.name, a.spec)}>Use</button>
+                    <button
+                      className="quiet"
+                      aria-label={"Delete " + a.name}
+                      onClick={() => {
+                        deleteArchetype(a.name);
+                        setSaved(archetypes());
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="note">
+        Famous robots, rebuilt from each team's published description. Mechanism types come from the source; rates are library estimates, not team numbers.
+      </p>
+      <ul className="parts">
+        {presets.map((p) => (
+          <li key={p.id}>
+            <div className="part-row static">
+              <span>
+                <b>
+                  {p.team} {p.name} <span className="year m">{p.year}</span>
+                </b>
+                <span className="m">{names(p.parts)}</span>
+                <span className="why">
+                  {p.note}{" "}
+                  <Source url={p.source.url}>{p.source.title}</Source>
+                  {p.sourced.length < 6 && (
+                    <> · assumed: {(["drive", "intake", "storage", "shooter", "arm", "endgame"] as System[]).filter((s) => !p.sourced.includes(s)).join(", ")}</>
+                  )}
+                </span>
+              </span>
+              <span className="actions">
+                <button onClick={() => pick(p.parts, p.team + " " + p.name)}>Use</button>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

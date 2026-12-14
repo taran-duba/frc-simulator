@@ -808,7 +808,9 @@ impl Game {
             );
         }
         if human
-            && r.auto_aim == Some(true)
+            // Auto aim is standard on any shooter; only an explicit false opts out.
+            && r.auto_aim != Some(false)
+            && r.can(Action::Fire)
             && input.fire
             && !input.assist
             && !d.inventory.is_empty()

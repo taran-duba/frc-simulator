@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import {
   fields,
   groups,
@@ -42,11 +43,11 @@ export function FieldEditor({
       <h3>Field objects</h3>
       <label>
         Edit
-        <select
+        <Select
           value={kind ?? ""}
-          onChange={(e) =>
-            e.target.value
-              ? choose(e.target.value as Group)
+          onValueChange={(v) =>
+            v
+              ? choose(v as Group)
               : discard() && set()
           }
         >
@@ -58,22 +59,22 @@ export function FieldEditor({
                 {groups[k]}
               </option>
             ))}
-        </select>
+        </Select>
       </label>
       {kind && draft && selected && (
         <>
           <label>
             Selection
-            <select
+            <Select
               value={draft.selection.index}
-              onChange={(e) => choose(kind, +e.target.value)}
+              onValueChange={(v) => choose(kind, +v)}
             >
               {labels(s, tags, kind).map((label, i) => (
                 <option key={i} value={i}>
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <p>
             {kind === "tags"

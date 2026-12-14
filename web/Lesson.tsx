@@ -74,12 +74,12 @@ export function Lesson({
     ],
     [
       "Change one setting",
-      "Open Test a robot. Compare a different capacity or speed. Top speed limits travel, acceleration controls how quickly you get there. Capacity limits held pieces. Equal points can mean neither run filled up.",
+      "Open Compare. Compare a different capacity or speed. Top speed limits travel, acceleration controls how quickly you get there. Capacity limits held pieces. Equal points can mean neither run filled up.",
       compared,
     ],
     [
       "Build a route",
-      "Open Autos. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
+      "Open Build robot, then Auto path. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
       s.robots.some((r) => r.route.length > 0),
     ],
     [
@@ -89,13 +89,13 @@ export function Lesson({
     ],
     [
       "Review results",
-      "Open Results. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
+      "Open Drive, then Results. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
       page === "Results" && f.done,
     ],
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and repeat the comparison with its applied setup. Review limitations under Seasons.",
+    "Return to your project and repeat the comparison with its applied setup. Review limitations under the project button, then Seasons.",
     true,
   ];
   return (

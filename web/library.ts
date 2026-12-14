@@ -1,0 +1,124 @@
+import researched from "./mechanisms.json";
+// Mechanism knowledge base. Types adapted from frc-meta-lab
+// (src/knowledge/mechanisms) and extended. Every number is an estimate in SI
+// units (m, kg, rad, 0.01 s ticks) chosen to land inside the sim's validated
+// ranges; the sim models outcomes (speed, reach, rate), not the hardware.
+export type System = "drive" | "intake" | "storage" | "shooter" | "arm" | "endgame";
+export const systems: { id: System; label: string }[] = [
+  { id: "drive", label: "Drive" },
+  { id: "intake", label: "Intake" },
+  { id: "storage", label: "Storage" },
+  { id: "shooter", label: "Shooter" },
+  { id: "arm", label: "Arm" },
+  { id: "endgame", label: "Endgame" },
+];
+/** Flat, editable view of everything the builder controls on a robot. */
+export type Spec = {
+  drive: "Swerve" | "Differential";
+  speed: number;
+  accel: number;
+  yaw_rate: number;
+  grip: number;
+  mass: number;
+  intake: boolean;
+  intake_edge: "Front" | "Rear" | "Left" | "Right";
+  intake_width: number | null;
+  intake_height: number | null;
+  reach: number;
+  pickup_ticks: number;
+  capacity: number;
+  transfer_ticks: number;
+  shooter: boolean;
+  /** Flywheel top speed in rotations per second. Exit speed = rps·π·wheel_d·transfer. */
+  rps: number;
+  /** Flywheel or drum diameter, m. Kept locally; the sim only sees exit speed. */
+  wheel_d: number;
+  /** Ball exit speed ÷ wheel surface speed. */
+  transfer: number;
+  elevation: number;
+  fire_ticks: number;
+  elevation_spread: number;
+  arm: boolean;
+  arm_reach: number;
+  arm_height: number;
+  arm_ticks: number;
+  place: boolean;
+  climb: boolean;
+  lift: number;
+};
+/** Which Spec keys each system owns; swapping a part only touches these. */
+export const owns: Record<System, (keyof Spec)[]> = {
+  drive: ["drive", "speed", "accel", "yaw_rate", "grip"],
+  intake: ["intake", "intake_edge", "intake_width", "intake_height", "reach", "pickup_ticks"],
+  storage: ["capacity", "transfer_ticks"],
+  shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "elevation_spread"],
+  arm: ["arm", "arm_reach", "arm_height", "arm_ticks", "place"],
+  endgame: ["climb", "lift"],
+};
+export type Glyph =
+  | "swerve" | "tank" | "mecanum" | "omni" | "tread"
+  | "roller" | "claw" | "funnel" | "none"
+  | "hopper" | "indexer" | "single"
+  | "flywheel" | "turret" | "catapult" | "puncher"
+  | "elevator" | "pivot" | "telescope" | "fourbar"
+  | "hook" | "winch";
+export type Part = {
+  id: string;
+  system: System;
+  name: string;
+  /** First season the design was common in FRC, when a source says so. */
+  since: number | null;
+  sinceNote?: string | null;
+  /** Research caveats: estimates, proxies and derived values. */
+  notes?: string | null;
+  glyph: Glyph;
+  summary: string;
+  pros: string[];
+  cons: string[];
+  /** What the sim cannot show about this part, when that matters. */
+  limits?: string | null;
+  set: Partial<Spec>;
+  /** Researched detail, merged from mechanisms.json when present. */
+  detail?: string | null;
+  specs?: { label: string; value: string; source?: number }[];
+  examples?: { team: number; year: number; game: string; note: string; source?: number }[];
+  failureModes?: string[];
+  sources?: { id: number; title: string; url: string }[];
+  confidence?: "high" | "medium" | "low";
+};
+const none = (system: System, id: string, name: string, summary: string, cons: string, set: Partial<Spec>): Part => ({
+  id, system, name, since: null, glyph: "none", summary, pros: ["Saves weight, space and build time"], cons: [cons], set,
+});
+/** Researched mechanisms (web/mechanisms.json, built from cited sources) plus a "none" choice per system. */
+export const parts: Part[] = [
+  ...(researched as unknown as Part[]),
+  none("intake", "no-intake", "No intake", "Starts with its preload only.", "Cannot collect", { intake: false }),
+  none("shooter", "no-shooter", "No shooter", "Scores by placing or not at all.", "Cannot score from range", { shooter: false }),
+  none("arm", "no-arm", "No arm", "No placement mechanism.", "Cannot place at height", { arm: false, place: false }),
+  none("endgame", "no-climb", "No endgame", "Stays on the carpet and keeps scoring.", "No endgame points", { climb: false }),
+];
+export const partById = (id: string) => parts.find((p) => p.id === id);
+
+/** Overlay a part onto a spec, giving the endgame an arm when it needs one. */
+export function fit(spec: Spec, p: Part): Spec {
+  const next = { ...spec, ...p.set };
+  if (next.climb && !next.arm)
+    // The sim climbs through the arm, so a climber without one gets a short mount.
+    Object.assign(next, { arm: true, place: false, arm_reach: 0.35, arm_height: 0.5, arm_ticks: 250 });
+  return next;
+}
+/** The library part whose settings best match the spec, for robots built by hand. */
+export function guess(spec: Spec, system: System): Part | undefined {
+  let best: Part | undefined, score = Infinity;
+  for (const p of parts.filter((x) => x.system === system)) {
+    let d = 0;
+    for (const k of owns[system]) {
+      const a = spec[k], b = p.set[k];
+      if (b === undefined) continue;
+      d += typeof a === "number" && typeof b === "number" ? Math.abs(a - b) / (Math.abs(b) + 0.1) : a === b ? 0 : 3;
+    }
+    if (d < score) [best, score] = [p, d];
+  }
+  // Only name a part when the settings are close; otherwise the build is custom.
+  return score <= 0.3 * owns[system].length ? best : undefined;
+}

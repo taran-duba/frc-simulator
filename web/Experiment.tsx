@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Select } from "./Select";
 import type { Entry, Frame, Project, Info } from "./types";
 import { metrics, difference, fmt } from "./metrics";
+import { num, unit, type Kind, type UnitSystem } from "./units";
 type Trial = {
   project: Project;
   snapshot: Frame["snap"];
@@ -15,13 +17,24 @@ type Pair = {
   variant: Trial;
   build: string;
 };
-const options = {
-  capacity: "Capacity (pieces)",
-  speed: "Top speed (m/s)",
-  accel: "Acceleration (m/s²)",
-  fire_ticks: "Shot interval (10 ms ticks)",
-  pickup_ticks: "Intake interval (10 ms ticks)",
+const options: Record<string, { label: string; kind: Kind }> = {
+  capacity: { label: "Capacity", kind: "count" },
+  speed: { label: "Top speed", kind: "speed" },
+  accel: { label: "Acceleration", kind: "accel" },
+  fire_ticks: { label: "Shot rate", kind: "rate" },
+  pickup_ticks: { label: "Pickup time", kind: "time" },
 };
+// Shot rate is shown as balls/s but stored as ticks between shots.
+const toDisplay = (key: string, raw: number, u: UnitSystem) =>
+  key === "fire_ticks" ? 100 / raw : raw * unit(options[key].kind, u).k;
+const toRaw = (key: string, v: number, u: UnitSystem) =>
+  key === "fire_ticks"
+    ? Math.max(1, Math.round(100 / v))
+    : key === "pickup_ticks" || key === "capacity"
+      ? Math.max(1, Math.round(v / unit(options[key].kind, u).k))
+      : v / unit(options[key].kind, u).k;
+const described = (key: string, raw: number, u: UnitSystem) =>
+  num(toDisplay(key, raw, u)) + " " + unit(options[key].kind, u).label;
 const command = (name: string, data: unknown = null) =>
   invoke<Pair | null>("command", { op: "experiment_" + name, data });
 function summary(t: Trial, i: number) {
@@ -36,7 +49,7 @@ function summary(t: Trial, i: number) {
     "Red total": t.snapshot.score[1],
   };
 }
-function Outcome({ pair }: { pair: Pair }) {
+function Outcome({ pair, units }: { pair: Pair; units: UnitSystem }) {
   const { baseline: a, variant: b, key, slot: i } = pair;
   const s = a.project.season,
     r = s.robots[i],
@@ -51,9 +64,8 @@ function Outcome({ pair }: { pair: Pair }) {
         s · timed bots
       </p>
       <h3>
-        {r.id} · {options[key as keyof typeof options]} ·{" "}
-        {String(r.profile[key])} →{" "}
-        {String(b.project.season.robots[i].profile[key])}
+        {r.id} · {options[key]?.label ?? key} · {described(key, r.profile[key] as number, units)} →{" "}
+        {described(key, b.project.season.robots[i].profile[key] as number, units)}
       </h3>
       <p>
         With the same seed and routes, {r.id} earned{" "}
@@ -144,7 +156,9 @@ export function Experiment({
   slot,
   select,
   complete,
+  units,
 }: {
+  units: UnitSystem;
   info: Info;
   slot: number;
   select: (i: number) => void;
@@ -194,10 +208,10 @@ export function Experiment({
       <fieldset disabled={busy}>
         <label>
           Robot
-          <select
+          <Select
             value={slot}
-            onChange={(e) => {
-              select(+e.target.value);
+            onValueChange={(v) => {
+              select(+v);
               change("");
             }}
           >
@@ -206,26 +220,26 @@ export function Experiment({
                 {r.id}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Change
-          <select
+          <Select
             value={key}
-            onChange={(e) => {
-              set(e.target.value);
+            onValueChange={(v) => {
+              set(v);
               change("");
             }}
           >
             {Object.entries(options).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {v.label} ({unit(v.kind, units).label || "pieces"})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
-          A · {String(r.profile[key])} → B
+          A · {described(key, r.profile[key] as number, units)} → B
           <input
             aria-label="Variant value"
             type="number"
@@ -235,7 +249,7 @@ export function Experiment({
         </label>
         <button
           className="primary"
-          disabled={!value || +value === r.profile[key]}
+          disabled={!value || !(+value > 0) || toRaw(key, +value, units) === r.profile[key]}
           onClick={() => {
             if (
               !saved ||
@@ -245,7 +259,7 @@ export function Experiment({
                 epoch: info.epoch,
                 slot,
                 key,
-                value: +value,
+                value: toRaw(key, +value, units),
                 replace: !!saved,
               });
           }}
@@ -275,7 +289,7 @@ export function Experiment({
         )}
       {saved && (
         <>
-          <Outcome pair={saved} />
+          <Outcome pair={saved} units={units} />
           <button disabled={busy} onClick={() => execute("export")}>
             Export both…
           </button>

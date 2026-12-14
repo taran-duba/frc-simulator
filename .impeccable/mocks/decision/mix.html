@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Martian+Mono:wdth,wght@87.5,400..700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17171A;--paper:#F7F7F4;--sheet:#FFFFFF;--line:#DADAD3;--muted:#5F605B;--red:#D2232A;--blue:#1F5FB5;--carpet:#2E312E;--hl:#F5D63D}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--paper);color:var(--ink);font:14px/1.4 Archivo,sans-serif}
+.m{font-family:"Martian Mono",monospace;font-stretch:87.5%;font-variant-numeric:tabular-nums}
+.n{font-stretch:62%;font-weight:900;font-variant-numeric:tabular-nums}
+header{height:52px;background:var(--ink);color:#fff;display:flex;align-items:center;padding:0 20px;gap:28px}
+header b{font-size:18px;font-stretch:75%;font-weight:800}
+nav{display:flex;height:100%}
+nav a{display:flex;align-items:center;padding:0 16px;color:#AEAEA7;font-weight:600;border-bottom:3px solid transparent}
+nav a.on{color:#fff;border-color:#fff}
+.proj{margin-left:auto;color:#AEAEA7;font-size:12px}.proj span{color:#fff;border:1px solid #3A3A3E;padding:5px 10px;border-radius:3px;margin-left:8px}
+.wrap{display:grid;grid-template-columns:1fr 470px;height:848px}
+.work{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.score{display:grid;grid-template-columns:1fr auto 1fr;height:52px;border-radius:4px;overflow:hidden}
+.score div{display:flex;align-items:center;gap:10px;padding:0 16px;color:#fff;font-weight:700}
+.score .b{background:var(--blue)}.score .r{background:var(--red);justify-content:flex-end}
+.score .big{font-size:26px}
+.score .t{background:var(--ink);justify-content:center;padding:0 22px;font-size:13px}
+.field{flex:1;background:var(--carpet);border-radius:4px;position:relative}
+.field svg{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:8px;align-items:center}
+.btn{white-space:nowrap;padding:8px 14px;border-radius:3px;border:1px solid var(--ink);background:var(--sheet);font-weight:700}
+.btn.p{background:var(--ink);color:#fff}
+.bar small{margin-left:auto;color:var(--muted);font-size:11px}
+aside{background:var(--sheet);border-left:2px solid var(--ink);display:flex;flex-direction:column}
+.slots{display:flex;gap:6px;padding:12px 16px}
+.chip{width:54px;height:32px;border-radius:7px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;opacity:.5}
+.chip.b{background:var(--blue)}.chip.r{background:var(--red)}.chip.on{opacity:1;outline:2px solid var(--ink);outline-offset:2px}
+.band{background:var(--blue);color:#fff;margin:0 10px;padding:12px 16px;border-radius:12px;display:flex;align-items:center;gap:16px}
+.band .id{font-size:60px;line-height:.85}
+.band p{font-weight:700;font-size:16px}.band small{display:block;font-weight:400;opacity:.85;font-size:11px;margin-top:2px}
+.band .tag{margin-left:auto;font-size:10px;border:1px solid rgba(255,255,255,.5);padding:3px 7px;border-radius:3px}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);margin:14px 16px 0;border-bottom:2px solid var(--ink)}
+.steps a{padding:8px 0 7px;font-weight:700;font-size:12px;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px}
+.steps a i{display:block;font-style:normal;font-weight:400;font-size:10px;margin-top:2px}
+.steps a.on{color:var(--ink);border-color:var(--ink)}
+.body{padding:14px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.part{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.part svg{width:48px;height:40px;flex:none}
+.part p{font-weight:700;font-size:15px}.part small{color:var(--muted);font-size:11px}
+.part .btn{margin-left:auto;font-size:12px;padding:6px 10px}
+table{width:100%;border-collapse:collapse}
+td{padding:10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.k{width:30%;font-weight:600;padding-top:12px}
+td.k small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.row{display:flex;align-items:center;gap:12px}
+.track{flex:1;height:4px;background:var(--line);position:relative;border-radius:2px}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:2px}
+.track b{position:absolute;top:-8px;width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid var(--ink)}
+.track u{position:absolute;top:-5px;width:2px;height:14px;background:var(--muted)}
+.val{min-width:104px;text-align:right;font-size:17px;font-weight:600}
+.val em{font-style:normal;font-size:11px;color:var(--muted);font-weight:400;margin-left:3px}
+.hl{background:linear-gradient(transparent 18%,var(--hl) 18%,var(--hl) 92%,transparent 92%);padding:0 2px}
+.out{font-size:11px;color:var(--muted);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.out s{text-decoration:none;color:var(--ink);font-weight:600}
+.box{border:1px solid var(--line);border-radius:3px;padding:6px 8px;font-size:15px;width:110px;display:flex;justify-content:space-between}
+.box em{font-style:normal;color:var(--muted);font-size:11px;align-self:center}
+.foot{margin-top:auto;padding:12px 16px;border-top:2px solid var(--ink);display:flex;gap:8px;align-items:center}
+.foot .note{font-size:11px;color:var(--muted);margin-right:auto}
+</style></head><body>
+<header><b>Fieldlab</b>
+<nav><a>Drive</a><a class="on">Build robot</a><a>Compare</a></nav>
+<div class="proj">Project<span class="m">rebuilt-fuel-study · draft12 ▾</span></div></header>
+<div class="wrap">
+<section class="work">
+ <div class="score"><div class="b">Blue <span class="big m">000</span></div><div class="t m">AUTO 0:20.00</div><div class="r"><span class="big m">000</span> Red</div></div>
+ <div class="field"><svg viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet">
+  <rect x="40" y="40" width="820" height="520" fill="none" stroke="#7A8078" stroke-width="2"/>
+  <rect x="250" y="180" width="60" height="240" fill="#4B504B"/><rect x="590" y="180" width="60" height="240" fill="#4B504B"/>
+  <polygon points="280,270 300,282 300,318 280,330 260,318 260,282" fill="#1F5FB5"/><polygon points="620,270 640,282 640,318 620,330 600,318 600,282" fill="#D2232A"/>
+  <rect x="400" y="220" width="100" height="160" rx="3" fill="#F5D63D" opacity=".85"/>
+  <path d="M214 312 C300 300 340 260 400 250" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 5" fill="none"/>
+  <rect x="170" y="200" width="44" height="44" rx="8" fill="#1F5FB5"/><rect x="170" y="290" width="44" height="44" rx="8" fill="#1F5FB5" stroke="#fff" stroke-width="3"/><rect x="170" y="380" width="44" height="44" rx="8" fill="#1F5FB5"/>
+  <rect x="686" y="200" width="44" height="44" rx="8" fill="#D2232A"/><rect x="686" y="290" width="44" height="44" rx="8" fill="#D2232A"/><rect x="686" y="380" width="44" height="44" rx="8" fill="#D2232A"/>
+  <g fill="#fff" font-family="Archivo" font-weight="900" font-size="18" text-anchor="middle" style="font-stretch:62%"><text x="192" y="228">B1</text><text x="192" y="318">B2</text><text x="192" y="408">B3</text><text x="708" y="228">R1</text><text x="708" y="318">R2</text><text x="708" y="408">R3</text></g>
+  <g fill="#9BA197" font-family="Martian Mono" font-size="10"><text x="44" y="578">0 ft</text><text x="830" y="578">54 ft</text></g>
+ </svg></div>
+ <div class="bar"><span class="btn p">Drive B2</span><span class="btn">Run match</span><span class="btn">Reset</span><small class="m">WASD move · J/L turn · SPACE shoot · SHIFT intake</small></div>
+</section>
+<aside>
+ <div class="slots"><span class="chip b n">B1</span><span class="chip b n on">B2</span><span class="chip b n">B3</span><span class="chip r n">R1</span><span class="chip r n">R2</span><span class="chip r n">R3</span></div>
+ <div class="band"><span class="id n">B2</span><p>Mid-field shooter<small class="m">SWERVE L3 · 125 LB · 27×27 IN</small></p><span class="tag m">2 CHANGES</span></div>
+ <div class="steps"><a>Drive<i class="m">Swerve L3</i></a><a>Intake<i class="m">Over bumper</i></a><a class="on">Shooter<i class="m">Dual wheel</i></a><a>Arm<i class="m">None</i></a><a>Endgame<i class="m">Deep cage</i></a></div>
+ <div class="body">
+  <div class="part"><svg viewBox="0 0 48 40"><circle cx="16" cy="22" r="10" fill="none" stroke="#17171A" stroke-width="2"/><circle cx="32" cy="22" r="10" fill="none" stroke="#17171A" stroke-width="2"/><path d="M4 36 L44 6" stroke="#D2232A" stroke-width="2"/><circle cx="24" cy="10" r="3" fill="#F5D63D" stroke="#17171A"/></svg>
+   <div><p>Dual-flywheel hooded shooter</p><small>Library · common since 2020 · aims itself · numbers are estimates</small></div><span class="btn">Swap part</span></div>
+  <table>
+   <tr><td class="k">Shot rate<small>how fast it fires</small></td><td><div class="row"><div class="track"><i style="width:56%"></i><u style="left:42%"></u><b style="left:54%"></b></div><span class="val m"><span class="hl">6.7</span><em>balls/s</em></span></div><p class="out m">was 5.0 · 1 ball per <s>0.15 s</s> · 8 in <s>1.2 s</s></p></td></tr>
+   <tr><td class="k">Exit speed<small>ball speed leaving</small></td><td><div class="row"><div class="track"><i style="width:62%"></i><b style="left:60%"></b></div><span class="val m">42<em>ft/s</em></span></div><p class="out m">reaches the hub from up to <s>18 ft</s></p></td></tr>
+   <tr><td class="k">Launch angle</td><td><div class="row"><span class="box m"><span class="hl">58</span><em>deg</em></span></div><p class="out m">was 50 · peak height <s>9.6 ft</s> at 18 ft</p></td></tr>
+   <tr><td class="k">Spread<small>shot-to-shot scatter</small></td><td><div class="row"><span class="box m">±1.5<em>deg</em></span></div><p class="out m">about <s>4 in</s> scatter at 18 ft</p></td></tr>
+  </table>
+ </div>
+ <div class="foot"><span class="note m">Applying restarts the match</span><span class="btn">Save as archetype</span><span class="btn p">Apply to B2</span></div>
+</aside></div>
+</body></html>

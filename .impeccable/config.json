@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "web/style.css"
+        ],
+        "createdAt": "2026-12-14T22:18:17.738Z",
+        "reason": "Tab underline indicators on buttons that set border-radius: 0; the radius comes from the global button rule the tabs override."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "web/builder.css"
+        ],
+        "createdAt": "2026-12-14T22:18:17.751Z",
+        "reason": "Tab underline indicators on buttons that set border-radius: 0; the radius comes from the global button rule the tabs override."
+      }
+    ]
+  }
+}

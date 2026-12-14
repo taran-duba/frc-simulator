@@ -5,10 +5,22 @@
   const report = (data) => invoke("walkthrough", data);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const one = (q) => document.querySelector(q);
+  // Choice cards carry a bold title plus a description; match either form.
   const button = (text) =>
     Array.from(document.querySelectorAll("button")).find(
-      (b) => b.textContent.trim() === text,
+      (b) =>
+        b.textContent.trim() === text ||
+        b.querySelector(":scope > b")?.textContent.trim() === text,
     );
+  const options = () => Array.from(document.querySelectorAll('[role="option"]'));
+  async function choose(trigger, pick) {
+    trigger.click();
+    await wait("menu", () => options().length);
+    const count = options().length;
+    options().find((o) => o.dataset.value === pick || o.textContent.trim() === pick).click();
+    await wait("menu closed", () => !document.querySelector('[role="listbox"]'));
+    return count;
+  }
   async function wait(name, fn, attempts = 100) {
     for (let i = 0; i < attempts; i++) {
       if (await fn()) return;
@@ -21,6 +33,32 @@
     button(text).click();
     await sleep(100);
   }
+  const jobOf = {
+    Home: "drive",
+    Simulator: "drive",
+    Results: "drive",
+    Robots: "build",
+    Autos: "build",
+    Test: "compare",
+    Overview: "project",
+    Season: "project",
+  };
+  const nav = (id) => one(`[data-testid="nav-${id}"]`);
+  async function open(page) {
+    if (!nav(page)) {
+      await wait(page, () => nav(jobOf[page]) && !nav(jobOf[page]).disabled);
+      nav(jobOf[page]).click();
+      await sleep(100);
+    }
+    if (jobOf[page] === "compare") return;
+    await wait(page, () => nav(page) && !nav(page).disabled);
+    nav(page).click();
+    await sleep(100);
+  }
+  const typeInto = (input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   async function apply(label) {
     const before = await invoke("info");
     const original = one("canvas");
@@ -42,22 +80,21 @@
     const initial = await invoke("info");
     if (initial.project.season.id === "reefscape-study") {
       check(initial.tags.tags.length === 22, "welded layout");
-      await click("Projects");
+      await open("Overview");
       await click("Refresh seasons");
-      await click("Simulate");
+      await open("Simulator");
       await click("Drive B1 now");
       await click("Pause");
       const select = Array.from(document.querySelectorAll("label"))
         .find((l) => l.textContent.trim().startsWith("Placement level"))
-        ?.querySelector("select");
-      check(select?.options.length === 5, "placement options");
-      select.selectedIndex = 3;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+        ?.querySelector('[role="combobox"]');
+      select.click();
+      await wait("placement menu", () => options().length);
+      check(options().length === 5, "placement options");
+      options()[3].click();
+      await wait("menu closed", () => !document.querySelector('[role="listbox"]'));
       await click("Step");
-      check(
-        select.selectedOptions[0].textContent.includes("L3"),
-        "level selection",
-      );
+      check(select.textContent.includes("L3"), "level selection");
       await report("sandbox, four levels and L3 selection");
       // Controls menu: press-to-assign, save, then restore the prior bindings exactly.
       const stored = localStorage.getItem("fieldlab.controls.v1");
@@ -85,10 +122,8 @@
       await click("3D");
       await overlay(true);
       const camera = one('[aria-label="3D camera"]');
-      check(camera.options.length === 19, "camera menu");
       for (const mode of ["follow0", "first5", "station3", "orbit"]) {
-        camera.value = mode;
-        camera.dispatchEvent(new Event("change", { bubbles: true }));
+        check((await choose(camera, mode)) === 19, "camera menu");
         await wait(mode, () => one("canvas")?.dataset.camera === mode);
         await report("camera " + mode);
       }
@@ -102,8 +137,8 @@
       await report("STEP toggle changed paused pixels");
       // Test-only: accept the restart prompt instead of opening a modal.
       window.confirm = () => true;
-      await click("Home");
-      await click("Run a match");
+      await open("Home");
+      await click("Run a full match");
       const summary = () =>
         Array.from(document.querySelectorAll("summary")).find(
           (s) => s.textContent.trim() === "Dislodged piece",
@@ -150,7 +185,7 @@
     check(initial.tags.tags.length === 32, "tag count");
     await click("Learn the simulator");
     await wait("lesson", () => one('[data-testid="lesson"]'));
-    await click("Test a robot");
+    await open("Test");
     await wait("comparison", () => one('[aria-label="Variant value"]:enabled'));
     const variant = one('[aria-label="Variant value"]');
     Object.getOwnPropertyDescriptor(
@@ -167,10 +202,10 @@
         JSON.stringify((await invoke("info")).project),
       "restore",
     );
-    await click("Test a robot");
+    await open("Test");
     await wait("reopen comparison", () => one('[data-testid="comparison"]'));
     await report("range lesson, two runs saved and reopened, restored project");
-    await click("Seasons");
+    await open("Season");
     check(
       document.querySelectorAll("aside article").length ===
         initial.validation.coverage.length,
@@ -199,28 +234,35 @@
       one(".alert")?.textContent.includes("report exported"),
     );
     await report("coverage " + initial.validation.coverage.length);
-    await click("Robots");
+    await open("Robots");
+    // Metric keeps the typed kilograms exact for the mass assertions.
+    await click("m · cm · kg");
     let configured;
     const slots = initial.project.season.robots.length;
     check(slots === 6, "six slots");
     for (let i = slots - 1; i >= 0; --i) {
-      const select = one("aside select");
-      select.value = String(i);
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-      await wait(
-        "selected robot",
-        () => one("aside select").value === String(i),
-      );
+      const id = initial.project.season.robots[i].id;
+      const chip = () => one(`[aria-label="Robot ${id}"]`);
+      await wait("robot chip", () => chip() && !chip().disabled);
+      chip().click();
+      await wait("selected robot", () => chip().getAttribute("aria-pressed") === "true");
       await sleep(80);
-      one("input[name=mass]").value = String(53 + i);
-      configured = await apply("Apply changes and restart");
+      // Apply is disabled when nothing changed, so skip robots already at the target.
+      if ((await invoke("info")).project.season.robots[i].profile.mass === 53 + i) {
+        configured = await invoke("info");
+        continue;
+      }
+      typeInto(one("input[name=mass]"), String(53 + i));
+      configured = await apply("Apply to " + id);
       check(
         configured.project.season.robots[i].profile.mass === 53 + i,
         "mass edit " + i,
       );
     }
+    // Units persist in the app's WebKit storage, which a temporary HOME does not isolate.
+    await click("ft · in · lb");
     await report("all six profiles configured");
-    await click("Autos");
+    await open("Autos");
     const s = configured.project.season;
     const [x, y] = s.robots[0].start;
     const canvas = one("canvas");
@@ -238,10 +280,8 @@
       new PointerEvent("pointerdown", { ...point, buttons: 1 }),
     );
     canvas.dispatchEvent(new PointerEvent("pointerup", point));
-    await wait("point", () => one("aside article select"));
-    const action = one("aside article select");
-    action.value = "Fire";
-    action.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait("point", () => one('aside article [role="combobox"]'));
+    await choose(one('aside article [role="combobox"]'), "Fire");
     const changed = await apply("Apply route & reset");
     const route = changed.project.season.robots[0].route;
     check(
@@ -261,7 +301,7 @@
       await wait("message cleared", () => !one(".alert"));
     }
     await saveFile("Export…");
-    await click("Projects");
+    await open("Overview");
     await saveFile("Save a copy…");
     await saveFile("Export portable folder…");
     for (const label of ["Open project file…", "Open project folder…"]) {
@@ -274,7 +314,7 @@
       await report(label + " matched all settings");
     }
     await apply(initial.project.package);
-    await click("Autos");
+    await open("Autos");
     const restored = await apply("Import & reset…");
     check(
       JSON.stringify(restored.project.season.robots[0].route) ===
@@ -282,17 +322,16 @@
       "route import",
     );
     await report("route file restored");
-    await click("Projects");
+    await open("Overview");
     await apply("Open project file…");
     await click("Save project");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));
-    const speed = Array.from(document.querySelectorAll("select")).find((el) =>
-      Array.from(el.options).some((o) => o.text === "2×"),
+    const speed = Array.from(document.querySelectorAll('[role="combobox"]')).find(
+      (el) => el.textContent.trim() === "1×",
     );
-    speed.value = "2";
-    speed.dispatchEvent(new Event("change", { bubbles: true }));
-    await wait("speed", () => speed.value === "2");
+    await choose(speed, "2×");
+    await wait("speed", () => speed.textContent.trim() === "2×");
     await click("Run bots");
     let milestone = 0;
     await wait(
@@ -300,14 +339,14 @@
       async () => {
         const tick = Number(document.body.innerText.match(/Tick (\d+)/)?.[1]);
         if (tick >= milestone) {
-          await report("match tick " + tick + " speed " + speed.value);
+          await report("match tick " + tick + " speed " + speed.textContent.trim());
           milestone += 2000;
         }
-        return one(".score").textContent.includes("FINAL");
+        return one(".scoreboard").textContent.includes("FINAL");
       },
       3000,
     );
-    await click("Results");
+    await open("Results");
     await wait("final results", () =>
       one("aside h3")?.textContent.includes("Final results"),
     );
@@ -316,7 +355,7 @@
       one(".alert")?.textContent.includes("Results exported"),
     );
     await report("results written");
-    await click("Projects");
+    await open("Overview");
     one('aside input[name="name"]').value = "walkthrough";
     await click("Save current setup");
     await wait("named project", () => button("Replace"));
@@ -375,18 +414,16 @@
     await click("3D");
     await wait("camera", () => one('[aria-label="3D camera"]'));
     const camera = one('[aria-label="3D camera"]');
-    check(camera.options.length === 19, "camera menu");
     await wait("3D draw", () => one("canvas")?.dataset.rendered === "true");
     for (const choice of ["follow1", "first3", "station5", "orbit"]) {
-      camera.value = choice;
-      camera.dispatchEvent(new Event("change", { bubbles: true }));
+      check((await choose(camera, choice)) === 19, "camera menu");
       await wait(choice, () => one("canvas")?.dataset.camera === choice);
       await report("camera " + choice);
     }
     await click("2D");
     await click("Pause");
     await apply("Reset");
-    await wait("reset", () => document.body.innerText.includes("Tick 0 "));
+    await wait("reset", () => document.body.innerText.includes("tick 0 "));
     await report("PASS");
   } catch (e) {
     await report("FAIL " + String(e));

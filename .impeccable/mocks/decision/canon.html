@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0F1115;--panel:#1A1D24;--line:#2A2E37;--text:#E6E8EC;--muted:#8A909C;--acc:#3B82F6;--blue:#4C8DF6;--red:#EF5350}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.45 Inter,sans-serif;display:grid;grid-template-columns:220px 1fr 400px}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+nav b{font-size:17px;padding:0 10px 18px}
+nav a{padding:9px 10px;border-radius:8px;color:var(--muted);font-weight:500}
+nav a.on{background:#252A33;color:var(--text)}
+nav .proj{margin-top:auto;padding:10px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:13px}
+main{padding:20px;display:flex;flex-direction:column;gap:14px}
+.score{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 18px}
+.score b{font-size:24px}
+.field{flex:1;background:#151820;border:1px solid var(--line);border-radius:10px;position:relative}
+.field svg{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:8px}
+.btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-weight:500}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:16px}
+h2{font-size:16px}
+.tabs{display:flex;gap:4px;background:#12141A;padding:4px;border-radius:8px}
+.tabs a{flex:1;text-align:center;padding:6px;border-radius:6px;color:var(--muted);font-size:12px}.tabs a.on{background:#252A33;color:var(--text)}
+.ctl label{display:flex;justify-content:space-between;color:var(--muted);margin-bottom:8px}
+.ctl label span{color:var(--text);font-weight:600}
+.track{height:4px;background:var(--line);border-radius:2px;position:relative}.track i{position:absolute;inset:0 44% 0 0;background:var(--acc);border-radius:2px}
+.track b{position:absolute;left:54%;top:-6px;width:16px;height:16px;border-radius:50%;background:#fff}
+select,.inp{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#12141A;color:var(--text)}
+.foot{margin-top:auto;display:flex;gap:8px}.foot .btn{flex:1;text-align:center}
+</style></head><body>
+<nav><b>Fieldlab</b><a>Drive</a><a class="on">Build robot</a><a>Compare</a><span class="proj">rebuilt-fuel-study ▾</span></nav>
+<main>
+ <div class="score"><b style="color:var(--blue)">Blue 0</b><span>Auto · 0:20</span><b style="color:var(--red)">0 Red</b></div>
+ <div class="field"><svg viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet">
+  <rect x="40" y="40" width="820" height="520" fill="none" stroke="#2A2E37" stroke-width="2"/>
+  <rect x="250" y="180" width="60" height="240" fill="#232733"/><rect x="590" y="180" width="60" height="240" fill="#232733"/>
+  <rect x="400" y="220" width="100" height="160" rx="6" fill="#D9A520" opacity=".7"/>
+  <g fill="#4C8DF6"><rect x="170" y="200" width="40" height="40" rx="6"/><rect x="170" y="290" width="40" height="40" rx="6"/><rect x="170" y="380" width="40" height="40" rx="6"/></g>
+  <g fill="#EF5350"><rect x="690" y="200" width="40" height="40" rx="6"/><rect x="690" y="290" width="40" height="40" rx="6"/><rect x="690" y="380" width="40" height="40" rx="6"/></g>
+ </svg></div>
+ <div class="bar"><span class="btn p">Drive</span><span class="btn">Run match</span><span class="btn">Reset</span></div>
+</main>
+<aside>
+ <h2>Robot B2</h2>
+ <select><option>Blue 2 · Mid-field shooter</option></select>
+ <div class="tabs"><a>Drive</a><a>Intake</a><a class="on">Shooter</a><a>Arm</a><a>Climb</a></div>
+ <select><option>Dual-flywheel hooded shooter</option></select>
+ <div class="ctl"><label>Shot rate <span>6.7 balls/s</span></label><div class="track"><i></i><b></b></div></div>
+ <div class="ctl"><label>Exit speed <span>42 ft/s</span></label><div class="track"><i></i><b></b></div></div>
+ <div class="ctl"><label>Launch angle</label><div class="inp">58°</div></div>
+ <div class="foot"><span class="btn">Save archetype</span><span class="btn p">Apply</span></div>
+</aside>
+</body></html>
