@@ -180,6 +180,9 @@ impl Game {
                 continue;
             }
             let delta = flat((*p).into()) - pos;
+            if self.drivers[i].grid.barred_at(pos + delta) {
+                continue;
+            }
             let dist = delta.norm_squared();
             if dist >= cost {
                 continue;

@@ -71,6 +71,33 @@
       ],
       "type": "object"
     },
+    "Avoid": {
+      "additionalProperties": false,
+      "properties": {
+        "phases": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rule",
+        "side"
+      ],
+      "type": "object"
+    },
     "Block": {
       "additionalProperties": false,
       "properties": {
@@ -1895,6 +1922,15 @@
         "$ref": "#/$defs/Block"
       },
       "type": "array"
+    },
+    "bot_avoid": {
+      "items": {
+        "$ref": "#/$defs/Avoid"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "cad_offset": {
       "items": {

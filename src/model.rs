@@ -242,7 +242,13 @@ record!(Piece {
     bounce: f32,
     spawns: Vec<V>
 });
+record!(Avoid {
+    rule: String,
+    side: usize,
+    #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
+});
 record!(Season {
+    #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,

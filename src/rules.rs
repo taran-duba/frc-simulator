@@ -109,6 +109,13 @@ pub struct Context<'a> {
     pub opponent: i32,
     pub state: &'a State,
 }
+impl Rule {
+    pub fn zones(&self) -> Vec<(V, V)> {
+        let mut out = vec![];
+        self.when.zones(&mut out);
+        out
+    }
+}
 impl Condition {
     fn validate(&self, s: &Season, depth: usize, left: &mut usize, on: Trigger) -> Result<()> {
         ensure!(depth <= 8 && *left > 0, "E_LIMIT predicate");
@@ -210,6 +217,14 @@ impl Condition {
             _ => {}
         }
         Ok(())
+    }
+    // Boxes the condition can only match from inside. Negated boxes are skipped.
+    pub fn zones(&self, out: &mut Vec<(V, V)>) {
+        match self {
+            Self::Inside { min, max } | Self::Overlaps { min, max } => out.push((*min, *max)),
+            Self::All(cs) | Self::Any(cs) => cs.iter().for_each(|c| c.zones(out)),
+            _ => {}
+        }
     }
     pub fn test(&self, c: &Context) -> bool {
         self.evaluate(c) == Some(true)
@@ -344,6 +359,21 @@ pub fn validate(s: &Season) -> Result<()> {
                 }
             }
         }
+    }
+    let avoid = s.bot_avoid.as_deref().unwrap_or_default();
+    ensure!(avoid.len() <= 32, "E_LIMIT /bot_avoid");
+    for (i, a) in avoid.iter().enumerate() {
+        let rule = rules.iter().find(|r| r.id == a.rule);
+        ensure!(
+            a.side < 2
+                && rule.is_some_and(|r| r.on == Trigger::RobotEnter
+                    && r.effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::Penalty(_) | Effect::OpponentAward(_)))
+                    && !r.zones().is_empty())
+                && a.phases.iter().flatten().all(|id| s.phases.iter().any(|p| p.id == *id)),
+            "E_AVOID /bot_avoid/{i} needs side 0 or 1, a RobotEnter penalty rule with a zone, and known phases"
+        );
     }
     Ok(())
 }

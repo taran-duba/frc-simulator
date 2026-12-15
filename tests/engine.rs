@@ -1571,3 +1571,156 @@ fn route_diagnostics_name_the_waypoint_and_cause() {
     s.robots[0].route[1] = ok;
     s.validate().unwrap();
 }
+
+// Bot avoidance: a declared penalty zone is closed to bot navigation only.
+fn zone_season(zone: [f32; 4], avoid: serde_json::Value) -> Season {
+    let mut s = range();
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    s.piece.spawns = vec![[8., 2.5, 0.091]];
+    let [x0, y0, x1, y1] = zone;
+    s.rules = Some(
+        serde_json::from_value(serde_json::json!([
+            {"id":"foul","on":"RobotEnter","source":"Exercise 1","when":{"All":[{"Side":0},
+                {"Overlaps":{"min":[x0,y0,0],"max":[x1,y1,3]}}]},"effects":[{"OpponentAward":5}]}
+        ]))
+        .unwrap(),
+    );
+    s.bot_avoid = serde_json::from_value(avoid).unwrap();
+    s
+}
+fn declare(side: usize) -> serde_json::Value {
+    serde_json::json!([{"rule":"foul","side":side}])
+}
+fn fouls(g: &Game) -> usize {
+    g.ledger
+        .iter()
+        .filter(|e| e.kind.starts_with("Rule foul"))
+        .count()
+}
+// Runs the bot and returns (ticks with the chassis center inside the box, foul count).
+fn trespass(mut g: Game, zone: [f32; 4], ticks: usize) -> (usize, usize, Game) {
+    let mut inside = 0;
+    for _ in 0..ticks {
+        g.step(Input::default());
+        let [x, y, _] = g.snapshot().robots[0].pose.pos;
+        inside += ((zone[0]..=zone[2]).contains(&x) && (zone[1]..=zone[3]).contains(&y)) as usize;
+    }
+    let n = fouls(&g);
+    (inside, n, g)
+}
+const MID: [f32; 4] = [4., 1.5, 5., 3.5];
+#[test]
+fn bot_routes_around_a_barred_zone_and_still_scores() {
+    let open = zone_season(MID, serde_json::json!(null));
+    let (inside, n, _) = trespass(Game::new(open, 42, None).unwrap(), MID, 1000);
+    assert!(inside > 0 && n > 0, "control run must trespass");
+    let (inside, n, g) = trespass(
+        Game::new(zone_season(MID, declare(0)), 42, None).unwrap(),
+        MID,
+        1000,
+    );
+    assert_eq!((inside, n), (0, 0));
+    assert!(g.snapshot().score[0] > 0);
+}
+#[test]
+fn zone_is_free_for_the_permitted_alliance_or_phase() {
+    let (inside, n, _) = trespass(
+        Game::new(zone_season(MID, declare(1)), 42, None).unwrap(),
+        MID,
+        1000,
+    );
+    assert!(inside > 0 && n > 0);
+    let mut s = zone_season(
+        MID,
+        serde_json::json!([{"rule":"foul","side":0,"phases":["later"]}]),
+    );
+    s.phases.push(phase("later", 10, Active::Both));
+    let (inside, n, _) = trespass(Game::new(s, 42, None).unwrap(), MID, 1000);
+    assert!(inside > 0 && n > 0);
+}
+#[test]
+fn sealed_or_enclosed_goals_are_held_or_retargeted() {
+    let wall = [1.7, 0., 2.1, 5.];
+    let mut s = zone_season(wall, declare(0));
+    s.piece.spawns = vec![[2.9, 2.5, 0.091], [0.5, 0.5, 0.091]];
+    let (inside, n, g) = trespass(Game::new(s, 42, None).unwrap(), wall, 1000);
+    assert_eq!((inside, n), (0, 0));
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind == "Pickup" && e.piece == Some(1)));
+    // Only a sealed-off piece and one inside the zone: hold, finish, never trespass.
+    for spawn in [[2.9, 2.5, 0.091], [1.9, 2.5, 0.091]] {
+        let mut s = zone_season(wall, declare(0));
+        s.piece.spawns = vec![spawn];
+        let (inside, n, g) = trespass(Game::new(s, 42, None).unwrap(), wall, 1001);
+        assert_eq!((inside, n), (0, 0));
+        assert!(g.done());
+    }
+}
+#[test]
+fn bot_inside_a_barred_zone_leaves_it() {
+    let mut s = zone_season(MID, declare(0));
+    s.robots[0].start = [4.5, 2.5, 0.];
+    let mut g = Game::new(s, 42, None).unwrap();
+    let mut left = None;
+    for t in 0..1000 {
+        g.step(Input::default());
+        let [x, y, _] = g.snapshot().robots[0].pose.pos;
+        let inside = (MID[0]..=MID[2]).contains(&x) && (MID[1]..=MID[3]).contains(&y);
+        match left {
+            None if !inside => left = Some(t),
+            Some(_) => assert!(!inside, "re-entered at {t}"),
+            _ => {}
+        }
+    }
+    assert!(left.is_some_and(|t| t < 300));
+}
+#[test]
+fn humans_and_authored_routes_still_take_the_penalty() {
+    let mut g = Game::new(zone_season(MID, declare(0)), 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        400,
+        Input {
+            x: 1.,
+            ..Default::default()
+        },
+    );
+    assert_eq!(fouls(&g), 1);
+    let mut s = zone_season(MID, declare(0));
+    s.robots[0].bot = None;
+    s.phases[0].control = Control::Auto;
+    s.robots[0].route = vec![Waypoint {
+        x: 8.,
+        y: 2.5,
+        heading: 0.,
+        speed: 3.,
+        wait: 0,
+        action: Action::Idle,
+    }];
+    let mut g = Game::new(s, 42, None).unwrap();
+    run(&mut g, 400, Input::default());
+    assert_eq!(fouls(&g), 1);
+}
+#[test]
+fn avoidance_declarations_are_validated() {
+    for bad in [
+        serde_json::json!([{"rule":"nope","side":0}]),
+        serde_json::json!([{"rule":"foul","side":2}]),
+        serde_json::json!([{"rule":"foul","side":0,"phases":["missing"]}]),
+        serde_json::json!([{"rule":"foul","side":0,"extra":1}]),
+    ] {
+        let mut s = zone_season(MID, serde_json::json!(null));
+        match serde_json::from_value::<Option<Vec<Avoid>>>(bad) {
+            Ok(a) => s.bot_avoid = a,
+            Err(_) => continue,
+        }
+        assert!(s.validate().is_err());
+    }
+    let mut s = zone_season(MID, declare(0));
+    assert!(s.validate().is_ok());
+    // A rule that is not an entry penalty is not a region to avoid.
+    s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::Pickup;
+    assert!(s.validate().is_err());
+}

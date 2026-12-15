@@ -243,7 +243,7 @@ impl Game {
                 progress: 0,
                 best: f32::INFINITY,
                 acted: false,
-                grid: navigation::Grid::new(&season, &r.profile),
+                grid: navigation::Grid::new(&season, r),
                 inventory,
                 pickup: 0,
                 fire: 0,
@@ -849,6 +849,7 @@ impl Game {
         let landing = self.shuttle(i);
         let d = &mut self.drivers[i];
         d.memory.approach = None;
+        d.grid.set_phase(self.phase);
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
@@ -1141,9 +1142,16 @@ impl Game {
             } else {
                 -1.
             };
+            let back = vector![
+                -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
+                -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
+                0.
+            ];
+            // Backing out is a controller move too: do not wiggle into a barred zone.
+            let blocked = d.grid.crosses_bar(pos, back);
             return Input {
-                x: -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
-                y: -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
+                x: if blocked { 0. } else { back.x },
+                y: if blocked { 0. } else { back.y },
                 turn: sign * 0.4,
                 ..Default::default()
             };

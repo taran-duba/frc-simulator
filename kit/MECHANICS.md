@@ -33,6 +33,8 @@ Climb stations may define assessment with a phase ID, minimum bottom clearance i
 
 Optional robot.bot has role Scorer, Hybrid or Defender, speed_scale 0.1–1, reaction_ticks 1–50 and steering_noise 0–0.25. Speed scales normalized drive commands. Noise perturbs turn input deterministically. Hybrid switches to defense during inactive Drive windows. Eligible climbs and placements take priority. Teammates yield shared climb approaches to the highest point capability, with slot order breaking ties. Basic collection remains available by omitting bot. None of these settings grant scores, move a chassis directly or override a human or authored route.
 
+Optional top-level bot_avoid asks bots to stay out of a penalty region. Each entry names a rule (rule), the alliance whose bots avoid it (side, 0 or 1) and optionally the phase IDs where it applies (phases, default all). The rule must be a RobotEnter rule with a Penalty or OpponentAward effect. The region is every non-negated Overlaps or Inside box in its condition, so author the penalty rule with positive boxes. Validation rejects unknown rules, phases and sides. This changes only bot navigation: boxes grow by the robot margin and are closed to path search and line-of-sight checks, a bot already inside leaves by the shortest way, and the cached waypoint is dropped when a phase change alters the closed cells. Collection skips pieces inside the region. If a goal is unreachable the bot goes to the nearest legal point and holds, and existing stuck recovery retargets. Humans, authored routes and physics are untouched and still receive the modeled penalty. Without bot_avoid, behavior is unchanged. Hard exclusion only.
+
 
 ### Piece types
 

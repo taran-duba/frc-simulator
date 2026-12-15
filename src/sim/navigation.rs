@@ -1,20 +1,36 @@
 //! Static clearance grid. Only controllers consult this map. Rapier resolves contacts.
 use super::*;
 const CELL: f32 = 0.24;
+#[derive(Clone, Copy)]
+enum Route {
+    Direct,
+    Via(Vector<f32>),
+    Blocked,
+}
 pub(super) struct Grid {
     width: usize,
     open: Vec<bool>,
-    next: Option<Vector<f32>>,
+    // Cells a bot must not enter: (cell mask, phase indices; empty means every phase).
+    zones: Vec<(Vec<bool>, Vec<usize>)>,
+    barred: Vec<bool>,
+    bars: bool,
+    phase: usize,
+    next: Route,
     until: u32,
 }
 impl Grid {
-    pub fn new(s: &Season, p: &Profile) -> Self {
+    pub fn new(s: &Season, r: &Robot) -> Self {
+        let p = &r.profile;
         let [l, w] = s.field;
         let width = (l / CELL).ceil() as usize;
         let mut grid = Self {
             width,
             open: vec![true; width * (w / CELL).ceil() as usize],
-            next: None,
+            zones: vec![],
+            barred: vec![false; width * (w / CELL).ceil() as usize],
+            bars: false,
+            phase: usize::MAX,
+            next: Route::Direct,
             until: 0,
         };
         let margin = p.size[0].max(p.size[1]) * 0.55;
@@ -40,7 +56,70 @@ impl Grid {
                         && (dy * cy - dx * sy).abs() < breadth / 2. + margin
                 })
         }
+        // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
+        let avoid = s.bot_avoid.iter().flatten().filter(|a| a.side == r.side);
+        for a in avoid.filter(|_| r.bot.is_some()) {
+            let boxes = s
+                .rules
+                .iter()
+                .flatten()
+                .find(|rule| rule.id == a.rule)
+                .map(|rule| rule.zones())
+                .unwrap_or_default();
+            let mask = (0..grid.open.len())
+                .map(|i| {
+                    let v = grid.point(i);
+                    boxes.iter().any(|(lo, hi)| {
+                        v.x >= lo[0] - margin
+                            && v.x <= hi[0] + margin
+                            && v.y >= lo[1] - margin
+                            && v.y <= hi[1] + margin
+                            && lo[2] < p.size[2]
+                    })
+                })
+                .collect();
+            let phases = a.phases.iter().flatten();
+            let phases = phases
+                .filter_map(|id| s.phases.iter().position(|ph| ph.id == *id))
+                .collect();
+            grid.zones.push((mask, phases));
+        }
         grid
+    }
+    // Recompute the barred cells when the phase changes. A changed mask drops the cached waypoint.
+    pub fn set_phase(&mut self, phase: usize) {
+        if phase == self.phase {
+            return;
+        }
+        self.phase = phase;
+        let mut barred = vec![false; self.open.len()];
+        for (mask, phases) in &self.zones {
+            if phases.is_empty() || phases.contains(&phase) {
+                barred.iter_mut().zip(mask).for_each(|(b, m)| *b |= *m)
+            }
+        }
+        if barred != self.barred {
+            self.bars = barred.contains(&true);
+            self.barred = barred;
+            self.next = Route::Direct;
+            self.until = 0;
+        }
+    }
+    pub fn barred_at(&self, p: Vector<f32>) -> bool {
+        self.barred[self.index(p)]
+    }
+    // Would moving about a metre along dir enter a barred cell from outside one?
+    pub fn crosses_bar(&self, pos: Vector<f32>, dir: Vector<f32>) -> bool {
+        !self.barred_at(pos)
+            && self.line_barred(pos, pos + dir.try_normalize(1e-6).unwrap_or_default())
+    }
+    fn walk(&self, i: usize) -> bool {
+        self.open[i] && !self.barred[i]
+    }
+    fn line_barred(&self, a: Vector<f32>, b: Vector<f32>) -> bool {
+        let steps = ((a - b).norm() * 2. / CELL).ceil().max(1.) as usize;
+        self.bars
+            && (0..=steps).any(|i| self.barred[self.index(a + (b - a) * (i as f32 / steps as f32))])
     }
     fn point(&self, i: usize) -> Vector<f32> {
         vector![
@@ -67,7 +146,7 @@ impl Grid {
             let h = heading + if n % 2 == 0 { -offset } else { offset };
             let v = target - vector![h.cos(), h.sin(), 0.] * range;
             let index = self.index(v);
-            if self.open[index] && (self.point(index) - v).norm() < CELL {
+            if self.walk(index) && (self.point(index) - v).norm() < CELL {
                 if skipped == retries % 5 {
                     return Some(v);
                 }
@@ -78,11 +157,52 @@ impl Grid {
     }
     fn clear(&self, a: Vector<f32>, b: Vector<f32>) -> bool {
         let steps = ((a - b).norm() * 2. / CELL).ceil() as usize;
-        (1..=steps).all(|i| self.open[self.index(a + (b - a) * (i as f32 / steps as f32))])
+        (1..=steps).all(|i| self.walk(self.index(a + (b - a) * (i as f32 / steps as f32))))
     }
-    fn plan(&self, start: Vector<f32>, end: Vector<f32>) -> Option<Vector<f32>> {
+    // A robot already inside a barred zone leaves by the shortest way out.
+    fn exit(&self, start: Vector<f32>) -> Route {
+        let src = self.index(start);
+        let mut parent = vec![usize::MAX; self.open.len()];
+        let mut queue = VecDeque::from([src]);
+        parent[src] = src;
+        while let Some(i) = queue.pop_front() {
+            if !self.barred[i] {
+                let mut best = i;
+                let open_line = |b: Vector<f32>| {
+                    let steps = ((start - b).norm() * 2. / CELL).ceil() as usize;
+                    (1..=steps).all(|k| {
+                        self.open[self.index(start + (b - start) * (k as f32 / steps as f32))]
+                    })
+                };
+                while best != src && parent[best] != src && !open_line(self.point(best)) {
+                    best = parent[best]
+                }
+                return Route::Via(self.point(best));
+            }
+            for j in [
+                i.wrapping_sub(1),
+                i + 1,
+                i.wrapping_sub(self.width),
+                i + self.width,
+            ] {
+                if j < parent.len()
+                    && self.open[j]
+                    && parent[j] == usize::MAX
+                    && ((i % self.width).abs_diff(j % self.width) <= 1)
+                {
+                    parent[j] = i;
+                    queue.push_back(j)
+                }
+            }
+        }
+        Route::Blocked
+    }
+    fn plan(&self, start: Vector<f32>, end: Vector<f32>) -> Route {
+        if self.bars && self.barred[self.index(start)] {
+            return self.exit(start);
+        }
         if self.clear(start, end) {
-            return None;
+            return Route::Direct;
         }
         let src = self.index(start);
         let mut parent = vec![usize::MAX; self.open.len()];
@@ -104,7 +224,7 @@ impl Grid {
                 i + self.width,
             ] {
                 if j < parent.len()
-                    && self.open[j]
+                    && self.walk(j)
                     && parent[j] == usize::MAX
                     && ((i % self.width).abs_diff(j % self.width) <= 1)
                 {
@@ -116,16 +236,92 @@ impl Grid {
         while best != src && parent[best] != src && !self.clear(start, self.point(best)) {
             best = parent[best]
         }
-        (best != src).then(|| self.point(best))
+        if best != src {
+            Route::Via(self.point(best))
+        } else {
+            Route::Blocked
+        }
     }
+    // shortcut: hard exclusion only, no soft cost; add weighted search if seasons need discouraged-but-legal zones
     pub fn steer(&mut self, tick: u32, pos: Vector<f32>, delta: Vector<f32>) -> Vector<f32> {
-        if tick >= self.until {
-            self.next = self.plan(pos, pos + delta);
+        let end = pos + delta;
+        if tick >= self.until || (matches!(self.next, Route::Direct) && self.line_barred(pos, end))
+        {
+            self.next = self.plan(pos, end);
             self.until = tick + 22;
         }
-        if delta.norm() < 0.85 {
+        if delta.norm() < 0.85 && !self.line_barred(pos, end) {
             return delta;
         }
-        self.next.map_or(delta, |v| v - pos)
+        match self.next {
+            Route::Via(v) => v - pos,
+            Route::Blocked if self.bars => Vector::zeros(),
+            _ => delta,
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Small robot so the exclusion band is thin: a 0.02 m zone bars x in about 1.84..2.19.
+    fn grid(phases: serde_json::Value) -> Grid {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        s.robots[0].profile.size = [0.3, 0.3, 0.45];
+        s.robots[0].bot = Some(Bot {
+            role: Role::Scorer,
+            speed_scale: 1.,
+            reaction_ticks: 7,
+            steering_noise: 0.,
+        });
+        s.phases.push(Phase {
+            assess_at_rest: None,
+            id: "b".into(),
+            ticks: 10,
+            control: Control::Drive,
+            active: Active::Both,
+            count_entries: false,
+        });
+        s.rules = Some(
+            serde_json::from_value(
+                serde_json::json!([{"id":"foul","on":"RobotEnter","source":"Exercise 1",
+            "when":{"Overlaps":{"min":[2,0,0],"max":[2.02,5,3]}},"effects":[{"Penalty":5}]}]),
+            )
+            .unwrap(),
+        );
+        s.bot_avoid =
+            serde_json::from_value(serde_json::json!([{"rule":"foul","side":0,"phases":phases}]))
+                .unwrap();
+        Grid::new(&s, &s.robots[0])
+    }
+    #[test]
+    fn short_range_target_across_a_barred_boundary_gets_no_shortcut() {
+        let mut g = grid(serde_json::json!(["practice"]));
+        g.set_phase(0);
+        let delta = vector![0.7, 0., 0.];
+        let out = g.steer(0, vector![1.7, 2.5, 0.], delta);
+        assert_ne!(out, delta);
+        assert!(out.norm() < 1e-6, "sealed wall: hold, got {out:?}");
+    }
+    #[test]
+    fn phase_change_drops_the_cached_waypoint() {
+        let mut g = grid(serde_json::json!(["b"]));
+        let (pos, delta) = (vector![1.0, 2.5, 0.], vector![3., 0., 0.]);
+        g.set_phase(0);
+        assert_eq!(g.steer(0, pos, delta), delta);
+        assert_eq!(g.steer(5, pos, delta), delta);
+        g.set_phase(1);
+        let out = g.steer(6, pos, delta);
+        assert_ne!(out, delta, "cache must not survive the phase change");
+        assert!(!g.barred_at(pos + out));
+        g.set_phase(0);
+        assert_eq!(g.steer(7, pos, delta), delta);
+    }
+    #[test]
+    fn robot_inside_a_barred_cell_heads_out() {
+        let mut g = grid(serde_json::json!(["practice"]));
+        g.set_phase(0);
+        let out = g.steer(0, vector![1.95, 2.5, 0.], vector![3., 0., 0.]);
+        assert!(out.norm() > 0.05 && out.x.abs() > 0.05);
+        assert!(!g.barred_at(vector![1.95, 2.5, 0.] + out));
     }
 }
