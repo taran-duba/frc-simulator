@@ -177,13 +177,29 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     eprintln!("Converting {source}");
     let exe = std::env::current_exe()?;
     let bin = exe.parent().context("missing executable directory")?;
-    let mut command = if matches!(
+    let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
+    // Windows NSIS installs resources beside the executable.
+    let bundled = if matches!(
         bin.file_name().and_then(|s| s.to_str()),
         Some("MacOS" | "Resources")
     ) {
-        Command::new(bin.with_file_name("Resources").join("field-converter"))
+        Some(bin.with_file_name("Resources").join(&name))
     } else {
-        let mut dev = Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/work/venv/bin/python"));
+        Some(bin.join(&name)).filter(|p| p.is_file())
+    };
+    let mut command = if let Some(path) = bundled {
+        Command::new(path)
+    } else {
+        let python = if cfg!(windows) {
+            "Scripts/python.exe"
+        } else {
+            "bin/python"
+        };
+        let mut dev = Command::new(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("work/venv")
+                .join(python),
+        );
         dev.arg("-I")
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/convert.py"));
         dev
@@ -368,8 +384,10 @@ pub fn import(def: &Path, tags: &Path, cad: &Path, out: &Path) -> Result<()> {
     commit(tmp, out)
 }
 pub fn home() -> Result<PathBuf> {
-    let root =
-        PathBuf::from(std::env::var_os("HOME").context("HOME unavailable")?).join(".fieldlab-frc");
+    let user = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .context("HOME unavailable")?;
+    let root = PathBuf::from(user).join(".fieldlab-frc");
     fs::create_dir_all(&root)?;
     dir(&root)?;
     Ok(root)

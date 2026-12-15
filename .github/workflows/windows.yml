@@ -1,0 +1,83 @@
+name: windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm run build
+      - run: npx vitest run web
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
+      # No reference/reefscape features: those need official assets that are not in git.
+      - run: cargo test --release --locked --workspace
+      - name: CLI smoke on the bundled synthetic season (asset-free part of tests/cli.sh)
+        run: |
+          $cli = "target/release/frc-sim.exe"
+          $schema = (& $cli schema) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "schema" }
+          $kit = (Get-Content -Raw kit/season.schema.json) -replace "`r`n", "`n"
+          if ($schema.TrimEnd() -ne $kit.TrimEnd()) { throw "schema differs from kit/season.schema.json" }
+          & $cli validate-season --definition seasons/range.json
+          if ($LASTEXITCODE -ne 0) { throw "validate-season" }
+          & $cli smoke --definition seasons/range.json --events events.json
+          if ($LASTEXITCODE -ne 0) { throw "smoke" }
+          $events = Get-Content -Raw events.json | ConvertFrom-Json
+          if (($events.kind -join ",") -ne "Pickup,Release,Entry basket") { throw "unexpected events" }
+          if (($events | Measure-Object -Property delta -Sum).Sum -ne 3) { throw "unexpected score" }
+          '{"version":7}' | Set-Content bad.json
+          & $cli validate-season --definition bad.json
+          if ($LASTEXITCODE -eq 0) { throw "bad season accepted" }
+      - name: Converter on a generated STEP cube
+        run: |
+          New-Item -ItemType Directory -Force work | Out-Null
+          python -m venv work/venv
+          work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
+          work\venv\Scripts\python.exe tests/cube.py
+          if ($LASTEXITCODE -ne 0) { throw "cube" }
+  package:
+    needs: test
+    runs-on: windows-latest
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          New-Item -ItemType Directory -Force work | Out-Null
+          python -m venv work/venv
+          work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
+      - run: npm run bundle:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fieldlab-windows
+          if-no-files-found: error
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/frc-sim.exe

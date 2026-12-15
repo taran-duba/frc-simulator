@@ -8,7 +8,8 @@
     "desktop": "npm run build && cargo run -p desktop --release",
     "dev": "vite",
     "cad": "python3 -m venv work/venv && work/venv/bin/python -m pip install -r tools/requirements.txt",
-    "bundle": "sh tools/bundle.sh"
+    "bundle": "sh tools/bundle.sh",
+    "bundle:win": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/bundle.ps1"
   },
   "dependencies": {
     "@radix-ui/react-select": "2.4.1",
