@@ -1,4 +1,19 @@
-# Implementation handoff · December 14, 2026
+# Implementation handoff · December 15, 2026
+
+## PRD review remediation · December 14–15
+
+Evidence, commands and gate dispositions are in [ACCEPTANCE.md](ACCEPTANCE.md) under "PRD review remediation". Logs in evidence/remediation/. V1 is still not complete: G13 and G15 are open.
+
+- **Where the previous session stopped.** It had run three frozen-kit REEFSCAPE rehearsals, added `supported_by`, relay transitions, declared shuttling, field properties, the fifth-level control path and preset equivalence (6255afa, 6ec426a), and was checking tube overlap in the third rehearsal's draft. Left uncommitted: a failing acceleration test, a flaky walkthrough menu step, the rehearsal tooling and no ledger updates.
+- **Kickoff contract.** Rehearsal 3 was not qualifying: 43 seated tubes intersected and validation accepted them. Validation now rejects seats whose tube walls intersect (src/model.rs, `E_OVERLAP … seated piece intersects`). Rehearsal 4 on that frozen bundle installed a draft after one E_ID rejection in 21 minutes. Its documentation complaints went into kit/MECHANICS.md ("Easy to miss") and E_ROUTE/E_ORDER now state the cause. Rehearsal 5 on the final bundle was accepted on the first attempt in 15 minutes with zero engine edits. Both were verified independently (hashes, repeat ledgers, participation, clearance, removal). K01 is recorded as passed with owner review of the draft still required.
+- **Rehearsal workspaces** are /tmp/fieldlab.Yi79KRuk (4) and /tmp/fieldlab.mvEXkV86 (5), archived without meshes under ignored work/night/run4-archive and run5-archive. /tmp does not survive a reboot. Nothing was installed in the owner's library.
+- **Regression.** 90 Rust and 29 frontend tests, strict clippy, the cross-season matrix and both native walkthroughs pass on the final bundle. draft14 and study1 ledgers are unchanged. Legacy draft13 differs by the documented shuttle migration.
+- **Tests corrected, not weakened.** The acceleration test now asserts the measured model (cap minus 0.06 g skid, mass independent) instead of an assumed cap × time. The fifth-level fixture moved its extra seat 0.165 m sideways because the old position overlapped the L1 seat and the new validation correctly rejected it. The assertion is unchanged.
+- **Not changed on purpose.** tools/convert.py: any edit changes the converter identity and invalidates every cached field and installed package (E_STALE converter). `field-converter --help` still fails; the kit says to use prepare-field.
+- **Open.** G13 numeric run, G15 remaining native panels and first-time-user pass, K03–K05 owner items, owner review of the independent draft, signing and notarization, Windows.
+- **Next.** Owner reviews reefscape-2025-draft@draft-r1b against the manual figures (barge side, seat heights, cage foul margin), then decides whether bots should avoid non-collider penalty zones, which is the one bot policy gap both accepted rehearsals hit.
+
+## December 14 entries
 
 ## REBUILT shooting pass · December 14
 

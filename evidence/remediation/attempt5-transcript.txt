@@ -1,0 +1,198 @@
+== stage0 verify frozen start 2026-12-15T05:03:20Z
+resources/field-converter: OK
+resources/seasons/range.json: OK
+input/manual.txt: OK
+resources/seasons/slots.json: OK
+resources/seasons/relay.json: OK
+resources/frc-sim: OK
+resources/kit/AGENT_PROMPT.md: OK
+resources/seasons/stack.json: OK
+input/tags.json: OK
+input/field.step: OK
+resources/seasons/sorting.json: OK
+input/2025GameManual.pdf: OK
+resources/kit/MECHANICS.md: OK
+resources/kit/season.schema.json: OK
+exit=0
+== stage1 prepare-field start 2026-12-15T05:03:28Z
+$ resources/frc-sim prepare-field --step input/field.step --out work/prepared
+exit=0 elapsed=10s end 2026-12-15T05:03:38Z
+== stage2 inspect-field 2026-12-15T05:04:03Z
+exit=0
+728a93f26685fa2a54b0eb6c92db51d698303c6fa6aff30ca68759226e58f6cf  work/prepared/cache.json
+58bc2a9eadf123edcb89dfbe660d49317f26b3099ce2444f398d4be49e597b35  work/prepared/geometry.json
+325a93ef475384a6bdff441615ab82724553c046d9bc842020ce30161fdb629c  work/prepared/indices.bin
+f09662db99e4676899ad12959a2c95a94b5081128f713c3ad841b593b72456b4  work/prepared/positions.bin
+== stage3 check-registration --alignment 2026-12-15T05:12:05Z
+$ frc-sim check-registration --alignment work/alignment_v1.json --prepared work/prepared --tags input/tags.json
+exit=0
+e3e5f532f6c8d8a68fa00bc4343bc91d16d2f47a2560aaa4067274839d926d24  work/alignment_v1.json
+== stage4 validate attempt 1 (season_v1b.json) 2026-12-15T05:16:31Z
+b0c404433d5ae958e3d4073e924ff201f557bee78d2c5be124bfaddd767cfd14  work/gen_v1.py
+9842d78e85f222432e11c2f4923e3c10dc6707d19f864bd5818b3ed5ae0eaca8  work/gen_v1b.py
+0071b941af7c3f8289cfa78924645992069309007563816165b5032bb52028a0  work/season_v1.json
+4eb14ff387705c5ca4fcb4c4fdc39e7677dd26369b5ff2e8611f964f7753c5aa  work/season_v1b.json
+$ frc-sim validate-season --definition work/season_v1b.json
+exit=0
+== stage5 check-registration --definition 2026-12-15T05:16:59Z
+exit=0
+{'count': 22, 'field': [17.54800033569336, 8.052000045776367], 'hidden': [{'matches': 18, 'name': 'ALGAE (GE-25501)'}, {'matches': 126, 'name': 'CORAL (GE-25500)'}], 'issues': [], 'max_degrees': 0.2654081881046295, 'max_mm': 3.1956892013549805, 'rms_mm': 1.06437349319458, 'state': 'aligned', 'unmatched_tags': [], 'variant': 'welded'}
+== stage6 physical cases 2026-12-15T05:16:59Z
+763e475730a20213b7dafcf4c47949219be2e538322281784017ced1d2647119  work/gen_v1c.py
+fffbe76a17fa901468421ebd18e3dd9e1374575d3f96b52c94b39a2d1de7c99b  work/cases/auto.expect.json
+443822882ff81d835200891230346d4c18530fa682c2df057e58140645e2f66c  work/cases/auto.json
+409b176dadd94aa8cc519acf8dec9d2c7398c3273c817112f8f2ab929f904f21  work/cases/l3_blocked.expect.json
+71250f4096e474dd57797083cef8a3735043952fd3c92632d7ed4abbaa688fa3  work/cases/l3_blocked.json
+4c7605d3eedc062f13ce5b7a2071e72d51673d489c63338330e9c95884806359  work/cases/l3_clear.expect.json
+cb7b5f9386fef6174d45c655f59135d42c809bb1d6e4c05f7669730fb15c5a4b  work/cases/l3_clear.json
+746d404c9abd30682a0ff9385e74e132f3532ce9ba8d7dad3df581d291fa55eb  work/cases/late.expect.json
+1798394c16bbf8c8e5d9d3b6e46fbf7a5ab098fee0c6a76f0bd407dd30df3ecb  work/cases/late.json
+d53636da19370b3fb125b940c74fd042334dca20ee436ba57be73e4f44f4064d  work/cases/net.expect.json
+3d8a2dcba3e6cf728ea64424a296c0a8dccad4c56fde976615524278abb10b29  work/cases/net.json
+a797ce325206c2f738effb100f2a6f83755dffe9b077b5d3d7fe29e25bb3a4a5  work/cases/processor.expect.json
+f960ac02338a1d044492289a7a020b87c614d6ebcfe308c4dc7ee2479d5ba307  work/cases/processor.json
+$ frc-sim smoke --definition work/cases/auto.json --seed 42 --events work/cases/auto.ledger.json --expect work/cases/auto.expect.json
+case=auto exit=0
+{'completed': True, 'conserved': True, 'score': [23, 23], 'events': 42, 'failed_checks': [], 'tick': 2120} [{'counters': {'L4': 2, 'auto_coral': 2, 'auto_points': 23, 'leave': 3}, 'ranking': 2}, {'counters': {'L4': 2, 'auto_coral': 2, 'auto_points': 23, 'leave': 3}, 'ranking': 2}]
+$ frc-sim smoke --definition work/cases/l3_clear.json --seed 42 --events work/cases/l3_clear.ledger.json --expect work/cases/l3_clear.expect.json
+case=l3_clear exit=1
+no json Expecting value: line 1 column 1 (char 0)
+Error: E_CONTEXT Group needs a placement group at /rules/2/when (auto_coral)
+$ frc-sim smoke --definition work/cases/l3_blocked.json --seed 42 --events work/cases/l3_blocked.ledger.json --expect work/cases/l3_blocked.expect.json
+case=l3_blocked exit=1
+no json Expecting value: line 1 column 1 (char 0)
+Error: E_CONTEXT Group needs a placement group at /rules/2/when (auto_coral)
+$ frc-sim smoke --definition work/cases/late.json --seed 42 --events work/cases/late.ledger.json --expect work/cases/late.expect.json
+case=late exit=0
+{'completed': True, 'conserved': True, 'score': [0, 0], 'events': 6, 'failed_checks': [], 'tick': 2120} [{'counters': {}, 'ranking': 1}, {'counters': {}, 'ranking': 1}]
+$ frc-sim smoke --definition work/cases/processor.json --seed 42 --events work/cases/processor.ledger.json --expect work/cases/processor.expect.json
+case=processor exit=1
+no json Expecting value: line 1 column 1 (char 0)
+Error: E_ROUTE /robots/0/route/0 is closer to the perimeter than the chassis radius
+$ frc-sim smoke --definition work/cases/net.json --seed 42 --events work/cases/net.ledger.json --expect work/cases/net.expect.json
+case=net exit=0
+{'completed': True, 'conserved': True, 'score': [7, 0], 'events': 10, 'failed_checks': [], 'tick': 2120} [{'counters': {'auto_points': 3, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+== stage6b corrected case fixtures (gen_v1d.py) 2026-12-15T05:17:15Z
+461b1b7d53d00dea50577b893508f62701c25be0c6c8a8ae7848e9c19f92667e  work/gen_v1d.py
+{"out": "work/cases/l3_clear_b.json", "case": "l3_clear", "blocks": 45, "stations": 10, "rules": 27,
+ddd75d445e0a3d57de0e62382b5de11b7401d5fa78a36a658ccf173aefcb042e  work/cases/l3_clear_b.json
+case=l3_clear_b exit=0
+{'completed': True, 'conserved': True, 'score': [9, 0], 'events': 12, 'failed_checks': [], 'tick': 2120} [{'counters': {'L3': 1, 'auto_coral': 1, 'auto_points': 9, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+{"out": "work/cases/l3_blocked_b.json", "case": "l3_blocked", "blocks": 45, "stations": 10, "rules":
+fc665b55580c75ebb9850edecd66e395edd3a734772e92098fe44df9269d1d16  work/cases/l3_blocked_b.json
+case=l3_blocked_b exit=0
+{'completed': True, 'conserved': True, 'score': [3, 0], 'events': 8, 'failed_checks': [], 'tick': 2120} [{'counters': {'auto_points': 3, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+{"out": "work/cases/processor_b.json", "case": "processor", "blocks": 45, "stations": 104, "rules": 
+7014e68102de32955ded1cc4f227c1674619a21d5c977957f54b443ecbcbcc4e  work/cases/processor_b.json
+case=processor_b exit=0
+{'completed': True, 'conserved': True, 'score': [9, 4], 'events': 13, 'failed_checks': [], 'tick': 2360} [{'counters': {'auto_points': 3, 'leave': 1, 'processor': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+== stage6c extra blocked/clear cases (gen_v1e.py) 2026-12-15T05:17:31Z
+26d252b3ebd1fbde9fad33b89383bf5876bb0585eb7da41b5c9d801fbfd591fd  work/gen_v1e.py
+{"out": "work/cases/only_f0_L2.json", "case": "only_f0_L2", "blocks": 45, "stati
+c02293d333e0ebfe0153c07b22b8a0b296246daebfbe42e17f137d233befb05e  work/cases/only_f0_L2.json
+case=only_f0_L2 exit=0
+{'completed': True, 'conserved': True, 'score': [3, 0], 'events': 8, 'failed_checks': []} [{'counters': {'auto_points': 3, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+{"out": "work/cases/only_f1_L3.json", "case": "only_f1_L3", "blocks": 45, "stati
+610b91ab8b71046b4111b5b099a68eb959c12709645837b22bb79c29f8cc5f07  work/cases/only_f1_L3.json
+case=only_f1_L3 exit=0
+{'completed': True, 'conserved': True, 'score': [3, 0], 'events': 8, 'failed_checks': []} [{'counters': {'auto_points': 3, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+{"out": "work/cases/only_f1_L2.json", "case": "only_f1_L2", "blocks": 45, "stati
+39e751cb984c4d7a8112ca52c56e694a2fa21d6ff170a72c0c34f25c86879da6  work/cases/only_f1_L2.json
+case=only_f1_L2 exit=0
+{'completed': True, 'conserved': True, 'score': [7, 0], 'events': 12, 'failed_checks': []} [{'counters': {'L2': 1, 'auto_coral': 1, 'auto_points': 7, 'leave': 1}, 'ranking': 3}, {'counters': {}, 'ranking': 0}]
+== stage7 import 2026-12-15T05:17:42Z
+$ frc-sim import-season --definition work/season_v1b.json --tags input/tags.json --prepared work/prepared --out work/draft_r1b
+exit=0 elapsed=0s
+== stage8 validate package 2026-12-15T05:17:42Z
+exit=0
+== stage9 smoke 2026-12-15T05:17:42Z
+$ frc-sim smoke --package work/draft_r1b --seed 42 --events work/ledger_42a.json
+seed=42 run=42a exit=0 elapsed=3s
+$ frc-sim smoke --package work/draft_r1b --seed 43 --events work/ledger_43.json
+seed=43 run=43 exit=0 elapsed=3s
+$ frc-sim smoke --package work/draft_r1b --seed 42 --events work/ledger_42b.json
+seed=42 run=42b exit=0 elapsed=4s
+410ae24c80e641e4a0e5d3266c35303b81b96b4fa37eff77f3c4a565762534cd  work/ledger_42a.json
+e74a6767dd6f52e1a0af97fef19ababc73cbe733835c86d74f981e775cadd124  work/ledger_43.json
+410ae24c80e641e4a0e5d3266c35303b81b96b4fa37eff77f3c4a565762534cd  work/ledger_42b.json
+LEDGER 42a == 42b (byte identical)
+== stage10 ledger audit (audit_b.py) 2026-12-15T05:18:35Z
+-- audit 42a
+recomputed [245, 277] reported [245, 277] match True delta_mismatches 0
+double placements []
+climbs [(15416, 0, 'Climb blue_cage1'), (15416, 2, 'Climb blue_cage0'), (15416, 3, 'Climb red_cage1'), (15416, 5, 'Climb red_cage0')]
+participation_all_six True
+distinct pieces scored 97 max piece id 139
+-- audit 43
+recomputed [289, 265] reported [289, 265] match True delta_mismatches 0
+double placements []
+climbs [(15305, 0, 'Climb blue_cage2'), (15305, 1, 'Climb blue_cage0'), (15305, 2, 'Climb blue_cage1'), (15305, 3, 'Climb red_cage2'), (15305, 4, 'Climb red_cage1'), (15305, 5, 'Climb red_cage0')]
+participation_all_six True
+distinct pieces scored 103 max piece id 138
+-- audit 42b
+recomputed [245, 277] reported [245, 277] match True delta_mismatches 0
+double placements []
+climbs [(15416, 0, 'Climb blue_cage1'), (15416, 2, 'Climb blue_cage0'), (15416, 3, 'Climb red_cage1'), (15416, 5, 'Climb red_cage0')]
+participation_all_six True
+distinct pieces scored 97 max piece id 139
+42a throws_in_auto 0 places_in_coast 0 auto_places [(230, 'Place blue_f0_b1_L4', 7), (230, 'Place red_f3_b1_L4', 7), (266, 'Place blue_f1_b1_L4', 7), (266, 'Place red_f4_b1_L4', 7)]
+43 throws_in_auto 0 places_in_coast 0 auto_places [(230, 'Place blue_f0_b1_L4', 7), (230, 'Place red_f3_b1_L4', 7), (266, 'Place blue_f1_b1_L4', 7), (266, 'Place red_f4_b1_L4', 7)]
+ledger_42a==42b entries True 468 468
+== stage11 install 2026-12-15T05:18:35Z
+HOME=/tmp/fieldlab.mvEXkV86/home
+$ frc-sim install-season --package work/draft_r1b
+exit=0
+{
+  "installed": "/tmp/fieldlab.mvEXkV86/home/.fieldlab-frc/reefscape-2025-draft@draft-r1b"
+}
+home
+home/.fieldlab-frc
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/apriltags.json
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/season.json
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/validation.json
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/manifest.json
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/assets
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/assets/geometry.json
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/assets/positions.bin
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/assets/indices.bin
+home/.fieldlab-frc/reefscape-2025-draft@draft-r1b/assets/cache.json
+{
+  "version": 3,
+  "id": "reefscape-2025-draft",
+  "revision": "draft-r1b",
+  "draft": true,
+  "definition": "4eb14ff387705c5ca4fcb4c4fdc39e7677dd26369b5ff2e8611f964f7753c5aa",
+  "tags": "82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89",
+  "cad": {
+    "source": "91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4",
+    "converter": "cb75f1fe29d6d38fba08d74e59ed7df4c8aed14ed68c1736d189b0b2c091d762",
+    "files": [
+      "58bc2a9eadf123edcb89dfbe660d49317f26b3099ce2444f398d4be49e597b35",
+      "f09662db99e4676899ad12959a2c95a94b5081128f713c3ad841b593b72456b4",
+      "325a93ef475384a6bdff441615ab82724553c046d9bc842020ce30161fdb629c"
+    ]
+  }
+}== stage12 final frozen verify 2026-12-15T05:18:35Z
+resources/field-converter: OK
+resources/seasons/range.json: OK
+input/manual.txt: OK
+resources/seasons/slots.json: OK
+resources/seasons/relay.json: OK
+resources/frc-sim: OK
+resources/kit/AGENT_PROMPT.md: OK
+resources/seasons/stack.json: OK
+input/tags.json: OK
+input/field.step: OK
+resources/seasons/sorting.json: OK
+input/2025GameManual.pdf: OK
+resources/kit/MECHANICS.md: OK
+resources/kit/season.schema.json: OK
+exit=0
+4eb14ff387705c5ca4fcb4c4fdc39e7677dd26369b5ff2e8611f964f7753c5aa  work/season_v1b.json
+4eb14ff387705c5ca4fcb4c4fdc39e7677dd26369b5ff2e8611f964f7753c5aa  work/draft_r1b/season.json
+e67e4e71cb7532192439fbfd02fa15649081fb1d085a5c8fc3c4073d2c8744a5  work/draft_r1b/manifest.json
+25e8eb61692eae4ef7c6aede607a36bbfacfc5ad39a0cd156b86a3a4a1860c7c  work/draft_r1b/validation.json
+frc-sim 0.1.0
+2026-12-15T05:18:35Z
+== end 2026-12-15T05:19:36Z review written: work/review.md c922c0fd7171d339a084cba0748a76ec6590a4d61eb20e300a430c59630d011a

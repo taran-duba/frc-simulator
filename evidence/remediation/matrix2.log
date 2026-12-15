@@ -1,8 +1,9 @@
 + R='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources'
 + cli='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
 + git rev-parse HEAD
-e1ceabf020c721b3c689eff8f5f6f3794f99d26f
+5c7214c5797c409813fce1f01bd13c24539eabb0
 + git status --short
+ M evidence/remediation/matrix2.log
 ?? .claude/
 ?? FIELDLAB_PRD_REVIEW.md
 ?? fieldlab-original-prd-completion-review.md
@@ -19,9 +20,9 @@ cargo 1.99.1 (5f94df478 2026-08-27) (Homebrew)
 + node --version
 v24.18.0
 + shasum -a 256 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop' kit/season.schema.json work/draft13/season.json work/draft14/season.json work/reef/study1/season.json
-7fad3b47aa5eb6615ed9f162ce70a719963178d800ed2f150d75291c59668a78  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
-d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
-04ab7195481f65f865916fccfb5117ea9c42674a45e80525ad5b498c2b169bc1  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop
+57491986f1fe9f1fd11b19b5480a4342ade9dd216bc2dd7334b3ea823508b4fc  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+1db2ac47d5897dc05ebef76563caadddcf7c5eb092218f92bfa98a767dbab461  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+2feb7f958afdca9f0c3f936bf2e221032788631829b59e4ff5879f054910e4c9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop
 e4857810f2e36859250242a30ceaee993ffff360f7be64293d883a0c87dd6031  kit/season.schema.json
 5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d  work/draft13/season.json
 1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501  work/draft14/season.json
@@ -43,8 +44,8 @@ e4857810f2e36859250242a30ceaee993ffff360f7be64293d883a0c87dd6031  kit/season.sch
 
  Test Files  24 passed (24)
       Tests  103 passed (103)
-   Start at  23:28:32
-   Duration  607ms (import 59%, transform 23%, tests 12%, worker 5%)
+   Start at  23:59:10
+   Duration  442ms (import 58%, transform 26%, tests 10%, worker 6%)
 
 + node tests/registration.mjs
 { tags: 32, max_mm: 0.2653278030090105, max_normal_degrees: 0 }
@@ -154,17 +155,17 @@ andymark 1d5b00655528b2b5baea4822744db924291a1f8e727c9d3cdb40f770e8e14af4 failed
     3,
     0
   ],
-  "seconds": 0.004616833,
+  "seconds": 0.00464025,
   "seed": 42,
   "tick": 1000
 }
 Error: missing field `id` at line 1 column 13
 {
-  "draft": "work/check é.Ap9TIUJ6/package"
+  "draft": "work/check é.dV9wjN68/package"
 }
 Error: "E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips."
 Error: E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips.
-Error: work/check é.Ap9TIUJ6/package/validation.json
+Error: work/check é.dV9wjN68/package/validation.json
 
 Caused by:
     No such file or directory (os error 2)
@@ -178,7 +179,7 @@ Traceback (most recent call last):
   File "convert.py", line 170, in <module>
   File "convert.py", line 100, in convert
 ValueError: STEP read failed
-[PYI-63614:ERROR] Failed to execute script 'convert' due to unhandled exception!
+[PYI-73979:ERROR] Failed to execute script 'convert' due to unhandled exception!
 Error: E_CAD exit status: 1
 CLI integration passed
 + work/venv/bin/python tests/cube.py
@@ -190,14 +191,14 @@ CLI integration passed
 ******        Transfer Mode = 0  I.E.  As Is       ******[0m
 [32;1m******        Transferring Shape, ShapeType = 2                      ******[0m
 [32;1m** WorkSession : Sending all data[0m
-[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/metric é q4rkr76o/one metre.stp(350 ents)  Write  Done[0m
-Converting db08523dd223f0c991dcbc13d46844025aa41101a375a2a41e72acae67cb0f17
+[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/metric é 9b_cdz5_/one metre.stp(350 ents)  Write  Done[0m
+Converting a7ce007139b28e4303eae7958908e03694ba21751c3741c98e7634fef309c889
 Meshing 1 roots
 {'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
 Cache hit
 One metre cube and cache passed
 + work/venv/bin/python tests/kickoff.py
-840439466af0f446c1e78fb8c166e33013da9145
+5d2688d08e3d200a940ab2b2009db333ceb14bdf
 [32;1m
 *******************************************************************
 ******        Statistics on Transfer (Write)                 ******[0m
@@ -206,9 +207,9 @@ One metre cube and cache passed
 ******        Transfer Mode = 0  I.E.  As Is       ******[0m
 [32;1m******        Transferring Shape, ShapeType = 2                      ******[0m
 [32;1m** WorkSession : Sending all data[0m
-[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/synthetic ygxrxmq2/floor.step(350 ents)  Write  Done[0m
+[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/synthetic myvc92r_/floor.step(350 ents)  Write  Done[0m
 frc-sim prepare-field --step floor.step --out prepared
-Converting 4fd1d3f436dfe53acc3271fc652eb2c16138b2ed32b450a74e79504a62862e1f
+Converting dcd71344ada51232af0dccae52b206d577fe31aaa230dfa361f2efc4c82047b9
 Meshing 1 roots
 {'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
 {'angular': 0.6, 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'deflection_mm': 3, 'parts': 1, 'triangles': 12, 'unit': 'm', 'unmeshed_faces': {}, 'vertices': 24}
@@ -217,14 +218,14 @@ frc-sim schema
 frc-sim validate-season --definition /Users/tduba/dev/frc-simulator/seasons/slots.json
 frc-sim import-season --definition /Users/tduba/dev/frc-simulator/seasons/slots.json --tags tags.json --prepared prepared --out exercise
 frc-sim validate-season --package exercise
-{'cad_offset': [0.0, 0.0, -0.10000000149011612], 'cad_rotation': [0.0, 0.0, 0.0], 'coverage': [{'builtin': None, 'impact': 'One reachable shelf. Placement scores seven once.', 'path': '/coverage/0', 'required': True, 'review': False, 'rules': [], 'severity': 'info', 'source': 'Shelf 1', 'status': 'Automatic', 'unmapped': True}], 'draft': True, 'error': None, 'evidence': None, 'field': [6.0, 4.0], 'human_review_required': True, 'id': 'slots', 'inputs': {'cad': {'converter': 'cb75f1fe29d6d38fba08d74e59ed7df4c8aed14ed68c1736d189b0b2c091d762', 'files': ['8e47bdd6f0c6d158169aa58f7f52c2abc62aa3f03d4b75c988f844c4723b1391', '5157dda72276d21a654793812434a54ba56147ecc144fb3cdf06503ee561dea6', 'f2e19ab560119669465bfc592b4b1f51a9dae8e6f5b60c8643de2feedbd32784'], 'source': '4fd1d3f436dfe53acc3271fc652eb2c16138b2ed32b450a74e79504a62862e1f'}, 'definition': '30cee83ac7f43dc87f3a0cf0fc5c1305498cb0d4514df3dee981b519a7a0f832', 'tags': '8a57daf03e37e922228094fb8cadaa758d6e8f057e59db44204fdb134da83602'}, 'manual': 'Synthetic shelf exercise 1', 'playable': True, 'registration': {'count': 0, 'field': [6.0, 4.0], 'hidden': [], 'issues': [], 'landmarks': [], 'max_degrees': None, 'max_mm': None, 'rms_mm': None, 'state': 'missing', 'unmatched_tags': [1], 'variant': 'synthetic'}, 'review_status': 'Legacy · evidence missing', 'revision': 'v1', 'scope': 'Declared coverage only. Check for omitted rules against the manual.', 'units': 'm', 'valid': True, 'validation_version': 2, 'variant': 'synthetic'}
+{'cad_offset': [0.0, 0.0, -0.10000000149011612], 'cad_rotation': [0.0, 0.0, 0.0], 'coverage': [{'builtin': None, 'impact': 'One reachable shelf. Placement scores seven once.', 'path': '/coverage/0', 'required': True, 'review': False, 'rules': [], 'severity': 'info', 'source': 'Shelf 1', 'status': 'Automatic', 'unmapped': True}], 'draft': True, 'error': None, 'evidence': None, 'field': [6.0, 4.0], 'human_review_required': True, 'id': 'slots', 'inputs': {'cad': {'converter': 'cb75f1fe29d6d38fba08d74e59ed7df4c8aed14ed68c1736d189b0b2c091d762', 'files': ['8e47bdd6f0c6d158169aa58f7f52c2abc62aa3f03d4b75c988f844c4723b1391', '5157dda72276d21a654793812434a54ba56147ecc144fb3cdf06503ee561dea6', 'f2e19ab560119669465bfc592b4b1f51a9dae8e6f5b60c8643de2feedbd32784'], 'source': 'dcd71344ada51232af0dccae52b206d577fe31aaa230dfa361f2efc4c82047b9'}, 'definition': '30cee83ac7f43dc87f3a0cf0fc5c1305498cb0d4514df3dee981b519a7a0f832', 'tags': '8a57daf03e37e922228094fb8cadaa758d6e8f057e59db44204fdb134da83602'}, 'manual': 'Synthetic shelf exercise 1', 'playable': True, 'registration': {'count': 0, 'field': [6.0, 4.0], 'hidden': [], 'issues': [], 'landmarks': [], 'max_degrees': None, 'max_mm': None, 'rms_mm': None, 'state': 'missing', 'unmatched_tags': [1], 'variant': 'synthetic'}, 'review_status': 'Legacy · evidence missing', 'revision': 'v1', 'scope': 'Declared coverage only. Check for omitted rules against the manual.', 'units': 'm', 'valid': True, 'validation_version': 2, 'variant': 'synthetic'}
 frc-sim smoke --package exercise --seed 17 --events events.json
-{'completed': True, 'config': 'f0e0e1a60b32c8ea70477750661bde1dd500f3341d32a61eae6fd03e131e7e97', 'conserved': True, 'coverage': [{'impact': 'One reachable shelf. Placement scores seven once.', 'required': True, 'source': 'Shelf 1', 'status': 'Automatic'}], 'entries': [0, 0], 'events': 2, 'ledger': '0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480', 'overruns': 0, 'p50_us': 3, 'p99_us': 6, 'pieces': 1, 'robots': 1, 'rules': [{'counters': {}, 'ranking': 0}, {'counters': {}, 'ranking': 0}], 'score': [7, 0], 'seconds': 0.004262583, 'seed': 17, 'tick': 1000}
+{'completed': True, 'config': 'f0e0e1a60b32c8ea70477750661bde1dd500f3341d32a61eae6fd03e131e7e97', 'conserved': True, 'coverage': [{'impact': 'One reachable shelf. Placement scores seven once.', 'required': True, 'source': 'Shelf 1', 'status': 'Automatic'}], 'entries': [0, 0], 'events': 2, 'ledger': '0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480', 'overruns': 0, 'p50_us': 3, 'p99_us': 6, 'pieces': 1, 'robots': 1, 'rules': [{'counters': {}, 'ranking': 0}, {'counters': {}, 'ranking': 0}], 'score': [7, 0], 'seconds': 0.004138375, 'seed': 17, 'tick': 1000}
 [{'id': 0, 'tick': 59, 'phase': 0, 'kind': 'Pickup', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 0}, {'id': 1, 'tick': 230, 'phase': 0, 'kind': 'Place shelf', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 7}]
 frc-sim install-season --package exercise
-frc-sim smoke --package /Users/tduba/dev/frc-simulator/work/synthetic ygxrxmq2/.fieldlab-frc/slots@v1 --seed 17
-840439466af0f446c1e78fb8c166e33013da9145
-Passed in 7.187743375077844 seconds
+frc-sim smoke --package /Users/tduba/dev/frc-simulator/work/synthetic myvc92r_/.fieldlab-frc/slots@v1 --seed 17
+5d2688d08e3d200a940ab2b2009db333ceb14bdf
+Passed in 7.989279041998088 seconds
 + for i in stack relay sorting slots range
 + 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/stack.json' --seed 42
 + for i in stack relay sorting slots range

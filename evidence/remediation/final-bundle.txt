@@ -1,0 +1,4 @@
+57491986f1fe9f1fd11b19b5480a4342ade9dd216bc2dd7334b3ea823508b4fc  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+2feb7f958afdca9f0c3f936bf2e221032788631829b59e4ff5879f054910e4c9  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop
+e2db053f5bde77d5a1846f45c4a2de2de080c5555f0a49677549ac38cbafdce6  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/kit/MECHANICS.md
+6131d0c245839aa3b5644575f43b91f140d170a3a27f441a8c2e0c0ca86caa9a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/kit/AGENT_PROMPT.md

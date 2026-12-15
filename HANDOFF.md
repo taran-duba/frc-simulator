@@ -1,3 +1,5 @@
+> Superseded on December 15, 2026. Current state, evidence and next steps are in STATUS.md and ACCEPTANCE.md (PRD review remediation). The text below is the December 14 handoff, kept for history.
+
 # Claude Opus 5.5 handoff · Fieldlab FRC · December 14, 2026
 
 **Resume in the existing working tree at `/Users/tduba/dev/frc-simulator`. Preserve the uncommitted implementation.** The owner paused development to request this handoff. Their active goal is a genuinely playable REEFSCAPE season and completion of the kickoff readiness review. Keep all new mechanics season independent, with Rust/Rapier authoritative across CLI and desktop. The owner chose scoring throughput after one setting change as the guided experiment. Target V1 is December 20.

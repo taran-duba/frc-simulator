@@ -1,0 +1,8 @@
+== removal and ledger, /tmp/fieldlab.mvEXkV86/work/draft_r1b
+tick 1500, removed blue_f1_b1_L4 (Slot), [23, 23] -> [16, 23], counters {"L4": 2, "auto_coral": 2, "auto_points": 23, "leave": 3} -> {"L4": 1, "auto_coral": 2, "auto_points": 23, "leave": 3}
+tick 1600, removed blue_f0_b1_L4 (Slot), [16, 23] -> [9, 23], counters {"L4": 1, "auto_coral": 2, "auto_points": 23, "leave": 3} -> {"L4": 0, "auto_coral": 2, "auto_points": 23, "leave": 3}
+tick 7300, removed red_f4_L1_1 (Group), [153, 164] -> [153, 162], counters {"L1": 1, "L2": 1, "L3": 8, "L4": 12, "auto_coral": 2, "auto_points": 23, "leave": 3, "processor": 3} -> {"L1": 0, "L2": 1, "L3": 8, "L4": 12, "auto_coral": 2, "auto_points": 23, "leave": 3, "processor": 3}
+22 tags, 15600 ticks conserved, 2 slot, 1 pooled and 0 stacked removals, ledger reconciles to [264, 254]
+== socket clearance
+79 occupied, 0 intersections []
+85 occupied, 0 intersections []

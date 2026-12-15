@@ -26,3 +26,8 @@ SESSION reefscape-study@study1 epoch=2 tick=0
 IMPORT 47.264s Err("Already installed")
 Converting 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671
 IMPORT 46.520s Err("E_STOP cancelled or timed out")
+
+Third launch, final bundle desktop 2feb7f958afdca9f, Tue Dec 15 05:14:07 UTC 2026
+8 Seasons > Export validation report… -> native Save panel -> 'native validation é.json' written, valid report with coverage rows.
+9 Run bots, Pause at tick 367, Results > Export JSON… -> native Save panel -> 'native results é.json' with snapshot, events, seed and configuration hash.
+Still not exercised natively: route and comparison export panels, drag and drop, the owner's own library.

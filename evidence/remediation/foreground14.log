@@ -1,0 +1,59 @@
+desktop definition 2feb7f958afdca9f0c3f936bf2e221032788631829b59e4ff5879f054910e4c9 1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501
+Traceback (most recent call last):
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 89, in <module>
+    run('matches',['--benchmark',Path(dest['installed']).name],'',2400)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 58, in run
+    raise RuntimeError(f'Foreground lost at {elapsed:.1f}s. Keep Fieldlab active and retry.')
+RuntimeError: Foreground lost at 10.5s. Keep Fieldlab active and retry.
+benchmark exit 1
+
+Two attempts on the final bundle (desktop 2feb7f95) at 04:59 and 05:01 UTC Dec 15 stopped at the first 10 s foreground check. Sampling afterwards showed Google Chrome and Zed alternating as frontmost with keyboard/mouse idle time under 0.5 s, so the machine was in live use. No sustained result. Not retried to avoid taking focus from the active user.
+
+
+Third attempt 05:23 UTC Dec 15, machine idle, Fieldlab frontmost (brought forward through accessibility), final bundle, draft14, seed 42, 100 Hz, 1200x768 @2x viewport.
+desktop definition 2feb7f958afdca9f0c3f936bf2e221032788631829b59e4ff5879f054910e4c9 1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501
+30.3s rss_kib=983280 peak_kib=983280
+60.8s rss_kib=821232 peak_kib=1004624
+91.3s rss_kib=471040 peak_kib=1004624
+121.8s rss_kib=349344 peak_kib=1004624
+152.2s rss_kib=425296 peak_kib=1004624
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 0, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 1, "max_us": 12941, "overruns": 2, "p50_us": 605, "p99_us": 1669, "pieces": 504, "render": {"factor": 0.9999995602411574, "frames": 9678, "hidden": 0, "lost": 0, "max_ipc_ms": 70.0, "max_poll_ms": 303.0, "mean_fps": 58.30117918080675, "median_fps": 58.8235294117647, "mesh_frames": 0, "p01_fps": 52.63157894736842, "p50_ms": 17.0, "p95_ms": 19.0, "p99_ms": 19.0, "polls": 4021, "seconds": 166.000073, "view": "2D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 166.000073}
+182.7s rss_kib=824352 peak_kib=1004624
+213.0s rss_kib=756688 peak_kib=1004624
+243.4s rss_kib=777872 peak_kib=1004624
+273.8s rss_kib=746640 peak_kib=1004624
+304.2s rss_kib=748208 peak_kib=1004624
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 1, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 2, "max_us": 6392, "overruns": 0, "p50_us": 569, "p99_us": 1240, "pieces": 504, "render": {"factor": 0.9988572744360993, "frames": 9916, "hidden": 0, "lost": 0, "max_ipc_ms": 110.0, "max_poll_ms": 481.0, "mean_fps": 59.66667911631543, "median_fps": 58.8235294117647, "mesh_frames": 9911, "p01_fps": 52.63157894736842, "p50_ms": 17.0, "p95_ms": 19.0, "p99_ms": 19.0, "polls": 4104, "seconds": 166.189909458, "view": "3D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 332.189982458}
+334.6s rss_kib=720656 peak_kib=1004624
+364.9s rss_kib=548048 peak_kib=1004624
+395.2s rss_kib=548752 peak_kib=1004624
+425.5s rss_kib=550032 peak_kib=1004624
+455.7s rss_kib=549936 peak_kib=1004624
+486.0s rss_kib=594528 peak_kib=1004624
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 1, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 3, "max_us": 3718, "overruns": 0, "p50_us": 998, "p99_us": 2178, "pieces": 504, "render": {"factor": 0.9990072493344703, "frames": 9953, "hidden": 0, "lost": 0, "max_ipc_ms": 7.0, "max_poll_ms": 46.0, "mean_fps": 59.898308148349294, "median_fps": 58.8235294117647, "mesh_frames": 0, "p01_fps": 52.63157894736842, "p50_ms": 17.0, "p95_ms": 19.0, "p99_ms": 19.0, "polls": 4084, "seconds": 166.164960375, "view": "2D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 498.354942833}
+516.2s rss_kib=939040 peak_kib=1004624
+546.4s rss_kib=942656 peak_kib=1004624
+576.6s rss_kib=903776 peak_kib=1004624
+606.8s rss_kib=765776 peak_kib=1004624
+637.0s rss_kib=655904 peak_kib=1004624
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 1, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 4, "max_us": 4035, "overruns": 0, "p50_us": 849, "p99_us": 1913, "pieces": 504, "render": {"factor": 0.9991589927740356, "frames": 9937, "hidden": 0, "lost": 0, "max_ipc_ms": 7.0, "max_poll_ms": 276.0, "mean_fps": 59.81110187467224, "median_fps": 58.8235294117647, "mesh_frames": 9931, "p01_fps": 50.0, "p50_ms": 17.0, "p95_ms": 19.0, "p99_ms": 20.0, "polls": 4120, "seconds": 166.139724709, "view": "3D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 664.494667542}
+667.2s rss_kib=703072 peak_kib=1004624
+697.4s rss_kib=622320 peak_kib=1004624
+727.7s rss_kib=623744 peak_kib=1004624
+Traceback (most recent call last):
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 89, in <module>
+    run('matches',['--benchmark',Path(dest['installed']).name],'',2400)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tduba/dev/frc-simulator/tests/desktop_run.py", line 48, in run
+    raise RuntimeError(content[-1500:])
+RuntimeError: 123,156],"seed":42,"tick":16600,"total":332.189982458}
+SESSION rebuilt-fuel-study@draft14 epoch=5 tick=12
+METRIC {"config":"51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429","late":1,"ledger":"a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77","match":3,"max_us":3718,"overruns":0,"p50_us":998,"p99_us":2178,"pieces":504,"render":{"factor":0.9990072493344703,"frames":9953,"hidden":0,"lost":0,"max_ipc_ms":7.0,"max_poll_ms":46.0,"mean_fps":59.898308148349294,"median_fps":58.8235294117647,"mesh_frames":0,"p01_fps":52.63157894736842,"p50_ms":17.0,"p95_ms":19.0,"p99_ms":19.0,"polls":4084,"seconds":166.164960375,"view":"2D","viewport":[1200,768,2.0]},"robots":6,"score":[123,156],"seed":42,"tick":16600,"total":498.354942833}
+SESSION rebuilt-fuel-study@draft14 epoch=6 tick=12
+METRIC {"config":"51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429","late":1,"ledger":"a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77","match":4,"max_us":4035,"overruns":0,"p50_us":849,"p99_us":1913,"pieces":504,"render":{"factor":0.9991589927740356,"frames":9937,"hidden":0,"lost":0,"max_ipc_ms":7.0,"max_poll_ms":276.0,"mean_fps":59.81110187467224,"median_fps":58.8235294117647,"mesh_frames":9931,"p01_fps":50.0,"p50_ms":17.0,"p95_ms":19.0,"p99_ms":20.0,"polls":4120,"seconds":166.139724709,"view":"3D","viewport":[1200,768,2.0]},"robots":6,"score":[123,156],"seed":42,"tick":16600,"total":664.494667542}
+SESSION rebuilt-fuel-study@draft14 epoch=7 tick=12
+
+benchmark exit 1
+
+The log stops at 697 s: the system volume reached 0 bytes free (it had about 6 GB free at the start of the night) and the app was then quit to recover. Four complete matches only. 2D 3 matches 498.3 s 59.37 FPS mean, p01 52.6, 99.93 ticks/s, hidden 0, lost 0, mesh frames 0; 3D 3 matches 498.5 s 59.76 FPS mean, p01 50.0, 99.91 ticks/s, hidden 0, lost 0, mesh frames 29773. Peak process-tree RSS 1,004,624 KiB. Not a 30-minute run. 2D is under the 60 FPS minimum by about 1 FPS.
