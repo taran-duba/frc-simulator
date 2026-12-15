@@ -190,7 +190,8 @@ export function Experiment({
       }
     } catch (e) {
       if (name === "load") mark(true);
-      say(String(e));
+      // A cancelled save dialog is not an error: nothing was written, nothing changed.
+      say(name === "export" && /cancelled/i.test(String(e)) ? "" : String(e));
     } finally {
       wait(false);
     }
