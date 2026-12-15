@@ -185,7 +185,7 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     ) {
         Some(bin.with_file_name("Resources").join(&name))
     } else {
-        Some(bin.join(&name)).filter(|p| p.is_file())
+        Some(bin.join(&name)).filter(|p| cfg!(windows) && p.is_file())
     };
     let mut command = if let Some(path) = bundled {
         Command::new(path)
