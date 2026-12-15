@@ -213,6 +213,28 @@ fn project_path(_name: &str, choose: impl FnOnce() -> Result<PathBuf>) -> Result
     }
     choose()
 }
+/// Body of an exported route file: the active season id and revision plus the route.
+fn route_file(project: &mut Project, slot: usize, route: Vec<Waypoint>) -> Result<Value> {
+    project.season.robots.get_mut(slot).context("slot")?.route = route.clone();
+    project.season.validate()?;
+    Ok(json!(Routine {
+        version: 1,
+        season: project.season.id.clone(),
+        revision: project.season.revision.clone(),
+        route
+    }))
+}
+/// Applies an imported route to one robot; a file for another season or revision is rejected.
+fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Project> {
+    ensure!(
+        imported.version == 1
+            && imported.season == p.season.id
+            && imported.revision == p.season.revision,
+        "Incompatible route version or season"
+    );
+    p.season.robots.get_mut(slot).context("slot")?.route = imported.route;
+    Ok(p)
+}
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
@@ -239,17 +261,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         let (name, body) = if op == "write_route" {
             let i: usize = serde_json::from_value(data["slot"].clone())?;
             let route: Vec<Waypoint> = serde_json::from_value(data["route"].clone())?;
-            project.season.robots.get_mut(i).context("slot")?.route = route.clone();
-            project.season.validate()?;
-            (
-                "routine.json",
-                json!(Routine {
-                    version: 1,
-                    season: project.season.id,
-                    revision: project.season.revision,
-                    route
-                }),
-            )
+            ("routine.json", route_file(&mut project, i, route)?)
         } else {
             ("project.json", json!(project))
         };
@@ -474,16 +486,8 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 "read_project" => load(&selected.context("project")?)?,
                 "read_route" => {
                     let imported: Routine = load(&selected.context("routine")?)?;
-                    let mut p = s.project();
-                    ensure!(
-                        imported.version == 1
-                            && imported.season == p.season.id
-                            && imported.revision == p.season.revision,
-                        "Incompatible route version or season"
-                    );
                     let i: usize = serde_json::from_value(data["slot"].clone())?;
-                    p.season.robots.get_mut(i).context("slot")?.route = imported.route;
-                    p
+                    route_project(s.project(), imported, i)?
                 }
                 "range" => range(),
                 "load" => load(&home()?.join("project.json"))?,
@@ -583,19 +587,62 @@ fn select(title: &str, extensions: &[&str]) -> Result<PathBuf> {
 fn startup_import() -> bool {
     std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--import-step"))
 }
-fn build_package(folder: bool, startup: bool) -> Result<String> {
+/// Sorts dropped files into the STEP, season definition and tag layout, or fails with a message.
+fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
+    let ext = |p: &PathBuf| {
+        p.extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default()
+    };
+    let (mut steps, mut seasons, mut tags) = (vec![], vec![], vec![]);
+    for p in paths {
+        match ext(p).as_str() {
+            "step" | "stp" => steps.push(p.clone()),
+            "json" => {
+                let v: Value = load(p)?;
+                if v["tags"].is_array() {
+                    &mut tags
+                } else {
+                    &mut seasons
+                }
+                .push(p.clone());
+            }
+            _ => anyhow::bail!(
+                "Unsupported file {}. Drop one .step, one season .json and one tag .json",
+                p.display()
+            ),
+        }
+    }
+    ensure!(
+        steps.len() == 1 && seasons.len() == 1 && tags.len() == 1,
+        "Drop exactly one STEP file, one season definition and one WPILib tag layout together (got {} STEP, {} season, {} tag files)",
+        steps.len(),
+        seasons.len(),
+        tags.len()
+    );
+    Ok((steps.remove(0), seasons.remove(0), tags.remove(0)))
+}
+fn installed_name(path: &std::path::Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into()
+}
+fn build_package(folder: bool, startup: bool, dropped: Option<Vec<PathBuf>>) -> Result<String> {
+    let dropped = match dropped {
+        Some(paths) => match paths.as_slice() {
+            [dir] if dir.is_dir() => return Ok(installed_name(&install(dir)?)),
+            _ => Some(classify_drop(&paths)?),
+        },
+        None => None,
+    };
     if folder {
         let path = rfd::FileDialog::new()
             .set_title("Season package")
             .pick_folder()
             .context("Cancelled")?;
-        return Ok(install(&path)?
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into());
+        return Ok(installed_name(&install(&path)?));
     }
-    let (step, def, tags) = if startup {
+    let (step, def, tags) = if let Some(files) = dropped {
+        files
+    } else if startup {
         ensure!(startup_import(), "No startup files");
         let paths: Vec<_> = std::env::args_os().skip(2).map(PathBuf::from).collect();
         let [step, def, tags] = paths.try_into().map_err(|_| {
@@ -629,14 +676,18 @@ fn build_package(folder: bool, startup: bool) -> Result<String> {
     Ok(name)
 }
 #[tauri::command]
-async fn ingest(folder: bool, startup: bool) -> Result<String, String> {
+async fn ingest(
+    folder: bool,
+    startup: bool,
+    paths: Option<Vec<PathBuf>>,
+) -> Result<String, String> {
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("Busy".into());
     }
     CANCEL.store(false, Ordering::Relaxed);
     let r = tauri::async_runtime::spawn_blocking(move || {
         let start = Instant::now();
-        let result = build_package(folder, startup).map_err(|e| format!("{e:#}"));
+        let result = build_package(folder, startup, paths).map_err(|e| format!("{e:#}"));
         eprintln!("IMPORT {:.3}s {result:?}", start.elapsed().as_secs_f64());
         result
     })
@@ -805,6 +856,62 @@ mod tests {
         let session = s.lock().unwrap();
         assert!(session.running && session.game.sandbox);
         assert_eq!(session.game.human, Some(0));
+    }
+
+    #[test]
+    fn route_file_roundtrip_and_rejection() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("routine.json");
+        let s = new_session(false);
+        let route = vec![Waypoint {
+            x: 2.,
+            y: 2.,
+            heading: 0.5,
+            speed: 2.,
+            wait: 5,
+            action: Action::Fire,
+        }];
+        // Same helpers the export and import dialogs call, with save()/load() in between.
+        let mut p = s.lock().unwrap().project();
+        save(&file, &route_file(&mut p, 0, route.clone())?)?;
+        let imported = route_project(range(), load(&file)?, 0)?;
+        assert_eq!(json!(imported.season.robots[0].route), json!(route));
+        assert!(route_file(&mut p, 99, route.clone()).is_err());
+        // A route for another revision, version or a corrupt file leaves the session untouched.
+        let before = json!(s.lock().unwrap().project());
+        let mut other = range();
+        other.season.revision = "other".into();
+        assert!(route_project(other, load(&file)?, 0).is_err());
+        let mut body: Value = load(&file)?;
+        body["version"] = json!(2);
+        save(&file, &body)?;
+        assert!(route_project(range(), load(&file)?, 0).is_err());
+        fs::write(&file, b"[1,")?;
+        assert!(load::<Routine>(&file).is_err());
+        assert_eq!(json!(s.lock().unwrap().project()), before);
+        Ok(())
+    }
+
+    #[test]
+    fn dropped_files_classified_or_rejected() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let f = |name: &str, body: &str| -> Result<PathBuf> {
+            let p = dir.path().join(name);
+            fs::write(&p, body)?;
+            Ok(p)
+        };
+        let step = f("field.STEP", "x")?;
+        let season = f("season.json", r#"{"id":"a"}"#)?;
+        let tags = f("tags.json", r#"{"tags":[]}"#)?;
+        let (a, b, c) = classify_drop(&[tags.clone(), step.clone(), season.clone()])?;
+        assert_eq!((a, b, c), (step.clone(), season.clone(), tags.clone()));
+        assert!(classify_drop(&[step.clone(), season.clone()]).is_err());
+        assert!(
+            classify_drop(&[step.clone(), season.clone(), tags.clone(), step.clone()]).is_err()
+        );
+        assert!(classify_drop(&[step, season, f("notes.txt", "")?]).is_err());
+        assert!(classify_drop(&[f("bad.json", "{")?]).is_err());
+        Ok(())
     }
 
     #[cfg(feature = "reference")]

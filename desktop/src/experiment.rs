@@ -63,6 +63,23 @@ fn compare(mut p: Project, data: &Value) -> Result<Value> {
     )
 }
 
+/// Reads a comparison record and proves its version and checksum before anyone uses it.
+fn verified(file: &std::path::Path) -> Result<Value> {
+    let mut record: Value = serde_json::from_slice(&read(file, MAX_BYTES)?)?;
+    ensure!(record["version"] == 1, "Unknown comparison version");
+    let checksum = record
+        .as_object_mut()
+        .context("Invalid comparison")?
+        .remove("checksum")
+        .context("Missing comparison checksum")?;
+    ensure!(
+        checksum == hash(&serde_json::to_vec(&record)?),
+        "Comparison changed or damaged. Delete the damaged record before retrying."
+    );
+    record["checksum"] = checksum;
+    Ok(record)
+}
+
 pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     let _guard = LOCK
         .try_lock()
@@ -98,18 +115,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
     if !file.exists() && op == "experiment_load" {
         return Ok(Value::Null);
     }
-    let mut record: Value = serde_json::from_slice(&read(&file, MAX_BYTES)?)?;
-    ensure!(record["version"] == 1, "Unknown comparison version");
-    let checksum = record
-        .as_object_mut()
-        .context("Invalid comparison")?
-        .remove("checksum")
-        .context("Missing comparison checksum")?;
-    ensure!(
-        checksum == hash(&serde_json::to_vec(&record)?),
-        "Comparison changed or damaged. Delete the damaged record before retrying."
-    );
-    record["checksum"] = checksum;
+    let record = verified(&file)?;
     match op {
         "experiment_load" => Ok(record),
         "experiment_export" => {
@@ -124,6 +130,28 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
         }
         _ => anyhow::bail!("Unknown comparison command"),
     }
+}
+
+#[test]
+fn comparison_export_roundtrip_and_rejection() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut record = compare(range(), &json!({"slot":0,"key":"speed","value":2}))?;
+    record["checksum"] = json!(hash(&serde_json::to_vec(&record)?));
+    // The export dialog writes the verified record with save(); it must load back equal.
+    let file = dir.path().join("comparison.json");
+    save(&file, &record)?;
+    assert_eq!(verified(&file)?, record);
+    let mut edited = record.clone();
+    edited["variant"]["snapshot"]["score"] = json!(12345);
+    save(&file, &edited)?;
+    assert!(verified(&file).unwrap_err().to_string().contains("damaged"));
+    let mut old = record;
+    old["version"] = json!(2);
+    save(&file, &old)?;
+    assert!(verified(&file).unwrap_err().to_string().contains("version"));
+    fs::write(&file, b"{not json")?;
+    assert!(verified(&file).is_err());
+    Ok(())
 }
 
 #[test]

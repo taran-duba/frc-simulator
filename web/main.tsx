@@ -11,6 +11,7 @@ import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ControlsDialog } from "./BindingsEditor";
 import {
   gamepadGate,
@@ -82,6 +83,7 @@ function App() {
     [compared, comparedOnce] = useState(false),
     [didReset, markReset] = useState(false);
   const dirty = useRef(false);
+  const dropTarget = useRef<(paths: string[]) => void>(() => {});
   function advance(n: number) {
     step(n);
     localStorage.setItem(progressKey, String(n));
@@ -192,6 +194,13 @@ function App() {
       report(e);
     }
   }
+  // Files dropped on the window feed the same ingest command as the pickers.
+  useEffect(() => {
+    const gone = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "drop") dropTarget.current(e.payload.paths);
+    });
+    return () => void gone.then((off) => off());
+  }, []);
   useEffect(() => {
     void call<Info>("info")
       .then(async (v) => {
@@ -346,6 +355,12 @@ function App() {
     r = s.robots[slot],
     body = f.robots[slot],
     locked = frame.running || busy;
+  dropTarget.current = (paths) =>
+    page !== "Season"
+      ? report("Open Project, then Season, to drop season files.")
+      : locked
+        ? report("Pause the match before importing a season.")
+        : void ingest(false, false, paths);
   // Stick "up" follows what the driver sees: downfield behind the robot, the robot's nose in first person.
   movement.current =
     driveFrame !== "Camera"
@@ -455,11 +470,11 @@ function App() {
       },
     });
   }
-  async function ingest(folder: boolean, startup = false) {
+  async function ingest(folder: boolean, startup = false, paths?: string[]) {
     setBusy(true);
     fail("");
     try {
-      const name = await invoke<string>("ingest", { folder, startup });
+      const name = await invoke<string>("ingest", { folder, startup, paths });
       await op("open", name);
     } catch (e) {
       report(
@@ -1022,6 +1037,10 @@ function App() {
             <button disabled={locked} onClick={() => ingest(false)}>
               STEP + definition + tags…
             </button>
+            <p>
+              Or drop one .step, one season .json and one WPILib tag .json on
+              the window together, or a season package folder.
+            </p>
             <p>{s.manual}</p>
             <p>
               {s.variant} · {info.tags?.tags.length ?? 0} tags
