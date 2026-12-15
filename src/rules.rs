@@ -31,6 +31,7 @@ pub enum Condition {
     Winning,
     Tied,
     Active,
+    TargetEnabled(String),
     Climbed,
     Group(String),
     OpponentCounterAtLeast { key: String, value: i32 },
@@ -55,7 +56,14 @@ pub enum Condition {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub enum Change {
+    Target { id: String, enabled: bool },
+    Source { id: String, open: bool },
+}
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum Effect {
+    Transition { after: u32, change: Change },
     Award(i32),
     Penalty(i32),
     OpponentAward(i32),
@@ -94,6 +102,7 @@ pub struct Context<'a> {
     pub footprint: Option<(Isometry3<f32>, V)>,
     pub held: usize,
     pub active: bool,
+    pub disabled: &'a std::collections::BTreeSet<String>,
     pub credited: bool,
     pub entries: u32,
     pub score: i32,
@@ -154,6 +163,9 @@ impl Condition {
                 )
             }
             Self::OpponentCounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
+            Self::TargetEnabled(id) => {
+                ensure!(s.targets.iter().any(|t| t.id == *id), "E_TARGET {id}")
+            }
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
             Self::Credited => ensure!(on == Trigger::Entry, "E_CONTEXT Credited needs Entry"),
             Self::PieceType(id) => {
@@ -214,6 +226,7 @@ impl Condition {
             Self::Winning => c.score > c.opponent,
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
+            Self::TargetEnabled(id) => !c.disabled.contains(id),
             Self::Climbed => c.climbed,
             Self::Group(g) => c.group == Some(g.as_str()),
             Self::OpponentCounterAtLeast { key, value } => {
@@ -293,6 +306,19 @@ pub fn validate(s: &Season) -> Result<()> {
                 "E_FINISH ranking effects only"
             );
             match e {
+                Effect::Transition { after, change } => {
+                    ensure!(*after <= 60000, "E_DELAY /rules/{i}/effects");
+                    match change {
+                        Change::Target { id, .. } => ensure!(
+                            s.targets.iter().any(|t| t.id == *id),
+                            "E_TARGET /rules/{i}/effects {id}"
+                        ),
+                        Change::Source { id, .. } => ensure!(
+                            s.sources.iter().flatten().any(|t| t.id == *id),
+                            "E_SOURCE /rules/{i}/effects {id}"
+                        ),
+                    }
+                }
                 Effect::CreditOpponentClimb(id) => ensure!(
                     matches!(
                         r.on,

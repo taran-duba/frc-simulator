@@ -140,7 +140,7 @@ export function Plan({
         }
       if (zones)
         s.targets.forEach((t, i) => {
-          const tint = f.snap.active[t.side]
+          const tint = (f.snap.target_active?.[i] ?? f.snap.active[t.side])
             ? colors[t.side]
             : f.snap.grace_remaining[i]
               ? "#F5D63D"
@@ -436,6 +436,13 @@ export function Perspective(props: Props) {
       tagLayer = new T.Group(),
       cadLayer = new T.Group();
     root.add(collisionLayer, goalLayer, tagLayer, cadLayer);
+    const height = s.perimeter_height;
+    if (height) {
+      for (const x of [-0.05, l + 0.05])
+        box([0.1, w, height], "#5F645E", [x, w / 2, height / 2], collisionLayer);
+      for (const y of [-0.05, w + 0.05])
+        box([l, 0.1, height], "#5F645E", [l / 2, y, height / 2], collisionLayer);
+    }
     for (const b of s.blocks)
       box(
         b.size,
@@ -760,7 +767,7 @@ export function Perspective(props: Props) {
       rims.forEach((r, i) => {
         const side = s.targets[i].side;
         r.material.color.set(
-          snap.active[side]
+          (snap.target_active?.[i] ?? snap.active[side])
             ? colors[side]
             : snap.grace_remaining[i]
               ? "#ffd078"

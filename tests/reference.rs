@@ -503,6 +503,7 @@ fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
             footprint: None,
             held: 0,
             active: true,
+            disabled: &Default::default(),
             credited: false,
             entries,
             score,

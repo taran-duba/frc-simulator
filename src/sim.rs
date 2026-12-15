@@ -2,14 +2,14 @@ mod bot;
 mod navigation;
 mod source;
 mod station;
-use crate::rules::{Context, Effect, State, Trigger};
+use crate::rules::{Change, Context, Effect, State, Trigger};
 use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 pub use source::SupplyMode;
 use source::{Gate, SourceState};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Copy, Default, Deserialize)]
 pub enum Movement {
@@ -96,6 +96,7 @@ pub struct Snapshot {
     pub free: usize,
     pub queued: usize,
     pub processing: usize,
+    pub target_active: Vec<bool>,
     pub grace_remaining: Vec<u32>,
     pub events: usize,
     pub rules: [State; 2],
@@ -168,6 +169,8 @@ pub struct Game {
     fault: Option<String>,
     entries: [u32; 2],
     count: [u32; 2],
+    disabled: BTreeSet<String>,
+    pending: BTreeMap<(u32, usize), (usize, Change)>,
     deactivated: [Option<u32>; 2],
     observed: std::collections::BTreeMap<(usize, usize, Option<usize>), u32>,
     phase: usize,
@@ -277,6 +280,8 @@ impl Game {
             fault: None,
             entries: [0; 2],
             count: [0; 2],
+            disabled: Default::default(),
+            pending: Default::default(),
             deactivated: [None; 2],
             observed: Default::default(),
             phase: 0,
@@ -372,6 +377,9 @@ impl Game {
         let Some(ref rules) = self.season.rules else {
             return;
         };
+        // An earlier rule may close this target. Credit is fixed at assessment.
+        let credited = on == Trigger::Entry
+            && objective.is_some_and(|j| self.eligible_entry(&self.season.targets[j]));
         let n = rules.len();
         for index in 0..n {
             let rule = &self.season.rules.as_ref().unwrap()[index];
@@ -427,8 +435,8 @@ impl Game {
                 robot_side: robot.map(|i| self.season.robots[i].side),
                 held: driver.map_or(0, |d| d.inventory.len()),
                 active: self.active()[side],
-                credited: on == Trigger::Entry
-                    && objective.is_some_and(|j| self.eligible_entry(&self.season.targets[j])),
+                disabled: &self.disabled,
+                credited,
                 entries: self.entries[side],
                 score: self.score[side],
                 opponent: self.score[1 - side],
@@ -464,6 +472,21 @@ impl Game {
                 let state = &mut self.rules[side];
                 let mut recipient = side;
                 let points = match e {
+                    Effect::Transition { after, change } => {
+                        if after == 0 {
+                            self.transition(change);
+                        } else {
+                            if self.pending.len() >= 1024 {
+                                self.fault = Some(
+                                    "Pending transition limit reached. Discard this run.".into(),
+                                );
+                                return;
+                            }
+                            self.pending
+                                .insert((self.tick + after, self.ledger.len()), (side, change));
+                        }
+                        0
+                    }
                     Effect::Award(n) => n,
                     Effect::Penalty(n) => -n,
                     Effect::OpponentAward(n) => {
@@ -500,6 +523,37 @@ impl Game {
                 };
                 self.log(label, robot, piece, recipient, points)
             }
+        }
+    }
+    fn transition(&mut self, change: Change) {
+        match change {
+            Change::Target { id, enabled } => {
+                let changed = if enabled {
+                    self.disabled.remove(&id)
+                } else {
+                    self.disabled.insert(id)
+                };
+                if changed {
+                    for driver in &mut self.drivers {
+                        driver.memory.until = self.tick;
+                    }
+                }
+            }
+            Change::Source { id, open } => self.set_source(&id, open),
+        }
+    }
+    fn run_transitions(&mut self) {
+        while self
+            .pending
+            .first_key_value()
+            .is_some_and(|((at, _), _)| *at <= self.tick)
+        {
+            let ((_, event), (side, change)) = self.pending.pop_first().unwrap();
+            self.log(format!("Due {event} {change:?}"), None, None, side, 0);
+            if self.fault.is_some() {
+                return;
+            }
+            self.transition(change);
         }
     }
     fn observe_robots(&mut self) {
@@ -719,6 +773,12 @@ impl Game {
                 .iter()
                 .filter(|b| matches!(b.life, Life::Processing(..)))
                 .count(),
+            target_active: self
+                .season
+                .targets
+                .iter()
+                .map(|t| self.active()[t.side] && !self.disabled.contains(&t.id))
+                .collect(),
             grace_remaining: self
                 .season
                 .targets
@@ -839,7 +899,9 @@ impl Game {
                 .season
                 .targets
                 .iter()
-                .filter(|t| t.side == r.side && compatible(&t.piece_type))
+                .filter(|t| {
+                    t.side == r.side && !self.disabled.contains(&t.id) && compatible(&t.piece_type)
+                })
                 .min_by(|a, c| {
                     (flat(a.center) - b.translation())
                         .norm_squared()
@@ -872,17 +934,7 @@ impl Game {
                 }
                 return cmd;
             }
-            if let Some(target) = self
-                .season
-                .targets
-                .iter()
-                .filter(|t| t.side == r.side && compatible(&t.piece_type))
-                .min_by(|a, c| {
-                    (flat(a.center) - b.translation())
-                        .norm_squared()
-                        .total_cmp(&(flat(c.center) - b.translation()).norm_squared())
-                })
-            {
+            if let Some(target) = goal {
                 let mut cmd = input;
                 let delta = Vector::from(target.center)
                     - b.translation()
@@ -920,11 +972,9 @@ impl Game {
         if human
             && (!input.assist
                 || d.inventory.is_empty()
-                || !self
-                    .season
-                    .targets
-                    .iter()
-                    .any(|t| t.side == r.side && compatible(&t.piece_type)))
+                || !self.season.targets.iter().any(|t| {
+                    t.side == r.side && !self.disabled.contains(&t.id) && compatible(&t.piece_type)
+                }))
         {
             d.mode = "Human".into();
             return input;
@@ -1008,6 +1058,7 @@ impl Game {
                                     || d.task.is_some()
                                     || !self.season.targets.iter().any(|goal| {
                                         goal.side == r.side
+                                            && !self.disabled.contains(&goal.id)
                                             && compatible(&goal.piece_type)
                                             && (flat(goal.center) - pos).norm()
                                                 < (flat(t.center) - pos).norm()
@@ -1136,7 +1187,9 @@ impl Game {
                 .season
                 .targets
                 .iter()
-                .filter(|t| t.side == side && compatible(&t.piece_type))
+                .filter(|t| {
+                    t.side == side && !self.disabled.contains(&t.id) && compatible(&t.piece_type)
+                })
                 .min_by(|a, b| {
                     (flat(a.center) - pos)
                         .norm_squared()
@@ -1263,26 +1316,41 @@ impl Game {
         cmd.intake = true;
         cmd
     }
-    /// Where a robot past its own goal lobs pieces: the middle of the zone between its wall
-    /// and that goal. Only for goals set back in the alliance's own half (REBUILT hubs), so
-    /// midfield goals such as REEFSCAPE nets and the synthetic baskets never shuttle.
+    // Only the nearest compatible goal may reroute the front piece.
     fn shuttle(&self, i: usize) -> Option<Vector<f32>> {
         let r = &self.season.robots[i];
         if !r.can(Action::Fire) {
             return None;
         }
-        let [l, w] = self.season.field;
-        let (wall, dir) = if r.side == 0 { (0., 1.) } else { (l, -1.) };
+        let d = &self.drivers[i];
+        let kind = self.balls[*d.inventory.front()?].kind;
+        let pos = self.world.bodies[d.body].translation();
         let goal = self
             .season
             .targets
             .iter()
-            .filter(|t| t.side == r.side)
-            .map(|t| (t.center[0] - wall) * dir)
-            .reduce(f32::max)?;
-        let pos = self.world.bodies[self.drivers[i].body].translation();
-        (goal < l / 2. - 1. && (pos.x - wall) * dir > goal + 1.)
-            .then(|| vector![wall + dir * goal / 2., pos.y.clamp(1., w - 1.), 0.])
+            .filter(|t| {
+                t.side == r.side
+                    && !self.disabled.contains(&t.id)
+                    && self.season.piece_index(t.piece_type.as_deref()) == Some(kind)
+            })
+            .min_by(|a, b| {
+                (flat(a.center) - pos)
+                    .norm_squared()
+                    .total_cmp(&(flat(b.center) - pos).norm_squared())
+            })?;
+        let policy = goal.shuttle.as_ref()?;
+        let [l, w] = self.season.field;
+        let (wall, dir) = if r.side == 0 { (0., 1.) } else { (l, -1.) };
+        let distance = (goal.center[0] - wall) * dir;
+        let edge = 1.0_f32.min(w / 2.);
+        ((pos.x - wall) * dir > distance + policy.margin).then(|| {
+            vector![
+                wall + dir * distance * policy.landing_fraction,
+                pos.y.clamp(edge, w - edge),
+                0.
+            ]
+        })
     }
     fn actuate(&mut self, i: usize, cmd: Input) {
         let ready = self.transfer_remaining(&self.drivers[i]) == 0;
@@ -1450,10 +1518,14 @@ impl Game {
         }
     }
     fn grace_until(&self, t: &Target) -> u32 {
+        if self.disabled.contains(&t.id) {
+            return 0;
+        }
         self.deactivated[t.side].map_or(0, |at| at + t.grace_ticks.unwrap_or_default())
     }
     fn eligible_entry(&self, t: &Target) -> bool {
-        self.active()[t.side] || self.tick <= self.grace_until(t)
+        !self.disabled.contains(&t.id)
+            && (self.active()[t.side] || self.tick <= self.grace_until(t))
     }
     fn assess_entry(&mut self, i: usize, j: usize) {
         let t = &self.season.targets[j];
@@ -1547,6 +1619,7 @@ impl Game {
             });
         self.world.step();
         self.tick += 1;
+        self.run_transitions();
         self.observe_robots();
         let active = self.active();
         for i in 0..self.balls.len() {

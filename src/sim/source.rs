@@ -112,6 +112,27 @@ impl Game {
         }
         Ok(())
     }
+    // Rule requests use finite stock, ordinary obstruction checks and the
+    // existing cooldown, even across rapid close/reopen sequences.
+    pub(super) fn set_source(&mut self, id: &str, open: bool) {
+        let (i, source) = self
+            .season
+            .sources
+            .iter()
+            .flatten()
+            .enumerate()
+            .find(|(_, s)| s.id == id)
+            .expect("validated source");
+        let gate = &mut self.gates[i];
+        gate.mode = if !open {
+            SupplyMode::Hold
+        } else if source.throw.is_some() {
+            SupplyMode::Auto
+        } else {
+            SupplyMode::Dump
+        };
+        gate.blocked = false;
+    }
     pub(super) fn feed(&mut self) {
         let active = self.active();
         for j in 0..self.gates.len() {

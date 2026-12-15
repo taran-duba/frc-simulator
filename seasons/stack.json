@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "id": "stack",
+  "revision": "v1",
+  "manual": "Synthetic two-layer shelf",
+  "variant": "synthetic",
+  "field": [
+    6,
+    4
+  ],
+  "cad_offset": [
+    0,
+    0,
+    -0.1
+  ],
+  "cad_rotation": [
+    0,
+    0,
+    0
+  ],
+  "blocks": [],
+  "targets": [],
+  "phases": [
+    {
+      "id": "practice",
+      "ticks": 1000,
+      "control": "Drive",
+      "active": "Both",
+      "count_entries": false
+    }
+  ],
+  "robots": [
+    {
+      "id": "B1",
+      "side": 0,
+      "start": [
+        3.65,
+        2,
+        0
+      ],
+      "preload": 2,
+      "route": [],
+      "profile": {
+        "drive": "Differential",
+        "size": [
+          0.75,
+          0.72,
+          0.45
+        ],
+        "mass": 52,
+        "speed": 3.5,
+        "accel": 6,
+        "yaw_rate": 5,
+        "grip": 1,
+        "capacity": 4,
+        "pickup_ticks": 15,
+        "intake": 0.28,
+        "outlet": [
+          0.25,
+          0,
+          0.37
+        ],
+        "launch": 6.4,
+        "elevation": 0.85,
+        "fire_ticks": 25
+      },
+      "arm": {
+        "reach": 0.94,
+        "height": 1,
+        "lift": 0,
+        "ticks": 40
+      }
+    }
+  ],
+  "piece": {
+    "id": "ring",
+    "radius": 0.09,
+    "mass": 0.25,
+    "friction": 0.6,
+    "bounce": 0.3,
+    "spawns": [],
+    "tube": {
+      "length": 0.16,
+      "bore": 0.04
+    }
+  },
+  "coverage": [
+    {
+      "source": "Shelf 1",
+      "status": "Approximate",
+      "required": true,
+      "impact": "Each upright ring earns seven points. Removing the lower ring settles the upper ring without another award."
+    }
+  ],
+  "stations": [
+    {
+      "id": "shelf",
+      "kind": "Place",
+      "side": 0,
+      "center": [
+        4.5,
+        2,
+        0.42
+      ],
+      "tolerance": 0.35,
+      "lift": 0,
+      "points": 7,
+      "phases": [
+        "practice"
+      ],
+      "group": "pile",
+      "socket": {
+        "yaw": 3.14159,
+        "tilt": 0,
+        "peg_radius": 0,
+        "restore": "Group"
+      }
+    },
+    {
+      "id": "upper",
+      "kind": "Place",
+      "side": 0,
+      "center": [
+        4.5,
+        2,
+        0.58
+      ],
+      "tolerance": 0.35,
+      "lift": 0,
+      "points": 7,
+      "phases": [
+        "practice"
+      ],
+      "group": "pile",
+      "socket": {
+        "yaw": 3.14159,
+        "tilt": 0,
+        "peg_radius": 0,
+        "restore": "Group",
+        "supported_by": "shelf"
+      }
+    }
+  ]
+}

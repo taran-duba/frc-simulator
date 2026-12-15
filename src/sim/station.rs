@@ -9,6 +9,15 @@ pub(super) fn obstructed(
     let Some(socket) = &station.socket else {
         return false;
     };
+    if let Some(base) = &socket.supported_by {
+        let stations = season.stations.as_deref().unwrap_or_default();
+        if !balls
+            .iter()
+            .any(|b| matches!(b.life, Life::Placed(j, _) if stations[j].id == *base))
+        {
+            return true;
+        }
+    }
     let Some(name) = &socket.blocked_by else {
         return false;
     };
@@ -98,7 +107,18 @@ impl Game {
             last: None,
             release: None,
         };
+        let settled = self.balls.iter_mut().enumerate().find_map(|(n, b)| {
+            let Life::Placed(k, points) = b.life else {
+                return None;
+            };
+            if stations[k].socket.as_ref()?.supported_by.as_ref()? != &st.id {
+                return None;
+            }
+            b.life = Life::Placed(j, points);
+            Some(n)
+        });
         let side = st.side;
+        let name = st.id.clone();
         self.log(
             format!("Dislodged {}", st.id),
             None,
@@ -106,6 +126,9 @@ impl Game {
             side,
             -amount,
         );
+        if let Some(n) = settled {
+            self.log(format!("Settle {name}"), None, Some(n), side, 0);
+        }
         self.dispatch(Trigger::Dislodged, side, None, Some(id), Some(j));
         Ok(())
     }
@@ -177,6 +200,8 @@ impl Game {
                     && t.side == r.side
                     && t.phases.contains(phase)
                     && pooled(*j, t)
+                    && (t.socket.as_ref().is_none_or(|s| s.supported_by.is_none())
+                        || !obstructed(&self.season, &self.world, &self.balls, t))
                     && self.season.piece_index(t.piece_type.as_deref()) == Some(held)
                     && (t.center[2] - b.translation().z).abs() <= arm.height
                     && (flat(t.center) - pos).norm() <= arm.reach + 1.

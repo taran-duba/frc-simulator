@@ -37,8 +37,8 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     arm_reach: a?.reach ?? 0.75,
     arm_height: a?.height ?? 1,
     arm_ticks: a?.ticks ?? 150,
-    place: !a || e?.place !== false,
-    climb: !a || e?.climb !== false,
+    place: !!a && e?.place !== false,
+    climb: !!a && e?.climb !== false,
     lift: a?.lift ?? 0.4,
   };
 }

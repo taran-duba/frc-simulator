@@ -58,3 +58,9 @@ cmp work/draft13/season.json work/rebuilt.json
 "$cli" validate-season --package work/draft13
 "$cli" check-registration --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared
 "$cli" smoke --package work/draft13 --seed 42
+python3 kit/rebuilt.py --draft14
+if [ ! -e work/draft14 ]; then
+ "$cli" import-season --definition work/delivery.json --prepared work/prepared --tags work/tags.json --out work/draft14
+fi
+cmp work/draft14/season.json work/delivery.json
+"$cli" validate-season --package work/draft14

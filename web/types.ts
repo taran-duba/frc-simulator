@@ -55,6 +55,7 @@ export type Season = {
   manual: string;
   variant: string;
   field: [number, number];
+  perimeter_height?: number;
   driver_station_y?: number[][] | null;
   cad_rotation: XYZ;
   cad_offset: XYZ;
@@ -202,6 +203,7 @@ export type Frame = {
     free: number;
     queued: number;
     processing: number;
+    target_active?: boolean[];
     grace_remaining: number[];
     rules: { ranking: number; counters: Record<string, number> }[];
     robots: {

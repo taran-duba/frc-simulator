@@ -97,7 +97,7 @@
       check(select.textContent.includes("L3"), "level selection");
       await report("sandbox, four levels and L3 selection");
       // Controls menu: press-to-assign, save, then restore the prior bindings exactly.
-      const stored = localStorage.getItem("fieldlab.controls.v1");
+      const stored = localStorage.getItem("fieldlab.controls.v2");
       await click("Controls");
       check(one("dialog.controls")?.open, "controls menu");
       one('[aria-label^="Shoot: K"]').click();
@@ -108,13 +108,13 @@
       await wait("assigned", () => one('[aria-label^="Shoot: U"]'));
       await click("Save controls");
       check(
-        JSON.parse(localStorage.getItem("fieldlab.controls.v1")).keys.fire ===
+        JSON.parse(localStorage.getItem("fieldlab.controls.v2")).keys.fire ===
           "KeyU",
         "saved binding",
       );
       check((await invoke("info")).project.human === 0, "driver unchanged");
-      if (stored === null) localStorage.removeItem("fieldlab.controls.v1");
-      else localStorage.setItem("fieldlab.controls.v1", stored);
+      if (stored === null) localStorage.removeItem("fieldlab.controls.v2");
+      else localStorage.setItem("fieldlab.controls.v2", stored);
       await click("Close");
       check(!one("dialog.controls").open, "menu closed");
       await report("controls menu assigned, saved and restored a key");

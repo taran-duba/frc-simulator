@@ -10,6 +10,7 @@ parser.add_argument('--draft9',action='store_true',help='Reproduce original bot 
 parser.add_argument('--draft10',action='store_true',help='Reproduce the initial structure-contact rules')
 parser.add_argument('--draft11',action='store_true',help='Reproduce fixed-deadline scoring')
 parser.add_argument('--draft12',action='store_true',help='Reproduce the historical unregistered fixture')
+parser.add_argument('--draft14',action='store_true',help='Opt into explicit intermediate delivery')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -228,5 +229,11 @@ if s['revision']=='draft12' and not options.draft12:
         updates=[],event_profile='Regional / District Events',builtins={'6.4':'Phases'},
         registration=dict(variant=s['variant'],step_sha256=cache['source'],geometry_sha256=cache['files'][0],
         layout_sha256=hashlib.sha256((root/'tags.json').read_bytes()).hexdigest(),landmarks=anchors))
-out={'draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if options.draft14:
+    if s['revision']!='draft13':
+        parser.error('--draft14 cannot be combined with a historical revision')
+    s['revision']='draft14'
+    for target in s['targets']:
+        target['shuttle']=dict(margin=1,landing_fraction=.5)
+out={'draft14':'delivery.json','draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

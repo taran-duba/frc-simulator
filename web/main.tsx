@@ -19,6 +19,7 @@ import {
   keyLabel,
   buttonLabel,
   levelHeld,
+  levelIndex,
   readBindings,
   bindingKey,
 } from "./controls";
@@ -124,7 +125,7 @@ function App() {
     const side = season.robots[human ?? slot].side;
     const index =
       season.sources?.findIndex(
-        (s, i) => s.side === side && frame.snap.sources[i].remaining > 0,
+        (s, i) => s.side === side && frame.snap.sources[i].mode === "Hold" && frame.snap.sources[i].remaining > 0,
       ) ?? -1;
     if (index >= 0)
       void op("supply", { epoch: info.epoch, index, mode: "Dump" });
@@ -370,7 +371,8 @@ function App() {
       : [],
   ).sort((a, b) => a.t.center[2] - b.t.center[2]);
   pickLevel.current = (k) => {
-    const chosen = levels[k];
+    const current = levels.findIndex(({ i }) => i === placement.current);
+    const chosen = levels[levelIndex(k, current, levels.length)];
     if (!chosen) return;
     placement.current = chosen.i;
     showLevel(chosen.i);
@@ -639,13 +641,13 @@ function App() {
         <div className="scoreboard" role="group" aria-label="Score">
           <div className="blue">
             Blue <span className="pts m">{f.score[0]}</span>
-            {s.targets.length > 0 && f.active[0] && <span className="live m">ACTIVE</span>}
+            {s.targets.length > 0 && s.targets.some((t,i) => t.side === 0 && (f.target_active?.[i] ?? f.active[0])) && <span className="live m">ACTIVE</span>}
           </div>
           <div className="clock m">
             {(p.sandbox || !f.done ? s.phases[f.phase].id : "final").toUpperCase()} {clock(p.sandbox ? f.tick : f.remaining)}
           </div>
           <div className="red">
-            {s.targets.length > 0 && f.active[1] && <span className="live m">ACTIVE</span>}
+            {s.targets.length > 0 && s.targets.some((t,i) => t.side === 1 && (f.target_active?.[i] ?? f.active[1])) && <span className="live m">ACTIVE</span>}
             <span className="pts m">{f.score[1]}</span> Red
           </div>
         </div>
@@ -821,6 +823,7 @@ function App() {
               (padReady
                 ? "D-pad"
                 : key("level1") + "–" + key(("level" + Math.min(4, levels.length)) as Act)) + " pick level",
+            has.place && levels.length > 4 && hold("level4") + " cycles levels 4+",
             has.place && hold("place") + " place",
             has.climb && hold("climb") + " climb",
             has.dump && hold("dump") + " human player dump",
@@ -1384,7 +1387,7 @@ function App() {
                     <option value="">Highest available</option>
                     {levels.map(({ t, i }, k) => (
                       <option key={i} value={i}>
-                        {k < 4 ? hold("level" + (k + 1) as Act) + " · " : ""}
+                        {hold(("level" + Math.min(k + 1, 4)) as Act)}{k >= 3 && levels.length > 4 ? " cycle" : ""} ·{" "}
                         {t.group ?? t.id} ·{" "}
                         {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
                       </option>
@@ -1544,12 +1547,14 @@ function App() {
               </p>
               {["Blue", "Red"].map((a, i) => (
                 <p key={i}>
-                  {a} · {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
+                  {a} · phase {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
                   credited entries
                 </p>
               ))}
               {s.targets.map((t, i) =>
-                f.grace_remaining[i] > 0 ? (
+                f.active[t.side] && f.target_active?.[i] === false ? (
+                  <p key={t.id}>{t.id} · disabled by rule</p>
+                ) : f.grace_remaining[i] > 0 ? (
                   <p className="review" key={t.id}>
                     {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s
                     assessment remaining

@@ -204,3 +204,9 @@ export function padReadout(pad: Gamepad, b: Bindings) {
     (standard ? "" : " · Non-standard layout: names may not match this pad")
   );
 }
+
+// The fourth shortcut cycles the remaining groups on successive press edges.
+export function levelIndex(shortcut: number, current: number, count: number) {
+  if (shortcut !== 3 || count <= 4 || current < 3) return shortcut;
+  return current + 1 < count ? current + 1 : 3;
+}

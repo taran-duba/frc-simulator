@@ -104,3 +104,18 @@ test("standard layout names and level picks from keys or D-pad", () => {
   } as unknown as Gamepad;
   expect(levelHeld(new Set(), pad)).toBe(3);
 });
+
+import { levelIndex } from "./controls";
+test("fifth and higher levels share the fourth binding without changing old maps", () => {
+  const bindings = structuredClone(defaultBindings);
+  bindings.keys.level4 = "Digit9";
+  expect(validBindings(bindings)).toBe(true);
+  const pad = { connected: true, mapping: "standard",
+    buttons: Array.from({length: 17}, (_, i) => ({pressed: i === 12})) } as unknown as Gamepad;
+  for (const key of [levelHeld(new Set(["Digit9"]), null, bindings), levelHeld(new Set(), pad, bindings)]) {
+    expect(key).toBe(3);
+    expect(levelIndex(key!, 3, 4)).toBe(3);
+    expect(levelIndex(key!, 3, 5)).toBe(4);
+    expect(levelIndex(key!, 4, 5)).toBe(3);
+  }
+});

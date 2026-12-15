@@ -1296,7 +1296,7 @@ fn turret_scores_while_driving_without_stopping() {
 }
 
 #[test]
-fn shuttle_lobs_back_only_for_goals_in_their_own_half() {
+fn shuttle_requires_an_explicit_policy_at_any_field_position() {
     // Midfield-or-farther goals (the stock range basket) never shuttle.
     let mut s = range();
     s.robots[0].preload = 1;
@@ -1310,7 +1310,14 @@ fn shuttle_lobs_back_only_for_goals_in_their_own_half() {
     // It shoots at the basket instead; nothing comes back toward the wall.
     let shot = far.ledger.iter().find(|e| e.kind == "Release").unwrap();
     assert!(far.snapshot().pieces[shot.piece.unwrap()].is_none_or(|p| p[0] > 5.));
-    // A goal set back in its own half: past it, holding fire lobs home.
+    s.targets[0].shuttle = Some(Shuttle {
+        margin: 0.5,
+        landing_fraction: 0.5,
+    });
+    let mut declared = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut declared, 1, fire);
+    assert_eq!(declared.snapshot().robots[0].controller, "Shuttle");
+    s.targets[0].id = "moved".into();
     s.targets[0].center[0] = 3.;
     let mut game = Game::new(s, 42, Some(0)).unwrap();
     run(&mut game, 600, fire);
@@ -1347,4 +1354,123 @@ fn wide_intake_takes_a_batch_in_one_pickup() {
         ticks.len() >= 2 && ticks.iter().all(|t| *t == ticks[0]),
         "{ticks:?}"
     );
+}
+
+#[test]
+fn direct_support_and_pooled_settlement_preserve_identity() {
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/stack.json")).unwrap();
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    let place = Input {
+        place: true,
+        ..Default::default()
+    };
+    run(&mut g, 90, place);
+    assert_eq!(g.snapshot().score, [14, 0]);
+    assert_eq!(
+        g.ledger.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(),
+        ["Place shelf", "Place upper"]
+    );
+    g.dislodge(0).unwrap();
+    assert_eq!(g.snapshot().score, [7, 0]);
+    assert_eq!(g.snapshot().pieces[1], Some([4.5, 2., 0.42]));
+    assert!(g.dislodge(1).is_err());
+    assert!(g.conserved());
+    assert_eq!(g.ledger.last().unwrap().piece, Some(1));
+    for id in ["missing", "upper"] {
+        s.stations.as_mut().unwrap()[1]
+            .socket
+            .as_mut()
+            .unwrap()
+            .supported_by = Some(id.into());
+        assert!(s.validate().unwrap_err().to_string().contains("E_SUPPORT"));
+    }
+}
+
+#[test]
+fn relay_transitions_freeze_credit_and_expire_in_order_across_phases() {
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/relay.json")).unwrap();
+    let mut first = s.phases[0].clone();
+    first.id = "start".into();
+    first.ticks = 30;
+    s.phases.insert(0, first);
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 1, Input::default());
+    assert_eq!(g.snapshot().target_active, [true, false]);
+    run(&mut g, 24, Input::default());
+    assert_eq!(g.snapshot().target_active, [false, true]);
+    let mut reset = Game::new(s, 42, Some(0)).unwrap();
+    assert_eq!(reset.snapshot().target_active, [true, true]);
+    run(&mut g, 75, Input::default());
+    run(&mut reset, 100, Input::default());
+    assert_eq!(reset.ledger, g.ledger);
+    assert_eq!(g.snapshot().target_active, [false, false]);
+    let entries: Vec<_> = g
+        .ledger
+        .iter()
+        .filter(|e| e.kind.starts_with("Entry "))
+        .collect();
+    assert_eq!(
+        entries.iter().map(|e| e.delta).collect::<Vec<_>>(),
+        [3, 7, 0]
+    );
+    let due: Vec<_> = g
+        .ledger
+        .iter()
+        .filter(|e| e.kind.starts_with("Due "))
+        .collect();
+    assert_eq!(due.len(), 2);
+    assert_eq!(due[0].tick, entries[0].tick + 30);
+    assert_eq!(due[0].tick, due[1].tick);
+    assert!(due[0].kind.contains("reserve") && due[1].kind.contains("bonus"));
+    assert_eq!(due[0].phase, 1);
+    assert_eq!(
+        g.ledger
+            .iter()
+            .filter(|e| e.kind == "Feed reserve")
+            .map(|e| e.piece)
+            .collect::<Vec<_>>(),
+        [Some(3)]
+    );
+}
+#[test]
+fn invalid_transitions_and_excess_pending_work_fail_closed() {
+    use frc_sim::rules::{Change, Effect, Trigger};
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/relay.json")).unwrap();
+    for (after, id) in [(60001, "bonus"), (1, "missing")] {
+        s.rules.as_mut().unwrap()[0].effects = vec![Effect::Transition {
+            after,
+            change: Change::Target {
+                id: id.into(),
+                enabled: true,
+            },
+        }];
+        assert!(s.validate().is_err());
+    }
+    let mut rule = s.rules.take().unwrap().remove(0);
+    rule.effects = vec![
+        Effect::Transition {
+            after: 1000,
+            change: Change::Source {
+                id: "reserve".into(),
+                open: true
+            }
+        };
+        8
+    ];
+    rule.on = Trigger::Finish;
+    s.rules = Some(vec![rule.clone()]);
+    assert!(s.validate().unwrap_err().to_string().contains("E_FINISH"));
+    rule.on = Trigger::PhaseStart;
+    rule.when = frc_sim::rules::Condition::Always;
+    s.rules = Some(
+        (0..65)
+            .map(|i| {
+                rule.id = format!("flood{i}");
+                rule.clone()
+            })
+            .collect(),
+    );
+    let mut g = Game::new(s, 42, None).unwrap();
+    g.step(Input::default());
+    assert!(g.done() && g.snapshot().fault.unwrap().contains("Pending transition"));
 }

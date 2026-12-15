@@ -43,6 +43,7 @@ record!(Assessment {
 });
 choice!(Restore { Slot, Group });
 record!(Socket {
+    #[serde(skip_serializing_if="Option::is_none")] supported_by:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] restore:Option<Restore>,
     // Outward normal in the floor plane. The gripper faces inward.
     yaw:f32,
@@ -131,7 +132,12 @@ record!(Outlet {
     position: V,
     velocity: V
 });
+record!(Shuttle {
+    margin: f32,
+    landing_fraction: f32
+});
 record!(Target {
+    #[serde(skip_serializing_if="Option::is_none")] shuttle:Option<Shuttle>,
     #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
     piece_type: Option<String>,
     sides:Option<u8>,
@@ -237,6 +243,8 @@ record!(Piece {
     spawns: Vec<V>
 });
 record!(Season {
+    #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
+    #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
     version: u32,
     id: String,
@@ -391,6 +399,15 @@ impl Season {
             "E_LIMIT hidden parts"
         );
         let [l, w] = self.field;
+        ensure!(
+            self.floor_friction.is_none_or(|v| (0.0..=2.).contains(&v)),
+            "E_RANGE /floor_friction"
+        );
+        ensure!(
+            self.perimeter_height
+                .is_none_or(|v| (0.05..=5.).contains(&v)),
+            "E_RANGE /perimeter_height"
+        );
         ensure!(self.version == 1, "E_VERSION /version expected 1");
         ensure!(
             valid_id(&self.id)
@@ -423,6 +440,7 @@ impl Season {
         ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
         let stations = self.stations.as_deref().unwrap_or_default();
+        let mut supports = HashSet::new();
         ensure!(stations.len() <= 128, "E_LIMIT /stations");
         for (i, t) in stations.iter().enumerate() {
             let piece = self.check_piece(&t.piece_type)?;
@@ -451,6 +469,28 @@ impl Season {
                             .is_none_or(|id| self.piece_index(Some(id)).is_some()),
                     "E_SOCKET /stations/{i}"
                 );
+                if let Some(base) = &socket.supported_by {
+                    // One upright tube resting on another. Shared credit means a
+                    // surviving top piece can settle without a second award.
+                    ensure!(
+                        supports.insert(base)
+                            && stations.iter().any(|b| b.id == *base
+                                && b.side == t.side
+                                && b.group == t.group
+                                && b.piece_type == t.piece_type
+                                && b.center[..2] == t.center[..2]
+                                && ((t.center[2] - b.center[2]) - 2. * piece.height_radius())
+                                    .abs()
+                                    < 0.001
+                                && b.socket.as_ref().is_some_and(|lower| lower
+                                    .supported_by
+                                    .is_none()
+                                    && [lower, socket].iter().all(|v| v.tilt == 0.
+                                        && v.peg_radius == 0.
+                                        && v.restore == Some(Restore::Group)))),
+                        "E_SUPPORT /stations/{i}/socket/supported_by"
+                    );
+                }
             }
             ensure!(
                 t.bot_phases
@@ -501,19 +541,6 @@ impl Season {
                         Task::Climb => (0.05..=3.).contains(&t.lift),
                     },
                 "E_STATION /stations/{i}"
-            );
-        }
-        // Drivers pick a socket level with four level controls (keys 1-4, D-pad).
-        for side in 0..2 {
-            let levels: HashSet<_> = stations
-                .iter()
-                .filter(|t| t.side == side && t.socket.is_some())
-                .map(|t| t.group.as_ref().unwrap_or(&t.id))
-                .collect();
-            ensure!(
-                levels.len() <= 4,
-                "E_CONTROLS side {side} has {} socket levels; drivers can select at most 4, so group sockets by level",
-                levels.len()
             );
         }
         for id in self
@@ -660,6 +687,13 @@ impl Season {
         }
         ensure!(total <= 1024, "E_LIMIT spawns and reserves");
         for (i, t) in self.targets.iter().enumerate() {
+            if let Some(policy) = &t.shuttle {
+                ensure!(
+                    (0.0..l).contains(&policy.margin)
+                        && (0.01..=0.99).contains(&policy.landing_fraction),
+                    "E_SHUTTLE /targets/{i}/shuttle"
+                );
+            }
             let target_piece = self.check_piece(&t.piece_type)?;
             ensure!(
                 target_piece.tube.is_none(),

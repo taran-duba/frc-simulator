@@ -72,3 +72,11 @@ test("intake rate picks an exact batch and interval", () => {
   expect(intakeTiming(10)).toEqual({ pickup_batch: 1, pickup_ticks: 10 });
   expect(intakeTiming(35)).toEqual({ pickup_batch: 7, pickup_ticks: 20 });
 });
+
+test("custom shooter parameters produce the same robot as a fitted turret", () => {
+  const part = partById("turreted-shooter")!;
+  const base = toSpec(robot);
+  const fitted = build(base, { shooter: part.id });
+  const custom = { ...base, ...part.set, shoot_on_move: true, lanes: 1 };
+  expect(fromSpec(robot, custom)).toEqual(fromSpec(robot, fitted));
+});

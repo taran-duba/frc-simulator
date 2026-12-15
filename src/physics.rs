@@ -50,14 +50,18 @@ impl Physics {
     pub fn field(s: &Season) -> Self {
         let mut world = Self::default();
         let [l, w] = s.field;
+        let floor = world.block([l / 2., w / 2., -0.1], [l, w, 0.2], 0., 0., 0);
+        if let Some(friction) = s.floor_friction {
+            world.colliders[floor].set_friction(friction);
+        }
+        let h = s.perimeter_height.unwrap_or(0.6);
         for (center, size) in [
-            ([l / 2., w / 2., -0.1], [l, w, 0.2]),
-            ([-0.05, w / 2., 0.3], [0.1, w, 0.6]),
-            ([l + 0.05, w / 2., 0.3], [0.1, w, 0.6]),
-            ([l / 2., -0.05, 0.3], [l, 0.1, 0.6]),
-            ([l / 2., w + 0.05, 0.3], [l, 0.1, 0.6]),
+            ([-0.05, w / 2., h / 2.], [0.1, w, h]),
+            ([l + 0.05, w / 2., h / 2.], [0.1, w, h]),
+            ([l / 2., -0.05, h / 2.], [l, 0.1, h]),
+            ([l / 2., w + 0.05, h / 2.], [l, 0.1, h]),
         ] {
-            world.block(center, size, 0., 0., 0)
+            world.block(center, size, 0., 0., 0);
         }
         for (index, b) in s.blocks.iter().enumerate() {
             world.block(
@@ -66,11 +70,18 @@ impl Physics {
                 b.pitch,
                 b.yaw.unwrap_or_default(),
                 index as u128 + 1,
-            )
+            );
         }
         world
     }
-    fn block(&mut self, center: V, [x, y, z]: V, pitch: f32, yaw: f32, label: u128) {
+    fn block(
+        &mut self,
+        center: V,
+        [x, y, z]: V,
+        pitch: f32,
+        yaw: f32,
+        label: u128,
+    ) -> ColliderHandle {
         self.colliders.insert(
             ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
                 .translation(center.into())
@@ -81,7 +92,7 @@ impl Physics {
                 })
                 .user_data(label)
                 .friction(0.5),
-        );
+        )
     }
     pub fn robot(&mut self, r: &Robot) -> RigidBodyHandle {
         let [x, y, h] = r.start;
@@ -237,6 +248,29 @@ pub fn forward(b: &RigidBody) -> Vector<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn configurable_floor_and_perimeter() {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let crossing = |season: &Season| {
+            let mut w = Physics::field(season);
+            let h = w.ball(&season.piece, [9.6, 2., 1.0], [4., 0., 0.]);
+            for _ in 0..20 {
+                w.step();
+            }
+            w.bodies[h].translation().x
+        };
+        assert!(crossing(&s) > 10.);
+        s.perimeter_height = Some(1.5);
+        s.floor_friction = Some(0.25);
+        s.validate().unwrap();
+        assert!(crossing(&s) < 10.);
+        assert!(Physics::field(&s)
+            .colliders
+            .iter()
+            .any(|(_, c)| c.friction() == 0.25));
+        s.perimeter_height = Some(-1.);
+        assert!(s.validate().is_err());
+    }
     #[test]
     fn tube_preserves_mass_and_has_an_open_bore() {
         let s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();

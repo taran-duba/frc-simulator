@@ -161,6 +161,60 @@
       ],
       "type": "string"
     },
+    "Change": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Target": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "enabled"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Target"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Source": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "open"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Source"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Condition": {
       "oneOf": [
         {
@@ -173,6 +227,18 @@
             "Credited"
           ],
           "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "TargetEnabled": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "TargetEnabled"
+          ],
+          "type": "object"
         },
         {
           "additionalProperties": false,
@@ -554,6 +620,33 @@
     },
     "Effect": {
       "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Transition": {
+              "additionalProperties": false,
+              "properties": {
+                "after": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "change": {
+                  "$ref": "#/$defs/Change"
+                }
+              },
+              "required": [
+                "after",
+                "change"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Transition"
+          ],
+          "type": "object"
+        },
         {
           "additionalProperties": false,
           "properties": {
@@ -1273,6 +1366,24 @@
       ],
       "type": "object"
     },
+    "Shuttle": {
+      "additionalProperties": false,
+      "properties": {
+        "landing_fraction": {
+          "format": "float",
+          "type": "number"
+        },
+        "margin": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "margin",
+        "landing_fraction"
+      ],
+      "type": "object"
+    },
     "Socket": {
       "additionalProperties": false,
       "properties": {
@@ -1294,6 +1405,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "supported_by": {
+          "type": [
+            "string",
+            "null"
           ]
         },
         "tilt": {
@@ -1614,6 +1731,16 @@
             "null"
           ]
         },
+        "shuttle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shuttle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "side": {
           "format": "uint",
           "minimum": 0,
@@ -1838,6 +1965,13 @@
       "minItems": 2,
       "type": "array"
     },
+    "floor_friction": {
+      "format": "float",
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "hidden_parts": {
       "items": {
         "type": "string"
@@ -1852,6 +1986,13 @@
     },
     "manual": {
       "type": "string"
+    },
+    "perimeter_height": {
+      "format": "float",
+      "type": [
+        "number",
+        "null"
+      ]
     },
     "phases": {
       "items": {

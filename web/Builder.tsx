@@ -72,12 +72,10 @@ export function Builder({
     setSpec((s) => fit(s, partById(id)!));
     browse(null);
   }
-  const wide = (partById(fitted.shooter ?? "")?.set.lanes ?? 1) > 1 || spec.lanes > 1;
   // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
   const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
   const tabs = systems.filter((x) => placing || x.id !== "arm");
-  const turret = partById(fitted.shooter ?? "")?.glyph === "turret";
-  const rows = step === "shooter" ? shooterParams.filter((p) => p.id !== "lanes" || wide) : params[step];
+  const rows = step === "shooter" ? shooterParams : params[step];
   const current = partById(fitted[step] ?? "");
   return (
     <div className="builder bleed">
@@ -237,10 +235,10 @@ export function Builder({
                 ))}
               </>
             )}
-            {step === "shooter" && spec.shooter && (turret || spec.shoot_on_move) && (
+            {step === "shooter" && spec.shooter && (
               <div className="spec">
                 <label className="k">
-                  Shoot on the move<small>turret only</small>
+                  Shoot on the move<small>independent turret</small>
                 </label>
                 <div className="v">
                   <label className="inline">

@@ -234,8 +234,8 @@ fn rejects_invalid_slot_and_return_contracts() {
     assert!(invalid.validate().is_err());
 }
 #[test]
-fn levels_fit_the_four_driver_level_controls() {
-    let mut s = season();
+fn fifth_level_is_selectable_without_invalidating_the_season() {
+    let mut s = single();
     s.validate().unwrap();
     let stations = s.stations.as_mut().unwrap();
     let mut extra = stations
@@ -245,9 +245,22 @@ fn levels_fit_the_four_driver_level_controls() {
         .clone();
     extra.id = "extra_level".into();
     extra.group = Some("L5".into());
+    let [x, y, _] = extra.center;
+    extra.center[2] += 0.2;
+    let idx = stations.len();
     stations.push(extra);
-    let err = s.validate().unwrap_err().to_string();
-    assert!(err.contains("E_CONTROLS"), "{err}");
+    s.robots[0].start = [x + 0.9, y, PI];
+    let mut g = practice(s);
+    run(
+        &mut g,
+        80,
+        Input {
+            place: true,
+            placement: Some(idx),
+            ..Default::default()
+        },
+    );
+    assert!(g.ledger.iter().any(|e| e.kind == "Place extra_level"));
 }
 fn station(s: &Season, id: &str) -> usize {
     s.stations
