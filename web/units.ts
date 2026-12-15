@@ -95,18 +95,18 @@ export const shooterParams: Param[] = [
     min: 0.2, max: 35, step: 0.1,
     get: bps, set: (s, v) => ({ ...s, fire_ticks: Math.max(1, Math.round((100 * s.lanes) / v)) }),
     explain: (s, c) =>
-      `${s.lanes > 1 ? s.lanes + "-ball volley" : "1"} every ${show(s.fire_ticks, "time", c.units)} · ${s.capacity} in ${show(Math.ceil(s.capacity / s.lanes) * s.fire_ticks, "time", c.units)}`,
+      `${s.lanes > 1 ? s.lanes + " lanes, each" : "1"} every ${show(s.fire_ticks, "time", c.units)} · ${s.capacity} in ${show(Math.ceil(s.capacity / s.lanes) * s.fire_ticks, "time", c.units)}`,
   },
   {
-    id: "lanes", label: "Width", hint: "balls fired side by side", kind: "count", control: "slider",
+    id: "lanes", label: "Width", hint: "lanes firing side by side", kind: "count", control: "slider",
     min: 1, max: 8, step: 1,
     get: (s) => s.lanes,
-    // Keep total balls/s when widening: each volley carries more balls.
+    // Keep total balls/s when widening: each lane fires less often.
     set: (s, v) => {
       const lanes = Math.round(v);
       return { ...s, lanes, fire_ticks: Math.max(1, Math.round((s.fire_ticks * lanes) / s.lanes)) };
     },
-    explain: (s) => (s.lanes > 1 ? `${s.lanes} balls leave together each volley` : "one ball at a time"),
+    explain: (s) => (s.lanes > 1 ? `lanes take turns, so balls stream out one after another` : "one lane"),
   },
   {
     id: "rps", label: "Flywheel top speed", hint: "the most it can hold, not per shot", kind: "rps", control: "slider",

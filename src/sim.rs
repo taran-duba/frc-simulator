@@ -120,6 +120,8 @@ struct Driver {
     pickup: u32,
     fire: u32,
     aim_angle: Option<f32>,
+    /// Shots fired so far; picks the next lane of a wide shooter.
+    shot: u32,
     /// Exit speed for this tick's aimed shot; None uses the profile's full launch speed.
     aim_speed: Option<f32>,
     /// World yaw a turret fires along this tick; None fires along the chassis.
@@ -243,6 +245,7 @@ impl Game {
                 pickup: 0,
                 fire: 0,
                 aim_angle: None,
+                shot: 0,
                 aim_speed: None,
                 aim_yaw: None,
                 waypoint: 0,
@@ -1300,7 +1303,7 @@ impl Game {
             && self.tick >= d.fire
             && !d.inventory.is_empty()
         {
-            let lanes = p.lanes.unwrap_or(1).min(d.inventory.len() as u32);
+            let lanes = p.lanes.unwrap_or(1);
             let from = *b.position();
             let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
             let aim = d.aim_yaw.map_or(turn, |yaw| {
@@ -1309,8 +1312,11 @@ impl Game {
             let base = d.aim_angle.unwrap_or(p.elevation);
             let launch = d.aim_speed.unwrap_or(p.launch);
             let mut released = Vec::new();
-            for lane in 0..lanes {
-                let id = d.inventory.pop_front().unwrap();
+            // Lanes take turns across each interval: a steady stream at the same rate, not
+            // a shotgun volley. Integer ticks split the interval (25 over 3 lanes: 8, 8, 9).
+            while let Some(id) = d.inventory.pop_front() {
+                let lane = d.shot % lanes;
+                d.shot = d.shot.wrapping_add(1);
                 let kind = self.balls[id].kind;
                 // Lanes sit side by side across the outlet, centered on it.
                 let spacing = 2.1 * self.season.piece_at(kind).radius;
@@ -1339,8 +1345,12 @@ impl Game {
                     release: Some(from),
                 };
                 released.push(id);
+                let gap = ((lane + 1) * p.fire_ticks) / lanes - (lane * p.fire_ticks) / lanes;
+                d.fire = self.tick + gap;
+                if gap > 0 {
+                    break;
+                }
             }
-            d.fire = self.tick + p.fire_ticks;
             for id in released {
                 self.log("Release".into(), Some(i), Some(id), side, 0);
                 self.dispatch(Trigger::Release, side, Some(i), Some(id), None);

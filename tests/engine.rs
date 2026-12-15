@@ -1213,7 +1213,7 @@ fn entries_have_distinct_activation_eligibility_and_attribution() {
 }
 
 #[test]
-fn drum_lanes_release_side_by_side_in_one_volley() {
+fn drum_lanes_stream_side_by_side_at_the_volley_rate() {
     let mut s = range();
     s.robots[0].preload = 4;
     s.robots[0].profile.lanes = Some(3);
@@ -1224,28 +1224,33 @@ fn drum_lanes_release_side_by_side_in_one_volley() {
         fire: true,
         ..Default::default()
     };
+    let mut ys = Vec::new();
     for _ in 0..300 {
-        if game.ledger.iter().any(|e| e.kind == "Release") {
+        run(&mut game, 1, fire);
+        let snap = game.snapshot();
+        for e in game
+            .ledger
+            .iter()
+            .filter(|e| e.kind == "Release")
+            .skip(ys.len())
+        {
+            ys.push(snap.pieces[e.piece.unwrap()].unwrap()[1]);
+        }
+        if ys.len() == 4 {
             break;
         }
-        run(&mut game, 1, fire);
     }
-    let volley: Vec<_> = game.ledger.iter().filter(|e| e.kind == "Release").collect();
-    assert_eq!(volley.len(), 3);
-    assert!(volley.iter().all(|e| e.tick == volley[0].tick));
-    let snap = game.snapshot();
-    assert_eq!(snap.robots[0].inventory.len(), 1);
-    let ys: Vec<f32> = volley
+    let ticks: Vec<_> = game
+        .ledger
         .iter()
-        .map(|e| snap.pieces[e.piece.unwrap()].unwrap()[1])
+        .filter(|e| e.kind == "Release")
+        .map(|e| e.tick - game.ledger[0].tick)
         .collect();
+    // fire_ticks 25 over 3 lanes: one ball every 8, 8, 9 ticks, then the cycle repeats.
+    assert_eq!(ticks, [0, 8, 16, 25]);
+    // Consecutive balls leave from different lanes; the fourth reuses the first lane.
     assert!((ys[0] - ys[1]).abs() > 0.1 && (ys[1] - ys[2]).abs() > 0.1);
-    // The last piece waits a full volley interval and goes out alone.
-    run(&mut game, 30, fire);
-    assert_eq!(
-        game.ledger.iter().filter(|e| e.kind == "Release").count(),
-        4
-    );
+    assert!((ys[0] - ys[3]).abs() < 0.05, "{ys:?}");
 }
 
 fn turret() -> Equipment {

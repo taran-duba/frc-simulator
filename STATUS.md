@@ -8,6 +8,7 @@
 - Intake rate: optional `profile.pickup_batch` (1–8). The builder "Intake rate" (up to 60/s) picks batch × interval exactly (60 = 3 every 0.05 s). Replaces the pickup time slider.
 - REBUILT builder: Arm tab hidden in climb-only seasons, and applying keeps an arm only when a climber is fitted. No lift drawn in climb-only seasons.
 - Simulate panel regrouped: Run setup, Robot (with scoring level card), Human players, Controller, Tools (telemetry, spawn, dislodge, correction).
+- Drum lanes now stream instead of firing a volley: lanes take turns across each `fire_ticks` interval (25 ticks over 3 lanes → 8, 8, 9), same total rate. Single-lane timing unchanged.
 - Re-pinned reference values after the aim change: draft4 Auto entries 20/20 → 31/30 (shift order follows), draft8 ranking [3,0] → [0,3], draft12 phase-ledger test seed 42 → 43 (42 now ties Auto). Sorting test accepts whole 5-point cycles. REBUILT and REEFSCAPE match evidence logs (matches13.jsonl, reef-study1.jsonl) predate this and will differ.
 - Results: cargo fmt, strict clippy, full workspace tests (46 engine, 10 reefscape, 19 reference, 5 desktop, 1 unit), npm test 26, npm run build and tests/cli.sh passed. Not run: native walkthroughs, bundle, bundled-CLI match reproduction, in-app look.
 
