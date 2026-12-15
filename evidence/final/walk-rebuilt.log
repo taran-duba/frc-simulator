@@ -1,0 +1,21 @@
+SESSION rebuilt-fuel-study@draft13 epoch=2 tick=0
+SESSION range@lesson epoch=3 tick=0
+SESSION rebuilt-fuel-study@draft13 epoch=4 tick=0
+WALK range lesson, two runs saved and reopened, restored project
+WALK 32 tags aligned, rejected 100 mm preview, active project unchanged
+WALK coverage 11
+SESSION rebuilt-fuel-study@draft13 epoch=5 tick=0
+SESSION rebuilt-fuel-study@draft13 epoch=6 tick=0
+SESSION rebuilt-fuel-study@draft13 epoch=7 tick=0
+SESSION rebuilt-fuel-study@draft13 epoch=8 tick=0
+SESSION rebuilt-fuel-study@draft13 epoch=9 tick=0
+WALK all six profiles configured
+WALK drag y 1.698 expected 1.7000000476837158
+WALK menu Fire ignored Enter, clicking
+WALK FAIL Error: menu closed timed out 
+
+Traceback (most recent call last):
+  File "/Users/tduba/dev/frc-simulator/tests/walkthrough.py", line 51, in <module>
+    assert 'WALK PASS' in data and (lib/'export.json').exists()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

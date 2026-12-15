@@ -1,0 +1,17 @@
+start Tue Dec 15 15:47:38 EST 2026 idle=82
+desktop definition 806d3066faae48ba90a325e80402ea7dcd5befd68469c9bb2c5c33888f552fdb 1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501
+refresh_hz=60.0
+30.4s rss_kib=366448 peak_kib=777824 free_gib=31.49
+60.8s rss_kib=283232 peak_kib=777824 free_gib=31.49
+91.3s rss_kib=298960 peak_kib=777824 free_gib=33.48
+121.8s rss_kib=313264 peak_kib=777824 free_gib=33.49
+152.3s rss_kib=322624 peak_kib=777824 free_gib=33.48
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 0, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 1, "max_us": 11429, "overruns": 1, "p50_us": 721, "p99_us": 1912, "pieces": 504, "render": {"factor": 0.999997404374207, "frames": 9947, "hidden": 0, "lost": 0, "max_ipc_ms": 25.0, "max_poll_ms": 63.0, "mean_fps": 59.92153121271228, "median_fps": 58.8235294117647, "mesh_frames": 0, "p01_fps": 52.63157894736842, "p50_ms": 17.0, "p95_ms": 18.0, "p99_ms": 19.0, "polls": 4101, "seconds": 166.000430875, "view": "2D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 166.000430875}
+182.7s rss_kib=1323088 peak_kib=1323088 free_gib=33.48
+213.1s rss_kib=702368 peak_kib=1348400 free_gib=33.49
+243.6s rss_kib=704080 peak_kib=1348400 free_gib=33.49
+274.1s rss_kib=712928 peak_kib=1348400 free_gib=33.47
+304.6s rss_kib=654960 peak_kib=1348400 free_gib=33.47
+METRIC {"config": "51a47ea6cac473352729afb64d5df34ad22bf6b65464bfda67eec0164c94a429", "late": 1, "ledger": "a5b132109ba3d10c0f4ff3343b8cbba80ce727c050dc2950509498136c49bc77", "match": 2, "max_us": 7989, "overruns": 0, "p50_us": 634, "p99_us": 1475, "pieces": 504, "render": {"factor": 0.9990000157766296, "frames": 9905, "hidden": 0, "lost": 0, "max_ipc_ms": 14.0, "max_poll_ms": 764.0, "mean_fps": 59.60900696546696, "median_fps": 58.8235294117647, "mesh_frames": 9906, "p01_fps": 50.0, "p50_ms": 17.0, "p95_ms": 18.0, "p99_ms": 20.0, "polls": 4085, "seconds": 166.166163542, "view": "3D", "viewport": [1200, 768, 2.0]}, "robots": 6, "score": [123, 156], "seed": 42, "tick": 16600, "total": 332.166594417}
+335.0s rss_kib=761424 peak_kib=1348400 free_gib=33.47
+365.5s rss_kib=677312 peak_kib=1348400 free_gib=33.46

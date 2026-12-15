@@ -1,0 +1,17 @@
+SESSION reefscape-study@study1 epoch=2 tick=0
+SESSION reefscape-study@study1 epoch=3 tick=3
+WALK sandbox, four levels and L3 selection
+WALK controls menu assigned, saved and restored a key
+WALK reading 2D buffer
+WALK 2D tag toggle changed paused pixels
+WALK reading 3D buffer
+WALK 3D tag toggle changed paused pixels
+WALK camera follow0
+WALK camera first5
+WALK camera station3
+WALK camera orbit
+WALK STEP toggle changed paused pixels
+SESSION reefscape-study@study1 epoch=4 tick=3
+WALK dislodged B0_1_L4 -7 at tick 184
+WALK PASS
+

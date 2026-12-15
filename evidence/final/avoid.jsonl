@@ -1,0 +1,6 @@
+{"variant": "before", "seed": 42, "score": [245, 277], "ledger": "e07cad07ce90d7458e480db400cfdc79268b9d49cebffcec6b1d9080e73c3f59", "events": 468, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 2}
+{"variant": "before", "seed": 43, "score": [289, 265], "ledger": "177cc2a273ba1d47a71ef41d7faf4b286fe8619b9aeb404e796f3f90cd9b319e", "events": 495, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 2}
+{"variant": "before", "seed": 42, "score": [245, 277], "ledger": "e07cad07ce90d7458e480db400cfdc79268b9d49cebffcec6b1d9080e73c3f59", "events": 468, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 2}
+{"variant": "after", "seed": 42, "score": [244, 265], "ledger": "e2a05f1ee881539cd129993907484c183928554771ba7a813d71b48bb88848fa", "events": 468, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 0}
+{"variant": "after", "seed": 43, "score": [279, 271], "ledger": "1527748f4be0d211ab9da936fee9d72832ac32bc45795b2f7dc7a8f5d0645b1e", "events": 505, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 0}
+{"variant": "after", "seed": 42, "score": [244, 265], "ledger": "e2a05f1ee881539cd129993907484c183928554771ba7a813d71b48bb88848fa", "events": 468, "pieces": 144, "completed": true, "conserved": true, "cage_foul_events": 0}

@@ -1,5 +1,18 @@
 # Implementation handoff · December 15, 2026
 
+## Release candidate closure · December 15 afternoon
+
+Evidence and commands are in [ACCEPTANCE.md](ACCEPTANCE.md) under "release candidate closure", logs in evidence/final/. Candidate source 51f5529, bundle desktop 806d3066.
+
+- **Gate count.** 13 of 15 pass. G13 is waived by the owner without a 30-minute measurement. G15 is still blocked on hands-on checks. Do not describe V1 as fully verified.
+- **Bots.** Optional `bot_avoid` season entries make bots route around a declared RobotEnter penalty zone (src/sim/navigation.rs, src/rules.rs, E_AVOID). Seasons without it keep their ledgers exactly. On the rehearsal 5 REEFSCAPE definition cage fouls went from 2 to 0 on seeds 42 and 43. Hard exclusion only. The installed independent draft is unchanged; adding the declaration makes a new revision with new scores.
+- **Performance checker.** 60 FPS in both views, refresh relative (59.40 on this 60 Hz panel). Disk preflight and mid-run guard in tests/desktop_run.py. Earlier disk exhaustion was not reproduced: free space stayed flat for the six minutes that ran. Swap was at 5.5 of 7 GB before the run, which is the likeliest earlier cause but is not proven.
+- **Native workflows.** File drop import on the Season page, file-level route and comparison round-trip tests. Not yet tried by hand in the packaged app.
+- **Windows.** Portable paths, opener, icon, tools/bundle.ps1 and CI workflow. The runner builds and passes the asset-free tests. Installer, converter wheels (cadquery-ocp-novtk on win_amd64 Python 3.13), controller, GPU performance and real STEP import are unverified.
+- **Regression.** 104 Rust, 29 frontend and 6 checker tests, strict clippy, MATRIX_OK, both walkthroughs (REBUILT passed on the second attempt after the known flaky Fire menu step).
+- **Next.** Owner: drop STEP + season + tags on the packaged app, export a route and a comparison through the native panels, open the normal library, run a first-time user through the lesson. Then a full `caffeinate -di python3 tests/desktop_run.py --benchmark-package work/draft14` if a measured G13 is wanted. Then the Windows installer on a real machine.
+- **Disk.** Three merged worktrees under .claude/worktrees hold 4.2 GB of build output and can be removed by the owner.
+
 ## PRD review remediation · December 14–15
 
 Evidence, commands and gate dispositions are in [ACCEPTANCE.md](ACCEPTANCE.md) under "PRD review remediation". Logs in evidence/remediation/. V1 is still not complete: G13 and G15 are open.
