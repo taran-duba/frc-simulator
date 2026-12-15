@@ -87,10 +87,17 @@ fn altered(
             }
             "arm_ticks" => {
                 let id = robot.id.clone();
+                // The arm only moves to place or to climb.
+                let used = robot.can(Action::Place) || robot.can(Action::Climb);
                 let arm = robot
                     .arm
                     .as_mut()
                     .with_context(|| format!("{id} has no arm"))?;
+                ensure!(
+                    used,
+                    "{id}'s arm is switched off for both placing and climbing, so changing \
+                     {key} would not change its run"
+                );
                 arm.ticks = serde_json::from_value(value.clone())?;
             }
             _ => profile[key.as_str()] = value.clone(),
@@ -98,9 +105,15 @@ fn altered(
     }
     robot.profile = serde_json::from_value(profile)?;
     b.season.validate()?;
+    // An absent lane or batch count runs as one, so a one written over an absent count is no change.
+    let stored = |r: &Robot| {
+        let mut r = r.clone();
+        r.profile.lanes = r.profile.lanes.or(Some(1));
+        r.profile.pickup_batch = r.profile.pickup_batch.or(Some(1));
+        serde_json::to_value(&r)
+    };
     ensure!(
-        serde_json::to_value(&p.season.robots[slot])?
-            != serde_json::to_value(&b.season.robots[slot])?,
+        stored(&p.season.robots[slot])? != stored(&b.season.robots[slot])?,
         "Choose a different value"
     );
     let key = LEGACY_KEYS
@@ -328,6 +341,21 @@ fn batch_intake_change_applies_both_fields() -> Result<()> {
     assert!(same.contains("different value"), "{same}");
     // Out-of-range values are still rejected by season validation.
     assert!(altered(&range(), &json!({"slot":0,"changes":{"pickup_batch":9}})).is_err());
+    // The synthetic range robot stores neither count, and the engine runs an absent count as
+    // one: writing a one is not a change, alone or beside an unchanged interval.
+    let q = &range().season.robots[0].profile;
+    assert_eq!((q.lanes, q.pickup_batch), (None, None));
+    for data in [
+        json!({"slot":0,"changes":{"pickup_batch":1}}),
+        json!({"slot":0,"changes":{"lanes":1}}),
+        json!({"slot":0,"changes":{"lanes":1,"fire_ticks":q.fire_ticks}}),
+        json!({"slot":0,"key":"lanes","value":1}),
+    ] {
+        let same = refusal(&range(), data);
+        assert!(same.contains("different value"), "{same}");
+    }
+    // Going back to one from a stored higher count is a change.
+    assert!(altered(&wide(), &json!({"slot":0,"changes":{"lanes":1}})).is_ok());
     Ok(())
 }
 
@@ -376,6 +404,18 @@ fn changes_to_a_missing_mechanism_are_rejected() {
     assert!(message.contains("no equipment block"), "{message}");
     let message = reject(&range(), json!({"slot":0,"changes":{"arm_ticks":100}}));
     assert!(message.contains("B1 has no arm"), "{message}");
+    // An arm is only used to place or to climb; with both off its travel time changes nothing.
+    let mut idle = equipped(true, true);
+    idle.season.robots[0].arm = Some(
+        serde_json::from_value(json!({"reach":0.6,"height":1.0,"lift":0.4,"ticks":150})).unwrap(),
+    );
+    idle.season.validate().unwrap();
+    let message = reject(&idle, json!({"slot":0,"changes":{"arm_ticks":100}}));
+    assert!(message.contains("switched off for both"), "{message}");
+    idle.season.robots[0].equipment.as_mut().unwrap().climb = true;
+    idle.season.validate().unwrap();
+    let (_, b, _, _) = altered(&idle, &json!({"slot":0,"changes":{"arm_ticks":100}})).unwrap();
+    assert_eq!(b.season.robots[0].arm.as_ref().unwrap().ticks, 100);
     // Only listed fields can change.
     let message = reject(&range(), json!({"slot":0,"changes":{"launch":9}}));
     assert!(message.contains("Unknown setting launch"), "{message}");
