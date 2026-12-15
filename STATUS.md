@@ -1,5 +1,16 @@
 # Implementation handoff · December 14, 2026
 
+## Owner feedback pass · December 14
+
+- Gamepad: buttons are named by W3C standard-layout position (RT / R2, D-pad up…), shared by Xbox and PlayStation pads. New defaults RT shoot, LT intake, RB place, Y climb, LB drive-to-shoot, X dump, D-pad levels. Storage key moved to `fieldlab.controls.v2`, so old numeric maps reset once. Non-standard pads show raw numbers with a note.
+- Driving frame matches the camera by default (Follow and stations alliance relative, First person robot relative, orbit/2D field relative), with a **Drive** menu in the view toolbar. The old Movement select was hidden inside a collapsed panel.
+- Control bar and placement prompts are derived from season data and the driven robot (shoot needs targets, levels need socket groups, dump needs a held-closed source), showing pad names when a pad is ready. Keys 1–4 / D-pad pick socket levels, lowest first. Validation adds `E_CONTROLS` (more than 4 socket levels per side). kit/MECHANICS.md and AGENT_PROMPT.md tell the kickoff agent how actions map to controls.
+- Drum shooters: optional `profile.lanes` (1–8) fires that many pieces side by side per volley. Builder shows Width for multi-lane parts (wide drum defaults to 3). Shot rate is total balls/s up to 35. Ticks are 0.01 s, so a 1-lane shooter snaps to 33.3 or 50. Capacity is now 1–200 in UI and validator. Unset lanes serialize exactly as before.
+- REEFSCAPE visuals: arm robots with place get an elevator (outer stage, extending inner stage, carriage) that rises at the arm's travel speed to the engaged station or the driver's chosen level and carries the held piece. Presentation only.
+- Auto editor: drag the robot ghost to set the start pose, click to add points, drag to move them. One compact row per point (x, y, heading °, m/s, wait s, action). Apply saves route and start together.
+- Review follow-ups: README auto-aim text corrected (always on, no toggle, per owner decision; the review's manual-only option was not added). Results add **Alliance debits** so gross direct points and removals or penalties are separate. Import commit point documented in desktop/src/main.rs.
+- Results: cargo fmt, strict clippy, `cargo test --release --locked --workspace --features reference,reefscape` (43 engine, 10 reefscape, 19 reference, 5 desktop, 1 unit), npm test 25, npm run build and tests/cli.sh passed. Not rerun: native walkthroughs, bundle, hands-on gamepad, 3D elevator look and auto drag in the real app. G06, G13 and G15 remain owner gates.
+
 ## Auto align and source links · December 14
 
 - Auto align for pick-and-place: a human driver holding place with a piece is driven and turned onto the chosen slot, or the nearest open slot it pools with, within arm reach + 1 m (`station::align` in src/sim/station.rs). It never moves a robot whose pose is already on a station (shared `posed()` check, also used by `candidates()`), so a robot waiting for a slot to clear or a handoff to finish stays put. Placement itself still goes through the unchanged reach, facing, peg and obstruction checks. Always on, no toggle. HUD mode reads "Aligning". Bots and replays are unaffected.

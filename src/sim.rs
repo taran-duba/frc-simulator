@@ -1170,7 +1170,12 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
-        if ready && r.can(Action::Fire) && cmd.fire && self.tick >= d.fire && !d.inventory.is_empty() {
+        if ready
+            && r.can(Action::Fire)
+            && cmd.fire
+            && self.tick >= d.fire
+            && !d.inventory.is_empty()
+        {
             let lanes = p.lanes.unwrap_or(1).min(d.inventory.len() as u32);
             let from = *b.position();
             let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
@@ -1193,8 +1198,7 @@ impl Game {
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
                 let velocity = drift
-                    + turn
-                        * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
+                    + turn * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),

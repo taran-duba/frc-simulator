@@ -1215,12 +1215,17 @@ fn drum_lanes_release_side_by_side_in_one_volley() {
     let mut s = range();
     s.robots[0].preload = 4;
     s.robots[0].profile.lanes = Some(3);
+    // Raw volley mechanics; auto aim would hold fire while out of range.
+    s.robots[0].auto_aim = Some(false);
     let mut game = Game::new(s, 42, Some(0)).unwrap();
     let fire = Input {
         fire: true,
         ..Default::default()
     };
-    while game.ledger.iter().all(|e| e.kind != "Release") {
+    for _ in 0..300 {
+        if game.ledger.iter().any(|e| e.kind == "Release") {
+            break;
+        }
         run(&mut game, 1, fire);
     }
     let volley: Vec<_> = game.ledger.iter().filter(|e| e.kind == "Release").collect();
@@ -1235,5 +1240,8 @@ fn drum_lanes_release_side_by_side_in_one_volley() {
     assert!((ys[0] - ys[1]).abs() > 0.1 && (ys[1] - ys[2]).abs() > 0.1);
     // The last piece waits a full volley interval and goes out alone.
     run(&mut game, 30, fire);
-    assert_eq!(game.ledger.iter().filter(|e| e.kind == "Release").count(), 4);
+    assert_eq!(
+        game.ledger.iter().filter(|e| e.kind == "Release").count(),
+        4
+    );
 }
