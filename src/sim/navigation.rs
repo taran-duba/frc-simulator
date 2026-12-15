@@ -57,6 +57,8 @@ impl Grid {
                 })
         }
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
+        // The footprint must clear the box at any yaw from anywhere in an unbarred cell.
+        let margin = p.size[0].hypot(p.size[1]) / 2. + CELL / 2.;
         let avoid = s.bot_avoid.iter().flatten().filter(|a| a.side == r.side);
         for a in avoid.filter(|_| r.bot.is_some()) {
             let boxes = s
@@ -263,7 +265,7 @@ impl Grid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // Small robot so the exclusion band is thin: a 0.02 m zone bars x in about 1.84..2.19.
+    // Small robot so the exclusion band is thin: a 0.02 m zone bars x in about 1.67..2.35.
     fn grid(phases: serde_json::Value) -> Grid {
         let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
         s.robots[0].profile.size = [0.3, 0.3, 0.45];
@@ -297,8 +299,9 @@ mod tests {
     fn short_range_target_across_a_barred_boundary_gets_no_shortcut() {
         let mut g = grid(serde_json::json!(["practice"]));
         g.set_phase(0);
-        let delta = vector![0.7, 0., 0.];
-        let out = g.steer(0, vector![1.7, 2.5, 0.], delta);
+        let (pos, delta) = (vector![1.6, 2.5, 0.], vector![0.8, 0., 0.]);
+        assert!(!g.barred_at(pos) && !g.barred_at(pos + delta));
+        let out = g.steer(0, pos, delta);
         assert_ne!(out, delta);
         assert!(out.norm() < 1e-6, "sealed wall: hold, got {out:?}");
     }

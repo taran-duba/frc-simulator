@@ -1724,3 +1724,30 @@ fn avoidance_declarations_are_validated() {
     s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::Pickup;
     assert!(s.validate().is_err());
 }
+// Zone edges at every offset against the 0.24 m grid: the footprint, not just the center, stays out.
+#[test]
+fn bot_footprint_never_grazes_a_barred_zone_at_any_grid_offset() {
+    let (mut bad, mut scored) = (vec![], 0);
+    for k in 0..24 {
+        let dx = k as f32 * 0.02;
+        for (y0, y1) in [
+            (1.5 + dx, 3.5 + dx),
+            (0., 2.9 + dx / 2.),
+            (2.1 + dx / 2., 5.),
+        ] {
+            for py in [2.5f32, 0.6, 4.4] {
+                let zone = [4. + dx, y0, 5. + dx, y1];
+                let mut s = zone_season(zone, declare(0));
+                s.piece.spawns = vec![[8., py, 0.091]];
+                let (inside, n, g) = trespass(Game::new(s, 42, None).unwrap(), zone, 1000);
+                scored += (y0 == 0. && py == 2.5 && g.snapshot().score[0] > 0) as usize;
+                if n > 0 || inside > 0 {
+                    bad.push((zone, py, inside, n));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} fouled: {bad:?}", bad.len());
+    // The zone against the y=0 wall leaves an open lane on the far side at every offset.
+    assert_eq!(scored, 24, "bots must still route around and score");
+}
