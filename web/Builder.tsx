@@ -4,7 +4,7 @@ import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
-import { build, fitting, fromSpec, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { aimOff, build, fitting, fromSpec, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Robot, Season } from "./types";
@@ -269,7 +269,7 @@ export function Builder({
                 </div>
               </div>
             )}
-            {step === "shooter" && spec.shooter && r.auto_aim === false && (
+            {step === "shooter" && spec.shooter && aimOff(r) && (
               <p className="note">Auto aim is switched off for {r.id} in this season. The builder keeps it off.</p>
             )}
             {present[step](spec)

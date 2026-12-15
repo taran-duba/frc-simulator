@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Glyph } from "./Glyph";
 import { parts, partById, type Part, type Spec, type System } from "./library";
 import { archetypes, deleteArchetype, presets, type Archetype, type Fitted } from "./robots";
+import { intakeRate, shotRate } from "./parameters";
 import { num, show, type UnitSystem } from "./units";
 
 /** Source links open in the default browser; where the shell can't, the link is copied instead. */
@@ -41,13 +42,13 @@ export function keyNumbers(p: Part, u: UnitSystem) {
     case "intake":
       return s.intake === false
         ? "no pickup"
-        : `${s.intake_width ? show(s.intake_width, "length", u) : "full width"} · ${s.intake_height ? "station" : s.intake_edge!.toLowerCase()} · ${num((100 * (s.pickup_batch ?? 1)) / s.pickup_ticks!)}/s intake`;
+        : `${s.intake_width ? show(s.intake_width, "length", u) : "full width"} · ${s.intake_height ? "station" : s.intake_edge!.toLowerCase()} · ${num(intakeRate(s.pickup_ticks!, s.pickup_batch ?? 1))}/s intake`;
     case "storage":
       return `${s.capacity} ${s.capacity === 1 ? "piece" : "pieces"} · ${show(s.transfer_ticks!, "time", u)} handoff`;
     case "shooter":
       return s.shooter === false
         ? "no shooter"
-        : `${num((100 * (s.lanes ?? 1)) / s.fire_ticks!)} balls/s · ${show(s.rps! * Math.PI * s.wheel_d! * s.transfer!, "speed", u)} exit`;
+        : `${show(shotRate(s.fire_ticks!, s.lanes ?? 1), "rate", u)} · ${show(s.rps! * Math.PI * s.wheel_d! * s.transfer!, "speed", u)} exit`;
     case "arm":
       return s.arm === false ? "no arm" : `${show(s.arm_reach!, "length", u)} reach · ${show(s.arm_ticks!, "time", u)} travel`;
     case "endgame":

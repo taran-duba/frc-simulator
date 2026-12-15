@@ -168,6 +168,19 @@ group("apply (fromSpec and review)", () => {
     expect(fromSpec(on, none).auto_aim).toBe(false);
     expect(review(on, none, "metric").notices).toEqual(["Apply switches auto aim off for B1 because the build has no shooter."]);
   });
+  test("a shooter fitted again after one was removed gets auto aim back", () => {
+    // Removing the shooter writes auto_aim false, because the engine forbids auto aim without one.
+    const on: Robot = { ...robot, auto_aim: true };
+    const removed: Robot = { ...on, ...fromSpec(on, fit(toSpec(on), partById("no-shooter")!)) };
+    expect(removed).toMatchObject({ auto_aim: false, equipment: { shooter: false } });
+    // That false is not the user's choice, so it must not outlive the missing shooter.
+    const again = fit(toSpec(removed), partById("single-flywheel-adjustable-hood")!);
+    expect(fromSpec(removed, again).auto_aim).toBe(true);
+    expect(review(removed, again, "metric").notices).toEqual(["Apply switches auto aim on for B1, the default for a robot with a shooter."]);
+    // While the robot stays without a shooter nothing is announced and it stays off.
+    expect(fromSpec(removed, { ...toSpec(removed), mass: 60 }).auto_aim).toBe(false);
+    expect(review(removed, { ...toSpec(removed), mass: 60 }, "metric").notices).toEqual([]);
+  });
   test("a route the new build would break blocks Apply and names the waypoint (BLD-07)", () => {
     const routed: Robot = {
       ...robot,

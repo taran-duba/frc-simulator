@@ -1,5 +1,5 @@
 import { fit, guess, partById, systems, type Spec, type System } from "./library";
-import { quantize, show, values, withValues, type UnitSystem } from "./parameters";
+import { can, quantize, show, values, withValues, type UnitSystem } from "./parameters";
 import type { Robot } from "./types";
 
 /** Shooter geometry the sim does not store, remembered per robot slot. */
@@ -42,6 +42,12 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
   };
 }
 /**
+ * Auto aim switched off on purpose: an explicit false on a robot that has a shooter. On a robot
+ * without one the engine forbids auto aim, so a false there (the builder writes it when the
+ * shooter is removed) says nothing about what the user wants once a shooter is fitted again.
+ */
+export const aimOff = (r: Robot) => r.auto_aim === false && can.fire(r);
+/**
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
  * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter, except that
  * an explicit `auto_aim: false` on a robot that keeps its shooter stays off.
@@ -58,7 +64,7 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       elevation: q.elevation,
     },
     preload: Math.min(r.preload, q.capacity),
-    auto_aim: q.shooter && r.auto_aim !== false,
+    auto_aim: q.shooter && !aimOff(r),
     equipment: {
       ...r.equipment,
       intake: q.intake,
@@ -99,7 +105,8 @@ export function review(r: Robot, s: Spec, u: UnitSystem): { blocks: string[]; no
   });
   if (r.preload > q.capacity)
     notices.push(`Apply lowers ${r.id}'s preload from ${r.preload} to ${q.capacity} to fit the new capacity. Raising capacity later does not bring it back.`);
-  if (q.shooter && r.auto_aim === false) notices.push(`Auto aim is switched off for ${r.id} in this season, and Apply keeps it off.`);
+  if (q.shooter && aimOff(r)) notices.push(`Auto aim is switched off for ${r.id} in this season, and Apply keeps it off.`);
+  if (q.shooter && !can.fire(r) && r.auto_aim === false) notices.push(`Apply switches auto aim on for ${r.id}, the default for a robot with a shooter.`);
   if (!q.shooter && r.auto_aim) notices.push(`Apply switches auto aim off for ${r.id} because the build has no shooter.`);
   const edge = intakeEdge(r.profile.size, q.intake_edge);
   if (q.intake && q.intake_width != null && q.intake_width > edge)

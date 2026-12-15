@@ -55,7 +55,11 @@ export function NumberBox({
     const next = settle(typing.current, text, min, max);
     typing.current = false;
     if (next === "restore") setText(String(round(value, step)));
-    else if (next) onChange(next.write);
+    else if (next) {
+      onChange(next.write);
+      // A typed number outside the limits is held to the limit; show what was written, not what was typed.
+      if (next.write !== Number(text)) setText(String(round(next.write, step)));
+    }
   };
   return (
     <span className={"numbox" + (changed ? " changed" : "")}>
