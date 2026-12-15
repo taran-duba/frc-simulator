@@ -1,4 +1,12 @@
 import type { Entry } from "./types";
+// Ledger kinds this file reads, as the engine writes them (src/sim.rs, src/sim/station.rs):
+// "Pickup", "Release", "Entry {target}", "Place {station}", "Climb {station}" and
+// "Rule {id} {effect}[ vs {robot}]". metrics.test.ts checks them against the engine source.
+const credit = /^(Entry|Place|Climb) .+/;
+const rule = (e: Entry) => e.kind.startsWith("Rule ");
+const entry = (e: Entry) => e.kind.startsWith("Entry ");
+const total = (events: Entry[]) => events.reduce((n, e) => n + e.delta, 0);
+/** What one robot did directly, plus its alliance's debits. Rule-driven points are in `attribution`. */
 export function metrics(
   events: Entry[],
   slot: number,
@@ -7,27 +15,90 @@ export function metrics(
 ) {
   const own = events.filter((e) => e.robot === slot);
   const credits = own.filter(
-    (e) =>
-      e.side === side && e.delta > 0 && /^(Entry|Place|Climb) .+/.test(e.kind),
+    (e) => e.side === side && e.delta > 0 && credit.test(e.kind),
   );
-  const points = credits.reduce((n, e) => n + e.delta, 0);
+  const points = total(credits);
   return {
     "Direct points": points,
     "Points/min": tick ? (points * 6000) / tick : null,
     "First credit (s)": credits.length ? credits[0].tick / 100 : null,
     Pickups: own.filter((e) => e.kind === "Pickup").length,
     Releases: own.filter((e) => e.kind === "Release").length,
-    Entries: credits.filter((e) => e.kind.startsWith("Entry ")).length,
+    Entries: credits.filter(entry).length,
+    // Entries into this alliance's own targets that earned nothing. Entries into an opponent's
+    // target are own goals and are counted in `attribution`.
     "Zero-point entries": own.filter(
-      (e) => e.kind.startsWith("Entry ") && !e.delta,
+      (e) => e.side === side && entry(e) && !e.delta,
     ).length,
     Placements: credits.filter((e) => e.kind.startsWith("Place ")).length,
     Climbs: credits.filter((e) => e.kind.startsWith("Climb ")).length,
     // Direct points are gross; removals and penalties land here so net is visible.
-    "Alliance debits": events
-      .filter((e) => e.side === side && e.delta < 0)
-      .reduce((n, e) => n + e.delta, 0),
+    "Alliance debits": total(
+      events.filter((e) => e.side === side && e.delta < 0),
+    ),
   };
+}
+/** Station a rule event assigns to the robot named after "vs", when it is that kind of event. */
+const assigned = (kind: string, id: string) =>
+  kind.endsWith(" vs " + id)
+    ? /^Rule .+ CreditOpponentClimb\("(.*)"\) vs /.exec(kind)?.[1]
+    : undefined;
+/**
+ * Points the ledger ties to this robot through season rules and through the other alliance's
+ * targets. None of them is part of "Direct points" except rule-assigned climbs, which the
+ * engine logs as ordinary climbs and this function only counts.
+ *
+ * A rule event carries the robot that triggered it and the alliance that received the points.
+ * Most fouls are written as an award to the opponent, so they appear here as conceded points
+ * and not as a debit on the robot's own alliance. `id` is the robot's season id; with it a climb
+ * that a rule assigned to this robot (credit for an opponent's foul) is told apart from one it made.
+ */
+export function attribution(
+  events: Entry[],
+  slot: number,
+  side: number,
+  id?: string,
+) {
+  const own = events.filter((e) => e.robot === slot);
+  const awarded =
+    id === undefined
+      ? []
+      : events.flatMap((e) =>
+          e.side === side ? (assigned(e.kind, id) ?? []) : [],
+        );
+  return {
+    "Rule awards": total(
+      own.filter((e) => e.side === side && e.delta > 0 && rule(e)),
+    ),
+    "Rule penalties": total(
+      own.filter((e) => e.side === side && e.delta < 0 && rule(e)),
+    ),
+    // Net rule points the other alliance received because of this robot.
+    "Conceded by rule": total(own.filter((e) => e.side !== side && rule(e))),
+    "Own-goal entries": own.filter((e) => e.side !== side && entry(e)).length,
+    "Own-goal points": total(own.filter((e) => e.side !== side && entry(e))),
+    "Rule-assigned climbs": own.filter(
+      (e) =>
+        e.side === side &&
+        e.delta > 0 &&
+        e.kind.startsWith("Climb ") &&
+        awarded.includes(e.kind.slice(6)),
+    ).length,
+  };
+}
+/**
+ * Scoring events linked to this robot that neither `metrics` nor `attribution` counts. Empty for
+ * every kind the engine writes today; anything listed here means a kind was added or renamed.
+ */
+export function unattributed(events: Entry[], slot: number, side: number) {
+  return events.filter(
+    (e) =>
+      e.robot === slot &&
+      e.delta !== 0 &&
+      !rule(e) &&
+      !(e.side !== side && entry(e)) &&
+      !(e.side === side && e.delta > 0 && credit.test(e.kind)),
+  );
 }
 export const difference = (a: number | null, b: number | null) =>
   a === null || b === null ? null : b - a;
