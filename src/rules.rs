@@ -198,7 +198,7 @@ impl Condition {
             Self::CounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
             Self::Inside { min, max } | Self::Overlaps { min, max } => ensure!(
                 (0..3).all(|i| min[i] >= 0. && min[i] < max[i] && max[i] < 100.),
-                "E_ZONE"
+                "E_ZONE require 0 <= min < max < 100 per axis, got {min:?}..{max:?}"
             ),
             Self::All(cs) | Self::Any(cs) => {
                 ensure!(!cs.is_empty(), "E_EMPTY");
@@ -295,15 +295,17 @@ pub fn validate(s: &Season) -> Result<()> {
                     )),
             "E_RULE /rules/{i} id or source"
         );
-        r.when.validate(s, 0, &mut 64, r.on)?;
+        r.when
+            .validate(s, 0, &mut 64, r.on)
+            .map_err(|e| anyhow::anyhow!("{e} at /rules/{i}/when ({})", r.id))?;
         ensure!(
             (1..=8).contains(&r.effects.len()),
             "E_LIMIT /rules/{i}/effects"
         );
-        for e in &r.effects {
+        for (j, e) in r.effects.iter().enumerate() {
             ensure!(
                 r.on != Trigger::Finish || matches!(e, Effect::Rank(_)),
-                "E_FINISH ranking effects only"
+                "E_FINISH /rules/{i}/effects/{j} ({}) Finish accepts Rank only. Use PhaseEnd with Phase for final counter updates.",r.id
             );
             match e {
                 Effect::Transition { after, change } => {

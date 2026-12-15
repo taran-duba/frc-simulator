@@ -1095,6 +1095,33 @@ function App() {
             <button disabled={busy} onClick={() => op("export_validation")}>
               Export validation report…
             </button>
+            {info.validation.registration?.state === "aligned" && (
+              <details key={info.epoch}>
+                <summary>Record human review</summary>
+                <p>Export a dated review of the applied configuration. This leaves the installed draft unchanged. Repeat after edits.</p>
+                <form onSubmit={(e) => {
+                  e.preventDefault();
+                  const fields = new FormData(e.currentTarget);
+                  void op("export_validation", {
+                    epoch: info.epoch,
+                    reviewer: fields.get("reviewer"),
+                    scope: fields.get("scope"),
+                    confirmed: fields.has("confirmed"),
+                  });
+                }}>
+                  <fieldset disabled={locked || !!draft || raw !== pretty(s)}>
+                    <label>Reviewer<input name="reviewer" required maxLength={64} /></label>
+                    <label>Cases checked, results and remaining limitations
+                      <textarea name="scope" required maxLength={2048} />
+                    </label>
+                    <label><input type="checkbox" name="confirmed" required />
+                      I checked the manual revision, field alignment and rule coverage for this scope.
+                    </label>
+                    <button>Export reviewed report…</button>
+                  </fieldset>
+                </form>
+              </details>
+            )}
             {info.validation.coverage.map((c) => (
               <article key={c.path}>
                 <strong>

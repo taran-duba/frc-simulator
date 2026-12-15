@@ -168,7 +168,7 @@
       check(seated.removable.includes(station), "selected slot is seated");
       const name = initial.project.season.stations[station].id;
       const side = initial.project.season.stations[station].side;
-      form.querySelector("button").click();
+      await click("Return piece to field");
       await wait(
         "removed",
         async () => !(await snap()).removable.includes(station),
@@ -266,23 +266,40 @@
     const s = configured.project.season;
     const [x, y] = s.robots[0].start;
     const canvas = one("canvas");
-    const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(
-      (canvas.clientWidth - 44) / s.field[0],
-      (canvas.clientHeight - 44) / s.field[1],
-    );
-    const point = {
-      bubbles: true,
-      clientX: rect.left + rect.width / 2 + (x - 0.65 - s.field[0] / 2) * scale,
-      clientY: rect.top + rect.height / 2 + (s.field[1] / 2 - y) * scale,
+    // The pending-edit banner can resize the canvas after adding a point.
+    const project = (px, py) => {
+      const rect = canvas.getBoundingClientRect();
+      const scale = Math.min(
+        (canvas.clientWidth - 44) / s.field[0],
+        (canvas.clientHeight - 44) / s.field[1],
+      );
+      return {
+        bubbles: true,
+        clientX: rect.left + rect.width / 2 + (px - s.field[0] / 2) * scale,
+        clientY: rect.top + rect.height / 2 + (s.field[1] / 2 - py) * scale,
+      };
     };
+    const point = project(x - 0.65, y);
     canvas.dispatchEvent(
       new PointerEvent("pointerdown", { ...point, buttons: 1 }),
     );
     canvas.dispatchEvent(new PointerEvent("pointerup", point));
-    await wait("point", () => one('aside article [role="combobox"]'));
-    await choose(one('aside article [role="combobox"]'), "Fire");
-    const changed = await apply("Apply route & reset");
+    await wait("point", () => one('[aria-label="Point 1 action"]'));
+    const drag = (from,to) => {
+      canvas.dispatchEvent(new PointerEvent("pointerdown", { ...from, buttons: 1 }));
+      canvas.dispatchEvent(new PointerEvent("pointermove", { ...to, buttons: 1 }));
+      canvas.dispatchEvent(new PointerEvent("pointerup", to));
+    };
+    const displaced = project(x - 0.65, y - 0.25);
+    const pointY = () => Number(one('[aria-label="Point 1 y"]').value);
+    drag(project(x - 0.65, y), displaced);
+    await sleep(150);
+    await report("drag y " + pointY() + " expected " + (y - 0.25));
+    await wait("drag waypoint", () => Math.abs(pointY() - y + 0.25) < 0.05);
+    drag(displaced, project(x - 0.65, y));
+    await wait("restore waypoint", () => Math.abs(pointY() - y) < 0.05);
+    await choose(one('[aria-label="Point 1 action"]'), "Fire");
+    const changed = await apply("Apply auto & reset");
     const route = changed.project.season.robots[0].route;
     check(
       route.length === 1 &&
@@ -337,7 +354,7 @@
     await wait(
       "full match",
       async () => {
-        const tick = Number(document.body.innerText.match(/Tick (\d+)/)?.[1]);
+        const tick = Number(document.body.innerText.match(/tick (\d+)/)?.[1]);
         if (tick >= milestone) {
           await report("match tick " + tick + " speed " + speed.textContent.trim());
           milestone += 2000;

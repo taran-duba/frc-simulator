@@ -142,3 +142,22 @@ export function revise(s: Season, edit: Edit): Season {
   }
   return next;
 }
+
+// Copy the edited geometry into a new entry. Rust validates the complete
+// candidate before replacing the project, including cross-object references.
+export function duplicate(s: Season, edit: Edit, id: string): Season {
+  const { kind, index } = edit.selection;
+  const changed = revise(s, edit);
+  const next = structuredClone(s);
+  if (kind === "spawns") {
+    const src = spawn(changed, index)!;
+    spawn(next, index)!.kind.spawns.push(src.kind.spawns[src.index]);
+  } else if (kind === "blocks" || kind === "targets" ||
+             kind === "stations" || kind === "sources") {
+    const entries: { id: string }[] = next[kind]!;
+    entries.push({ ...changed[kind]![index], id });
+  } else {
+    throw Error("Use a new definition for layout or robot changes.");
+  }
+  return next;
+}

@@ -1474,3 +1474,18 @@ fn invalid_transitions_and_excess_pending_work_fail_closed() {
     g.step(Input::default());
     assert!(g.done() && g.snapshot().fault.unwrap().contains("Pending transition"));
 }
+
+#[test]
+fn draft_diagnostics_identify_conflicting_objects_and_rule_context() {
+    let mut s = range();
+    s.piece.spawns[0] = s.blocks[0].center;
+    let err = s.validate().unwrap_err().to_string();
+    assert!(err.contains("/piece/spawns/0") && err.contains("/blocks/0 (rail)"));
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/relay.json")).unwrap();
+    s.rules.as_mut().unwrap()[1].when = frc_sim::rules::Condition::Inside {
+        min: [-0.1, 0., 0.],
+        max: [1.; 3],
+    };
+    let err = s.validate().unwrap_err().to_string();
+    assert!(err.contains("E_ZONE") && err.contains("/rules/1/when (count)"));
+}

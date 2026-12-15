@@ -1,5 +1,6 @@
 import { Select } from "./Select";
 import {
+  duplicate,
   fields,
   groups,
   labels,
@@ -121,6 +122,21 @@ export function FieldEditor({
               </>
             )}
           </form>
+          {kind !== "tags" && kind !== "robots" && kind !== "cad" && (
+            <details key={kind + draft.selection.index}>
+              <summary>Add a copy</summary>
+              <p>Set the new position above. Other properties are copied from the selected object. Check rule links in the definition editor.</p>
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                apply(duplicate(s, draft, String(new FormData(e.currentTarget).get("id") ?? "")));
+              }}>
+                {kind !== "spawns" && <label>New ID
+                  <input name="id" required maxLength={64} pattern="[A-Za-z0-9_\-]+" />
+                </label>}
+                <button disabled={!position(draft)}>Validate copy & reset</button>
+              </form>
+            </details>
+          )}
         </>
       )}
     </fieldset>

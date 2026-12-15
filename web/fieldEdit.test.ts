@@ -69,3 +69,20 @@ test("yaw edits retain field dimensions and pitch", () => {
   const updated = revise(season, { selection, values: [...values, "-1.57"] });
   expect(updated.blocks[0]).toEqual({ ...s.blocks[0], yaw: -1.57 });
 });
+
+import { duplicate } from "./fieldEdit";
+test("copy edits append without moving the original or changing spawn type", () => {
+  const copy = duplicate(s, {
+    selection: { kind: "targets", index: 0 },
+    values: ["8", "3", "1", ".4", "7"],
+  }, "second");
+  expect(copy.targets[0]).toEqual(s.targets[0]);
+  expect(copy.targets[1]).toMatchObject({ id: "second", center: [8,3,1], points: 7 });
+  const sorted = sorting as unknown as Season;
+  const more = duplicate(sorted, {
+    selection: { kind: "spawns", index: 1 },
+    values: ["3", "2", ".14"],
+  }, "");
+  expect(more.extra_pieces![0].spawns).toEqual([...sorted.extra_pieces![0].spawns,[3,2,.14]]);
+  expect(more.piece).toEqual(sorted.piece);
+});

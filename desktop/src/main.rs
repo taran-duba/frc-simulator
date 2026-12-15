@@ -156,6 +156,32 @@ fn installed(name: &str) -> Result<PathBuf> {
     ensure!(valid_id(id) && valid_id(rev), "Invalid name");
     Ok(home()?.join(name))
 }
+fn review_record(data: &Value, epoch: u64, validation: &Value) -> Result<Value> {
+    ensure!(
+        data["epoch"].as_u64() == Some(epoch),
+        "Review the current setup first"
+    );
+    ensure!(
+        validation["valid"] == true
+            && validation["registration"]["state"] == "aligned"
+            && validation["evidence"]["manual_sha256"].is_string(),
+        "Review requires a valid, registered draft with source evidence"
+    );
+    let reviewer = data["reviewer"].as_str().unwrap_or_default().trim();
+    let scope = data["scope"].as_str().unwrap_or_default().trim();
+    ensure!(
+        !reviewer.is_empty()
+            && reviewer.len() <= 256
+            && !scope.is_empty()
+            && scope.len() <= 8192
+            && data["confirmed"] == true,
+        "Confirm the manual, registration and cases and describe the review"
+    );
+    Ok(
+        json!({"reviewer":reviewer,"scope":scope,"reviewed_unix_seconds":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs()}),
+    )
+}
+
 fn current_report(s: &Session) -> Result<Value> {
     match &s.pkg {
         Some(name) => working_report(&installed(name)?, &s.game.season),
@@ -267,6 +293,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             validation["configuration_sha256"] = json!(hash(&serde_json::to_vec(&s.game.season)?));
             validation["package"] = json!(s.pkg);
             if op == "export_validation" {
+                if !data.is_null() {
+                    validation["human_review"] = review_record(&data, s.epoch, &validation)?;
+                }
                 validation
             } else {
                 json!({"config":validation["configuration_sha256"],"validation":validation,"project":s.project(),"snapshot":s.game.snapshot(),"events":s.game.ledger,"draft":true})
@@ -886,4 +915,20 @@ mod tests {
         }
         Ok(())
     }
+}
+
+#[test]
+fn review_requires_live_epoch_confirmation_and_alignment() {
+    let mut report = json!({"valid":true,"registration":{"state":"aligned"},"evidence":{"manual_sha256":"a".repeat(64)}});
+    let mut form = json!({"reviewer":"Test","scope":"Synthetic case","confirmed":true,"epoch":4});
+    assert!(review_record(&form, 3, &report).is_err());
+    assert_eq!(
+        review_record(&form, 4, &report).unwrap()["reviewer"],
+        "Test"
+    );
+    form["confirmed"] = json!(false);
+    assert!(review_record(&form, 4, &report).is_err());
+    form["confirmed"] = json!(true);
+    report["registration"]["state"] = json!("failed");
+    assert!(review_record(&form, 4, &report).is_err());
 }

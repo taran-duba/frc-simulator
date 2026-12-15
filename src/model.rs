@@ -671,7 +671,7 @@ impl Season {
             for [x, y, z] in
                 std::iter::once(source.outlet).chain(source.throw.iter().map(|t| t.outlet))
             {
-                for (other, object) in self.blocks.iter().map(obstacle) {
+                for (block, (other, object)) in self.blocks.iter().map(obstacle).enumerate() {
                     ensure!(
                         !intersection_test(
                             &Isometry3::translation(x, y, z),
@@ -680,7 +680,8 @@ impl Season {
                             &object
                         )
                         .map_err(|_| anyhow::anyhow!("intersection"))?,
-                        "E_OVERLAP /sources/{i}/outlet"
+                        "E_OVERLAP /sources/{i}/outlet at [{x},{y},{z}] with /blocks/{block} ({})",
+                        self.blocks[block].id
                     );
                 }
             }
@@ -714,7 +715,7 @@ impl Season {
                         inside(e.position, r) && e.velocity.iter().all(|v| v.abs() <= 10.),
                         "E_OUTLET /targets/{i}/outlets/{j}"
                     );
-                    for (other, object) in self.blocks.iter().map(obstacle) {
+                    for (block, (other, object)) in self.blocks.iter().map(obstacle).enumerate() {
                         ensure!(
                             !intersection_test(
                                 &Isometry3::translation(x, y, z),
@@ -723,7 +724,8 @@ impl Season {
                                 &object
                             )
                             .unwrap_or(true),
-                            "E_OVERLAP /targets/{i}/outlets/{j}"
+                            "E_OVERLAP /targets/{i}/outlets/{j} with /blocks/{block} ({})",
+                            self.blocks[block].id
                         );
                     }
                 }
@@ -870,7 +872,12 @@ impl Season {
             );
         }
         let mut seen: Vec<(V, f32, f32)> = Vec::new();
-        for p in self.pieces() {
+        for (kind, p) in self.pieces().enumerate() {
+            let path = if kind == 0 {
+                "/piece".to_string()
+            } else {
+                format!("/extra_pieces/{}", kind - 1)
+            };
             let r = p.radius;
             for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
@@ -887,11 +894,11 @@ impl Season {
                                     || d2 >= (other + r - 0.0001).powi(2)
                             }
                         }),
-                    "E_SPAWN /piece/spawns/{i} {}",
+                    "E_SPAWN {path}/spawns/{i} {}",
                     p.id
                 );
                 seen.push(([x, y, z], r, p.height_radius()));
-                for (other, object) in self.blocks.iter().map(obstacle) {
+                for (block, (other, object)) in self.blocks.iter().map(obstacle).enumerate() {
                     ensure!(
                         !intersection_test(
                             &Isometry3::translation(x, y, z),
@@ -900,7 +907,7 @@ impl Season {
                             &object
                         )
                         .map_err(|_| anyhow::anyhow!("intersection"))?,
-                        "E_OVERLAP /piece/spawns/{i} block"
+                        "E_OVERLAP {path}/spawns/{i} with /blocks/{block} ({}) using clearance {} m",self.blocks[block].id,p.extent()
                     );
                 }
                 for a in &self.robots {
@@ -911,7 +918,7 @@ impl Season {
                         z >= a.profile.size[2] + p.height_radius()
                             || (dx * c + dy * s).abs() + 0.00001 >= a.profile.size[0] / 2. + r
                             || (dy * c - dx * s).abs() + 0.00001 >= a.profile.size[1] / 2. + r,
-                        "E_OVERLAP /piece/spawns/{i} robot {}",
+                        "E_OVERLAP {path}/spawns/{i} robot {}",
                         a.id
                     )
                 }
