@@ -202,7 +202,33 @@ fn seed_list(text: &str) -> Result<Vec<u32>> {
         .trim()
         .parse()
         .map_err(|_| anyhow::anyhow!("E_SEEDS give a count or a comma list of seeds"))?;
+    // Checked before the list is built, so a huge count costs nothing.
+    ensure!(
+        (1..=experiment::MAX_SEEDS as u32).contains(&count),
+        "E_SEEDS a seed count must be 1 to {}, got {count}",
+        experiment::MAX_SEEDS
+    );
     Ok(experiment::first_seeds(count))
+}
+/// Writes a new record file and never replaces an existing one, even one created while the
+/// experiment was running: the finished temporary file is linked into place without clobbering.
+fn save_new(out: &std::path::Path, record: &impl serde::Serialize) -> Result<()> {
+    use std::io::Write;
+    let folder = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(&serde_json::to_vec_pretty(record)?)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(out).map_err(|e| {
+        anyhow::anyhow!(
+            "E_EXISTS {} could not be created without replacing a file: {}",
+            out.display(),
+            e.error
+        )
+    })?;
+    Ok(())
 }
 /// UTC time as RFC 3339 text, from the system clock.
 fn timestamp() -> String {
@@ -239,9 +265,10 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
             created: Some(timestamp()),
         })
     };
+    // Anything at the path counts, including a dangling link.
     let fresh = |out: &PathBuf| {
         ensure!(
-            !out.exists(),
+            out.symlink_metadata().is_err(),
             "E_EXISTS {} already exists. Choose another --out",
             out.display()
         );
@@ -252,8 +279,7 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
         let start = Instant::now();
         let record = experiment::run(&spec, &options)?;
         let seconds = start.elapsed().as_secs_f64();
-        fresh(&out)?;
-        save(&out, &record)?;
+        save_new(&out, &record)?;
         let s = &record.summary;
         let reply = json!({"out":out,"format":record.format,"status":record.status,
             "requested":s.requested,"pairs":s.pairs,"primary":s.primary,"verdict":s.verdict,
@@ -345,8 +371,7 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
             let start = Instant::now();
             let record = sweep::run_sweep(&spec, &options)?;
             let seconds = start.elapsed().as_secs_f64();
-            fresh(&out)?;
-            save(&out, &record)?;
+            save_new(&out, &record)?;
             let points: Vec<_> = record
                 .points
                 .iter()

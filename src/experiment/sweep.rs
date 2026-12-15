@@ -215,12 +215,19 @@ pub struct PointStats {
 /// tested on constructed numbers.
 ///
 /// - `gains`: change in the mean metric between neighbouring values in ascending value order.
-/// - `diminishing_returns`: with at least three values, walking the values in the direction
-///   that improves the metric overall, the last step's improvement per unit is less than half
-///   of the best step's, and the best step does improve the metric.
+/// - `diminishing_returns`: with at least three values, (a) the swept range changes the metric
+///   detectably: the paired difference between the value with the best mean and the value with
+///   the worst mean, over the matched seeds, gives a direction by the [`stats::Verdict`] rule
+///   (at least 5 seeds and a 95% interval that excludes zero); and (b) walking the values in
+///   the direction that improves the metric overall, the last step's improvement per unit is
+///   less than half of the best step's. Without (a) the gains are differences of noise and no
+///   trend is reported. (a) is a necessary condition, not a corrected test: the best and worst
+///   values are picked after seeing the means.
 /// - `reversal`: the mean paired difference against the reference is positive for one value
 ///   and negative for another, or one value's 95% interval contains zero while another's
-///   excludes it. Either means the conclusion depends on which plausible value is chosen.
+///   excludes it. Either means the conclusion may depend on which plausible value is chosen.
+///   The sign rule also fires when no difference is beyond its interval; the note then says
+///   that it may be seed-to-seed noise.
 pub fn analyze(
     metric: &str,
     higher_is_better: bool,
@@ -252,6 +259,12 @@ pub fn analyze(
             change: w[1].1 - w[0].1,
             per_unit: (w[1].1 - w[0].1) / (w[1].0 - w[0].0),
         })
+        // Never a NaN or infinity in the record, whatever numbers a caller passes.
+        .filter(|g| {
+            [g.from, g.to, g.change, g.per_unit]
+                .iter()
+                .all(|v| v.is_finite())
+        })
         .collect();
     let sign = if higher_is_better { 1. } else { -1. };
     let mut notes = vec![];
@@ -265,12 +278,52 @@ pub fn analyze(
         steps = steps.iter().rev().map(|s| -s).collect();
     }
     let peak = steps.iter().copied().fold(f64::MIN, f64::max);
-    let diminishing_returns =
+    let trend =
         steps.len() >= 2 && peak > 0. && steps.last().is_some_and(|last| *last < 0.5 * peak);
+    // The best against the worst value on matched seeds: is there any effect to speak of?
+    let mean = |i: usize| points[i].stats.as_ref().map(|d| d.mean * sign);
+    let scored: Vec<(usize, f64)> = (0..points.len())
+        .filter_map(|i| Some((i, mean(i)?)))
+        .collect();
+    let pick = |better: bool| {
+        scored
+            .iter()
+            .copied()
+            .reduce(|a, b| {
+                if (b.1 > a.1) == better && b.1 != a.1 {
+                    b
+                } else {
+                    a
+                }
+            })
+            .map(|(i, _)| i)
+    };
+    let detectable = pick(true).zip(pick(false)).is_some_and(|(top, bottom)| {
+        stats::paired(&samples[bottom], &samples[top], higher_is_better).is_some_and(|p| {
+            matches!(
+                p.verdict,
+                stats::Verdict::FavorsVariant | stats::Verdict::FavorsBaseline
+            )
+        })
+    });
+    let diminishing_returns = trend && detectable;
     if diminishing_returns {
+        let direction = if rising { "up" } else { "down" };
+        notes.push(if steps.last().is_some_and(|last| *last < 0.) {
+            format!(
+                "Diminishing returns: the last step {direction} the parameter makes the metric worse, after an earlier step improved it."
+            )
+        } else {
+            format!(
+                "Diminishing returns: the last step {direction} the parameter gains less than half as much per unit as the best step."
+            )
+        });
+    } else if trend {
         notes.push(format!(
-            "Diminishing returns: the last step {} the parameter gains less than half as much per unit as the best step.",
-            if rising { "up" } else { "down" }
+            "The gains shrink toward one end of the range, but the best and worst values do not differ beyond the 95% interval of their paired difference over {} matched seed{} (a direction needs at least {}), so no diminishing-returns trend is reported.",
+            samples.first().map_or(0, Vec::len),
+            if samples.first().map_or(0, Vec::len) == 1 { "" } else { "s" },
+            stats::MIN_DIRECTION_N
         ));
     }
     let paired: Vec<&Paired> = points.iter().filter_map(|p| p.paired.as_ref()).collect();
@@ -284,8 +337,14 @@ pub fn analyze(
         let interior = effective.first().is_some_and(|reference| {
             effective.iter().any(|v| v < reference) && effective.iter().any(|v| v > reference)
         });
+        let beyond = intervals.iter().any(|[low, high]| *low > 0. || *high < 0.);
         notes.push(format!(
-            "The mean difference from the reference is positive for some values and negative for others, so the conclusion depends on the value chosen.{}",
+            "The mean difference from the reference is positive for some values and negative for others, so the conclusion may depend on the value chosen.{}{}",
+            if beyond {
+                ""
+            } else {
+                " None of these differences is beyond its 95% interval, so this may be seed-to-seed noise."
+            },
             if interior {
                 " The reference lies inside the swept range, so values below and above it can differ in opposite directions."
             } else {

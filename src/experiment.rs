@@ -430,13 +430,29 @@ impl ExperimentSpec {
                     p.id,
                     p.kind.unit()
                 );
-                let entered = p.quantize(&a.robots[self.slot], change.entered)?.1;
+                let (expected, entered) = p.quantize(&a.robots[self.slot], change.entered)?;
                 ensure!(
                     same(entered, to),
                     "E_ENTERED parameter {}: the entered value {} is simulated as {entered}, not the variant's {to}",
                     p.id,
                     change.entered
                 );
+                // Owning a field is not enough: a parameter may own secondary fields (route
+                // waypoint speeds, the jam duration), and the variant must hold exactly what
+                // the parameter writes for the entered value, nothing chosen by hand.
+                let mut unexplained = vec![];
+                walk("", &json(&expected)?, &rb[self.slot], &mut unexplained);
+                if let Some(c) = unexplained.iter().find(|c| !default_spelling(c)) {
+                    bail!(
+                        "E_SINGLE parameter {} = {} sets {} to {} on robot {}, but the variant holds {}. A single-variable experiment changes only what its parameter sets; use an Archetype experiment for more",
+                        p.id,
+                        change.entered,
+                        c.path,
+                        c.baseline,
+                        a.robots[self.slot].id,
+                        c.variant
+                    );
+                }
                 ensure!(
                     change.unit == p.kind.unit(),
                     "E_UNIT parameter {} is recorded in {}",
@@ -464,6 +480,14 @@ impl ExperimentSpec {
         check_work(self.seeds.len() * 2, a.duration())?;
         diff(a, b)
     }
+}
+/// True when a difference is only how a default is written: an absent `lanes` or
+/// `pickup_batch` means 1, so `null` and `1` are the same setting.
+fn default_spelling(c: &Change) -> bool {
+    let one = |v: &Value| v.is_null() || v.as_u64() == Some(1);
+    matches!(c.path.as_str(), "/profile/lanes" | "/profile/pickup_batch")
+        && one(&c.baseline)
+        && one(&c.variant)
 }
 pub(crate) fn text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.chars().count() <= max
@@ -511,24 +535,30 @@ pub fn single_variable(
         .validate()
         .with_context(|| format!("E_SEASON {} = {value} makes the season invalid", p.id))?;
     let unit = p.kind.unit();
+    // Display text only: at most four decimals. The exact values are in `parameter`.
+    let show = |v: f64| {
+        let text = format!("{v:.4}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    let (a, b) = (show(from), show(to));
     let spec = ExperimentSpec {
         version: VERSION,
         kind: Kind::SingleVariable,
-        name: name.unwrap_or_else(|| format!("{} {}: {from} to {to} {unit}", robot.id, p.label)),
+        name: name.unwrap_or_else(|| format!("{} {}: {a} to {b} {unit}", robot.id, p.label)),
         question: question.unwrap_or_else(|| {
             format!(
-                "Does changing {} on {} from {from} to {to} {unit} change what it scores?",
+                "Does changing {} on {} from {a} to {b} {unit} change what it scores?",
                 p.label.to_lowercase(),
                 robot.id
             )
         }),
         slot,
         baseline: Arm {
-            label: format!("A: {from} {unit}"),
+            label: format!("A: {a} {unit}"),
             season: season.clone(),
         },
         variant: Arm {
-            label: format!("B: {to} {unit}"),
+            label: format!("B: {b} {unit}"),
             season: variant,
         },
         seeds,
@@ -1100,8 +1130,10 @@ pub(crate) fn check_metrics(season: &Season, slot: usize, m: &TrialMetrics) -> R
                     && x.points_by_phase.len() == season.phases.len()),
         "trial metrics do not describe this season"
     );
+    // Stored numbers are untrusted here, so sums are taken in 64 bits and cannot overflow.
+    let wide = |values: &[i32]| values.iter().map(|v| i64::from(*v)).sum::<i64>();
     ensure!(
-        m.margin == m.score[side] - m.score[1 - side]
+        i64::from(m.margin) == i64::from(m.score[side]) - i64::from(m.score[1 - side])
             && m.result
                 == match m.margin {
                     1.. => MatchResult::Win,
@@ -1111,28 +1143,34 @@ pub(crate) fn check_metrics(season: &Season, slot: usize, m: &TrialMetrics) -> R
         "margin or result does not follow from the score"
     );
     for (i, a) in m.alliances.iter().enumerate() {
-        let direct: i32 = m
+        let direct: i64 = m
             .robots
             .iter()
             .filter(|r| r.side == i)
-            .map(|r| r.direct_points)
+            .map(|r| i64::from(r.direct_points))
             .sum();
         ensure!(
             a.side == i
                 && a.score == m.score[i]
                 && a.ranking_points == m.ranking[i]
-                && a.direct_points == direct
-                && a.score == a.direct_points + a.awards_from_opponent + a.other_points - a.debits
+                && i64::from(a.direct_points) == direct
+                && a.debits >= 0
+                && a.awards_from_opponent >= 0
+                && i64::from(a.score)
+                    == wide(&[a.direct_points, a.awards_from_opponent, a.other_points])
+                        - i64::from(a.debits)
                 && a.points_by_phase.len() == season.phases.len()
-                && a.points_by_phase.iter().sum::<i32>() == a.score,
+                && wide(&a.points_by_phase) == i64::from(a.score),
             "alliance {i} totals are inconsistent with the score"
         );
     }
     for r in &m.robots {
         ensure!(
-            r.points_by_phase.iter().sum::<i32>() == r.direct_points
+            r.direct_points >= 0
+                && wide(&r.points_by_phase) == i64::from(r.direct_points)
                 && r.points_per_minute
-                    == f64::from(r.direct_points) * 6000. / f64::from(m.ticks.max(1)),
+                    == f64::from(r.direct_points) * 6000. / f64::from(m.ticks.max(1))
+                && r.failures.checked_total().is_some(),
             "robot {} points are inconsistent",
             r.id
         );
@@ -1284,7 +1322,8 @@ pub fn verify(record: &ExperimentRecord) -> Result<()> {
                 events.iter().map(Line::from),
                 &Final::from(m),
                 m.ledger.clone(),
-            )?;
+            )
+            .with_context(|| format!("E_EVENTS retained {arm:?} events are not a valid ledger"))?;
             ensure!(
                 again == *m,
                 "E_EVENTS {arm:?} metrics do not follow from the retained events"
@@ -1293,8 +1332,9 @@ pub fn verify(record: &ExperimentRecord) -> Result<()> {
     }
     Ok(())
 }
-/// Reruns a verified record's spec and requires the same results hash. This is the only check
-/// that proves the numbers came from the engine. A cancelled record cannot be reproduced.
+/// Reruns a verified record's spec and requires the same status and the same trials (metrics
+/// and ledger hashes). This is the only check that proves the numbers came from the engine. A
+/// cancelled record cannot be reproduced.
 pub fn reproduce(record: &ExperimentRecord, options: &Options) -> Result<ExperimentRecord> {
     verify(record)?;
     ensure!(
@@ -1306,9 +1346,20 @@ pub fn reproduce(record: &ExperimentRecord, options: &Options) -> Result<Experim
         again.status != Status::Cancelled,
         "E_STATUS the rerun was cancelled"
     );
-    if again.hashes.results != record.hashes.results {
+    // The trials are compared, not the results hash: that hash also covers the summary's
+    // wording, which a later release may change without changing any number. `verify` has
+    // already proven that the stored summary follows from the stored trials.
+    if again.status != record.status || again.trials != record.trials {
+        let differing = again
+            .trials
+            .iter()
+            .zip(&record.trials)
+            .find(|(a, b)| a != b)
+            .map_or("the status or the trial count".to_string(), |(a, _)| {
+                format!("seed {} {:?}", a.seed, a.arm)
+            });
         bail!(
-            "E_REPRODUCE the rerun gives results {} but the record holds {}. Recorded with core {} build {}; this is core {} build {}",
+            "E_REPRODUCE the rerun does not give the recorded trials: {differing} differs (rerun results {}, recorded {}). Recorded with core {} build {}; this is core {} build {}",
             again.hashes.results,
             record.hashes.results,
             record.engine.version,

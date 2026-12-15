@@ -299,3 +299,10 @@ fn limitations_are_plain_and_cover_sample_size_simulation_and_inputs() {
     .iter()
     .any(|s| s.contains("Every seed gave the same difference")));
 }
+
+#[test]
+fn a_quantile_probability_that_is_not_a_number_gives_none() {
+    assert_eq!(quantile(&[1., 2., 3.], f64::NAN), None);
+    assert_eq!(quantile(&[1., 2., 3.], f64::INFINITY), Some(3.));
+    assert_eq!(quantile(&[1., 2., 3.], f64::NEG_INFINITY), Some(1.));
+}

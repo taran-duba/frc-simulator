@@ -159,6 +159,11 @@ impl Final {
     }
 }
 
+/// The engine's ledger holds at most this many events (`Game::log` faults beyond it).
+pub const MAX_EVENTS: usize = 100_000;
+/// Largest score change of one event that [`measure`] accepts. 100,000 events of 10,000 points
+/// sum to 1e9, inside the 32-bit range, so the totals cannot overflow.
+pub const MAX_DELTA: u32 = 10_000;
 /// Ledger kinds written when an opt-in reliability draw fails (FIDELITY_SPEC section 2.2).
 pub const FAILURE_KINDS: [&str; 4] = ["Intake miss", "Feed jam", "Placement failed", "Climb slip"];
 
@@ -171,8 +176,14 @@ pub struct Failures {
     pub climb_slip: u32,
 }
 impl Failures {
+    /// The sum of the four counts, `None` if a stored record holds counts too large to add.
+    pub fn checked_total(&self) -> Option<u32> {
+        [self.feed_jam, self.placement_failed, self.climb_slip]
+            .iter()
+            .try_fold(self.intake_miss, |sum, n| sum.checked_add(*n))
+    }
     pub fn total(&self) -> u32 {
-        self.intake_miss + self.feed_jam + self.placement_failed + self.climb_slip
+        self.checked_total().unwrap_or(u32::MAX)
     }
 }
 /// Autonomous route report from the final snapshot.
@@ -326,6 +337,13 @@ pub fn measure<'a>(
         ensure!(
             e.side < 2 && e.phase < phases && e.robot.is_none_or(|i| i < robots.len()),
             "Event {count} names an unknown side, phase or robot"
+        );
+        // The engine never logs a larger change than this (corrections are capped at 1000 and
+        // rule values are validated), and with at most `MAX_EVENTS` events no sum below can
+        // leave the 32-bit range. Retained events of a stored record are untrusted input.
+        ensure!(
+            count <= MAX_EVENTS && e.delta.abs_diff(0) <= MAX_DELTA,
+            "Event {count} is beyond what the engine can log ({MAX_EVENTS} events, {MAX_DELTA} points each)"
         );
         let a = &mut alliances[e.side];
         total[e.side] += e.delta;

@@ -1898,3 +1898,667 @@ fn cli_runs_verifies_and_refuses_to_overwrite() {
         (&json!(true), &json!(6.0))
     );
 }
+
+// ---- Review additions: edge cases around control, untrusted records and the CLI ----
+
+/// A parameter may own secondary fields (route waypoint speeds for `speed`, the jam duration
+/// for `jam_chance`). Owning them must not let a hand-written spec choose them: the variant has
+/// to be exactly what the parameter writes for the entered value.
+#[test]
+fn single_variable_rejects_hand_chosen_values_in_secondary_fields() {
+    let mut v = arena_json();
+    v["robots"][0]["route"] = json!([
+        {"x":2.0,"y":1.2,"heading":0.0,"speed":3.0,"wait":0,"action":"Idle"},
+        {"x":2.5,"y":1.2,"heading":0.0,"speed":1.5,"wait":0,"action":"Idle"}
+    ]);
+    let routed = season(&v);
+    // Top speed 3.5 to 2.9 clamps the first waypoint to 2.9 and leaves the second alone.
+    let good = compare(&routed, "speed", 2.9, 2);
+    good.validate().unwrap();
+    let mut crawl = good.clone();
+    for w in &mut crawl.variant.season.robots[0].route {
+        w.speed = 0.2;
+    }
+    crawl.variant.season.validate().unwrap();
+    let message = error(crawl.validate());
+    assert!(
+        message.contains("E_SINGLE parameter speed = 2.9 sets /route/0/speed to 2.9")
+            && message.contains("variant holds 0.2"),
+        "{message}"
+    );
+    // A waypoint the parameter would have clamped must be clamped.
+    let mut unclamped = compare(&routed, "speed", 3.2, 2);
+    unclamped.variant.season.robots[0].route[0].speed = 3.1;
+    assert!(error(unclamped.validate())
+        .contains("E_SINGLE parameter speed = 3.2 sets /route/0/speed to 3"));
+    // The jam duration is the stated default, not a second variable.
+    let good = compare(&arena(), "jam_chance", 0.1, 2);
+    good.validate().unwrap();
+    let mut long_jam = good.clone();
+    long_jam.variant.season.robots[0]
+        .reliability
+        .as_mut()
+        .unwrap()
+        .jam_ticks = Some(frc_sim::model::Variation::Fixed { value: 900. });
+    long_jam.variant.season.validate().unwrap();
+    let message = error(long_jam.validate());
+    assert!(
+        message.contains("E_SINGLE parameter jam_chance = 0.1 sets /reliability/jam_ticks"),
+        "{message}"
+    );
+    // The same two changes are legitimate as an Archetype experiment, which claims less.
+    let mut archetype = long_jam.clone();
+    archetype.kind = Kind::Archetype;
+    archetype.parameter = None;
+    assert_eq!(archetype.validate().unwrap().len(), 2);
+    // Writing a default explicitly is the same setting: an absent pickup batch or lane count
+    // means 1.
+    let mut spelled = compare(&arena(), "intake_rate", 5., 2);
+    assert_eq!(spelled.variant.season.robots[0].profile.pickup_batch, None);
+    spelled.variant.season.robots[0].profile.pickup_batch = Some(1);
+    spelled.validate().unwrap();
+    let mut two = spelled.clone();
+    two.variant.season.robots[0].profile.pickup_batch = Some(2);
+    assert!(error(two.validate()).contains("E_"));
+    // An intake rate that is already the current rate is a no-op even when another batch size
+    // could express it.
+    let mut v = arena_json();
+    v["robots"][0]["profile"]["pickup_ticks"] = json!(20);
+    v["robots"][0]["profile"]["pickup_batch"] = json!(2);
+    assert!(error(single_variable(
+        &season(&v),
+        0,
+        "intake_rate",
+        10.,
+        seeds(2),
+        None,
+        None
+    ))
+    .contains("E_NOCHANGE intake_rate"));
+}
+
+#[test]
+fn default_names_and_labels_are_readable_and_exact_values_stay_in_the_parameter() {
+    let spec = compare(&arena(), "shot_rate", 7., 1);
+    // 100 / 14 ticks = 7.142857142857143 pieces/s.
+    assert_eq!(
+        spec.parameter.as_ref().unwrap().variant_effective,
+        100. / 14.
+    );
+    assert_eq!(spec.name, "B1 Shot rate: 4 to 7.1429 pieces/s");
+    assert_eq!(
+        (spec.baseline.label.as_str(), spec.variant.label.as_str()),
+        ("A: 4 pieces/s", "B: 7.1429 pieces/s")
+    );
+    assert!(spec.question.contains("from 4 to 7.1429 pieces/s"));
+    let named = single_variable(
+        &arena(),
+        0,
+        "speed",
+        2.,
+        seeds(1),
+        Some("Slow drive".into()),
+        Some("Does a 2 m/s drive cost points?".into()),
+    )
+    .unwrap();
+    assert_eq!(
+        (named.name.as_str(), named.question.as_str()),
+        ("Slow drive", "Does a 2 m/s drive cost points?")
+    );
+}
+
+/// Archetype and Alliance experiments run end to end, not only validate: the headline is the
+/// score margin of the focus robot's alliance and no single parameter is claimed.
+#[test]
+fn archetype_and_alliance_experiments_run_and_verify() {
+    let s = arena();
+    let mut archetype = compare(&s, "speed", 2., 3);
+    archetype.kind = Kind::Archetype;
+    archetype.parameter = None;
+    archetype.name = "Wide slow B1".into();
+    {
+        let r = &mut archetype.variant.season.robots[0];
+        r.id = "B1-wide".into();
+        r.profile.capacity = 8;
+        r.profile.lanes = Some(2);
+        r.bot.as_mut().unwrap().role = frc_sim::model::Role::Hybrid;
+    }
+    let record = go(&archetype, 2);
+    verify(&record).unwrap();
+    assert_eq!(record.status, Status::Complete);
+    assert_eq!(record.summary.primary, "match.margin");
+    assert!(record.spec.parameter.is_none());
+    assert!(record.held_constant.iter().all(|c| c.key != "focus"));
+    assert!(record
+        .held_constant
+        .iter()
+        .any(|c| c.text == "Identical in both arms: robots R1, B2, R2."));
+    assert!(record
+        .changes
+        .iter()
+        .all(|c| c.path.starts_with("/robots/0/")));
+    assert_eq!(record.provenance.variant[0].id, "B1-wide");
+    // The focus robot is read from each arm's own season.
+    for t in &record.trials {
+        let m = t.metrics.as_ref().unwrap();
+        let id = if t.arm == ArmId::Baseline {
+            "B1"
+        } else {
+            "B1-wide"
+        };
+        assert_eq!(m.robots[0].id, id);
+        assert_eq!(m.margin, m.score[0] - m.score[1]);
+    }
+    let margin = record
+        .summary
+        .metrics
+        .iter()
+        .find(|m| m.key == "match.margin")
+        .unwrap();
+    let paired = margin.paired.as_ref().unwrap();
+    assert_eq!(paired.n, 3);
+    // Three pairs never call a direction, whatever the numbers.
+    assert_eq!(record.summary.verdict, paired.verdict);
+    assert!(matches!(
+        record.summary.verdict,
+        Verdict::Inconclusive | Verdict::NoDifference
+    ));
+    // The tallies count simulated results from the focus alliance over the pairs.
+    for tally in [
+        record.summary.baseline_results,
+        record.summary.variant_results,
+    ] {
+        assert_eq!(tally.wins + tally.ties + tally.losses, 3);
+    }
+    // Alliance: robots on both sides differ, including the focus robot's opponents.
+    let mut alliance = archetype.clone();
+    alliance.kind = Kind::Alliance;
+    alliance.slot = 1;
+    alliance.variant.season.robots[3].profile.speed = 2.;
+    let record = go(&alliance, 3);
+    verify(&record).unwrap();
+    assert_eq!(record.summary.primary, "match.margin");
+    // Focus robot 1 is on the red alliance, so its margin is red minus blue.
+    for t in &record.trials {
+        let m = t.metrics.as_ref().unwrap();
+        assert_eq!(m.margin, m.score[1] - m.score[0]);
+    }
+    assert!(record
+        .held_constant
+        .iter()
+        .any(|c| c.text == "Identical in both arms: robots R1, B2."));
+}
+
+/// Stored numbers are untrusted. Extreme values must come back as errors, never as a panic or
+/// as arithmetic that silently wraps around to a consistent-looking total.
+#[test]
+fn extreme_stored_values_are_rejected_without_overflow() {
+    let spec = compare(&arena(), "speed", 2., 2);
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.keep_events = Some(1);
+    let record = run(&spec, &options).unwrap();
+    let text = serde_json::to_vec(&record).unwrap();
+    let hostile = |edit: &dyn Fn(&mut Value)| -> String {
+        let mut v: Value = serde_json::from_slice(&text).unwrap();
+        edit(&mut v);
+        v["checksum"] = json!("");
+        let mut r: ExperimentRecord = serde_json::from_value(v).unwrap();
+        // The forger recomputes everything derived, so only the stored numbers themselves can
+        // give the record away.
+        r.summary = summarize(&r.spec, &r.trials, &r.provenance);
+        reseal(&mut r);
+        let bytes = serde_json::to_vec(&r).unwrap();
+        match std::panic::catch_unwind(|| read_record(&bytes).map(|_| ())) {
+            Ok(result) => error(result),
+            Err(_) => panic!("reading a stored record panicked"),
+        }
+    };
+    // Scores whose margin, alliance parts and phase sums are all consistent only if 32-bit
+    // arithmetic wraps around: MAX - MIN wraps to -1, a "loss" for the alliance far ahead.
+    let message = hostile(&|v| {
+        let m = &mut v["trials"][0]["metrics"];
+        m["score"] = json!([i32::MAX, i32::MIN]);
+        m["margin"] = json!(-1);
+        m["result"] = json!("Loss");
+        for (side, score) in [(0, i32::MAX), (1, i32::MIN)] {
+            let a = &mut m["alliances"][side];
+            let direct = a["direct_points"].as_i64().unwrap() as i32;
+            let debits = a["debits"].as_i64().unwrap() as i32;
+            let awards = a["awards_from_opponent"].as_i64().unwrap() as i32;
+            a["score"] = json!(score);
+            a["other_points"] = json!(score
+                .wrapping_sub(direct)
+                .wrapping_sub(awards)
+                .wrapping_add(debits));
+            a["points_by_phase"] = json!([score]);
+        }
+    });
+    assert!(
+        message.contains("E_TRIALS seed 1 Baseline was edited"),
+        "{message}"
+    );
+    // Parts that only add up to the score by wrapping.
+    let message = hostile(&|v| {
+        let a = &mut v["trials"][0]["metrics"]["alliances"][0];
+        let score = a["score"].as_i64().unwrap();
+        a["debits"] = json!(i32::MIN);
+        a["other_points"] =
+            json!(score - a["direct_points"].as_i64().unwrap() + i64::from(i32::MIN));
+    });
+    assert!(message.contains("E_TRIALS"), "{message}");
+    // Failure counts too large to add.
+    let message = hostile(&|v| {
+        let f = &mut v["trials"][0]["metrics"]["robots"][0]["failures"];
+        f["feed_jam"] = json!(u32::MAX);
+        f["climb_slip"] = json!(u32::MAX);
+    });
+    assert!(message.contains("E_TRIALS"), "{message}");
+    // Retained events with deltas no engine run can log. Two of i32::MIN cancel out when the
+    // sum wraps, so every total still matches; the ledger hash is recomputed to match too.
+    let message = hostile(&|v| {
+        v["events"]["baseline"][0]["delta"] = json!(i32::MIN);
+        v["events"]["baseline"][1]["delta"] = json!(i32::MIN);
+        let events: Vec<LedgerEvent> =
+            serde_json::from_value(v["events"]["baseline"].clone()).unwrap();
+        v["trials"][0]["metrics"]["ledger"] = json!(hash(&serde_json::to_vec(&events).unwrap()));
+    });
+    assert!(
+        message.contains("E_EVENTS retained Baseline events are not a valid ledger")
+            && message.contains("beyond what the engine can log"),
+        "{message}"
+    );
+    // The metric code itself refuses such a line. SYNTHETIC line, not engine output.
+    let s = arena();
+    let end = Final {
+        tick: 1200,
+        score: [0, 0],
+        entries: [0, 0],
+        ranking: [0, 0],
+        robots: vec![
+            FinalRobot {
+                inventory: 0,
+                completed: None,
+                timeout: false,
+                stalled: false,
+                missed: 0,
+            };
+            4
+        ],
+    };
+    let huge = [Line {
+        tick: 1,
+        phase: 0,
+        kind: "Correction: synthetic",
+        robot: None,
+        side: 0,
+        delta: i32::MIN,
+    }];
+    assert!(
+        error(measure(&s, 0, huge.iter().copied(), &end, String::new()))
+            .contains("beyond what the engine can log")
+    );
+}
+
+/// Rewording a limitation does not change any number, so the record still verifies (wording is
+/// covered by the checksum only) and still reproduces: the rerun is compared trial by trial.
+#[test]
+fn reproduce_compares_trials_not_wording() {
+    let record = go(&compare(&arena(), "speed", 2., 2), 2);
+    let mut reworded = record.clone();
+    reworded.summary.limitations[0] = "Reworded by a later release.".into();
+    reworded.summary.metrics[0].label = "Direct points (renamed)".into();
+    reseal(&mut reworded);
+    assert_ne!(reworded.hashes.results, record.hashes.results);
+    verify(&reworded).unwrap();
+    let cancel = AtomicBool::new(false);
+    let again = reproduce(&reworded, &Options::new(&cancel)).unwrap();
+    assert_eq!(again.trials, record.trials);
+    // A changed ledger hash in one trial is named in the error.
+    let mut forged = record.clone();
+    forged.trials[3].metrics.as_mut().unwrap().ledger = "0".repeat(64);
+    reseal(&mut forged);
+    verify(&forged).unwrap();
+    let message = error(reproduce(&forged, &Options::new(&cancel)));
+    assert!(
+        message.contains("E_REPRODUCE") && message.contains("seed 2 Variant differs"),
+        "{message}"
+    );
+}
+
+/// SYNTHETIC version 1 records, assembled by this test in the layout
+/// desktop/src/experiment.rs writes (`compare()` plus the checksum). The committed fixtures are
+/// the real ones; these cover the other keys version 1 offered and robots that could not use
+/// the setting, which version 1 did not check.
+fn v1_record(base: &Season, slot: usize, key: &str, value: Value) -> Vec<u8> {
+    let trial = |s: &Season| {
+        let mut game = Game::new(s.clone(), 7, None).unwrap();
+        while !game.done() {
+            game.step(Input::default());
+        }
+        json!({"project":{"season":s,"seed":7},
+            "config":hash(&serde_json::to_vec(s).unwrap()),
+            "snapshot":game.snapshot(),"events":game.ledger,
+            "ledger":hash(&serde_json::to_vec(&game.ledger).unwrap())})
+    };
+    let mut b = base.clone();
+    let mut profile = serde_json::to_value(&b.robots[slot].profile).unwrap();
+    profile[key] = value;
+    b.robots[slot].profile = serde_json::from_value(profile).unwrap();
+    b.validate().unwrap();
+    let mut record = json!({"version":1,"mode":"timed bots","slot":slot,"key":key,
+        "build":"0".repeat(64),"baseline":trial(base),"variant":trial(&b)});
+    record["checksum"] = json!(hash(&serde_json::to_vec(&record).unwrap()));
+    serde_json::to_vec_pretty(&record).unwrap()
+}
+
+#[test]
+fn version_1_records_of_every_key_read_even_when_the_robot_lacks_the_mechanism() {
+    let read = |bytes: &[u8]| match read_record(bytes).unwrap() {
+        Record::Legacy(r) => *r,
+        _ => panic!("not read as a legacy record"),
+    };
+    let s = arena();
+    for (key, value, id, from, to) in [
+        ("capacity", json!(6), "capacity", 4., 6.),
+        ("speed", json!(2.5), "speed", 3.5, 2.5),
+        ("accel", json!(3.0), "accel", 6., 3.),
+        ("fire_ticks", json!(50), "shot_rate", 4., 2.),
+        (
+            "pickup_ticks",
+            json!(30),
+            "intake_rate",
+            100. / 15.,
+            100. / 30.,
+        ),
+    ] {
+        let r = read(&v1_record(&s, 0, key, value));
+        let p = &r.parameter;
+        assert_eq!((p.key.as_str(), p.id.as_str()), (key, id));
+        assert!(
+            (p.baseline - from).abs() < 1e-12 && (p.variant - to).abs() < 1e-12,
+            "{key}: {p:?}"
+        );
+        assert!(r.legacy && r.seed == 7 && r.trials.len() == 2);
+        assert_eq!(r.changes.len(), 1);
+        assert_eq!(r.changes[0].path, format!("/robots/0/profile/{key}"));
+        assert_eq!(r.summary.verdict, Verdict::Inconclusive);
+        assert!(!r
+            .notes
+            .iter()
+            .any(|n| n.contains("Version 1 changed the setting anyway")));
+        assert_eq!(
+            r.notes.iter().any(|n| n.contains("pickup time in seconds")),
+            key == "pickup_ticks"
+        );
+        // Metrics come from the stored events of this four-robot match.
+        let m = r.trials[0].metrics.as_ref().unwrap();
+        assert_eq!((m.ticks, m.robots.len()), (1200, 4));
+    }
+    // Version 1 let the user change the shot interval of a robot with no shooter, the pickup
+    // time of a robot with no intake and `accel` on a robot the force-limited drivetrain
+    // drives. Such a record stays readable and says the setting could not matter.
+    let mut v = arena_json();
+    v["robots"][0]["equipment"]["shooter"] = json!(false);
+    let r = read(&v1_record(&season(&v), 0, "fire_ticks", json!(50)));
+    assert_eq!((r.parameter.baseline, r.parameter.variant), (4., 2.));
+    let note = r
+        .notes
+        .iter()
+        .find(|n| n.contains("Version 1 changed the setting anyway"))
+        .unwrap();
+    assert!(note.contains("Robot B1 has no shooter"), "{note}");
+    let mut v = arena_json();
+    v["robots"][0]["equipment"]["intake"] = json!(false);
+    let r = read(&v1_record(&season(&v), 0, "pickup_ticks", json!(30)));
+    assert!(r.notes.iter().any(|n| n.contains("has no intake")));
+    let mut v = arena_json();
+    v["robots"][0]["drivetrain"] = json!({"max_force": 300.0});
+    let r = read(&v1_record(&season(&v), 0, "accel", json!(3.0)));
+    assert_eq!((r.parameter.baseline, r.parameter.variant), (6., 3.));
+    assert!(r
+        .notes
+        .iter()
+        .any(|n| n.contains("force-limited drivetrain")));
+    // Still checked: a stored hash that does not match its season or events is refused.
+    let bytes = v1_record(&s, 0, "speed", json!(2.5));
+    let mut v: Value = serde_json::from_slice(&bytes).unwrap();
+    v["variant"]["ledger"] = json!("0".repeat(64));
+    v.as_object_mut().unwrap().remove("checksum");
+    v["checksum"] = json!(hash(&serde_json::to_vec(&v).unwrap()));
+    // (Only with a sorted-map serde_json does the re-serialized text keep the checksum
+    // position; either way the record must not read as valid.)
+    assert!(read_record(&serde_json::to_vec_pretty(&v).unwrap()).is_err());
+    let mut v: Value = serde_json::from_slice(&bytes).unwrap();
+    v["key"] = json!("launch");
+    assert!(read_record(&serde_json::to_vec_pretty(&v).unwrap()).is_err());
+}
+
+/// SYNTHETIC numbers for two analysis edge cases.
+#[test]
+fn sweep_analysis_names_a_peak_and_never_emits_non_finite_gains() {
+    let base = [9., 10.5, 10., 9.5, 11.];
+    let shifted = |shift: f64| -> Vec<f64> { base.iter().map(|v| v + shift).collect() };
+    // The metric rises by 6 and then falls by 5: more of the parameter stops helping.
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[1., 2., 3.],
+        &[base.to_vec(), shifted(6.), shifted(1.)],
+    );
+    assert!(a.diminishing_returns && a.best == Some(2.), "{a:?}");
+    assert!(
+        a.notes[0].contains("makes the metric worse"),
+        "{:?}",
+        a.notes
+    );
+    // Identical means: no gain, no flag, no note.
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[1., 2., 3.],
+        &[base.to_vec(), base.to_vec(), base.to_vec()],
+    );
+    assert!(!a.diminishing_returns && !a.reversal && a.notes.is_empty());
+    assert!(a.gains.iter().all(|g| g.change == 0. && g.per_unit == 0.));
+    // Noise-level differences, in the pattern a real arena sweep of shot rate gave during
+    // review (reference 4, then 1, 2 and 8 pieces/s over ten seeds): two values average 0.3
+    // points more than the reference with an interval that straddles zero, one is identical.
+    // The gains shrink toward the low end, but nothing here is distinguishable from noise, so
+    // no diminishing-returns trend may be claimed.
+    let ten = [10., 14., 12., 18., 9., 15., 13., 17., 11., 19.];
+    let wobble = [1., -1., 0., 2., -1., 0., 1., -1., 1., 1.];
+    let noisy: Vec<f64> = ten.iter().zip(wobble).map(|(v, d)| v + d).collect();
+    let (stats, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[4., 1., 2., 8.],
+        &[ten.to_vec(), noisy.clone(), noisy.clone(), ten.to_vec()],
+    );
+    let ci = stats[1].paired.as_ref().unwrap().ci95.unwrap();
+    assert!(ci[0] < 0. && ci[1] > 0.);
+    assert!(!a.diminishing_returns && !a.reversal, "{a:?}");
+    assert!(
+        a.notes.len() == 1 && a.notes[0].contains("no diminishing-returns trend is reported"),
+        "{:?}",
+        a.notes
+    );
+    // The same shape with a real effect (every seed gains exactly 3 at the low values) is
+    // reported.
+    let lifted: Vec<f64> = ten.iter().map(|v| v + 3.).collect();
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[4., 1., 2., 8.],
+        &[ten.to_vec(), lifted.clone(), lifted.clone(), ten.to_vec()],
+    );
+    assert!(a.diminishing_returns, "{a:?}");
+    // Fewer than five matched seeds never support a direction, so never a trend either.
+    let four = |shift: f64| -> Vec<f64> { base[..4].iter().map(|v| v + shift).collect() };
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[1., 2., 3., 4.],
+        &[four(0.), four(10.), four(14.), four(15.)],
+    );
+    assert!(
+        !a.diminishing_returns && a.notes[0].contains("needs at least 5"),
+        "{a:?}"
+    );
+    // Sign changes at noise level still raise the reversal flag, and the note says what they
+    // may be.
+    let other: Vec<f64> = ten.iter().zip(wobble).map(|(v, d)| v - d).collect();
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[1., 2., 3.],
+        &[ten.to_vec(), noisy, other],
+    );
+    assert!(a.reversal);
+    assert!(
+        a.notes
+            .iter()
+            .any(|n| n.contains("may be seed-to-seed noise")),
+        "{:?}",
+        a.notes
+    );
+    // Values so close that the slope overflows: the gain is dropped, not written as infinity.
+    let (_, a) = analyze(
+        "synthetic.metric",
+        true,
+        &[0., 5e-324],
+        &[vec![-1e300, -1e300], vec![1e300, 1e300]],
+    );
+    let text = serde_json::to_string(&a).unwrap();
+    assert!(
+        a.gains.is_empty() && !text.contains("null,") && !text.contains("inf"),
+        "{text}"
+    );
+}
+
+#[test]
+fn cli_bounds_the_seed_count_and_never_replaces_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let definition = dir.path().join("arena.json");
+    std::fs::write(&definition, serde_json::to_vec(&arena_json()).unwrap()).unwrap();
+    let cli = |args: &[&str]| {
+        let run = std::process::Command::new(env!("CARGO_BIN_EXE_frc-sim"))
+            .arg("experiment")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            run.status.code(),
+            String::from_utf8(run.stdout).unwrap(),
+            String::from_utf8(run.stderr).unwrap(),
+        )
+    };
+    let path = |p: &std::path::Path| p.to_str().unwrap().to_string();
+    let out = dir.path().join("record.json");
+    let compare = |seeds: &str, out: &std::path::Path| {
+        cli(&[
+            "compare",
+            "--definition",
+            &path(&definition),
+            "--slot",
+            "0",
+            "--parameter",
+            "speed",
+            "--value",
+            "2",
+            "--seeds",
+            seeds,
+            "--threads",
+            "2",
+            "--out",
+            &path(out),
+        ])
+    };
+    // A count is checked before any list is built: four billion seeds is a clean error with
+    // exit code 1, not a 16 GB allocation and an abort.
+    for count in ["4000000000", "101", "0"] {
+        let start = std::time::Instant::now();
+        let (code, stdout, stderr) = compare(count, &out);
+        assert_eq!(code, Some(1), "{count}: {stderr}");
+        assert!(
+            stderr.contains("E_SEEDS a seed count must be 1 to 100"),
+            "{stderr}"
+        );
+        assert!(stdout.is_empty() && !out.exists());
+        assert!(start.elapsed().as_secs() < 5, "{count} took too long");
+    }
+    let (code, _, stderr) = compare("seven", &out);
+    assert!(code == Some(1) && stderr.contains("E_SEEDS"), "{stderr}");
+    let (code, _, stderr) = compare("3,3", &out);
+    assert!(
+        code == Some(1) && stderr.contains("E_SEEDS") && stderr.contains("1 unique"),
+        "{stderr}"
+    );
+    let (code, _, stderr) = cli(&[
+        "sweep",
+        "--definition",
+        &path(&definition),
+        "--slot",
+        "0",
+        "--parameter",
+        "speed",
+        "--values",
+        "3.5,2",
+        "--seeds",
+        "31",
+        "--out",
+        &path(&out),
+    ]);
+    assert!(
+        code == Some(1) && stderr.contains("E_SEEDS supply 1 to 30"),
+        "{stderr}"
+    );
+    assert!(!out.exists());
+    // One explicit seed is written with a trailing comma.
+    let (code, stdout, stderr) = compare("42,", &out);
+    assert_eq!(code, Some(0), "{stderr}");
+    let reply: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        (reply["pairs"].as_u64(), reply["requested"].as_u64()),
+        (Some(1), Some(1))
+    );
+    let written = std::fs::read(&out).unwrap();
+    // Nothing at an existing path is replaced, and the file is untouched.
+    let (code, _, stderr) = compare("2", &out);
+    assert!(code == Some(1) && stderr.contains("E_EXISTS"), "{stderr}");
+    assert_eq!(std::fs::read(&out).unwrap(), written);
+    #[cfg(unix)]
+    {
+        // A dangling link is still something at the path.
+        let link = dir.path().join("link.json");
+        std::os::unix::fs::symlink(dir.path().join("nowhere.json"), &link).unwrap();
+        let (code, _, stderr) = compare("2", &link);
+        assert!(code == Some(1) && stderr.contains("E_EXISTS"), "{stderr}");
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+        assert!(!dir.path().join("nowhere.json").exists());
+    }
+    // Non-finite and out-of-range values are refused before anything runs.
+    let fresh = dir.path().join("fresh.json");
+    for value in ["nan", "inf", "-1"] {
+        let (code, _, stderr) = cli(&[
+            "compare",
+            "--definition",
+            &path(&definition),
+            "--slot",
+            "0",
+            "--parameter",
+            "speed",
+            "--value",
+            value,
+            "--seeds",
+            "2",
+            "--out",
+            &path(&fresh),
+        ]);
+        assert!(
+            code == Some(1) && stderr.contains("E_PARAMETER"),
+            "{value}: {stderr}"
+        );
+        assert!(!fresh.exists());
+    }
+}

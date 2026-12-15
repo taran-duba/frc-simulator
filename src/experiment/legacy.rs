@@ -204,8 +204,10 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
         id: id.into(),
         label: p.label.into(),
         unit: p.kind.unit().into(),
-        baseline: p.get(ra)?,
-        variant: p.get(rb)?,
+        // Version 1 changed the profile key on any robot, whether or not the robot can use it,
+        // so the stored value is read without the availability check.
+        baseline: p.stored(ra),
+        variant: p.stored(rb),
         baseline_raw: raw(&a.season)?,
         variant_raw: raw(&b.season)?,
     };
@@ -213,6 +215,11 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
         "Legacy version 1 record: one seed and one simulated match per setting. It has no interval and cannot show a reliable difference.".to_string(),
         "Metrics were recomputed from the stored event lists.".to_string(),
     ];
+    if let Err(reason) = p.available(ra) {
+        notes.push(format!(
+            "{reason}. Version 1 changed the setting anyway; it cannot have affected the result."
+        ));
+    }
     let lanes = ra.profile.lanes.unwrap_or(1);
     if key == "fire_ticks" && lanes > 1 {
         notes.push(format!(

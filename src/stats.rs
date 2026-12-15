@@ -136,9 +136,13 @@ pub fn t_critical_95(df: usize) -> Option<f64> {
     (1..=99).contains(&df).then(|| T_975[df - 1])
 }
 
-/// Linear-interpolation quantile of an ascending slice. `p` is clamped to 0 to 1.
+/// Linear-interpolation quantile of an ascending slice. `p` is clamped to 0 to 1. `None` for
+/// an empty slice or a `p` that is not a number.
 pub fn quantile(sorted: &[f64], p: f64) -> Option<f64> {
     let last = sorted.len().checked_sub(1)?;
+    if p.is_nan() {
+        return None;
+    }
     let h = last as f64 * p.clamp(0., 1.);
     let low = h.floor();
     let i = (low as usize).min(last);

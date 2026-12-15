@@ -152,7 +152,11 @@ fn driver(r: &mut Robot) -> &mut DriverProfile {
 /// `(fire_ticks, effective rate)`.
 pub fn shot_setting(lanes: u32, rate: f64) -> Result<(u32, f64)> {
     ensure!(
-        rate.is_finite() && rate > 0. && (1..=8).contains(&lanes),
+        (1..=8).contains(&lanes),
+        "E_PARAMETER shot_rate: {lanes} lanes is outside 1 to 8"
+    );
+    ensure!(
+        rate.is_finite() && rate > 0.,
         "E_PARAMETER shot_rate: rate must be above 0 pieces/s"
     );
     let n = (100. * f64::from(lanes) / rate).round().max(1.);
@@ -511,6 +515,11 @@ impl Parameter {
         self.available(robot)
             .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", self.id))?;
         Ok((self.get)(robot))
+    }
+    /// The value the robot's stored fields give, without asking whether the robot can use the
+    /// parameter. For describing an old record whose robot lacks the mechanism.
+    pub(crate) fn stored(&self, robot: &Robot) -> f64 {
+        (self.get)(robot)
     }
     /// The robot as the engine would simulate `value`, and the effective value. Unlike
     /// [`Parameter::set`] this accepts a value that equals the current one.
