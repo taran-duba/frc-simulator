@@ -235,6 +235,19 @@ group("library matching and fitting", () => {
     expect(guess(wide, "shooter")?.id).toBe("wide-drum-multilane");
     expect(guess({ ...fit(toSpec(robot), partById("single-flywheel-adjustable-hood")!), lanes: 4 }, "shooter")?.id).not.toBe("single-flywheel-adjustable-hood");
   });
+  test("two researched parts with the same settings keep the earlier one, whatever their glyph", () => {
+    // The traversal rung climber and the pyramid ladder climber both set a 1.524 m lift, and the
+    // ladder climber carries the "none" glyph. Only the plain "No endgame" choice may win a tie.
+    const [rung, ladder] = [partById("traversal-rung-climber")!, partById("pyramid-ladder-climber")!];
+    expect(ladder.set).toEqual(rung.set);
+    expect(ladder.glyph).toBe("none");
+    expect(guess(fit(toSpec(robot), rung), "endgame")?.id).toBe("traversal-rung-climber");
+    // Every preset's sourced parts are still recognised from the settings alone, or as an identical twin listed earlier.
+    for (const p of presets) {
+      const found = guess(build(toSpec(robot), p.parts), "endgame");
+      expect(found && JSON.stringify(found.set), p.id).toBe(JSON.stringify(partById(p.parts.endgame!)!.set));
+    }
+  });
   test("a robot with no endgame is named None, not the balance platform (LIB-02)", () => {
     expect(guess(toSpec(robot), "endgame")?.id).toBe("no-climb");
     expect(guess(fit(toSpec(robot), partById("no-shooter")!), "shooter")?.id).toBe("no-shooter");

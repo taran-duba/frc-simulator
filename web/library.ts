@@ -98,14 +98,15 @@ export type Part = {
 const none = (system: System, id: string, name: string, summary: string, cons: string, set: Partial<Spec>): Part => ({
   id, system, name, short: name, since: null, glyph: "none", summary, pros: ["Saves weight, space and build time"], cons: [cons], set,
 });
-/** Researched mechanisms (web/mechanisms.json, built from cited sources) plus a "none" choice per system. */
-export const parts: Part[] = [
-  ...(researched as unknown as Part[]),
+/** The plain "none" choice of each system that can be left out. */
+const absent: Part[] = [
   none("intake", "no-intake", "No intake", "Starts with its preload only.", "Cannot collect", { intake: false }),
   none("shooter", "no-shooter", "No shooter", "Scores by placing or not at all.", "Cannot score from range", { shooter: false }),
   none("arm", "no-arm", "No arm", "No placement mechanism.", "Cannot place at height", { arm: false, place: false }),
   none("endgame", "no-climb", "No endgame", "Stays on the carpet and keeps scoring.", "No endgame points", { climb: false }),
 ];
+/** Researched mechanisms (web/mechanisms.json, built from cited sources) plus a "none" choice per system. */
+export const parts: Part[] = [...(researched as unknown as Part[]), ...absent];
 export const partById = (id: string) => parts.find((p) => p.id === id);
 
 /** What a part leaves at its default when it does not name the key. */
@@ -136,8 +137,9 @@ export function guess(spec: Spec, system: System): Part | undefined {
       n++;
       d += typeof a === "number" && typeof b === "number" ? Math.abs(a - b) / (Math.abs(b) + 0.1) : a === b ? 0 : 3;
     }
-    // On a tie the plain "none" choice wins over a researched part that also switches the system off.
-    if (d < score || (d === score && p.glyph === "none")) [best, score, compared] = [p, d, n];
+    // On a tie the plain "none" choice wins over a researched part that also switches the system
+    // off. Any other tie keeps the earlier part: a researched part can carry the "none" glyph too.
+    if (d < score || (d === score && absent.includes(p))) [best, score, compared] = [p, d, n];
   }
   // Only name a part when the settings it actually names are close; otherwise the build is custom.
   return score <= 0.3 * compared ? best : undefined;
