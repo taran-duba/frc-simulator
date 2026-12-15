@@ -10,6 +10,10 @@ section 4: the friction compensation was made lag-free, the available force now 
 speed along the commanded change, commands are capped at the speed the drivetrain can reach, and
 one wrong test expectation was corrected.
 
+Review pass: an adversarial review of commit 5eb7ae0 re-ran everything and found three defects
+and one validation gap, all fixed here and listed in section 8. Where this document describes
+behavior, it describes the code after those fixes.
+
 ## 1. What was built
 
 1. **Force-limited drivetrain** for robots with `robot.drivetrain` (FIDELITY_SPEC 2.1): force
@@ -19,7 +23,8 @@ one wrong test expectation was corrected.
 2. **Piece damping** (2.5): `piece.angular_damping` and `piece.linear_damping`, applied where
    piece bodies are created.
 3. **Shooter spin-up** (2.2): `equipment.spinup_ticks`, with the remaining wait in the snapshot.
-4. **Analytical tests** in `tests/fidelity_physics.rs` (28 tests) and 4 unit tests.
+4. **Analytical tests** in `tests/fidelity_physics.rs` (33 tests) and 5 unit tests in
+   `sim::drivetrain`.
 5. **An audit of the approximations that remain** (section 6), each checked against the code and,
    where practical, pinned by a characterization test.
 
@@ -34,10 +39,11 @@ unchanged Rapier pipeline call with no hooks. `tests/engine.rs` (60 tests) and
 | `src/sim/drivetrain.rs` (new) | The response model as pure functions, the spin-up state, and three small `Game` helpers |
 | `src/physics.rs` | `Traction` state per force-model robot, `Frictionless` contact hook, force branch in `Physics::drive`, piece damping in `Physics::ball`, delay bookkeeping in `Physics::step` |
 | `src/sim.rs` | `Driver.spin`; `RobotState.spinup_remaining`; spin-up gate in `actuate()`; two lines in the step loop (`load_drivetrain`, `coast`); one line in the route controller (see 3.6) |
+| `src/model.rs` | One validation rule in `Drivetrain::valid` (section 4, item 6). No type change |
 | `tests/fidelity_physics.rs` (new) | Analytical and characterization tests |
 
-No change to `src/model.rs`, the schema, `tools/convert.py`, `desktop/` or `web/`. No new
-dependency.
+No change to the model types, the schema (`frc-sim schema` is byte-identical to
+`kit/season.schema.json`), `tools/convert.py`, `desktop/` or `web/`. No new dependency.
 
 Public (`frc_sim::sim::drivetrain`):
 
@@ -51,13 +57,17 @@ pub fn brake_accel(d: &Drivetrain, mass: f32) -> f32;             // brake_decel
 pub fn traction_accel(grip: f32, surface_grip: f32) -> f32;       // grip × surface_grip × g
 pub fn limit(d: &Drivetrain, grip: f32, surface_grip: f32, speed: f32, mass: f32,
              braking: bool) -> f32;                               // the applied limit, m/s²
+pub fn step(d: &Drivetrain, grip: f32, surface_grip: f32, along: f32, mass: f32,
+            dt: f32) -> f32;                                      // velocity change per tick, m/s
 pub fn yaw_accel(d: &Drivetrain) -> f32;                          // yaw_accel or 12
 ```
 
 `Game::drive_mass(i) -> f32`: chassis mass plus held pieces, kg.
 `RobotState.spinup_remaining: Option<u32>`: ticks a fire command issued now would wait. It is
 `None` and not serialized for robots without `spinup_ticks`, so existing snapshots are unchanged.
-`Physics::drive` keeps its signature.
+`Physics::drive` keeps its signature. Crate-internal: `Physics::set_payload`, `Physics::halt`
+(disable: drop delayed commands, zero command), `Game::load_drivetrain`, `Game::coast`,
+`Driver.spin` (`drivetrain::Spinup` with `command`, `remaining`, `waiting`).
 
 ## 3. Model
 
@@ -72,8 +82,11 @@ contact after the previous step and the chassis up vector is at least 0.55. Then
 3. `dv = target − v` (planar). Let `u` be the robot's planar speed along `dv`.
    - `u ≥ 0`: limit = `min(a(u), grip × surface_grip × 9.81)`, with `a(u) = F(u)/m` or
      `curve(u) × reference_mass/m`.
-   - `u < 0` (the change opposes the motion): limit = `min(brake_decel or a(0), traction)`.
-   - `dv` is capped at `limit × DT` and applied as an impulse.
+   - `u < 0` (the change opposes the motion): limit = `min(brake_decel or a(0), traction)`,
+     for as long as it takes to shed `|u|`. If that is less than the tick, the rest of the tick
+     speeds up from rest at `min(a(0), traction)`. The brake limit therefore never accelerates
+     the robot (`drivetrain::step`).
+   - `dv` is capped at that velocity step and applied as an impulse.
 4. The yaw rate slews toward the clamped command at `yaw_accel` (default 12 rad/s²).
 
 `m` is `profile.mass` plus the mass of every held piece. `profile.accel` is not read.
@@ -116,10 +129,11 @@ Because its floor contact has no friction, a force-model robot is always under s
 - A zero command is an active stop at the brake limit (brake mode). Stopping distance is
   `v²/(2a)`. It then holds position with no creep.
 - In `Coast` phases a force-model robot that is not latched to a climb receives a zero command
-  through the same drive call (`Game::coast`), so a disabled robot stops at its brake limit:
-  1.21 m from 3.5 m/s at 5 m/s². There is no separate coast-mode parameter in the contract; a
-  robot that should roll further when disabled needs a lower `brake_decel`, which also changes
-  its commanded braking.
+  through the same drive call (`Game::coast`, `Physics::halt`), so a disabled robot stops at its
+  brake limit: 1.21 m from 3.5 m/s at 5 m/s². Commands still inside its response delay are
+  dropped, so the stop starts on the first disabled tick. There is no separate coast-mode
+  parameter in the contract; a robot that should roll further when disabled needs a lower
+  `brake_decel`, which also changes its commanded braking.
 - Legacy robots are untouched: in a `Coast` phase they still slide on the 0.06 skid, 10.37 m from
   3.49 m/s (`disabled_force_model_robot_brakes_and_legacy_robot_still_slides`).
 - Ticks with no drive call (a climb in progress) feed a zero into the delay lines, so the delay
@@ -131,6 +145,11 @@ Because its floor contact has no friction, a force-model robot is always under s
 field-frame velocity and of the turn command. They are per robot, hold zeros before the match
 (a fresh `Physics` per `Game`), contain no randomness, and age on every tick whether or not the
 wheels have support. Releasing the stick is delayed as well.
+
+One exception, added in review: disabling a robot (a `Coast` phase) empties both lines. A
+disabled robot does not act on what it was told before the buzzer. When it is enabled again the
+delay is the full `response_ticks` again
+(`a_disabled_robot_drops_commands_still_in_its_response_delay`).
 
 ### 3.5 Piece damping
 
@@ -153,7 +172,9 @@ on all three axes, including the fall.
 - The count runs from the first command even if the command flickers inside that window.
 - An authored `Fire` waypoint issues one command on arrival. With spin-up it keeps commanding
   until the spin-up completes, so the shot leaves `N` ticks later, once. The waypoint `wait`
-  must be at least `N` or the route moves on and records a miss.
+  must be at least `N` or the route moves on and records a miss. The hold expires with the
+  spin-up it belongs to (`Spinup::waiting`), so an abandoned spin-up cannot trigger a later
+  waypoint.
 - Aim assist withholds the fire command while it turns the robot, so for assisted humans and for
   bots the spin-up starts once aligned. A robot that pre-spins its shooter in reality should be
   given a small or zero `spinup_ticks`. Turret bots command fire continuously while holding
@@ -186,9 +207,18 @@ section 12.
 4. **Disabled force-model robots brake** (decision asked for by the brief, section 3.3).
 5. **`max_force` with `accel_curve`.** The contract requires `max_force` always; when a curve is
    present it is not read. Not changed, only noted.
-6. **No validation was added.** One gap noted, not fixed: a curve whose first point has zero
-   acceleration validates and describes a robot that cannot start, and with `brake_decel` absent
-   cannot brake either.
+6. **One validation rule added (contract rule was missing).** `Drivetrain::valid` now rejects
+   an `accel_curve` whose first point (standstill) has zero acceleration. The contract only says
+   `accel ≥ 0`; such a curve describes a robot that can never start and, with `brake_decel`
+   absent, never stop on its frictionless floor contact. Zero acceleration at any later point
+   stays valid. Test: `a_curve_without_standstill_acceleration_is_rejected`. No schema change.
+7. **Braking ends at zero speed (clarification).** The contract gives one limit per tick. Applied
+   literally, the tick in which a braking change passes through zero speed, and any start from a
+   standstill whose residual velocity points against the command, would move the robot at
+   `brake_decel`. The engine splits that tick (section 3.1). Straight-line closed forms are
+   unchanged.
+8. **Disabling empties the delay lines (addition).** See 3.4. The contract calls the delay pure;
+   this is the one place a queued command is discarded.
 
 Draft test fix: in `spinup_delays_the_first_release_only_and_reapplies_after_idling` the draft
 expected the no-spin-up releases at `[0, 25, 80, …]`. With fire held through tick 59 and a
@@ -218,21 +248,26 @@ Exponential approaches are held to 2% (Euler replaces `exp(−t/τ)` by `(1 − 
 | c | `mass_halves_acceleration_until_traction_binds` | `a = F/m`; cap `grip × surface_grip × g` | 5.0001 and 2.4999 m/s², ratio 2.0001; cap 7.84796 vs 7.848 at 50 and 100 kg |
 | d | `fitted_curve_is_reproduced_and_scaled_by_reference_mass`, `a_curve_that_reaches_zero_caps_the_top_speed` | piecewise exponential solution of `dv/dt = s·curve(v)`; `v_100(2t) = v_50(t)` | within 0.6% in every segment and the clamped tail |
 | e | `stopping_distance_follows_brake_decel_and_traction` | `v²/(2a)` in `v/a`; `a` = brake_decel, F/m, or the traction cap | 1.5138 vs 1.5313 m at 4 m/s² (−1.1%; 1.5138 with the `v DT/2` term); same for 5.0, 0.5 g and 0.6 g |
+| e | `braking_stops_at_zero_and_never_accelerates_the_robot` | brake 25 m/s², drive 2 m/s²: first tick from rest gains `(F/m) DT` in 8 directions; reversal `v0 − b t` then `−(F/m)(t − v0/b)` | 0.0200 m/s in every direction (was 0.25 toward +X before the fix); reversal within 2 mm/s on all 60 ticks |
 | f | `held_pieces_slow_acceleration` | `F/(m + N m_piece)` | 4.0001, 3.4667, 3.0588 m/s² for 0, 2, 4 pieces of 4 kg; restored after emptying |
 | g | `response_delays_shift_onset_by_exactly_their_ticks` | same trace shifted by N | onset at ticks 7 and 4 exactly; shifted traces equal within 1e-4 |
+| g | `a_disabled_robot_drops_commands_still_in_its_response_delay` | 50-tick delay, disabled at 2 m/s: no speed gain, stop in `v²/(2a)`; re-enabled motion after exactly 50 ticks | 0.4900 m vs 0.5000 (0.4900 with the `v DT/2` term); before the fix the robot kept accelerating to 3.5 m/s and travelled 3 m |
 | h | `yaw_acceleration_time_and_angle` | rate `α t`, reach at `ω/α`, angle `ω²/(2α)` | rates exact to 1e-5; angle 3.150 vs 3.125 rad (+0.8%, the Euler lead) |
 | i | `legacy_acceleration_is_unchanged_and_migration_removes_the_skid_deficit` | legacy `accel − 0.06 g`, mass-independent; migrated `accel` | legacy unchanged and equal across 35/65 kg; migrated 4.0001; legacy ignores `surface_grip` bit for bit |
+| i | `a_legacy_robot_is_bit_identical_beside_a_force_model_robot` | a legacy robot's pose trace does not depend on the model of a robot 20 m away | 600 ticks of position, velocity and rotation equal bit for bit |
 | j | `a_wall_stops_a_force_model_robot`, `the_robot_that_can_push_harder_wins_a_head_on_push` | direction only | stops at the perimeter without tipping or creeping; heavier wins at the traction limit, stronger wins below it |
 | k | `piece_linear_damping_decays_free_flight_speed_as_rapier_predicts`, `piece_angular_damping_shortens_roll_out_monotonically`, `rolling_speed_decays_at_two_sevenths_of_the_angular_damping`, `piece_damping_defaults_are_identical_to_legacy` | per tick `q = 1/(1 + c DT)`; rolling `dv/dt = −(2/7) c v` | decay 0.88277 vs 0.88277; rolling 0.7097 vs 0.7097 per second at c = 1.2; stating 1.2 and 0 reproduces the legacy ledger exactly |
 | l | `spinup_delays_the_first_release_only_and_reapplies_after_idling`, `route_fire_waits_for_spinup_and_releases_once` | first release at `t + N` | `[30, 55, 80, 105, 167, 192]` against `[0, 25, 50, 80, 105, 137]` |
+| l | `spinup_is_idle_after_exactly_spinup_ticks_without_a_command` | N = 30: 29 ticks without a command keep it spinning, 30 make it idle | resumed at 70: `[30, 70, 95, 120]`; resumed at 71: `[30, 101, 126]` |
 | m | `force_model_matches_are_deterministic_and_conserve_pieces` | identical ledger and snapshot | one-robot range and a synthetic 2 v 2 with four different drivetrains: equal on repeat for seeds 42 and 7, different between seeds, `conserved()` on every tick |
 | n | `bot_with_force_model_completes_a_cycle_on_the_range` | functional | Pickup 63, Release 240, Entry 312, score 3–0 with delays, damping and a 30-tick spin-up |
 
 Additional: `differential_force_model_drives_only_along_its_heading`,
 `steering_keeps_authority_at_free_speed_and_never_exceeds_it`,
 `force_model_robot_places_and_climbs_like_a_legacy_robot`,
-`disabled_force_model_robot_brakes_and_legacy_robot_still_slides`, and four
-`approximation_*` characterization tests (section 6).
+`disabled_force_model_robot_brakes_and_legacy_robot_still_slides`,
+`a_curve_without_standstill_acceleration_is_rejected`, and four `approximation_*`
+characterization tests (section 6).
 
 Residuals with a physical explanation:
 
@@ -248,10 +283,10 @@ Residuals with a physical explanation:
 cargo fmt --all -- --check                                              ok
 cargo clippy --release --locked -p frc-sim --all-targets -- -D warnings ok, no warnings
 cargo test --release --locked -p frc-sim
-  unit (lib)            12 passed (4 in sim::drivetrain)
+  unit (lib)            13 passed (5 in sim::drivetrain)
   tests/engine.rs       60 passed, file unmodified
   tests/fidelity_contract.rs  6 passed, file unmodified
-  tests/fidelity_physics.rs  28 passed
+  tests/fidelity_physics.rs  33 passed
   tests/reefscape.rs, tests/reference.rs  0 run
 target/release/frc-sim schema | cmp - kit/season.schema.json            identical
 target/release/frc-sim validate-season / smoke on seasons/range.json    Pickup 63, Release 215, Entry 290, 3 points (unchanged)
@@ -260,9 +295,14 @@ target/release/frc-sim validate-season / smoke on seasons/range.json    Pickup 6
 Not run: `tests/reference.rs` and `tests/reefscape.rs` are gated behind the `reference` and
 `reefscape` features and need the official packages under `work/`, which are not on this
 machine. `tests/cli.sh` needs the same files; its schema, validate and range smoke steps were run
-by hand. The desktop crate was not rebuilt (no file under `desktop/` changed and it does not
-construct `RobotState`). Legacy REBUILT and REEFSCAPE replays therefore rest on the code path
-argument above and on the pinned synthetic ledgers, not on a rerun.
+by hand. The desktop crate was not built or tested (no file under `desktop/` changed). In review
+it was type-checked only: `cargo check --release --locked -p desktop` passes when an empty
+placeholder `dist/` stands in for the frontend build, which is not on this machine. Legacy
+REBUILT and REEFSCAPE replays therefore rest on the code path argument above and on the pinned
+synthetic ledgers, not on a rerun.
+
+All commands in the block above were re-run in the review pass on the fixed code, with the
+results shown.
 
 Step rate, synthetic 2 v 2, 20 matches of 1500 ticks, one thread, two alternating runs:
 28,479 and 28,210 ticks/s with legacy robots, 27,052 and 28,992 with force-model robots. No
@@ -282,7 +322,7 @@ Checked against the code at this commit. "Test" names a characterization test in
 | The drive impulse acts at the centre of mass: no pitch or roll moment from accelerating or braking. Measured: a robot with its centre of mass 1.25 m high on a 0.55 m base accelerates at 20 m/s² with up z = 1.000000, where the static limit is 2.2 m/s² | `Physics::drive` | Tip risk from hard acceleration or braking with a high centre of mass is not shown. Tipping still happens through contacts | No. Left alone: applying the force at the floor changes legacy-like behavior broadly and needs a wheelbase model. Test: `approximation_drive_force_produces_no_pitch_moment` |
 | Yaw is a kinematic slew of the angular velocity: independent of inertia, mass, grip and of how much traction translation is using | `Physics::drive` | Turning never costs acceleration, and a heavy or wide robot turns as fast as a light one unless told otherwise | Yes for the rate of change: `drivetrain.yaw_accel`. Legacy robots keep 12 rad/s² minus a footprint-dependent friction loss (9.47 measured on the range robot). Test: `approximation_legacy_braking_and_yaw_include_the_chassis_skid` |
 | Traction is one acceleration cap `grip × surface_grip × g`: independent of normal load, weight transfer and slope, shared by drive and brake, not shared with yaw | `drivetrain::limit` | Friction-circle effects in combined turning and braking are absent | Yes for the level: `profile.grip`, `season.surface_grip` |
-| Lateral authority while steering is `a(u)` along the change, not tyre grip | `Physics::drive` | Direction changes at speed are somewhat slower than a traction-limited swerve | Follows `max_force`/curve. See deviation 2 |
+| Steering authority follows the same two limits as a straight line, applied along the velocity change: the brake limit while the change sheds speed (its sideways component included), `a(u)` while it adds speed. Neither is a tyre-grip model beyond the shared traction cap | `Physics::drive`, `drivetrain::step` | With `brake_decel` well above `F/m`, the first half of a sharp turn redirects the velocity faster than the drive force alone could; with it absent, direction changes at speed are somewhat slower than a traction-limited swerve | Follows `brake_decel`, `max_force`/curve and the traction cap. See deviation 2 |
 | The chassis is one rounded box of the full profile size: no wheels, suspension, ground clearance or bumper compliance | `Physics::robot` | Bump and ramp crossing depends on the box edge radius (35 mm), not on wheel size | No. Left alone (a compound chassis breaks the single-collider assumption in the drive gate and contact rules) |
 | Held pieces affect acceleration only. They add no inertia against collisions, no normal load for traction, and do not move the centre of mass | `Game::drive_mass`, `Physics::set_payload` | A full hopper accelerates slower, but is not harder to push and does not change tip behavior. In a stalled push the force is `F·m/(m + payload)` | Acceleration: automatic from `piece.mass`. The rest: no |
 | Legacy robots in `Coast` phases slide on the 0.06 skid: 10.37 m from 3.49 m/s | step loop, chassis friction | End-of-phase positions of legacy robots drift far | Opt in to `drivetrain`: a disabled force-model robot stops at its brake limit. Test: `disabled_force_model_robot_brakes_and_legacy_robot_still_slides` |
@@ -305,9 +345,60 @@ are documented, with the fix available only through the opt-in fields.
   motor-speed-dependent braking. `brake_decel` is one number.
 - `free_speed` and `accel_curve` describe straight-line behavior. Combined translation and
   rotation does not share force.
-- With `response_ticks`, a placement's braking and a disabled robot's stop are delayed as well.
+- With `response_ticks`, a placement's braking is delayed as well (a disabled robot's stop is
+  not, section 3.4).
+- `yaw_response_ticks` validates up to 50, but the built-in heading controllers are unstable from
+  about 40 (section 6, last rows). Re-measured in review: peak heading on a 1.5 rad authored turn
+  1.60 rad at 10 ticks, 2.07 at 20, 2.57 at 30, never settling at 40 and 50.
 - A `Fire` waypoint needs `wait ≥ spinup_ticks`.
 - Mixed worlds (legacy and force-model robots together) run with the hook installed. Legacy
   robots in them keep their friction and arithmetic, but such a season is new by definition and
   has no pinned ledger.
 - The official REBUILT and REEFSCAPE regression suites were not rerun here (assets absent).
+
+## 8. Review pass
+
+An adversarial review of commit 5eb7ae0 read the full diff against 567d36f, re-ran the
+verification commands and probed the model with throwaway tests (deleted, not committed).
+
+Defects found and fixed:
+
+1. **`brake_decel` could accelerate the robot.** The draft chose the brake limit for the whole
+   tick whenever the robot's speed along the commanded change was negative. A resting chassis
+   carries solver noise of about 1e-6 m/s; when that noise pointed against a new command the
+   first tick used the brake limit. Measured with `brake_decel` 25 and `F/m` 2 m/s²: 0.25 m/s
+   gained on the first tick toward +X instead of 0.02. The same error applied on the tick a
+   reversal passes through zero. Fixed with `drivetrain::step` (section 3.1); test
+   `braking_stops_at_zero_and_never_accelerates_the_robot` fails on the old code.
+2. **A disabled robot kept driving on delayed commands.** With `response_ticks` 50 a robot
+   disabled at 2 m/s kept accelerating to 3.5 m/s for half a second and travelled 3 m into the
+   `Coast` phase, where the model says it brakes within 0.5 m. Fixed with `Physics::halt`; test
+   `a_disabled_robot_drops_commands_still_in_its_response_delay` fails on the old code.
+3. **A stale spin-up hold.** `Spinup.waiting` was a flag set by the last held command and never
+   cleared if that spin-up was abandoned, so a later `Fire` waypoint could have kept commanding
+   on a stale flag. It is now a function of time (`Spinup::waiting(tick)`), unit-tested.
+4. **Validation gap** closed (section 4, item 6).
+
+Coverage added: the exact spin-up idle threshold, a legacy robot beside a force-model robot
+(bit-identical), and the three regression tests above.
+
+Checked and found sound: the legacy path (no hooks, same arithmetic; `tests/engine.rs` and
+`tests/fidelity_contract.rs` unmodified and passing, no diff under `kit/`, `seasons/` or
+`tools/`); the claim that Rapier 0.23.1 detects the contacts a step solves at the end of the
+previous step (`PhysicsPipeline::step`) and damps as `v / (1 + c dt)`
+(`RigidBodyVelocity::apply_damping`); the measured values in section 5 (reproduced from
+`cargo test -- --nocapture`); the controller-delay and step-rate numbers in sections 5 and 6
+(reproduced with a rebuilt probe: 27,967 and 27,264 ticks/s legacy, 29,084 and 28,599
+force-model; bot release at ticks 200, 300 and 660 for delays 0, 30 and 50).
+
+Left for the lead:
+
+- `yaw_response_ticks` between about 40 and 50 validates but makes the built-in heading
+  controllers unstable. The fix belongs to the controller code (`Game::control`, `sim/bot.rs`),
+  which this stage does not own: scale the heading gain down with the configured delay, or
+  narrow the contract range.
+- The speed-along-the-change reading of `a(v)` (deviation 2) and the reachable-speed cap
+  (deviation 3) are the implementer's choices. They are documented, tested and leave every
+  straight-line closed form intact, but they are a change to the wording of contract section 2.1
+  and should be recorded in section 12.
+
