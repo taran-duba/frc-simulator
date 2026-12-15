@@ -383,7 +383,16 @@ const definitions: Definition[] = [
         : null;
     },
   },
-  { id: "mass", label: "Weight", kind: "mass", ...simple("mass") },
+  {
+    id: "mass",
+    label: "Weight",
+    kind: "mass",
+    ...simple("mass"),
+    // The legacy drivetrain applies its acceleration cap as a mass-scaled impulse (src/physics.rs).
+    caps: (r) => ({
+      notes: r.drivetrain ? [] : ["on the legacy drivetrain weight does not change unobstructed acceleration or top speed; it matters in contact, such as pushing and collisions"],
+    }),
+  },
   {
     id: "shot_rate",
     label: "Shot rate",

@@ -399,6 +399,15 @@ group("traction on the legacy drivetrain", () => {
 });
 
 group("effective values and engine caps", () => {
+  test("weight says where it acts on the legacy drivetrain", () => {
+    // src/physics.rs: b.apply_impulse(dv * b.mass()), so the capped acceleration does not depend on mass.
+    expect(the("mass").effective(base).notes).toEqual([
+      "on the legacy drivetrain weight does not change unobstructed acceleration or top speed; it matters in contact, such as pushing and collisions",
+    ]);
+    expect(the("mass").effective({ ...base, drivetrain: { max_force: 400 } }).notes).toEqual([]);
+    // It is still a real change: contact depends on it.
+    expect(plan(the("mass"), base, 60, "metric").ok).toBe(true);
+  });
   test("acceleration reports the traction cap", () => {
     expect(the("accel").effective(base)).toMatchObject({ value: 7, simulated: 7, notes: [] });
     expect(the("accel").effective(withProfile({ accel: 12, grip: 0.8 }), "imperial")).toMatchObject({
