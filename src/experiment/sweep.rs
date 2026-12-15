@@ -267,6 +267,7 @@ pub fn analyze(
         })
         .collect();
     let sign = if higher_is_better { 1. } else { -1. };
+    let matched = samples.first().map_or(0, Vec::len);
     let mut notes = vec![];
     // Improvement per unit at each step, walked in the direction that helps overall.
     let mut steps: Vec<f64> = gains.iter().map(|g| g.per_unit * sign).collect();
@@ -320,9 +321,8 @@ pub fn analyze(
         });
     } else if trend {
         notes.push(format!(
-            "The gains shrink toward one end of the range, but the best and worst values do not differ beyond the 95% interval of their paired difference over {} matched seed{} (a direction needs at least {}), so no diminishing-returns trend is reported.",
-            samples.first().map_or(0, Vec::len),
-            if samples.first().map_or(0, Vec::len) == 1 { "" } else { "s" },
+            "The gains shrink toward one end of the range, but the best and worst values do not differ beyond the 95% interval of their paired difference over {matched} matched seed{} (a direction needs at least {}), so no diminishing-returns trend is reported.",
+            if matched == 1 { "" } else { "s" },
             stats::MIN_DIRECTION_N
         ));
     }
@@ -365,7 +365,7 @@ pub fn analyze(
     let analysis = Analysis {
         metric: metric.into(),
         higher_is_better,
-        matched: samples.first().map_or(0, Vec::len),
+        matched,
         gains,
         best,
         diminishing_returns,
@@ -454,6 +454,9 @@ fn assemble(
                 .filter_map(|p| p.paired.as_ref())
                 .all(|p| p.sd == Some(0.)),
     });
+    if let Some(text) = super::incomplete(analysis.matched, spec.seeds.len()) {
+        limitations.insert(0, text);
+    }
     limitations.push(
         "Each value is compared with the first value on matched seeds. The intervals are not adjusted for comparing several values at once.".into(),
     );

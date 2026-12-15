@@ -222,11 +222,14 @@ fn save_new(out: &std::path::Path, record: &impl serde::Serialize) -> Result<()>
     file.write_all(&serde_json::to_vec_pretty(record)?)?;
     file.as_file().sync_all()?;
     file.persist_noclobber(out).map_err(|e| {
-        anyhow::anyhow!(
-            "E_EXISTS {} could not be created without replacing a file: {}",
-            out.display(),
-            e.error
-        )
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            anyhow::anyhow!(
+                "E_EXISTS {} appeared while the experiment ran and was not replaced. Choose another --out and run again",
+                out.display()
+            )
+        } else {
+            anyhow::anyhow!("E_WRITE {}: {}", out.display(), e.error)
+        }
     })?;
     Ok(())
 }
@@ -553,4 +556,40 @@ fn main() -> Result<()> {
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn save_new_writes_once_and_never_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("record.json");
+        save_new(&out, &json!({"n": 1})).unwrap();
+        let first = std::fs::read(&out).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&first).unwrap(),
+            json!({"n": 1})
+        );
+        // The path now holds a file, as if one had appeared while an experiment ran.
+        let error = save_new(&out, &json!({"n": 2})).unwrap_err().to_string();
+        assert!(error.contains("E_EXISTS"), "{error}");
+        assert_eq!(std::fs::read(&out).unwrap(), first);
+        // No temporary file is left behind.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        // A missing folder is a write error, not "exists".
+        let error = save_new(&dir.path().join("missing/record.json"), &json!(1))
+            .unwrap_err()
+            .to_string();
+        assert!(!error.contains("E_EXISTS"), "{error}");
+        // Seed counts are bounded before a list is built; lists are taken as written.
+        assert_eq!(seed_list("3").unwrap(), [1, 2, 3]);
+        assert_eq!(seed_list("42,").unwrap(), [42]);
+        assert_eq!(seed_list(" 7, 9 ,11").unwrap(), [7, 9, 11]);
+        for bad in ["0", "101", "4294967295", "-1", "x", "1,x"] {
+            assert!(
+                seed_list(bad).unwrap_err().to_string().contains("E_SEEDS"),
+                "{bad}"
+            );
+        }
+    }
 }

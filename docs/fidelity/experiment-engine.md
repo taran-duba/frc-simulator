@@ -20,7 +20,7 @@ them is synthetic.
 | `src/experiment/sweep.rs` | Sensitivity sweeps and their analysis |
 | `src/experiment/legacy.rs` | `read_record`: version 1 comparisons, version 2 experiments and sweeps |
 | `src/main.rs` | `experiment run / compare / sweep / verify / parameters` subcommands. Existing commands untouched |
-| `tests/stats.rs` (9 tests), `tests/experiment.rs` (28 tests) | See "Tests" |
+| `tests/stats.rs` (9 tests), `tests/experiment.rs` (29 tests), 1 unit test in `src/main.rs` | See "Tests" |
 | `tools/stats_fixture.py`, `tests/fixtures/stats.json` | Independent statistics reference (synthetic arithmetic vectors) |
 | `tests/fixtures/comparison_v1_single_lane.json`, `comparison_v1_three_lane.json` | Real version 1 records, see "Legacy fixtures" |
 
@@ -212,7 +212,8 @@ frc-sim experiment parameters --definition .. --slot <i>
   built. A comma list is explicit seeds; one explicit seed is `42,`.
 - `--out` is never overwritten (`E_EXISTS`): checked before the run (anything at the path counts,
   including a dangling link), and the finished file is linked into place without clobbering, so
-  a file that appears while the experiment runs is not replaced either.
+  a file that appears while the experiment runs is not replaced either. Any other failure to
+  write is `E_WRITE`.
 - A Partial or Cancelled run still writes the record and prints the JSON, then exits non-zero
   (`E_INCOMPLETE`), the same pattern `smoke --expect` uses.
 - `verify` accepts a version 1 comparison and prints its converted summary with `legacy: true`.
@@ -357,7 +358,11 @@ Added by the review (each fails on the code as first submitted):
 - CLI: seed counts of 0, 101 and 4,000,000,000 fail fast with `E_SEEDS`; an existing file and a
   dangling link at `--out` are left untouched; `nan`, `inf` and negative values are refused;
 - default names and arm labels show at most four decimals while the parameter keeps the exact
-  value.
+  value;
+- a Partial experiment or sweep states first in its limitations how many of the requested seeds
+  the statistics cover;
+- `src/main.rs` unit test: no-clobber saving leaves an existing file and no temporary file
+  behind, and seed-count parsing is bounded.
 
 The existing tests were not modified. `tests/engine.rs` (60) and `tests/fidelity_contract.rs`
 (6, including the legacy ledger pins) pass unchanged.
@@ -370,7 +375,7 @@ Final state of the branch, on the machine described below:
 |---|---|
 | `cargo fmt --all -- --check` | clean (exit 0) |
 | `cargo clippy --release --locked -p frc-sim --all-targets -- -D warnings` | clean (exit 0) |
-| `cargo test --release --locked -p frc-sim` | lib 8, engine 60, experiment 28, fidelity_contract 6, stats 9 passed; 0 failed; reefscape and reference are feature-gated and run 0 tests by default, as before |
+| `cargo test --release --locked -p frc-sim` | lib 8, main 1, engine 60, experiment 29, fidelity_contract 6, stats 9 passed; 0 failed; reefscape and reference are feature-gated and run 0 tests by default, as before |
 | `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
 | `cargo test --release --locked --workspace` | exit 0: desktop 8 passed in addition to the core results above. Run by the implementer before their last commit and again by the review on the final code. See the note below |
 | `python tools/stats_fixture.py` (Python 3.13.18, scipy 1.18.1) | rewrites `tests/fixtures/stats.json` with zero diff |
@@ -543,7 +548,7 @@ Independent cross-checks made during the review (not part of the test suite):
 - `experiment compare` (3 seeds) and `experiment verify` on all five shipped seasons: Complete
   and valid for each.
 
-Problems found and fixed (commit "Close review findings in the experiment engine" and the one
+Problems found and fixed (commit "Close review findings in the experiment engine" and the two
 after it):
 
 | Severity | Problem | Fix |
@@ -556,6 +561,7 @@ after it):
 | minor | `reproduce` compared the `results` hash, which covers summary wording, contradicting "rewording does not invalidate old records" | Compares status and trials; the error names the first differing seed and arm |
 | minor | `--out` could replace a file created during the run, and a dangling link passed the existence check | No-clobber creation; anything at the path counts |
 | minor | An Alliance experiment could move the focus robot to the other alliance, making the paired margin meaningless | `E_ALLIANCE` |
+| minor | A Partial or Cancelled record gave its verdict over the surviving seeds with no caveat in words, although dropping failed trials can bias a comparison | The limitations start with "Incomplete: the statistics cover k of the n requested seeds" |
 | minor | `quantile` returned NaN for a NaN probability; `analyze` could emit a non-finite gain for adversarial inputs; default names showed 16-digit decimals | Guarded; names show four decimals |
 | minor | These notes omitted four deviations the implementer had reported and overstated the workspace test run | Listed under "Deviations"; table corrected |
 

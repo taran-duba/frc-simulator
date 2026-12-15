@@ -2209,6 +2209,65 @@ fn extreme_stored_values_are_rejected_without_overflow() {
     );
 }
 
+/// A record that covers fewer seeds than were asked for says so first, in words, because a
+/// verdict over the survivors can be biased by what was left out.
+#[test]
+fn incomplete_runs_say_so_in_their_limitations() {
+    let spec = compare(&arena(), "speed", 2., 6);
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.threads = Some(2);
+    // SYNTHETIC failure injected through the trial seam.
+    let record = run_with(&spec, &options, |season, seed, slot, cancel, keep| {
+        if seed == 4 {
+            return Err(Stop::Failed(
+                "synthetic failure injected by the test".into(),
+            ));
+        }
+        simulate(season, seed, slot, cancel, keep)
+    })
+    .unwrap();
+    assert_eq!((record.status, record.summary.pairs), (Status::Partial, 5));
+    let first = &record.summary.limitations[0];
+    assert!(
+        first.starts_with("Incomplete: the statistics cover 5 of the 6 requested seeds"),
+        "{first}"
+    );
+    assert!(first.contains("biases the comparison"));
+    verify(&record).unwrap();
+    // A complete run carries no such sentence; a run with nothing to compare has its own.
+    let complete = go(&spec, 2);
+    assert!(!complete
+        .summary
+        .limitations
+        .iter()
+        .any(|s| s.starts_with("Incomplete")));
+    let stopped = AtomicBool::new(true);
+    let empty = run(&spec, &Options::new(&stopped)).unwrap();
+    assert!(empty.summary.limitations[0].contains("nothing to compare"));
+    // Sweeps: a failed trial removes its seed from the matched statistics for every value.
+    let sweep = sweep::run_sweep_with(
+        &sweep_spec(&[3.5, 2.], 3),
+        &options,
+        |season, seed, slot, cancel, keep| {
+            if seed == 1 && season.robots[0].profile.speed == 2. {
+                return Err(Stop::Failed(
+                    "synthetic failure injected by the test".into(),
+                ));
+            }
+            simulate(season, seed, slot, cancel, keep)
+        },
+    )
+    .unwrap();
+    assert_eq!((sweep.status, sweep.analysis.matched), (Status::Partial, 2));
+    assert!(
+        sweep.limitations[0].starts_with("Incomplete: the statistics cover 2 of the 3"),
+        "{}",
+        sweep.limitations[0]
+    );
+    verify_sweep(&sweep).unwrap();
+}
+
 /// Rewording a limitation does not change any number, so the record still verifies (wording is
 /// covered by the checksum only) and still reproduces: the rerun is compared trial by trial.
 #[test]

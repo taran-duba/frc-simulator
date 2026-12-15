@@ -955,6 +955,16 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
         t
     };
     let all = provenance.baseline.iter().chain(&provenance.variant);
+    let mut limitations = stats::limitations(Caveats {
+        pairs: pairs.len(),
+        uncertain: provenance.inputs == Inputs::Uncertain,
+        uncalibrated: all.clone().filter(|r| r.calibration.is_none()).count(),
+        robots: all.count(),
+        no_spread: headline.is_some_and(|p| p.sd == Some(0.)),
+    });
+    if let Some(text) = incomplete(pairs.len(), spec.seeds.len()) {
+        limitations.insert(0, text);
+    }
     Summary {
         requested: spec.seeds.len(),
         pairs: pairs.len(),
@@ -963,15 +973,19 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
         verdict: headline.map_or(Verdict::Inconclusive, |p| p.verdict),
         baseline_results: tally(|p| p.1.result),
         variant_results: tally(|p| p.2.result),
-        limitations: stats::limitations(Caveats {
-            pairs: pairs.len(),
-            uncertain: provenance.inputs == Inputs::Uncertain,
-            uncalibrated: all.clone().filter(|r| r.calibration.is_none()).count(),
-            robots: all.count(),
-            no_spread: headline.is_some_and(|p| p.sd == Some(0.)),
-        }),
+        limitations,
         metrics,
     }
+}
+/// The caveat for a run that was cancelled or had failed trials: the statistics cover fewer
+/// seeds than were asked for. `None` when every seed is covered or none is (the sample-size
+/// caveat already says there is nothing to compare).
+pub(crate) fn incomplete(covered: usize, requested: usize) -> Option<String> {
+    (covered > 0 && covered < requested).then(|| {
+        format!(
+            "Incomplete: the statistics cover {covered} of the {requested} requested seeds, those that finished for every setting. If trials stopped or failed for a reason connected to the change being tested, leaving them out biases the comparison."
+        )
+    })
 }
 
 fn checksum(record: &ExperimentRecord) -> Result<String> {
