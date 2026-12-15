@@ -4,6 +4,8 @@ import {
   validBindings,
   defaultBindings,
   keyLabel,
+  buttonLabel,
+  axisLabel,
   type Bindings,
 } from "./controls";
 const choices = [
@@ -31,6 +33,10 @@ const names: Record<string, string> = {
   place: "Place game piece (hold)",
   assist: "Assisted positioning",
   dump: "Human player dump",
+  level1: "Score level 1 (lowest)",
+  level2: "Score level 2",
+  level3: "Score level 3",
+  level4: "Score level 4",
   x: "Strafe axis",
   y: "Forward axis",
   turn: "Turn axis",
@@ -77,7 +83,7 @@ export function BindingsEditor({
       <p>
         {locked
           ? "Pause the simulation to change controls."
-          : "Choose a key, then press the new one. Esc keeps the current key. Gamepad numbering starts at zero; check numbers under Simulate → Live gamepad inputs."}
+          : "Choose a key, then press the new one. Esc keeps the current key. Gamepad names follow the Xbox / PlayStation standard layout; Live gamepad inputs shows what your pad reports. Level controls only matter in games with scoring levels."}
       </p>
       {groups.map(([group, title]) => {
         const entries = Object.entries(draft[group]);
@@ -122,7 +128,9 @@ export function BindingsEditor({
                       {Array.from(
                         { length: group === "buttons" ? 32 : 16 },
                         (_, i) => (
-                          <option key={i}>{i}</option>
+                          <option key={i} value={i}>
+                            {group === "buttons" ? buttonLabel(i) : axisLabel(i)}
+                          </option>
                         ),
                       )}
                     </Select>

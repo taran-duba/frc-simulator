@@ -45,10 +45,17 @@ test("held controls cannot drive on focus return or pad handoff", () => {
   expect(gate({ ...pad, index: 1 }, b).pad).toBeUndefined();
   gate(centered, b);
   gate(undefined, b);
-  const held = { ...centered, buttons: [{ pressed: true } as GamepadButton] };
+  const held = {
+    ...centered,
+    buttons: Array.from({ length: 8 }, (_, n) => ({ pressed: n === 7 })),
+  } as unknown as Gamepad;
   expect(gate(held, b).pad).toBeUndefined();
-  expect(padReadout(held, b)).toContain("Buttons down 0");
-  expect(padReadout(held, b)).toContain("Unavailable mappings fire");
+  expect(padReadout(held, b)).toContain("Buttons down Button 7");
+  expect(padReadout(held, b)).toContain("Non-standard layout");
+  expect(
+    padReadout({ ...held, mapping: "standard" } as unknown as Gamepad, b),
+  ).toContain("Buttons down RT / R2");
+  expect(padReadout(held, b)).toContain("Unavailable mappings level1");
   expect(gate(centered, b).pad).toBe(centered);
   expect(gate(held, b).pad).toBe(held);
 });
@@ -80,4 +87,20 @@ test("keyboard motion, mechanism holds and key release return to neutral", () =>
     turn: -1,
     fire: true,
   });
+});
+
+import { levelHeld, buttonLabel } from "./controls";
+test("standard layout names and level picks from keys or D-pad", () => {
+  expect(buttonLabel(defaultBindings.buttons.fire)).toBe("RT / R2");
+  expect(buttonLabel(defaultBindings.buttons.intake)).toBe("LT / L2");
+  expect(buttonLabel(40)).toBe("Button 40");
+  expect(validBindings(defaultBindings)).toBe(true);
+  expect(levelHeld(new Set())).toBeNull();
+  expect(levelHeld(new Set(["Digit3"]))).toBe(2);
+  const pad = {
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, n) => ({ pressed: n === 12 })),
+  } as unknown as Gamepad;
+  expect(levelHeld(new Set(), pad)).toBe(3);
 });

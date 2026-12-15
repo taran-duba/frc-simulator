@@ -17,6 +17,8 @@ import {
   padReadout,
   controls,
   keyLabel,
+  buttonLabel,
+  levelHeld,
   readBindings,
   bindingKey,
 } from "./controls";
@@ -86,7 +88,10 @@ function App() {
   const [padStatus, showPad] = useState("");
   const readout = useRef<HTMLParagraphElement>(null);
   const placement = useRef<number | null>(null);
+  const [level, showLevel] = useState<number | null>(null);
+  const pickLevel = useRef<(i: number) => void>(() => {});
   const movement = useRef("Field");
+  const [driveFrame, setDriveFrame] = useState("Camera");
   const [bindings, configure] = useState(readBindings);
   const [controlsOpen, showControls] = useState(false);
   const [units, setUnitState] = useState<UnitSystem>(() => {
@@ -134,6 +139,7 @@ function App() {
     dirty.current = false;
     setDraft(undefined);
     placement.current = null;
+    showLevel(null);
     epoch.current = v.epoch;
     setInfo(v);
     setCamera((c) =>
@@ -232,6 +238,7 @@ function App() {
     window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
     let lastDump = false;
+    let lastLevel: number | null = null;
     async function poll() {
       let detected: Gamepad | undefined;
       let unavailable = false;
@@ -261,6 +268,9 @@ function App() {
       const pressed = !!pad?.buttons[b.buttons.dump]?.pressed;
       if (pressed && !lastDump) dump.current();
       lastDump = pressed;
+      const held = levelHeld(keys, pad, b);
+      if (held !== null && held !== lastLevel) pickLevel.current(held);
+      lastLevel = held;
       const input = {
         ...controls(keys, pad, b),
         movement: movement.current,
@@ -332,7 +342,19 @@ function App() {
     r = s.robots[slot],
     body = f.robots[slot],
     locked = frame.running || busy;
+  // Stick "up" follows what the driver sees: downfield behind the robot, the robot's nose in first person.
+  movement.current =
+    driveFrame !== "Camera"
+      ? driveFrame
+      : !three || camera === "orbit"
+        ? "Field"
+        : camera.startsWith("first")
+          ? "Robot"
+          : "Alliance";
   const driver = p.human == null ? undefined : s.robots[p.human];
+  type Act = keyof typeof bindings.keys & keyof typeof bindings.buttons;
+  const padReady = padStatus.startsWith("Gamepad ready");
+  const hold = (a: Act) => (padReady ? buttonLabel(bindings.buttons[a]) : key(a));
   const pilot = p.human == null ? undefined : f.robots[p.human];
   const levels = (s.stations ?? []).flatMap((t, i, all) =>
     t.side === driver?.side &&
@@ -343,7 +365,13 @@ function App() {
         .some((a) => a.side === t.side && a.socket && a.group === t.group))
       ? [{ t, i }]
       : [],
-  );
+  ).sort((a, b) => a.t.center[2] - b.t.center[2]);
+  pickLevel.current = (k) => {
+    const chosen = levels[k];
+    if (!chosen) return;
+    placement.current = chosen.i;
+    showLevel(chosen.i);
+  };
   const selectedLevel =
     placement.current == null ? undefined : s.stations?.[placement.current];
   const ready = (f.ready_stations ?? [])
@@ -643,6 +671,20 @@ function App() {
           >
             Recenter
           </button>
+          {p.human !== null && (
+            <Select release
+              aria-label="Driving direction"
+              value={driveFrame}
+              onValueChange={setDriveFrame}
+            >
+              <option value="Camera">
+                Drive: match camera ({movement.current.toLowerCase()})
+              </option>
+              <option value="Field">Drive: field relative</option>
+              <option value="Alliance">Drive: alliance relative</option>
+              <option value="Robot">Drive: robot relative</option>
+            </Select>
+          )}
           <div className="grow" />
           <label>
             <input
@@ -732,11 +774,36 @@ function App() {
           </span>
         </div>
         {(() => {
-          const hint =
-            ["forward", "left", "back", "right"].map((a) => key(a as keyof typeof bindings.keys)).join("") +
-            " move · " + key("turnLeft") + "/" + key("turnRight") + " turn · " + key("fire") + " shoot · " +
-            key("intake") + " intake · " + key("climb") + " climb · " + (s.sources?.length ? key("dump") + " dump · " : "") +
-            key("place") + " place · hold " + key("assist") + " assist";
+          // Only list what this season and the driven robot can actually do.
+          const e = driver?.equipment,
+            arm = !!driver?.arm,
+            stations = s.stations ?? [];
+          const has = {
+            fire: (e?.shooter ?? true) && s.targets.length > 0,
+            intake: e?.intake ?? true,
+            place: arm && (e?.place ?? true) && stations.some((t) => t.kind !== "Climb"),
+            climb: arm && (e?.climb ?? true) && stations.some((t) => t.kind === "Climb"),
+            dump: f.sources.some(
+              (g, i) => s.sources![i].side === driver?.side && g.mode === "Hold" && g.remaining > 0,
+            ),
+          };
+          const parts = [
+            padReady
+              ? "Left stick move · Right stick turn"
+              : ["forward", "left", "back", "right"].map((a) => key(a as Act)).join("") +
+                " move · " + key("turnLeft") + "/" + key("turnRight") + " turn",
+            has.intake && hold("intake") + " intake",
+            has.fire && hold("fire") + " shoot",
+            has.fire && hold("assist") + " drive to shoot",
+            has.place && levels.length > 1 &&
+              (padReady
+                ? "D-pad"
+                : key("level1") + "–" + key(("level" + Math.min(4, levels.length)) as Act)) + " pick level",
+            has.place && hold("place") + " place",
+            has.climb && hold("climb") + " climb",
+            has.dump && hold("dump") + " human player dump",
+          ];
+          const hint = parts.filter(Boolean).join(" · ");
           return (
             <p className="keys" title={hint}>
               {p.human === null
@@ -1248,19 +1315,6 @@ function App() {
               <button onClick={() => showControls(true)}>
                 Keyboard & gamepad…
               </button>
-              <label>
-                Movement
-                <Select release
-                  defaultValue={movement.current}
-                  onValueChange={(v) => {
-                    movement.current = v;
-                  }}
-                >
-                  <option value="Field">Field relative</option>
-                  <option value="Alliance">Alliance relative</option>
-                  <option value="Robot">Robot relative</option>
-                </Select>
-              </label>
             </details>
             {pilot && driver && levels.length > 0 && (
               <article>
@@ -1273,16 +1327,16 @@ function App() {
                 <label>
                   Placement level
                   <Select release
-                    key={info.epoch}
-                    defaultValue={placement.current ?? ""}
+                    value={level == null ? "" : String(level)}
                     onValueChange={(v) => {
-                      placement.current =
-                        v === "" ? null : Number(v);
+                      placement.current = v === "" ? null : Number(v);
+                      showLevel(placement.current);
                     }}
                   >
                     <option value="">Highest available</option>
-                    {levels.map(({ t, i }) => (
+                    {levels.map(({ t, i }, k) => (
                       <option key={i} value={i}>
+                        {k < 4 ? hold("level" + (k + 1) as Act) + " · " : ""}
                         {t.group ?? t.id} ·{" "}
                         {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
                       </option>
@@ -1299,7 +1353,7 @@ function App() {
                             (t) =>
                               (t.group ?? t.id) +
                               " (" +
-                              key(t.kind === "Climb" ? "climb" : "place") +
+                              hold(t.kind === "Climb" ? "climb" : "place") +
                               ")",
                           )
                           .join(", ")
@@ -1307,22 +1361,22 @@ function App() {
                         ? "Driver control starts in Drive."
                         : pilot.inventory.length
                           ? "Drive near an open slot and hold " +
-                            key("place") +
+                            hold("place") +
                             ". Auto align lines the robot up."
-                          : "Hold " + key("intake") + " to collect a piece."}
+                          : "Hold " + hold("intake") + " to collect a piece."}
                 </p>
                 {(s.stations ?? [])
                   .filter((t) => t.transfer_to && t.side === driver.side)
                   .map((t) => (
                     <p key={t.id}>
-                      {key("place")} · {t.piece_type} at {t.id} for {t.points}{" "}
+                      {hold("place")} · {t.piece_type} at {t.id} for {t.points}{" "}
                       pts
                       {s.targets.some(
                         (a) =>
                           a.side === driver.side &&
                           a.piece_type === t.piece_type,
                       )
-                        ? " · " + key("fire") + " to shoot"
+                        ? " · " + hold("fire") + " to shoot"
                         : ""}
                     </p>
                   ))}

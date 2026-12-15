@@ -14,8 +14,24 @@ export const defaultBindings = {
     place: "KeyP",
     assist: "KeyR",
     dump: "KeyV",
+    level1: "Digit1",
+    level2: "Digit2",
+    level3: "Digit3",
+    level4: "Digit4",
   },
-  buttons: { intake: 0, fire: 1, place: 2, climb: 3, assist: 4, dump: 5 },
+  // W3C "standard" gamepad indices: the browser maps Xbox and PlayStation pads to the same numbers.
+  buttons: {
+    intake: 6,
+    fire: 7,
+    place: 5,
+    climb: 3,
+    assist: 4,
+    dump: 2,
+    level1: 13,
+    level2: 14,
+    level3: 15,
+    level4: 12,
+  },
   axes: { x: 0, y: 1, turn: 2 },
   deadzone: 0.14,
 };
@@ -61,7 +77,47 @@ export function validBindings(value: unknown): value is Bindings {
   }
   return true;
 }
-export const bindingKey = "fieldlab.controls.v1";
+// v2: buttons became named standard-layout positions; v1 index maps are dropped.
+export const bindingKey = "fieldlab.controls.v2";
+export const buttonNames = [
+  "A / Cross",
+  "B / Circle",
+  "X / Square",
+  "Y / Triangle",
+  "LB / L1",
+  "RB / R1",
+  "LT / L2",
+  "RT / R2",
+  "View / Share",
+  "Menu / Options",
+  "Left stick press",
+  "Right stick press",
+  "D-pad up",
+  "D-pad down",
+  "D-pad left",
+  "D-pad right",
+  "Xbox / PS button",
+];
+export const axisNames = [
+  "Left stick ←→",
+  "Left stick ↑↓",
+  "Right stick ←→",
+  "Right stick ↑↓",
+];
+export const buttonLabel = (n: number) => buttonNames[n] ?? "Button " + n;
+export const axisLabel = (n: number) => axisNames[n] ?? "Axis " + n;
+/** Index of the first held level control (0 = level 1), or null. */
+export function levelHeld(
+  keys: ReadonlySet<string>,
+  pad?: Gamepad | null,
+  b = defaultBindings,
+) {
+  const i = ([1, 2, 3, 4] as const).findIndex((n) => {
+    const action = `level${n}` as const;
+    return keys.has(b.keys[action]) || !!pad?.buttons[b.buttons[action]]?.pressed;
+  });
+  return i < 0 ? null : i;
+}
 export function readBindings() {
   try {
     const data = JSON.parse(localStorage.getItem(bindingKey) ?? "null");
@@ -128,9 +184,12 @@ export function gamepadGate() {
 }
 
 export function padReadout(pad: Gamepad, b: Bindings) {
-  const axes = pad.axes.map((v, i) => i + " = " + v.toFixed(2));
+  const standard = pad.mapping === "standard";
+  const axes = pad.axes.map(
+    (v, i) => (standard ? axisLabel(i) : "Axis " + i) + " " + v.toFixed(2),
+  );
   const pressed = pad.buttons.flatMap((button, i) =>
-    button.pressed ? [i] : [],
+    button.pressed ? [standard ? buttonLabel(i) : "Button " + i] : [],
   );
   const missing = [
     ...Object.entries(b.axes).filter(([, n]) => n >= pad.axes.length),
@@ -141,6 +200,7 @@ export function padReadout(pad: Gamepad, b: Bindings) {
     (axes.join(", ") || "none") +
     " · Buttons down " +
     (pressed.join(", ") || "none") +
-    (missing.length ? " · Unavailable mappings " + missing.join(", ") : "")
+    (missing.length ? " · Unavailable mappings " + missing.join(", ") : "") +
+    (standard ? "" : " · Non-standard layout: names may not match this pad")
   );
 }
