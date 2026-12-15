@@ -139,7 +139,7 @@ Reference: M4 MacBook Air 10 CPU/10 GPU, fanless; RAM unconfirmed, provisional 1
 
 | Metric | Target | Minimum V1 |
 |---|---:|---:|
-| 3D sustained | 60 FPS | 30 FPS |
+| 3D sustained | 60 FPS | 60 FPS (owner-approved amendment 2026-12-15: was 30; 2D and 3D each pass if mean FPS >= min(60, 0.99 x measured display refresh)) |
 | 2D sustained | 60 FPS | 60 FPS |
 | Physics | 100 fixed Hz | 60 fixed Hz |
 | Robots | 6 | 6 |
