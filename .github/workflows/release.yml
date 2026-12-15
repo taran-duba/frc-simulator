@@ -1,0 +1,98 @@
+name: release
+# Pushing main with a new version in desktop/tauri.conf.json builds mac + windows and publishes fieldlab-v<version>.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(jq -r .version desktop/tauri.conf.json)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "fieldlab-v$v" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+  mac:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          mkdir -p work
+          python -m venv work/venv
+          work/venv/bin/pip install -r tools/requirements.txt
+      - run: npm run bundle
+      - run: |
+          app=$(ls -d target/release/bundle/macos/*.app | head -1)
+          ditto -c -k --keepParent "$app" "fieldlab-v${{ needs.check.outputs.version }}-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fieldlab-macos
+          if-no-files-found: error
+          path: fieldlab-v*-macos.zip
+  windows:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          New-Item -ItemType Directory -Force work | Out-Null
+          python -m venv work/venv
+          work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
+      - run: npm run bundle:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fieldlab-windows-release
+          if-no-files-found: error
+          path: target/release/bundle/nsis/*.exe
+  publish:
+    needs: [check, mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+      - run: >
+          gh release create "fieldlab-v${{ needs.check.outputs.version }}"
+          dist-release/* --target "$GITHUB_SHA" --generate-notes
+          --title "FieldLab v${{ needs.check.outputs.version }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

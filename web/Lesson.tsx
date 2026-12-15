@@ -95,7 +95,7 @@ export function Lesson({
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and repeat the comparison with its applied setup. Review limitations under the project button, then Seasons.",
+    "Return to your project and repeat the comparison with its applied setup. Review limitations under Projects, then Edit season.",
     true,
   ];
   return (

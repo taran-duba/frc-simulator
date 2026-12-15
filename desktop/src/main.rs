@@ -530,7 +530,7 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                                 .as_ref()
                                 .is_none_or(|e| e.registration.is_none())
                                 || state == "aligned"),
-                        "E_REGISTRATION Check the definition in Seasons before applying. {}",
+                        "E_REGISTRATION Check the definition in Edit season before applying. {}",
                         report["registration"]["issues"]
                     );
                 }

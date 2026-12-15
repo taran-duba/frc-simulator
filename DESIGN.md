@@ -32,7 +32,7 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 
 ## Layout
 
-- 52px ink top bar: wordmark, three jobs (Drive, Build robot, Compare), then Controls, Help and the project button (opens Projects and Seasons).
+- 52px ink top bar: wordmark, three jobs (Drive, Build robot, Compare), then Controls, Help and the Projects button (opens Projects, Seasons and Edit season).
 - Left: status line, scoreboard (blue | clock | red), view toolbar, field stage, transport, one-line key hints.
 - Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
 - Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.

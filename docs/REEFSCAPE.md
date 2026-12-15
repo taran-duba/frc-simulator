@@ -25,7 +25,7 @@ target/release/frc-sim validate-season --package work/reef/study2
 target/release/frc-sim install-season --package work/reef/study2
 ```
 
-Use a fresh revision and output folder for every change; keep study1 intact for the regression tests. In an open app choose **Projects → Refresh seasons**, then open `reefscape-study@…`.
+Use a fresh revision and output folder for every change; keep study1 intact for the regression tests. In an open app choose **Projects → Seasons** (the list refreshes itself), then open `reefscape-study@…`.
 
 ## Controls
 

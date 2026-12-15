@@ -125,7 +125,7 @@ export function FieldEditor({
           {kind !== "tags" && kind !== "robots" && kind !== "cad" && (
             <details key={kind + draft.selection.index}>
               <summary>Add a copy</summary>
-              <p>Set the new position above. Other properties are copied from the selected object. Check rule links in the definition editor.</p>
+              <p>Set the new position above. Other properties are copied from the selected object. Check rule links under Edit as JSON.</p>
               <form onSubmit={(e) => {
                 e.preventDefault();
                 apply(duplicate(s, draft, String(new FormData(e.currentTarget).get("id") ?? "")));

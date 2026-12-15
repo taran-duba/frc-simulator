@@ -3,7 +3,7 @@ import { Experiment } from "./Experiment";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
 import { metrics, fmt } from "./metrics";
-import { ProjectShelf } from "./ProjectShelf";
+import { NewRevision, ProjectShelf, SeasonShelf } from "./ProjectShelf";
 import { FieldEditor } from "./FieldEditor";
 import { pieces, position, revise, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
@@ -37,7 +37,7 @@ const jobs = [
   { id: "drive", label: "Drive", pages: ["Home", "Simulator", "Results"] },
   { id: "build", label: "Build robot", pages: ["Robots", "Autos"] },
   { id: "compare", label: "Compare", pages: ["Test"] },
-  { id: "project", label: "Project", pages: ["Overview", "Season"] },
+  { id: "project", label: "Project", pages: ["Overview", "Library", "Season"] },
 ];
 const labels: Record<string, string> = {
   Home: "Start here",
@@ -47,7 +47,8 @@ const labels: Record<string, string> = {
   Autos: "Auto path",
   Test: "Compare",
   Overview: "Projects",
-  Season: "Seasons",
+  Library: "Seasons",
+  Season: "Edit season",
 };
 const unitKey = "fieldlab.units";
 const clock = (ticks: number) => {
@@ -362,8 +363,8 @@ function App() {
     body = f.robots[slot],
     locked = frame.running || busy;
   dropTarget.current = (paths) =>
-    page !== "Season"
-      ? report("Open Project, then Season, to drop season files.")
+    page !== "Library"
+      ? report("Open Projects, then Seasons, to drop season files.")
       : locked
         ? report("Pause the match before importing a season.")
         : void ingest(false, false, paths);
@@ -487,7 +488,7 @@ function App() {
         String(e).includes("Cancelled")
           ? "Import cancelled. Your setup is unchanged."
           : String(e) +
-              " Check the source files, layout variant and revision in Seasons.",
+              " Check the source files, layout variant and revision.",
       );
     } finally {
       setBusy(false);
@@ -555,6 +556,7 @@ function App() {
               })
           : undefined,
   };
+  const job = jobs.find((j) => j.pages.includes(page))!;
   const robotSelect = (
     <Select release
       aria-label="Inspected robot"
@@ -607,11 +609,11 @@ function App() {
         <button
           className="project"
           data-testid="nav-project"
-          title="Projects and seasons"
+          title="Projects, seasons and season editing"
           aria-current={jobs[3].pages.includes(page) ? "page" : undefined}
           onClick={() => navigate("Overview")}
         >
-          {s.id} · {s.revision}
+          <b>Projects</b> {s.id} · {s.revision}
         </button>
       </header>
       <ControlsDialog
@@ -640,7 +642,7 @@ function App() {
           {info.benchmark && <span className="badge">Benchmark</span>}
           <span className="grow" />
           <button disabled={busy || info.lesson} onClick={() => op("save")}>
-            Save project
+            Quick save
           </button>
         </div>
         {notice && (
@@ -862,7 +864,6 @@ function App() {
       </section>
       <aside key={page} className={page === "Test" ? "wide" : ""}>
         {(() => {
-          const job = jobs.find((j) => j.pages.includes(page))!;
           return job.pages.length > 1 ? (
             <nav className="subtabs" aria-label={job.label}>
               {job.pages.map((t) => (
@@ -932,8 +933,8 @@ function App() {
               {s.manual.split(" SHA256")[0]} · CAD {info.validation.registration?.state ?? "unverified"}
             </p>
             <div className="row">
-              <button disabled={locked} onClick={() => navigate("Season")}>
-                Import season
+              <button disabled={locked} onClick={() => navigate("Library")}>
+                Change season
               </button>
               <button onClick={() => navigate("Overview")}>Open a project</button>
             </div>
@@ -958,76 +959,13 @@ function App() {
             />
           ))}
 
+        {job.id === "project" && frame.running && (
+          <p className="review">Pause the match to open, save or edit.</p>
+        )}
         {page === "Overview" && (
           <>
-            <h3>Local projects</h3>
+            <p>A project is your robots, auto paths and settings for one season.</p>
             <ProjectShelf info={info} locked={locked} op={op} />
-            <div className="actions">
-              <p className="actions-head">This project</p>
-              <div className="action-row">
-                <button disabled={locked || !info.hasSave} onClick={() => op("load")}>
-                  Load saved project
-                </button>
-                <button disabled={locked} onClick={() => op("write_project")}>
-                  Save a copy…
-                </button>
-                <button disabled={locked} onClick={() => op("read_project")}>
-                  Open project file…
-                </button>
-              </div>
-              <small>
-                Save project replaces the quick-save slot. Opening a draft discards unsaved changes. JSON copies need
-                their season installed separately.
-              </small>
-            </div>
-            <div className="actions">
-              <p className="actions-head">Portable folder</p>
-              <div className="action-row">
-                <button disabled={locked} onClick={() => op("read_bundle")}>
-                  Open project folder…
-                </button>
-                <button disabled={locked} onClick={() => op("write_bundle")}>
-                  Export portable folder…
-                </button>
-              </div>
-              <small>
-                Includes the installed season's processed mesh and tags. Only share assets you have permission to
-                redistribute.
-              </small>
-            </div>
-            <h3>Season library</h3>
-            <ul className="seasons">
-              {info.installed.map((name) => (
-                <li key={name}>
-                  <button className="season-row" disabled={locked} onClick={() => op("open", name)}>
-                    <span className="m">{name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="action-row">
-              <button disabled={locked} onClick={() => ingest(true)}>
-                Install package…
-              </button>
-              <button disabled={locked} onClick={() => op("range")}>
-                Synthetic range
-              </button>
-              <button
-                className="quiet"
-                disabled={locked}
-                onClick={async () => {
-                  try {
-                    const { installed } = await call<Info>("info");
-                    setInfo((old) => old && { ...old, installed });
-                    notify("Season list refreshed");
-                  } catch (e) {
-                    report(e);
-                  }
-                }}
-              >
-                Refresh seasons
-              </button>
-            </div>
           </>
         )}
         {busy && (
@@ -1037,41 +975,26 @@ function App() {
             <button onClick={() => invoke("cancel")}>Cancel conversion</button>
           </>
         )}
+        {page === "Library" && (
+          <SeasonShelf
+            info={info}
+            locked={locked}
+            op={op}
+            drops={drops}
+            ingest={(folder) => void ingest(folder)}
+            refresh={() =>
+              void call<Info>("info")
+                .then(({ installed }) => setInfo((old) => old && { ...old, installed }))
+                .catch(report)
+            }
+          />
+        )}
         {page === "Season" && (
           <>
-            <h3>Season import</h3>
-            <button disabled={locked} onClick={() => ingest(false)}>
-              STEP + definition + tags…
-            </button>
-            {drops && (
-              <p>
-                Or drop one .step, one season .json and one WPILib tag .json on
-                the window together, or a season package folder.
-              </p>
-            )}
-            <p>{s.manual}</p>
             <p>
-              {s.variant} · {info.tags?.tags.length ?? 0} tags
+              Editing <b>{s.id}</b> · {s.revision}. Changes stay in your project until you save them as a new season
+              revision.
             </p>
-            {p.package && (
-              <p>
-                CAD in meters · intrinsic XYZ rotation · Z up. Turn on Tags and
-                3D STEP above to inspect alignment.
-              </p>
-            )}
-            {p.package && (
-              <Registration
-                key={info.epoch}
-                raw={pendingCad ? pretty(pendingCad) : raw}
-                report={info.validation}
-                preview={() =>
-                  call(
-                    "preview_registration",
-                    pendingCad ? revise(s, pendingCad) : JSON.parse(raw),
-                  )
-                }
-              />
-            )}
             <FieldEditor
               s={s}
               tags={info.tags?.tags ?? []}
@@ -1084,7 +1007,7 @@ function App() {
               <p>Apply or discard JSON edits before editing field objects.</p>
             )}
             <details>
-              <summary>Definition editor</summary>
+              <summary>Edit as JSON</summary>
               <button
                 disabled={locked || raw === pretty(s)}
                 onClick={() => edit(pretty(s))}
@@ -1110,13 +1033,39 @@ function App() {
                 Validate & reset
               </button>
             </details>
-            <p>
-              Field {s.field.map((a) => +a.toFixed(3)).join(" × ")} m · {s.blocks.length} blocks
-            </p>
-            <p>
-              CAD rotation {s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")}{" "}
-              rad · offset {s.cad_offset.map((a) => +a.toFixed(3)).join(" / ")} m
-            </p>
+            {p.package && <NewRevision locked={locked} op={op} />}
+            {p.package && (
+              <Registration
+                key={info.epoch}
+                raw={pendingCad ? pretty(pendingCad) : raw}
+                report={info.validation}
+                preview={() =>
+                  call(
+                    "preview_registration",
+                    pendingCad ? revise(s, pendingCad) : JSON.parse(raw),
+                  )
+                }
+              />
+            )}
+            <details>
+              <summary>Source and field details</summary>
+              <p>{s.manual}</p>
+              <p>
+                {s.variant} · {info.tags?.tags.length ?? 0} tags
+              </p>
+              {p.package && (
+                <p>
+                  CAD in meters · intrinsic XYZ rotation · Z up. Turn on Tags and 3D STEP above to inspect alignment.
+                </p>
+              )}
+              <p>
+                Field {s.field.map((a) => +a.toFixed(3)).join(" × ")} m · {s.blocks.length} blocks
+              </p>
+              <p>
+                CAD rotation {s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")}{" "}
+                rad · offset {s.cad_offset.map((a) => +a.toFixed(3)).join(" / ")} m
+              </p>
+            </details>
             <h3>Rule coverage</h3>
             <p>{info.validation.scope}</p>
             <button disabled={busy} onClick={() => op("export_validation")}>
@@ -1149,6 +1098,11 @@ function App() {
                 </form>
               </details>
             )}
+            <details>
+              <summary>
+                {info.validation.coverage.length} rules · {info.validation.coverage.filter((c) => c.review).length} need
+                review
+              </summary>
             {info.validation.coverage.map((c) => (
               <article key={c.path}>
                 <strong>
@@ -1171,6 +1125,7 @@ function App() {
                 )}
               </article>
             ))}
+            </details>
           </>
         )}
         {page === "Robots" && (
@@ -1759,7 +1714,7 @@ function App() {
             </table>
             <p className="note">
               Alliance totals include rule awards and corrections. Direct points count only positive same-side entries,
-              placements and climbs. Check Seasons for assumptions and omissions.
+              placements and climbs. Check Edit season for assumptions and omissions.
             </p>
             {(() => {
               const rows = s.robots.map((a, i) => ({ a, m: metrics(events, i, a.side, f.tick), auto: f.robots[i].auto }));

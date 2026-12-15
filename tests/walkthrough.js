@@ -52,6 +52,7 @@
     Autos: "build",
     Test: "compare",
     Overview: "project",
+    Library: "project",
     Season: "project",
   };
   const nav = (id) => one(`[data-testid="nav-${id}"]`);
@@ -91,8 +92,7 @@
     const initial = await invoke("info");
     if (initial.project.season.id === "reefscape-study") {
       check(initial.tags.tags.length === 22, "welded layout");
-      await open("Overview");
-      await click("Refresh seasons");
+      await open("Library");
       await open("Simulator");
       await click("Drive B1 now");
       await click("Pause");
@@ -330,10 +330,12 @@
     }
     await saveFile("Export…");
     await open("Overview");
-    await saveFile("Save a copy…");
-    await saveFile("Export portable folder…");
-    for (const label of ["Open project file…", "Open project folder…"]) {
-      await apply("Synthetic range");
+    await saveFile("Export file…");
+    await saveFile("Export folder…");
+    for (const label of ["Open file…", "Open folder…"]) {
+      await open("Library");
+      await apply("Practice range");
+      await open("Overview");
       const copy = await apply(label);
       check(
         JSON.stringify(copy.project) === JSON.stringify(changed.project),
@@ -341,6 +343,7 @@
       );
       await report(label + " matched all settings");
     }
+    await open("Library");
     await apply(initial.project.package);
     await open("Autos");
     const restored = await apply("Import & reset…");
@@ -351,8 +354,8 @@
     );
     await report("route file restored");
     await open("Overview");
-    await apply("Open project file…");
-    await click("Save project");
+    await apply("Open file…");
+    await click("Quick save");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));
     const speed = Array.from(document.querySelectorAll('[role="combobox"]')).find(
@@ -385,18 +388,20 @@
     await report("results written");
     await open("Overview");
     one('aside input[name="name"]').value = "walkthrough";
-    await click("Save current setup");
-    await wait("named project", () => button("Replace"));
-    await apply("Synthetic range");
-    const reopened = await apply("Load saved project");
+    await click("Save as new project");
+    await wait("named project", () => button("Save over"));
+    await open("Library");
+    await apply("Practice range");
+    await open("Overview");
+    const reopened = await apply("Last quick save");
     check(
       JSON.stringify(changed.project) === JSON.stringify(reopened.project),
       "reopen",
     );
     await report("project reloaded");
     await click("Delete");
-    await click("Confirm delete");
-    await wait("project removed", () => !button("Replace"));
+    await click("Yes, delete it");
+    await wait("project removed", () => !button("Save over"));
     await report("named project created and removed");
     const plan = one("canvas");
     const pixels = plan
