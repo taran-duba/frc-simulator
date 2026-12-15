@@ -1,5 +1,6 @@
 mod bot;
 mod navigation;
+pub mod random;
 mod source;
 mod station;
 use crate::rules::{Change, Context, Effect, State, Trigger};

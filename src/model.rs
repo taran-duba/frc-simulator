@@ -213,9 +213,243 @@ record!(Equipment {
     transfer_ticks:u32,
     elevation_spread:f32,
     /// Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.
-    #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>
+    #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>,
+    /// Ticks a shooter needs from idle before its first release. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] spinup_ticks:Option<u32>
 });
+/// Extra time or scatter drawn per event from a seeded stream. Bounds are validated per field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum Variation {
+    Fixed {
+        value: f32,
+    },
+    Uniform {
+        min: f32,
+        max: f32,
+    },
+    /// Truncated to [min, max].
+    Normal {
+        mean: f32,
+        sd: f32,
+        min: f32,
+        max: f32,
+    },
+}
+impl Variation {
+    /// Smallest and largest value a draw can return.
+    pub fn bounds(&self) -> (f32, f32) {
+        match *self {
+            Variation::Fixed { value } => (value, value),
+            Variation::Uniform { min, max } | Variation::Normal { min, max, .. } => (min, max),
+        }
+    }
+    /// The value with no variability: the fixed value, the midpoint or the mean.
+    pub fn nominal(&self) -> f32 {
+        match *self {
+            Variation::Fixed { value } => value,
+            Variation::Uniform { min, max } => (min + max) / 2.,
+            Variation::Normal { mean, .. } => mean,
+        }
+    }
+    /// True when the distribution is well formed and stays inside [lo, hi].
+    pub fn within(&self, lo: f32, hi: f32) -> bool {
+        let (min, max) = self.bounds();
+        min >= lo
+            && max <= hi
+            && min <= max
+            && match *self {
+                Variation::Normal { mean, sd, .. } => {
+                    sd >= 0. && sd.is_finite() && (min..=max).contains(&mean)
+                }
+                _ => true,
+            }
+    }
+}
+// Opt-in force-limited drivetrain response. Absent keeps the legacy acceleration cap.
+// See docs/FIDELITY_SPEC.md section 2.1.
+record!(Drivetrain {
+    /// Peak tractive force at standstill for the whole robot, N.
+    max_force: f32,
+    /// Speed where available force reaches zero, m/s. Absent means constant force.
+    #[serde(default, skip_serializing_if="Option::is_none")] free_speed:Option<f32>,
+    /// Fitted net acceleration (m/s²) against speed (m/s) at reference_mass. Replaces the force line.
+    #[serde(default, skip_serializing_if="Option::is_none")] accel_curve:Option<Vec<[f32;2]>>,
+    /// Mass the curve was measured at, kg. Required with accel_curve.
+    #[serde(default, skip_serializing_if="Option::is_none")] reference_mass:Option<f32>,
+    /// Peak deceleration when the command opposes the motion, m/s².
+    #[serde(default, skip_serializing_if="Option::is_none")] brake_decel:Option<f32>,
+    /// Peak yaw acceleration, rad/s². Absent means the legacy 12.
+    #[serde(default, skip_serializing_if="Option::is_none")] yaw_accel:Option<f32>,
+    /// Ticks between a translation command and the drivetrain acting on it.
+    #[serde(default, skip_serializing_if="Option::is_none")] response_ticks:Option<u32>,
+    /// Ticks between a turn command and the drivetrain acting on it.
+    #[serde(default, skip_serializing_if="Option::is_none")] yaw_response_ticks:Option<u32>
+});
+impl Drivetrain {
+    pub fn valid(&self) -> bool {
+        (10.0..=5000.).contains(&self.max_force)
+            && self.free_speed.is_none_or(|v| (0.1..=20.).contains(&v))
+            && self.accel_curve.is_some() == self.reference_mass.is_some()
+            && self
+                .reference_mass
+                .is_none_or(|m| (1.0..=200.).contains(&m))
+            && self.accel_curve.as_ref().is_none_or(|c| {
+                (2..=16).contains(&c.len())
+                    && c[0][0] == 0.
+                    && c.iter()
+                        .all(|[v, a]| (0.0..=20.).contains(v) && (0.0..=30.).contains(a))
+                    && c.windows(2).all(|w| w[0][0] < w[1][0])
+            })
+            && self.brake_decel.is_none_or(|a| (0.1..=30.).contains(&a))
+            && self.yaw_accel.is_none_or(|a| (0.5..=100.).contains(&a))
+            && self.response_ticks.is_none_or(|n| n <= 50)
+            && self.yaw_response_ticks.is_none_or(|n| n <= 50)
+    }
+}
+// Opt-in mechanism reliability and variability. Absent means every action succeeds on time.
+// See docs/FIDELITY_SPEC.md section 2.2.
+record!(Reliability {
+    /// Chance one pickup attempt acquires a piece inside the intake zone.
+    #[serde(default, skip_serializing_if="Option::is_none")] intake_success:Option<f32>,
+    /// Extra ticks after a missed pickup before the intake tries again.
+    #[serde(default, skip_serializing_if="Option::is_none")] intake_retry_ticks:Option<u32>,
+    /// Extra handoff ticks per acquired piece, added to equipment.transfer_ticks.
+    #[serde(default, skip_serializing_if="Option::is_none")] transfer_delay:Option<Variation>,
+    /// Chance per shot attempt that the feed jams and nothing is released.
+    #[serde(default, skip_serializing_if="Option::is_none")] jam_chance:Option<f32>,
+    /// Ticks a jam blocks the shooter. Required when jam_chance is above zero.
+    #[serde(default, skip_serializing_if="Option::is_none")] jam_ticks:Option<Variation>,
+    /// Exit speed scatter per shot, standard deviation as a fraction of the commanded speed.
+    #[serde(default, skip_serializing_if="Option::is_none")] shot_speed_sd:Option<f32>,
+    /// Horizontal direction scatter per shot, standard deviation in radians.
+    #[serde(default, skip_serializing_if="Option::is_none")] shot_yaw_sd:Option<f32>,
+    /// Chance a placement that reaches its seat actually seats.
+    #[serde(default, skip_serializing_if="Option::is_none")] place_success:Option<f32>,
+    /// Extra arm ticks per placement or climb attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] arm_delay:Option<Variation>,
+    /// Chance a climb attempt latches.
+    #[serde(default, skip_serializing_if="Option::is_none")] climb_success:Option<f32>,
+    /// Ticks the affected mechanism is unavailable after a failed attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>
+});
+impl Reliability {
+    pub fn valid(&self) -> bool {
+        let chance = |p: Option<f32>, hi: f32| p.is_none_or(|p| (0.0..=hi).contains(&p));
+        chance(self.intake_success, 1.)
+            && chance(self.place_success, 1.)
+            && chance(self.climb_success, 1.)
+            && chance(self.jam_chance, 0.5)
+            && chance(self.shot_speed_sd, 0.2)
+            && chance(self.shot_yaw_sd, 0.2)
+            && self.intake_retry_ticks.is_none_or(|n| n <= 600)
+            && self.recovery_ticks.is_none_or(|n| n <= 1000)
+            && self
+                .transfer_delay
+                .as_ref()
+                .is_none_or(|v| v.within(0., 600.))
+            && self.arm_delay.as_ref().is_none_or(|v| v.within(0., 600.))
+            && self.jam_ticks.as_ref().is_none_or(|v| v.within(1., 1000.))
+            && (self.jam_chance.unwrap_or(0.) == 0. || self.jam_ticks.is_some())
+    }
+}
+// Opt-in driver behavior for a bot-controlled robot. Changes controller commands only.
+// See docs/FIDELITY_SPEC.md section 2.3.
+record!(DriverProfile {
+    /// Display name such as a preset. No effect on behavior.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Uniform extra ticks added to bot.reaction_ticks per decision.
+    #[serde(default, skip_serializing_if="Option::is_none")] reaction_jitter:Option<u32>,
+    /// Per decision the speed scale is multiplied by 1 minus a uniform draw up to this fraction.
+    #[serde(default, skip_serializing_if="Option::is_none")] throttle_variation:Option<f32>,
+    /// Heading error in radians drawn per aim or alignment attempt and held for that attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] aim_error:Option<f32>,
+    /// Dwell after alignment before the driver triggers a shot or placement, ticks.
+    #[serde(default, skip_serializing_if="Option::is_none")] align_delay:Option<Variation>,
+    /// Chance per decision that a ready mechanism action is actually triggered.
+    #[serde(default, skip_serializing_if="Option::is_none")] execution:Option<f32>,
+    /// Minimum ticks a chosen objective is kept unless it becomes unavailable.
+    #[serde(default, skip_serializing_if="Option::is_none")] reconsider_ticks:Option<u32>,
+    /// Ticks without progress before the objective is abandoned for an alternative.
+    #[serde(default, skip_serializing_if="Option::is_none")] abandon_ticks:Option<u32>,
+    /// Hesitation ticks after a missed or failed action.
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>,
+    /// 0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier.
+    #[serde(default, skip_serializing_if="Option::is_none")] congestion_awareness:Option<f32>,
+    /// 0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.
+    #[serde(default, skip_serializing_if="Option::is_none")] risk:Option<f32>
+});
+impl DriverProfile {
+    pub fn valid(&self) -> bool {
+        let unit = |v: Option<f32>| v.is_none_or(|v| (0.0..=1.).contains(&v));
+        self.label
+            .as_ref()
+            .is_none_or(|l| !l.trim().is_empty() && l.len() <= 64)
+            && self.reaction_jitter.is_none_or(|n| n <= 50)
+            && self
+                .throttle_variation
+                .is_none_or(|v| (0.0..=0.5).contains(&v))
+            && self.aim_error.is_none_or(|v| (0.0..=0.2).contains(&v))
+            && self.align_delay.as_ref().is_none_or(|v| v.within(0., 300.))
+            && self.execution.is_none_or(|v| (0.05..=1.).contains(&v))
+            && self.reconsider_ticks.is_none_or(|n| n <= 1000)
+            && self.abandon_ticks.is_none_or(|n| (50..=3000).contains(&n))
+            && self.recovery_ticks.is_none_or(|n| n <= 600)
+            && unit(self.congestion_awareness)
+            && unit(self.risk)
+    }
+}
+choice!(CalibrationStatus {
+    Uncalibrated,
+    Estimated,
+    Partial,
+    Calibrated
+});
+// Where a robot's numbers came from. Written when a calibration profile is applied.
+// See docs/FIDELITY_SPEC.md section 2.4.
+record!(CalibrationRef {
+    /// Calibration profile id.
+    id: String,
+    /// SHA-256 of the applied profile document.
+    hash: String,
+    /// Computed from the provenance of the applied quantities, never typed in.
+    status: CalibrationStatus,
+    measured: u32,
+    fitted: u32,
+    estimated: u32,
+    defaults: u32,
+    /// True when any source of the profile is synthetic test data.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
+    /// SHA-256 of the robot's calibrated fields at apply time. A mismatch means edited since.
+    fingerprint: String
+});
+impl CalibrationRef {
+    pub fn valid(&self) -> bool {
+        let digest = |s: &str| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit());
+        let total = self.measured + self.fitted + self.estimated + self.defaults;
+        let sourced = self.measured + self.fitted;
+        valid_id(&self.id)
+            && digest(&self.hash)
+            && digest(&self.fingerprint)
+            && total <= 256
+            && self.status
+                == if total > 0 && sourced == total {
+                    CalibrationStatus::Calibrated
+                } else if sourced > 0 {
+                    CalibrationStatus::Partial
+                } else if self.estimated > 0 {
+                    CalibrationStatus::Estimated
+                } else {
+                    CalibrationStatus::Uncalibrated
+                }
+    }
+}
 record!(Robot {
+    #[serde(default, skip_serializing_if="Option::is_none")] drivetrain:Option<Drivetrain>,
+    #[serde(default, skip_serializing_if="Option::is_none")] reliability:Option<Reliability>,
+    #[serde(default, skip_serializing_if="Option::is_none")] driver:Option<DriverProfile>,
+    #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
     equipment:Option<Equipment>,
     allowed_pieces: Option<Vec<String>>,
     preload_type: Option<String>,
@@ -235,6 +469,10 @@ record!(Tube {
 });
 record!(Piece {
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
+    /// Spin damping. Absent means the legacy 1.2.
+    #[serde(default, skip_serializing_if="Option::is_none")] angular_damping:Option<f32>,
+    /// Lumped air drag and rolling loss. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] linear_damping:Option<f32>,
     id: String,
     radius: f32,
     mass: f32,
@@ -249,6 +487,8 @@ record!(Avoid {
 });
 record!(Season {
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
+    /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
+    #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
@@ -413,6 +653,10 @@ impl Season {
             self.perimeter_height
                 .is_none_or(|v| (0.05..=5.).contains(&v)),
             "E_RANGE /perimeter_height"
+        );
+        ensure!(
+            self.surface_grip.is_none_or(|v| (0.2..=1.5).contains(&v)),
+            "E_RANGE /surface_grip"
         );
         ensure!(self.version == 1, "E_VERSION /version expected 1");
         ensure!(
@@ -678,6 +922,8 @@ impl Season {
                     && (0.01..=20.).contains(&p.mass)
                     && (0.0..=1.).contains(&p.bounce)
                     && (0.0..=2.).contains(&p.friction)
+                    && p.angular_damping.is_none_or(|v| (0.0..=10.).contains(&v))
+                    && p.linear_damping.is_none_or(|v| (0.0..=5.).contains(&v))
                     && p.tube
                         .as_ref()
                         .is_none_or(|t| (0.04..=1.).contains(&t.length)
@@ -834,6 +1080,24 @@ impl Season {
                     "E_BOT /robots/{i}/bot"
                 );
             }
+            ensure!(
+                a.drivetrain.as_ref().is_none_or(Drivetrain::valid),
+                "E_DRIVETRAIN /robots/{i}/drivetrain"
+            );
+            ensure!(
+                a.reliability.as_ref().is_none_or(Reliability::valid),
+                "E_RELIABILITY /robots/{i}/reliability"
+            );
+            ensure!(
+                a.driver
+                    .as_ref()
+                    .is_none_or(|d| a.bot.is_some() && d.valid()),
+                "E_DRIVER /robots/{i}/driver needs a bot policy and in-range values"
+            );
+            ensure!(
+                a.calibration.as_ref().is_none_or(CalibrationRef::valid),
+                "E_CALIBRATION /robots/{i}/calibration"
+            );
             let q = &a.profile;
             if let Some(e) = &a.equipment {
                 let width = match e.intake_edge {
@@ -842,6 +1106,7 @@ impl Season {
                 };
                 ensure!(
                     e.transfer_ticks <= 6000
+                        && e.spinup_ticks.is_none_or(|n| n <= 600)
                         && (0.0..=0.25).contains(&e.elevation_spread)
                         && e.intake_width.is_none_or(|w| w > 0. && w <= width)
                         && (e.shooter || a.auto_aim != Some(true))

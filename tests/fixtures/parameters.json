@@ -1,0 +1,553 @@
+{
+ "note": "Golden cases shared by the Rust and TypeScript test suites. Rates are pieces per second; ticks are 0.01 s. shot: fire_ticks = max(1, round(100*lanes/rate)), effective = 100*lanes/fire_ticks. intake: the batch (1..8) and interval closest to the rate, smallest batch on ties within 1e-9.",
+ "shot": [
+  {
+   "lanes": 1,
+   "rate": 0.2,
+   "fire_ticks": 500,
+   "effective": 0.2
+  },
+  {
+   "lanes": 1,
+   "rate": 0.5,
+   "fire_ticks": 200,
+   "effective": 0.5
+  },
+  {
+   "lanes": 1,
+   "rate": 1,
+   "fire_ticks": 100,
+   "effective": 1
+  },
+  {
+   "lanes": 1,
+   "rate": 2,
+   "fire_ticks": 50,
+   "effective": 2
+  },
+  {
+   "lanes": 1,
+   "rate": 3,
+   "fire_ticks": 33,
+   "effective": 3.0303030303030303
+  },
+  {
+   "lanes": 1,
+   "rate": 4,
+   "fire_ticks": 25,
+   "effective": 4
+  },
+  {
+   "lanes": 1,
+   "rate": 5,
+   "fire_ticks": 20,
+   "effective": 5
+  },
+  {
+   "lanes": 1,
+   "rate": 6.5,
+   "fire_ticks": 15,
+   "effective": 6.666666666666667
+  },
+  {
+   "lanes": 1,
+   "rate": 7,
+   "fire_ticks": 14,
+   "effective": 7.142857142857143
+  },
+  {
+   "lanes": 1,
+   "rate": 10,
+   "fire_ticks": 10,
+   "effective": 10
+  },
+  {
+   "lanes": 1,
+   "rate": 12,
+   "fire_ticks": 8,
+   "effective": 12.5
+  },
+  {
+   "lanes": 1,
+   "rate": 15,
+   "fire_ticks": 7,
+   "effective": 14.285714285714286
+  },
+  {
+   "lanes": 1,
+   "rate": 20,
+   "fire_ticks": 5,
+   "effective": 20
+  },
+  {
+   "lanes": 1,
+   "rate": 33,
+   "fire_ticks": 3,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 1,
+   "rate": 35,
+   "fire_ticks": 3,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 2,
+   "rate": 0.2,
+   "fire_ticks": 1000,
+   "effective": 0.2
+  },
+  {
+   "lanes": 2,
+   "rate": 0.5,
+   "fire_ticks": 400,
+   "effective": 0.5
+  },
+  {
+   "lanes": 2,
+   "rate": 1,
+   "fire_ticks": 200,
+   "effective": 1
+  },
+  {
+   "lanes": 2,
+   "rate": 2,
+   "fire_ticks": 100,
+   "effective": 2
+  },
+  {
+   "lanes": 2,
+   "rate": 3,
+   "fire_ticks": 67,
+   "effective": 2.985074626865672
+  },
+  {
+   "lanes": 2,
+   "rate": 4,
+   "fire_ticks": 50,
+   "effective": 4
+  },
+  {
+   "lanes": 2,
+   "rate": 5,
+   "fire_ticks": 40,
+   "effective": 5
+  },
+  {
+   "lanes": 2,
+   "rate": 6.5,
+   "fire_ticks": 31,
+   "effective": 6.451612903225806
+  },
+  {
+   "lanes": 2,
+   "rate": 7,
+   "fire_ticks": 29,
+   "effective": 6.896551724137931
+  },
+  {
+   "lanes": 2,
+   "rate": 10,
+   "fire_ticks": 20,
+   "effective": 10
+  },
+  {
+   "lanes": 2,
+   "rate": 12,
+   "fire_ticks": 17,
+   "effective": 11.764705882352942
+  },
+  {
+   "lanes": 2,
+   "rate": 15,
+   "fire_ticks": 13,
+   "effective": 15.384615384615385
+  },
+  {
+   "lanes": 2,
+   "rate": 20,
+   "fire_ticks": 10,
+   "effective": 20
+  },
+  {
+   "lanes": 2,
+   "rate": 33,
+   "fire_ticks": 6,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 2,
+   "rate": 35,
+   "fire_ticks": 6,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 3,
+   "rate": 0.2,
+   "fire_ticks": 1500,
+   "effective": 0.2
+  },
+  {
+   "lanes": 3,
+   "rate": 0.5,
+   "fire_ticks": 600,
+   "effective": 0.5
+  },
+  {
+   "lanes": 3,
+   "rate": 1,
+   "fire_ticks": 300,
+   "effective": 1
+  },
+  {
+   "lanes": 3,
+   "rate": 2,
+   "fire_ticks": 150,
+   "effective": 2
+  },
+  {
+   "lanes": 3,
+   "rate": 3,
+   "fire_ticks": 100,
+   "effective": 3
+  },
+  {
+   "lanes": 3,
+   "rate": 4,
+   "fire_ticks": 75,
+   "effective": 4
+  },
+  {
+   "lanes": 3,
+   "rate": 5,
+   "fire_ticks": 60,
+   "effective": 5
+  },
+  {
+   "lanes": 3,
+   "rate": 6.5,
+   "fire_ticks": 46,
+   "effective": 6.521739130434782
+  },
+  {
+   "lanes": 3,
+   "rate": 7,
+   "fire_ticks": 43,
+   "effective": 6.976744186046512
+  },
+  {
+   "lanes": 3,
+   "rate": 10,
+   "fire_ticks": 30,
+   "effective": 10
+  },
+  {
+   "lanes": 3,
+   "rate": 12,
+   "fire_ticks": 25,
+   "effective": 12
+  },
+  {
+   "lanes": 3,
+   "rate": 15,
+   "fire_ticks": 20,
+   "effective": 15
+  },
+  {
+   "lanes": 3,
+   "rate": 20,
+   "fire_ticks": 15,
+   "effective": 20
+  },
+  {
+   "lanes": 3,
+   "rate": 33,
+   "fire_ticks": 9,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 3,
+   "rate": 35,
+   "fire_ticks": 9,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 4,
+   "rate": 0.2,
+   "fire_ticks": 2000,
+   "effective": 0.2
+  },
+  {
+   "lanes": 4,
+   "rate": 0.5,
+   "fire_ticks": 800,
+   "effective": 0.5
+  },
+  {
+   "lanes": 4,
+   "rate": 1,
+   "fire_ticks": 400,
+   "effective": 1
+  },
+  {
+   "lanes": 4,
+   "rate": 2,
+   "fire_ticks": 200,
+   "effective": 2
+  },
+  {
+   "lanes": 4,
+   "rate": 3,
+   "fire_ticks": 133,
+   "effective": 3.007518796992481
+  },
+  {
+   "lanes": 4,
+   "rate": 4,
+   "fire_ticks": 100,
+   "effective": 4
+  },
+  {
+   "lanes": 4,
+   "rate": 5,
+   "fire_ticks": 80,
+   "effective": 5
+  },
+  {
+   "lanes": 4,
+   "rate": 6.5,
+   "fire_ticks": 62,
+   "effective": 6.451612903225806
+  },
+  {
+   "lanes": 4,
+   "rate": 7,
+   "fire_ticks": 57,
+   "effective": 7.017543859649122
+  },
+  {
+   "lanes": 4,
+   "rate": 10,
+   "fire_ticks": 40,
+   "effective": 10
+  },
+  {
+   "lanes": 4,
+   "rate": 12,
+   "fire_ticks": 33,
+   "effective": 12.121212121212121
+  },
+  {
+   "lanes": 4,
+   "rate": 15,
+   "fire_ticks": 27,
+   "effective": 14.814814814814815
+  },
+  {
+   "lanes": 4,
+   "rate": 20,
+   "fire_ticks": 20,
+   "effective": 20
+  },
+  {
+   "lanes": 4,
+   "rate": 33,
+   "fire_ticks": 12,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 4,
+   "rate": 35,
+   "fire_ticks": 11,
+   "effective": 36.36363636363637
+  },
+  {
+   "lanes": 8,
+   "rate": 0.2,
+   "fire_ticks": 4000,
+   "effective": 0.2
+  },
+  {
+   "lanes": 8,
+   "rate": 0.5,
+   "fire_ticks": 1600,
+   "effective": 0.5
+  },
+  {
+   "lanes": 8,
+   "rate": 1,
+   "fire_ticks": 800,
+   "effective": 1
+  },
+  {
+   "lanes": 8,
+   "rate": 2,
+   "fire_ticks": 400,
+   "effective": 2
+  },
+  {
+   "lanes": 8,
+   "rate": 3,
+   "fire_ticks": 267,
+   "effective": 2.9962546816479403
+  },
+  {
+   "lanes": 8,
+   "rate": 4,
+   "fire_ticks": 200,
+   "effective": 4
+  },
+  {
+   "lanes": 8,
+   "rate": 5,
+   "fire_ticks": 160,
+   "effective": 5
+  },
+  {
+   "lanes": 8,
+   "rate": 6.5,
+   "fire_ticks": 123,
+   "effective": 6.504065040650406
+  },
+  {
+   "lanes": 8,
+   "rate": 7,
+   "fire_ticks": 114,
+   "effective": 7.017543859649122
+  },
+  {
+   "lanes": 8,
+   "rate": 10,
+   "fire_ticks": 80,
+   "effective": 10
+  },
+  {
+   "lanes": 8,
+   "rate": 12,
+   "fire_ticks": 67,
+   "effective": 11.940298507462687
+  },
+  {
+   "lanes": 8,
+   "rate": 15,
+   "fire_ticks": 53,
+   "effective": 15.09433962264151
+  },
+  {
+   "lanes": 8,
+   "rate": 20,
+   "fire_ticks": 40,
+   "effective": 20
+  },
+  {
+   "lanes": 8,
+   "rate": 33,
+   "fire_ticks": 24,
+   "effective": 33.333333333333336
+  },
+  {
+   "lanes": 8,
+   "rate": 35,
+   "fire_ticks": 23,
+   "effective": 34.78260869565217
+  }
+ ],
+ "intake": [
+  {
+   "rate": 0.5,
+   "pickup_batch": 1,
+   "pickup_ticks": 200,
+   "effective": 0.5
+  },
+  {
+   "rate": 1,
+   "pickup_batch": 1,
+   "pickup_ticks": 100,
+   "effective": 1
+  },
+  {
+   "rate": 2,
+   "pickup_batch": 1,
+   "pickup_ticks": 50,
+   "effective": 2
+  },
+  {
+   "rate": 3,
+   "pickup_batch": 3,
+   "pickup_ticks": 100,
+   "effective": 3
+  },
+  {
+   "rate": 4,
+   "pickup_batch": 1,
+   "pickup_ticks": 25,
+   "effective": 4
+  },
+  {
+   "rate": 5,
+   "pickup_batch": 1,
+   "pickup_ticks": 20,
+   "effective": 5
+  },
+  {
+   "rate": 7,
+   "pickup_batch": 7,
+   "pickup_ticks": 100,
+   "effective": 7
+  },
+  {
+   "rate": 10,
+   "pickup_batch": 1,
+   "pickup_ticks": 10,
+   "effective": 10
+  },
+  {
+   "rate": 12.5,
+   "pickup_batch": 1,
+   "pickup_ticks": 8,
+   "effective": 12.5
+  },
+  {
+   "rate": 15,
+   "pickup_batch": 3,
+   "pickup_ticks": 20,
+   "effective": 15
+  },
+  {
+   "rate": 20,
+   "pickup_batch": 1,
+   "pickup_ticks": 5,
+   "effective": 20
+  },
+  {
+   "rate": 30,
+   "pickup_batch": 3,
+   "pickup_ticks": 10,
+   "effective": 30
+  },
+  {
+   "rate": 33,
+   "pickup_batch": 1,
+   "pickup_ticks": 3,
+   "effective": 33.333333333333336
+  },
+  {
+   "rate": 40,
+   "pickup_batch": 2,
+   "pickup_ticks": 5,
+   "effective": 40
+  },
+  {
+   "rate": 45,
+   "pickup_batch": 5,
+   "pickup_ticks": 11,
+   "effective": 45.45454545454545
+  },
+  {
+   "rate": 60,
+   "pickup_batch": 3,
+   "pickup_ticks": 5,
+   "effective": 60
+  }
+ ]
+}

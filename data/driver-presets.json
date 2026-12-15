@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "provenance": "Uncalibrated",
+  "note": "Illustrative presets. None of these numbers comes from measured drivers. Replace them with values fitted from your own match video or telemetry before treating results as realistic.",
+  "presets": [
+    {
+      "id": "developing",
+      "label": "Developing (uncalibrated)",
+      "summary": "Slower to react, drives below full speed, lines up loosely and takes longer to commit.",
+      "bot": { "speed_scale": 0.7, "reaction_ticks": 35, "steering_noise": 0.12 },
+      "driver": {
+        "label": "Developing (uncalibrated)",
+        "reaction_jitter": 20,
+        "throttle_variation": 0.25,
+        "aim_error": 0.06,
+        "align_delay": { "Uniform": { "min": 40, "max": 120 } },
+        "execution": 0.75,
+        "reconsider_ticks": 300,
+        "abandon_ticks": 500,
+        "recovery_ticks": 120,
+        "congestion_awareness": 0.3,
+        "risk": 0.3
+      }
+    },
+    {
+      "id": "experienced",
+      "label": "Experienced (uncalibrated)",
+      "summary": "Reacts in about a quarter second, drives near full speed and lines up with small errors.",
+      "bot": { "speed_scale": 0.88, "reaction_ticks": 22, "steering_noise": 0.06 },
+      "driver": {
+        "label": "Experienced (uncalibrated)",
+        "reaction_jitter": 10,
+        "throttle_variation": 0.12,
+        "aim_error": 0.03,
+        "align_delay": { "Uniform": { "min": 15, "max": 50 } },
+        "execution": 0.9,
+        "reconsider_ticks": 150,
+        "abandon_ticks": 350,
+        "recovery_ticks": 60,
+        "congestion_awareness": 0.6,
+        "risk": 0.5
+      }
+    },
+    {
+      "id": "elite",
+      "label": "Elite (uncalibrated)",
+      "summary": "Fast, consistent, reads traffic early and rarely hesitates.",
+      "bot": { "speed_scale": 1.0, "reaction_ticks": 14, "steering_noise": 0.02 },
+      "driver": {
+        "label": "Elite (uncalibrated)",
+        "reaction_jitter": 4,
+        "throttle_variation": 0.04,
+        "aim_error": 0.012,
+        "align_delay": { "Uniform": { "min": 4, "max": 18 } },
+        "execution": 0.98,
+        "reconsider_ticks": 80,
+        "abandon_ticks": 250,
+        "recovery_ticks": 25,
+        "congestion_awareness": 0.85,
+        "risk": 0.65
+      }
+    }
+  ]
+}

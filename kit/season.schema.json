@@ -188,6 +188,71 @@
       ],
       "type": "string"
     },
+    "CalibrationRef": {
+      "additionalProperties": false,
+      "properties": {
+        "defaults": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "estimated": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fingerprint": {
+          "description": "SHA-256 of the robot's calibrated fields at apply time. A mismatch means edited since.",
+          "type": "string"
+        },
+        "fitted": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hash": {
+          "description": "SHA-256 of the applied profile document.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Calibration profile id.",
+          "type": "string"
+        },
+        "measured": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/CalibrationStatus",
+          "description": "Computed from the provenance of the applied quantities, never typed in."
+        },
+        "synthetic": {
+          "description": "True when any source of the profile is synthetic test data.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "hash",
+        "status",
+        "measured",
+        "fitted",
+        "estimated",
+        "defaults",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "CalibrationStatus": {
+      "enum": [
+        "Uncalibrated",
+        "Estimated",
+        "Partial",
+        "Calibrated"
+      ],
+      "type": "string"
+    },
     "Change": {
       "oneOf": [
         {
@@ -636,6 +701,186 @@
       ],
       "type": "string"
     },
+    "DriverProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "abandon_ticks": {
+          "description": "Ticks without progress before the objective is abandoned for an alternative.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "aim_error": {
+          "description": "Heading error in radians drawn per aim or alignment attempt and held for that attempt.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "align_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dwell after alignment before the driver triggers a shot or placement, ticks."
+        },
+        "congestion_awareness": {
+          "description": "0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "execution": {
+          "description": "Chance per decision that a ready mechanism action is actually triggered.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Display name such as a preset. No effect on behavior.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reaction_jitter": {
+          "description": "Uniform extra ticks added to bot.reaction_ticks per decision.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reconsider_ticks": {
+          "description": "Minimum ticks a chosen objective is kept unless it becomes unavailable.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recovery_ticks": {
+          "description": "Hesitation ticks after a missed or failed action.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "risk": {
+          "description": "0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "throttle_variation": {
+          "description": "Per decision the speed scale is multiplied by 1 minus a uniform draw up to this fraction.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Drivetrain": {
+      "additionalProperties": false,
+      "properties": {
+        "accel_curve": {
+          "description": "Fitted net acceleration (m/s²) against speed (m/s) at reference_mass. Replaces the force line.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "brake_decel": {
+          "description": "Peak deceleration when the command opposes the motion, m/s².",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "free_speed": {
+          "description": "Speed where available force reaches zero, m/s. Absent means constant force.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_force": {
+          "description": "Peak tractive force at standstill for the whole robot, N.",
+          "format": "float",
+          "type": "number"
+        },
+        "reference_mass": {
+          "description": "Mass the curve was measured at, kg. Required with accel_curve.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "response_ticks": {
+          "description": "Ticks between a translation command and the drivetrain acting on it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "yaw_accel": {
+          "description": "Peak yaw acceleration, rad/s². Absent means the legacy 12.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "yaw_response_ticks": {
+          "description": "Ticks between a turn command and the drivetrain acting on it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "max_force"
+      ],
+      "type": "object"
+    },
     "Edge": {
       "enum": [
         "Front",
@@ -836,6 +1081,15 @@
         "shooter": {
           "type": "boolean"
         },
+        "spinup_ticks": {
+          "description": "Ticks a shooter needs from idle before its first release. Absent means none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "transfer_ticks": {
           "format": "uint32",
           "minimum": 0,
@@ -1024,6 +1278,14 @@
     "Piece": {
       "additionalProperties": false,
       "properties": {
+        "angular_damping": {
+          "description": "Spin damping. Absent means the legacy 1.2.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "bounce": {
           "format": "float",
           "type": "number"
@@ -1034,6 +1296,14 @@
         },
         "id": {
           "type": "string"
+        },
+        "linear_damping": {
+          "description": "Lumped air drag and rolling loss. Absent means none.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "mass": {
           "format": "float",
@@ -1227,6 +1497,111 @@
       ],
       "type": "object"
     },
+    "Reliability": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Extra arm ticks per placement or climb attempt."
+        },
+        "climb_success": {
+          "description": "Chance a climb attempt latches.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "intake_retry_ticks": {
+          "description": "Extra ticks after a missed pickup before the intake tries again.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "intake_success": {
+          "description": "Chance one pickup attempt acquires a piece inside the intake zone.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "jam_chance": {
+          "description": "Chance per shot attempt that the feed jams and nothing is released.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "jam_ticks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Ticks a jam blocks the shooter. Required when jam_chance is above zero."
+        },
+        "place_success": {
+          "description": "Chance a placement that reaches its seat actually seats.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "recovery_ticks": {
+          "description": "Ticks the affected mechanism is unavailable after a failed attempt.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "shot_speed_sd": {
+          "description": "Exit speed scatter per shot, standard deviation as a fraction of the commanded speed.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "shot_yaw_sd": {
+          "description": "Horizontal direction scatter per shot, standard deviation in radians.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "transfer_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Extra handoff ticks per acquired piece, added to equipment.transfer_ticks."
+        }
+      },
+      "type": "object"
+    },
     "RestAssessment": {
       "additionalProperties": false,
       "properties": {
@@ -1296,6 +1671,36 @@
             }
           ]
         },
+        "calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalibrationRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "driver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DriverProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drivetrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Drivetrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "equipment": {
           "anyOf": [
             {
@@ -1322,6 +1727,16 @@
         },
         "profile": {
           "$ref": "#/$defs/Profile"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reliability"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "route": {
           "items": {
@@ -1875,6 +2290,98 @@
       ],
       "type": "object"
     },
+    "Variation": {
+      "description": "Extra time or scatter drawn per event from a seeded stream. Bounds are validated per field.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Fixed": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Uniform": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "min": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Uniform"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Truncated to [min, max].",
+          "properties": {
+            "Normal": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "mean": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "min": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "sd": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "mean",
+                "sd",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Normal"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Waypoint": {
       "additionalProperties": false,
       "properties": {
@@ -2072,6 +2579,14 @@
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "surface_grip": {
+      "description": "Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.",
+      "format": "float",
+      "type": [
+        "number",
         "null"
       ]
     },

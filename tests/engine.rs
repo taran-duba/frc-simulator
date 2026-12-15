@@ -757,6 +757,7 @@ fn side_intake() -> Season {
         transfer_ticks: 25,
         elevation_spread: 0.03,
         shoot_on_move: None,
+        spinup_ticks: None,
     });
     // These tests time manual shots; auto aim would hold fire until aligned.
     s.robots[0].auto_aim = Some(false);
@@ -1265,6 +1266,7 @@ fn turret() -> Equipment {
         transfer_ticks: 0,
         elevation_spread: 0.,
         shoot_on_move: Some(true),
+        spinup_ticks: None,
     }
 }
 
