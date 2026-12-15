@@ -4,7 +4,7 @@
 
 Evidence and commands are in [ACCEPTANCE.md](ACCEPTANCE.md) under "release candidate closure", logs in evidence/final/. Candidate source 51f5529, bundle desktop 806d3066.
 
-- **Gate count.** 13 of 15 pass. G13 is waived by the owner without a 30-minute measurement. G15 is still blocked on hands-on checks. Do not describe V1 as fully verified.
+- **Gate count.** 14 of 15 recorded as passing. G13 passes on the owner's statement of an unlogged run on the December 14 build, plus a 332 s partial on the candidate. There is no logged 30-minute run. G15 is still blocked on hands-on checks.
 - **Bots.** Optional `bot_avoid` season entries make bots route around a declared RobotEnter penalty zone (src/sim/navigation.rs, src/rules.rs, E_AVOID). Seasons without it keep their ledgers exactly. On the rehearsal 5 REEFSCAPE definition cage fouls went from 2 to 0 on seeds 42 and 43. Hard exclusion only. The installed independent draft is unchanged; adding the declaration makes a new revision with new scores.
 - **Performance checker.** 60 FPS in both views, refresh relative (59.40 on this 60 Hz panel). Disk preflight and mid-run guard in tests/desktop_run.py. Earlier disk exhaustion was not reproduced: free space stayed flat for the six minutes that ran. Swap was at 5.5 of 7 GB before the run, which is the likeliest earlier cause but is not proven.
 - **Native workflows.** File drop import on the Season page, file-level route and comparison round-trip tests. Not yet tried by hand in the packaged app.
