@@ -56,4 +56,4 @@ SESSION rebuilt-fuel-study@draft14 epoch=7 tick=12
 
 benchmark exit 1
 
-The log stops at 697 s: the system volume reached 0 bytes free (it had about 6 GB free at the start of the night) and the app was then quit to recover. Four complete matches only. 2D 3 matches 498.3 s 59.37 FPS mean, p01 52.6, 99.93 ticks/s, hidden 0, lost 0, mesh frames 0; 3D 3 matches 498.5 s 59.76 FPS mean, p01 50.0, 99.91 ticks/s, hidden 0, lost 0, mesh frames 29773. Peak process-tree RSS 1,004,624 KiB. Not a 30-minute run. 2D is under the 60 FPS minimum by about 1 FPS.
+The log stops at 697 s: the system volume reached 0 bytes free (it had about 6 GB free at the start of the night) and the app was then quit to recover. Four complete matches only (the harness error tail repeats the last two METRIC lines). 2D 2 matches 332.2 s 59.10 FPS mean, p01 52.6, 99.95 ticks/s, hidden 0, lost 0, mesh frames 0; 3D 2 matches 332.3 s 59.74 FPS mean, p01 50.0, 99.90 ticks/s, hidden 0, lost 0, mesh frames 19842. Peak process-tree RSS 1,004,624 KiB. Not a 30-minute run. 2D is under the 60 FPS minimum by about 1 FPS.
