@@ -1,0 +1,28 @@
+Native picker checks, packaged production app (no walkthrough feature), Tue Dec 15 04:33:30 UTC 2026
+commit e1ceabf020c721b3c689eff8f5f6f3794f99d26f, macOS 27.0.1 26A434, Mac16,12
+04ab7195481f65f865916fccfb5117ea9c42674a45e80525ad5b498c2b169bc1  target/release/bundle/macos/Fieldlab FRC.app/Contents/MacOS/desktop
+Isolated HOME with rebuilt-fuel-study@draft14 and reefscape-study@study1 installed by the bundled CLI. Driven through macOS accessibility (cua-driver) by the agent, real NSOpenPanel/NSSavePanel windows, app frontmost.
+1 Seasons > STEP + definition + tags… opened native Open panel; Cancel -> IMPORT Err(Cancelled), import button re-enabled, active reefscape-study@study1 unchanged, library unchanged (two seasons, no partial install).
+2 Projects > rebuilt-fuel-study@draft14 Open -> header draft14; Refresh seasons -> both listed; reefscape-study@study1 Open -> header study1.
+3 Open project file… and Open project folder… panels cancelled -> read_project/read_bundle Cancelled, session unchanged.
+4 Save a copy… native Save panel, Go to folder 'native out é', name 'copie récif 1' -> 125,501-byte JSON written (season reefscape-study).
+5 Switched to draft14, Open project file… -> chose that file through the panel -> SESSION reefscape-study@study1 epoch=6.
+Not covered here: cancel during a running conversion, drag and drop, export pickers for results/validation/routes, first-time user timing.
+--- app log
+SESSION reefscape-study@study1 epoch=2 tick=0
+IMPORT 15.043s Err("Cancelled")
+SESSION rebuilt-fuel-study@draft14 epoch=3 tick=0
+SESSION reefscape-study@study1 epoch=4 tick=0
+Operation read_project failed: Cancelled
+Operation read_bundle failed: Cancelled
+SESSION rebuilt-fuel-study@draft14 epoch=5 tick=0
+SESSION reefscape-study@study1 epoch=6 tick=0
+
+Second launch, same build and library, Tue Dec 15 04:36:11 UTC 2026
+6 Native three-panel import with the already installed draft14 definition -> IMPORT Err(Already installed) before conversion, installed package untouched.
+7 Native three-panel import with a fresh revision whose definition sits in 'native out é/définition annulée.json'; Cancel conversion pressed while converting -> E_STOP cancelled or timed out, no new season directory, no converter process left, active session unchanged.
+--- app log
+SESSION reefscape-study@study1 epoch=2 tick=0
+IMPORT 47.264s Err("Already installed")
+Converting 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671
+IMPORT 46.520s Err("E_STOP cancelled or timed out")

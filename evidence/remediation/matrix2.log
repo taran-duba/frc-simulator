@@ -1,0 +1,246 @@
++ R='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources'
++ cli='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ git rev-parse HEAD
+e1ceabf020c721b3c689eff8f5f6f3794f99d26f
++ git status --short
+?? .claude/
+?? FIELDLAB_PRD_REVIEW.md
+?? fieldlab-original-prd-completion-review.md
++ sw_vers
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
++ sysctl hw.model hw.memsize machdep.cpu.brand_string
+hw.model: Mac16,12
+hw.memsize: 17179869184
+machdep.cpu.brand_string: Apple M4
++ cargo --version
+cargo 1.99.1 (5f94df478 2026-08-27) (Homebrew)
++ node --version
+v24.18.0
++ shasum -a 256 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop' kit/season.schema.json work/draft13/season.json work/draft14/season.json work/reef/study1/season.json
+7fad3b47aa5eb6615ed9f162ce70a719963178d800ed2f150d75291c59668a78  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+04ab7195481f65f865916fccfb5117ea9c42674a45e80525ad5b498c2b169bc1  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop
+e4857810f2e36859250242a30ceaee993ffff360f7be64293d883a0c87dd6031  kit/season.schema.json
+5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d  work/draft13/season.json
+1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501  work/draft14/season.json
+4037842189cad653f6518771787e42ea7f813989e58f503b700f2cabbd90169d  work/reef/study1/season.json
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' schema
++ cmp - kit/season.schema.json
++ cmp kit/season.schema.json 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/kit/season.schema.json'
++ cmp kit/MECHANICS.md 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/kit/MECHANICS.md'
+++ git ls-files 'web/*.test.ts' 'web/*.test.tsx'
+++ sed 's/^/\.\//'
++ npm test -- ./web/Select.test.tsx ./web/controls.test.ts ./web/fieldEdit.test.ts ./web/geometry.test.ts ./web/library.test.ts ./web/metrics.test.ts
+
+> test
+> vitest run ./web/Select.test.tsx ./web/controls.test.ts ./web/fieldEdit.test.ts ./web/geometry.test.ts ./web/library.test.ts ./web/metrics.test.ts
+
+
+ RUN  v5.1.2 /Users/tduba/dev/frc-simulator
+
+
+ Test Files  24 passed (24)
+      Tests  103 passed (103)
+   Start at  23:28:32
+   Duration  607ms (import 59%, transform 23%, tests 12%, worker 5%)
+
++ node tests/registration.mjs
+{ tags: 32, max_mm: 0.2653278030090105, max_normal_degrees: 0 }
++ python3 tests/registration.py
+aligned aligned 32 0.26536574959754944
+offset failed 32 100.11253356933594
+rotate failed 32 892.0057373046875
+mirror failed 30 0.26536574959754944
+units failed 31 0.26536574959754944
+variant failed 32 0.26536574959754944
+geometry failed 32 0.26536574959754944
+ambiguous failed 32 0.26536574959754944
+cluster failed 2 0.26492586731910706
+label failed 31 0.26536574959754944
+hidden failed 32 0.26536574959754944
+missing missing 0 None
+Unmapped Automatic rejected. Positive and negative smoke assertions passed.
++ python3 tests/reef_registration.py 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
+welded 82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89 aligned 22 2.7794618606567383 0.9617196321487427 0.2654081881046295 []
+andymark 1d5b00655528b2b5baea4822744db924291a1f8e727c9d3cdb40f770e8e14af4 failed 22 72.86882019042969 24.349409103393555 0.2654081881046295 ['Tag 1 exceeds 20 mm or 2°', 'Tag 2 exceeds 20 mm or 2°', 'Tag 3 exceeds 20 mm or 2°', 'Tag 12 exceeds 20 mm or 2°', 'Tag 13 exceeds 20 mm or 2°', 'Tag 16 exceeds 20 mm or 2°']
++ CLI='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ sh tests/cli.sh
+{
+  "cad_offset": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "cad_rotation": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "coverage": [
+    {
+      "builtin": null,
+      "impact": "A descending entry scores three points once.",
+      "path": "/coverage/0",
+      "required": true,
+      "review": false,
+      "rules": [],
+      "severity": "info",
+      "source": "Exercise 1",
+      "status": "Automatic",
+      "unmapped": true
+    }
+  ],
+  "draft": true,
+  "error": null,
+  "evidence": null,
+  "field": [
+    10.0,
+    5.0
+  ],
+  "human_review_required": true,
+  "id": "range",
+  "inputs": {
+    "definition": "28609b406dc6a57de2f9336f9d76d84082fa6243e2aebb4c55b8c9107571de26"
+  },
+  "manual": "Synthetic range exercise 1",
+  "playable": true,
+  "registration": {
+    "state": "missing"
+  },
+  "review_status": "Legacy · evidence missing",
+  "revision": "v1",
+  "scope": "Declared coverage only. Check for omitted rules against the manual.",
+  "units": "m",
+  "valid": true,
+  "validation_version": 2,
+  "variant": "synthetic"
+}
+{
+  "completed": true,
+  "config": "27b33d887327c1bd4ebdd7420e00fe19b802b988d356ee61e5ff573d83c90b10",
+  "conserved": true,
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "entries": [
+    1,
+    0
+  ],
+  "events": 3,
+  "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+  "overruns": 0,
+  "p50_us": 4,
+  "p99_us": 7,
+  "pieces": 1,
+  "robots": 1,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    3,
+    0
+  ],
+  "seconds": 0.004616833,
+  "seed": 42,
+  "tick": 1000
+}
+Error: missing field `id` at line 1 column 13
+{
+  "draft": "work/check é.Ap9TIUJ6/package"
+}
+Error: "E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips."
+Error: E_UNSUPPORTED /coverage/0 5.4–5.6 · blocker · Simplified hub box, tilted backstop, towers, ramps and trenches. Missing detailed rim, net sides and depot lips.
+Error: work/check é.Ap9TIUJ6/package/validation.json
+
+Caused by:
+    No such file or directory (os error 2)
+Error: E_REPORT stale validation.json
+Error: E_EXISTS choose new revision
+Error: E_MANIFEST stale or corrupted
+Error: E_HASH indices.bin
+Error: E_STALE source changed, use new output
+Converting 2f05d4b689d270cafb02285f35f44866f7dc8a2d368a3f9d1124373eeab31fb1
+Traceback (most recent call last):
+  File "convert.py", line 170, in <module>
+  File "convert.py", line 100, in convert
+ValueError: STEP read failed
+[PYI-63614:ERROR] Failed to execute script 'convert' due to unhandled exception!
+Error: E_CAD exit status: 1
+CLI integration passed
++ work/venv/bin/python tests/cube.py
+[32;1m
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******[0m
+[32;1m
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******[0m
+[32;1m******        Transferring Shape, ShapeType = 2                      ******[0m
+[32;1m** WorkSession : Sending all data[0m
+[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/metric é q4rkr76o/one metre.stp(350 ents)  Write  Done[0m
+Converting db08523dd223f0c991dcbc13d46844025aa41101a375a2a41e72acae67cb0f17
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
+Cache hit
+One metre cube and cache passed
++ work/venv/bin/python tests/kickoff.py
+840439466af0f446c1e78fb8c166e33013da9145
+[32;1m
+*******************************************************************
+******        Statistics on Transfer (Write)                 ******[0m
+[32;1m
+*******************************************************************
+******        Transfer Mode = 0  I.E.  As Is       ******[0m
+[32;1m******        Transferring Shape, ShapeType = 2                      ******[0m
+[32;1m** WorkSession : Sending all data[0m
+[32;1m Step File Name : /Users/tduba/dev/frc-simulator/work/synthetic ygxrxmq2/floor.step(350 ents)  Write  Done[0m
+frc-sim prepare-field --step floor.step --out prepared
+Converting 4fd1d3f436dfe53acc3271fc652eb2c16138b2ed32b450a74e79504a62862e1f
+Meshing 1 roots
+{'unmeshed_faces': {}, 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'vertices': 24, 'triangles': 12, 'unit': 'm', 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'deflection_mm': 3, 'angular': 0.6} 1
+{'angular': 0.6, 'backend': 'cadquery-ocp-novtk 7.9.3.1.1', 'bounds': [[0.0, 0.0, 0.0], [6.0, 4.0, 0.10000000149011612]], 'deflection_mm': 3, 'parts': 1, 'triangles': 12, 'unit': 'm', 'unmeshed_faces': {}, 'vertices': 24}
+frc-sim inspect-field --prepared prepared
+frc-sim schema
+frc-sim validate-season --definition /Users/tduba/dev/frc-simulator/seasons/slots.json
+frc-sim import-season --definition /Users/tduba/dev/frc-simulator/seasons/slots.json --tags tags.json --prepared prepared --out exercise
+frc-sim validate-season --package exercise
+{'cad_offset': [0.0, 0.0, -0.10000000149011612], 'cad_rotation': [0.0, 0.0, 0.0], 'coverage': [{'builtin': None, 'impact': 'One reachable shelf. Placement scores seven once.', 'path': '/coverage/0', 'required': True, 'review': False, 'rules': [], 'severity': 'info', 'source': 'Shelf 1', 'status': 'Automatic', 'unmapped': True}], 'draft': True, 'error': None, 'evidence': None, 'field': [6.0, 4.0], 'human_review_required': True, 'id': 'slots', 'inputs': {'cad': {'converter': 'cb75f1fe29d6d38fba08d74e59ed7df4c8aed14ed68c1736d189b0b2c091d762', 'files': ['8e47bdd6f0c6d158169aa58f7f52c2abc62aa3f03d4b75c988f844c4723b1391', '5157dda72276d21a654793812434a54ba56147ecc144fb3cdf06503ee561dea6', 'f2e19ab560119669465bfc592b4b1f51a9dae8e6f5b60c8643de2feedbd32784'], 'source': '4fd1d3f436dfe53acc3271fc652eb2c16138b2ed32b450a74e79504a62862e1f'}, 'definition': '30cee83ac7f43dc87f3a0cf0fc5c1305498cb0d4514df3dee981b519a7a0f832', 'tags': '8a57daf03e37e922228094fb8cadaa758d6e8f057e59db44204fdb134da83602'}, 'manual': 'Synthetic shelf exercise 1', 'playable': True, 'registration': {'count': 0, 'field': [6.0, 4.0], 'hidden': [], 'issues': [], 'landmarks': [], 'max_degrees': None, 'max_mm': None, 'rms_mm': None, 'state': 'missing', 'unmatched_tags': [1], 'variant': 'synthetic'}, 'review_status': 'Legacy · evidence missing', 'revision': 'v1', 'scope': 'Declared coverage only. Check for omitted rules against the manual.', 'units': 'm', 'valid': True, 'validation_version': 2, 'variant': 'synthetic'}
+frc-sim smoke --package exercise --seed 17 --events events.json
+{'completed': True, 'config': 'f0e0e1a60b32c8ea70477750661bde1dd500f3341d32a61eae6fd03e131e7e97', 'conserved': True, 'coverage': [{'impact': 'One reachable shelf. Placement scores seven once.', 'required': True, 'source': 'Shelf 1', 'status': 'Automatic'}], 'entries': [0, 0], 'events': 2, 'ledger': '0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480', 'overruns': 0, 'p50_us': 3, 'p99_us': 6, 'pieces': 1, 'robots': 1, 'rules': [{'counters': {}, 'ranking': 0}, {'counters': {}, 'ranking': 0}], 'score': [7, 0], 'seconds': 0.004262583, 'seed': 17, 'tick': 1000}
+[{'id': 0, 'tick': 59, 'phase': 0, 'kind': 'Pickup', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 0}, {'id': 1, 'tick': 230, 'phase': 0, 'kind': 'Place shelf', 'robot': 0, 'piece': 0, 'side': 0, 'delta': 7}]
+frc-sim install-season --package exercise
+frc-sim smoke --package /Users/tduba/dev/frc-simulator/work/synthetic ygxrxmq2/.fieldlab-frc/slots@v1 --seed 17
+840439466af0f446c1e78fb8c166e33013da9145
+Passed in 7.187743375077844 seconds
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/stack.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/relay.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/sorting.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/slots.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/range.json' --seed 42
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/draft14 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/draft13 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/reef/study1 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ python3 tests/paired.py
++ echo MATRIX_OK
+MATRIX_OK
