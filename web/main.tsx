@@ -59,7 +59,8 @@ function App() {
   const [info, setInfo] = useState<Info>(),
     [frame, setFrame] = useState<Frame>(),
     [error, fail] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [drops, setDrops] = useState(false);
   const [page, go] = useState("Home"),
     [slot, select] = useState(0),
     [camera, setCamera] = useState("orbit"),
@@ -199,7 +200,12 @@ function App() {
     const gone = getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === "drop") dropTarget.current(e.payload.paths);
     });
-    return () => void gone.then((off) => off());
+    // The drop hint shows only once the listener is really attached.
+    gone.then(
+      () => setDrops(true),
+      () => {},
+    );
+    return () => void gone.then((off) => off()).catch(() => {});
   }, []);
   useEffect(() => {
     void call<Info>("info")
@@ -1037,10 +1043,12 @@ function App() {
             <button disabled={locked} onClick={() => ingest(false)}>
               STEP + definition + tags…
             </button>
-            <p>
-              Or drop one .step, one season .json and one WPILib tag .json on
-              the window together, or a season package folder.
-            </p>
+            {drops && (
+              <p>
+                Or drop one .step, one season .json and one WPILib tag .json on
+                the window together, or a season package folder.
+              </p>
+            )}
             <p>{s.manual}</p>
             <p>
               {s.variant} · {info.tags?.tags.length ?? 0} tags

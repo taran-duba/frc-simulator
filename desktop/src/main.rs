@@ -911,6 +911,16 @@ mod tests {
         );
         assert!(classify_drop(&[step, season, f("notes.txt", "")?]).is_err());
         assert!(classify_drop(&[f("bad.json", "{")?]).is_err());
+        // Two definitions and no tag layout, a folder among files, or nothing at all.
+        let (stp, twin) = (f("field.stp", "x")?, f("twin.json", r#"{"id":"b"}"#)?);
+        let season = dir.path().join("season.json");
+        let tags = dir.path().join("tags.json");
+        assert!(classify_drop(&[stp.clone(), season.clone(), twin]).is_err());
+        assert!(classify_drop(&[stp.clone(), season.clone(), dir.path().into()]).is_err());
+        assert!(classify_drop(&[]).is_err());
+        assert_eq!(classify_drop(&[season, stp.clone(), tags])?.0, stp);
+        // A drop that fails classification never reaches validation, conversion or install.
+        assert!(build_package(false, false, Some(vec![stp])).is_err());
         Ok(())
     }
 
