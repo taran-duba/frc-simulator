@@ -566,8 +566,17 @@ fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err("Only web links can be opened".into());
     }
-    // shortcut: macOS `open` only; add the Windows launcher with the Windows build.
-    std::process::Command::new("open")
+    // No shell on any platform, so the URL is never interpolated.
+    let mut command = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command
         .arg(&url)
         .spawn()
         .map(drop)
@@ -798,6 +807,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn open_url_only_accepts_web_links() {
+        for url in [
+            "file:///etc/passwd",
+            "ftp://x",
+            "calc.exe",
+            "javascript:1",
+            "",
+        ] {
+            assert!(open_url(url.into()).is_err(), "{url}");
+        }
+    }
     #[test]
     fn desktop_lifecycle_and_corrupt_apply() {
         let s = new_session(false);
