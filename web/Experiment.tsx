@@ -135,22 +135,22 @@ export function Outcome({ pair, units }: { pair: Pair; units: UnitSystem }) {
         Direct points are this robot’s own positive entry, placement and climb
         points for its alliance. Throughput is those points over the whole
         clock, so both are gross. An entry is credited to the robot that last
-        released the piece, even when it went in after a bounce. Rule awards
-        are points a season rule gave the alliance for something this robot
-        did, and rule penalties are points a rule took from it; neither is in
-        direct points. Conceded by rule is what rules gave the other alliance
-        because of this robot, which is how most fouls are scored. Own-goal
-        entries went into the other alliance’s target. Rule-assigned climbs are
-        climb credits a rule granted this robot for an opponent’s foul; the
-        engine logs them as climbs, so they are also in direct points. Alliance
-        debits are removed pieces, penalties and negative corrections for the
-        whole alliance, whichever robot caused them. Releases are attempts.
-        Blue and red totals include everything. A dash means unavailable.
+        released the piece, even when it went in after a bounce. Rule awards are
+        points a season rule gave the alliance for something this robot did, and
+        rule penalties are points a rule took from it; neither is in direct
+        points. Conceded by rule is what rules gave the other alliance because
+        of this robot, which is how most fouls are scored. Own-goal entries went
+        into the other alliance’s target. Rule-assigned climbs are climb credits
+        a rule granted this robot for an opponent’s foul; the engine logs them
+        as climbs, so they are also in direct points. Alliance debits are
+        removed pieces, penalties and negative corrections for the whole
+        alliance, whichever robot caused them. Releases are attempts. Blue and
+        red totals include everything. A dash means unavailable.
       </p>
       {stray.length > 0 && (
         <p className="review">
-          {stray.length} scoring {stray.length === 1 ? "event" : "events"} linked
-          to {r.id} fit none of the rows above:{" "}
+          {stray.length} scoring {stray.length === 1 ? "event" : "events"}{" "}
+          linked to {r.id} fit none of the rows above:{" "}
           {[...new Set(stray.map((e) => e.kind))].join(", ")}.
         </p>
       )}
@@ -223,7 +223,10 @@ export function Experiment({
     usable = p.available(r),
     now = p.effective(r, units),
     limits = displayBounds(p, r, units),
-    planned = usable.ok && value.trim() !== "" ? plan(p, r, Number(value), units) : null,
+    planned =
+      usable.ok && value.trim() !== ""
+        ? plan(p, r, Number(value), units)
+        : null,
     [ta, tb] = planned?.ok
       ? distinct(p, now.value, planned.effective.value, units)
       : [text(p, now.value, units), ""];
@@ -300,7 +303,9 @@ export function Experiment({
               // A setting this robot cannot use stays listed, switched off, with the reason.
               return (
                 <option key={x.id} value={x.id} disabled={!can.ok}>
-                  {`${x.label} (${unitLabel(x, units)})` + (can.ok ? "" : ` · ${can.reason}`)}
+                  {x.label +
+                    (unitLabel(x, units) ? ` (${unitLabel(x, units)})` : "") +
+                    (can.ok ? "" : ` · ${can.reason}`)}
                 </option>
               );
             })}
@@ -323,58 +328,67 @@ export function Experiment({
             onChange={(e) => change(e.target.value)}
           />
         </label>
-        {usable.ok && (
-          <>
-            {now.notes.map((n) => (
-              <p key={n}>
-                <small>A: {n}.</small>
-              </p>
-            ))}
-            <p id="variant-limits">
-              <small>
-                Allowed: {limits.min} to {limits.max} {limits.unit}
-                {limits.minReason ? `. The minimum is set because ${limits.minReason}` : ""}
-                {limits.maxReason ? `. The maximum is set because ${limits.maxReason}` : ""}.
-              </small>
-            </p>
-          </>
-        )}
-        <p id="variant-effect" role="status" data-testid="variant-effect">
-          {planned?.ok ? (
+        <div className="stacked">
+          {usable.ok && (
             <>
-              B will run {phrase(p, planned.effective, units, tb)}.
-              {planned.effective.notes
-                .filter((n) => !now.notes.includes(n))
-                .map((n) => (
-                  <small key={n}> B: {n}.</small>
-                ))}
+              {now.notes.map((n) => (
+                <p key={n}>
+                  <small>A: {n}.</small>
+                </p>
+              ))}
+              <p id="variant-limits">
+                <small>
+                  Allowed: {limits.min} to {limits.max} {limits.unit}
+                  {limits.minReason
+                    ? `. The minimum is set because ${limits.minReason}`
+                    : ""}
+                  {limits.maxReason
+                    ? `. The maximum is set because ${limits.maxReason}`
+                    : ""}
+                  .
+                </small>
+              </p>
             </>
-          ) : (
-            blocked
           )}
-        </p>
-        <button
-          className="primary"
-          disabled={!planned?.ok}
-          aria-describedby="variant-effect"
-          onClick={() => {
-            if (
-              planned?.ok &&
-              (!saved ||
-                confirm("Replace the saved comparison? Export first to keep it."))
-            )
-              void execute("run", {
-                epoch: info.epoch,
-                slot,
-                parameter: p.id,
-                // Every engine field this parameter owns that changes, already quantized.
-                changes: planned.changes,
-                replace: !!saved,
-              });
-          }}
-        >
-          Run and save both
-        </button>
+          <p id="variant-effect" role="status" data-testid="variant-effect">
+            {planned?.ok ? (
+              <>
+                B will run {phrase(p, planned.effective, units, tb)}.
+                {planned.effective.notes
+                  .filter((n) => !now.notes.includes(n))
+                  .map((n) => (
+                    <small key={n}> B: {n}.</small>
+                  ))}
+              </>
+            ) : (
+              blocked
+            )}
+          </p>
+          <button
+            className="primary"
+            disabled={!planned?.ok}
+            aria-describedby="variant-effect"
+            onClick={() => {
+              if (
+                planned?.ok &&
+                (!saved ||
+                  confirm(
+                    "Replace the saved comparison? Export first to keep it.",
+                  ))
+              )
+                void execute("run", {
+                  epoch: info.epoch,
+                  slot,
+                  parameter: p.id,
+                  // Every engine field this parameter owns that changes, already quantized.
+                  changes: planned.changes,
+                  replace: !!saved,
+                });
+            }}
+          >
+            Run and save both
+          </button>
+        </div>
       </fieldset>
       {busy && <p role="status">Working on comparison…</p>}
       {message && <p role="alert">{message}</p>}
