@@ -49,6 +49,7 @@ jobs:
           '{"version":7}' | Set-Content bad.json
           & $cli validate-season --definition bad.json
           if ($LASTEXITCODE -eq 0) { throw "bad season accepted" }
+          exit 0 # the rejection above is expected; do not let its exit code fail the step
       - name: Converter on a generated STEP cube
         run: |
           New-Item -ItemType Directory -Force work | Out-Null
