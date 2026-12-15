@@ -48,8 +48,10 @@ fn source_match_and_boundaries() {
         }
         if i == 1 {
             auto = a.snapshot().entries;
-            assert_eq!(auto, [20, 20]);
-            first = [true, false]
+            // Re-pinned after speed-dialed bot aim (Dec 14); was [20, 20] with full-speed lobs.
+            assert_eq!(auto, [31, 30]);
+            // Blue leads Auto 31-30, so red's hub is active first.
+            first = [false, true]
         }
     }
     let end = a.snapshot();
@@ -305,8 +307,8 @@ fn assessed_match_recycles_and_ranks() {
     assert_eq!(crossings.len(), snap.processing);
     assert_eq!(throws, 48);
     assert!(returns > 0 && climbs > 0);
-    assert_eq!(snap.rules[0].ranking, 3);
-    assert_eq!(snap.rules[1].ranking, 0);
+    // Re-pinned after speed-dialed bot aim (Dec 14): red now wins this seed; was [3, 0].
+    assert_eq!([snap.rules[0].ranking, snap.rules[1].ranking], [0, 3]);
 }
 
 #[test]
@@ -556,7 +558,8 @@ fn current_match_checks_scoring_against_the_phase_ledger() {
     // Independent section 6.4 and 6.5 boundaries. An event on the final
     // tick of a phase belongs to the phase that just finished.
     let (s, _) = open(Path::new("work/draft12")).unwrap();
-    let mut game = Game::new(s, 42, None).unwrap();
+    // Seed 42 now ties Auto 39-39; the shift order needs a decided Auto.
+    let mut game = Game::new(s, 43, None).unwrap();
     let mut entries = [0_u32; 2];
     let mut points = [0; 2];
     let mut tower = [0; 2];

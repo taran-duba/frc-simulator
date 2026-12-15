@@ -561,7 +561,9 @@ export function Perspective(props: Props) {
         g,
       );
       // Pick-and-place robots get a visible elevator: fixed outer stage, extending inner stage, carriage.
-      const arm = r.arm && (r.equipment?.place ?? true) ? r.arm : null;
+      // Climb-only seasons (REBUILT) give robots an arm for climbing; no lift to draw there.
+      const placing = (s.stations ?? []).some((t) => t.kind !== "Climb");
+      const arm = placing && r.arm && (r.equipment?.place ?? true) ? r.arm : null;
       let lift;
       if (arm) {
         const x = a * 0.3,

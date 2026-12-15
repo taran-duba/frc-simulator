@@ -706,6 +706,13 @@
         "place": {
           "type": "boolean"
         },
+        "shoot_on_move": {
+          "description": "Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "shooter": {
           "type": "boolean"
         },
@@ -1018,6 +1025,15 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "pickup_batch": {
+          "description": "Pieces an intake can take in at once per pickup interval (wide rollers). Absent means one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "pickup_ticks": {
           "format": "uint32",

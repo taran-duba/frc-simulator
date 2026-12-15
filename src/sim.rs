@@ -120,6 +120,10 @@ struct Driver {
     pickup: u32,
     fire: u32,
     aim_angle: Option<f32>,
+    /// Exit speed for this tick's aimed shot; None uses the profile's full launch speed.
+    aim_speed: Option<f32>,
+    /// World yaw a turret fires along this tick; None fires along the chassis.
+    aim_yaw: Option<f32>,
     waypoint: usize,
     arrived: Option<u32>,
     mode: String,
@@ -239,6 +243,8 @@ impl Game {
                 pickup: 0,
                 fire: 0,
                 aim_angle: None,
+                aim_speed: None,
+                aim_yaw: None,
                 waypoint: 0,
                 arrived: None,
                 mode: "Ready".into(),
@@ -777,11 +783,18 @@ impl Game {
         let align = (self.human == Some(i))
             .then(|| self.align(i, input))
             .flatten();
+        let landing = self.shuttle(i);
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
+        d.aim_speed = None;
+        d.aim_yaw = None;
+        let turret = r
+            .equipment
+            .as_ref()
+            .is_some_and(|e| e.shoot_on_move == Some(true));
         let previous_piece = d.memory.piece.take();
         let held = d.inventory.front().map(|&id| self.balls[id].kind);
         let compatible = |name: &Option<String>| {
@@ -819,6 +832,43 @@ impl Game {
             && !d.inventory.is_empty()
         {
             let b = &self.world.bodies[d.body];
+            let goal = self
+                .season
+                .targets
+                .iter()
+                .filter(|t| t.side == r.side && compatible(&t.piece_type))
+                .min_by(|a, c| {
+                    (flat(a.center) - b.translation())
+                        .norm_squared()
+                        .total_cmp(&(flat(c.center) - b.translation()).norm_squared())
+                });
+            // Turrets aim on their own and lead; shuttles lob back to the alliance zone.
+            if let Some((aim, lob)) = landing
+                .map(|v| (v, true))
+                .or_else(|| (turret).then(|| goal.map(|t| (Vector::from(t.center), false)))?)
+            {
+                let mut cmd = input;
+                cmd.fire = false;
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let drift = if turret { *b.linvel() } else { Vector::zeros() };
+                d.mode = "Out of range".into();
+                if let Some((yaw, elevation, speed)) =
+                    ballistic(origin, aim, drift, p.launch, p.elevation, lob)
+                {
+                    d.aim_angle = Some(elevation);
+                    d.aim_speed = Some(speed);
+                    if turret {
+                        d.aim_yaw = Some(yaw);
+                        cmd.fire = true;
+                    } else {
+                        let error = angle(yaw - b.rotation().euler_angles().2);
+                        cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                        cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
+                    }
+                    d.mode = if lob { "Shuttle" } else { "Turret" }.into();
+                }
+                return cmd;
+            }
             if let Some(target) = self
                 .season
                 .targets
@@ -838,12 +888,13 @@ impl Game {
                 cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
                 cmd.fire = false;
                 let dist = delta.xy().norm();
-                let speed2 = p.launch.powi(2);
-                let disc = speed2.powi(2) - 9.81 * (9.81 * dist.powi(2) + 2. * delta.z * speed2);
                 d.mode = "Out of range".into();
-                if disc >= 0. && dist > 0.01 {
-                    // High ballistic arc at the configured speed. Rapier resolves the actual shot.
-                    d.aim_angle = Some((speed2 + disc.sqrt()).atan2(9.81 * dist));
+                if let (Some((elevation, speed)), true) =
+                    (arc(dist, delta.z, p.launch, p.elevation), dist > 0.01)
+                {
+                    // Rapier resolves the actual shot.
+                    d.aim_angle = Some(elevation);
+                    d.aim_speed = Some(speed);
                     cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
                     d.mode = if cmd.fire { "Aligned" } else { "Turning" }.into();
                 }
@@ -1048,6 +1099,27 @@ impl Game {
             let nav = d.grid.steer(self.tick, pos, goal - pos);
             return steer(nav, nav.y.atan2(nav.x), p.speed);
         }
+        if let (Some(land), true) = (landing, r.bot.is_some() && !d.inventory.is_empty()) {
+            d.mode = "Shuttle".into();
+            let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+            let drift = if turret { *b.linvel() } else { Vector::zeros() };
+            if let Some((aim, elevation, speed)) =
+                ballistic(origin, land, drift, p.launch, p.elevation, true)
+            {
+                d.aim_angle = Some(elevation);
+                d.aim_speed = Some(speed);
+                if turret {
+                    d.aim_yaw = Some(aim);
+                    return Input {
+                        fire: true,
+                        ..Default::default()
+                    };
+                }
+                let mut cmd = steer(Vector::zeros(), aim, p.speed);
+                cmd.fire = angle(aim - yaw).abs() < 0.05 && b.angvel().z.abs() < 0.35;
+                return cmd;
+            }
+        }
         let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
         if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
             d.mode = if enabled || r.bot.is_none() {
@@ -1073,8 +1145,10 @@ impl Game {
             let delta = flat(t.center) - pos;
             let vz = p.launch * p.elevation.sin();
             let disc = vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
-            let range =
+            let reach =
                 p.outlet[0] + p.launch * p.elevation.cos() * (vz + disc.max(0.).sqrt()) / 9.81;
+            // Stand off where a speed-dialed shot is accurate, not at full-speed reach.
+            let range = reach.min(p.outlet[0] + 2.6);
             let distance = delta.norm();
             let heading = delta.y.atan2(delta.x);
             let travel = if let Some(headings) = &t.approach {
@@ -1100,12 +1174,41 @@ impl Game {
                 },
                 p.speed,
             );
+            if turret && !human {
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                if let Some((aim, elevation, speed)) = ballistic(
+                    origin,
+                    Vector::from(t.center),
+                    *b.linvel(),
+                    p.launch,
+                    p.elevation,
+                    false,
+                ) {
+                    d.aim_angle = Some(elevation);
+                    d.aim_speed = Some(speed);
+                    d.aim_yaw = Some(aim);
+                    cmd.fire = enabled;
+                    return cmd;
+                }
+            }
             cmd.fire = travel.norm() < t.radius * 0.55
                 && disc >= 0.
                 && (distance - range).abs() < t.radius * 0.45
                 && angle(heading - yaw).abs() < 0.05
                 && b.linvel().norm() < 0.28
                 && self.active()[side];
+            if cmd.fire {
+                let dz = t.center[2] - b.translation().z - p.outlet[2];
+                if let Some((elevation, speed)) = arc(
+                    (distance - p.outlet[0]).max(0.01),
+                    dz,
+                    p.launch,
+                    p.elevation,
+                ) {
+                    self.drivers[i].aim_angle = Some(elevation);
+                    self.drivers[i].aim_speed = Some(speed);
+                }
+            }
             if human {
                 if cmd.fire {
                     self.drivers[i].mode = "Ready to fire".into();
@@ -1157,6 +1260,27 @@ impl Game {
         cmd.intake = true;
         cmd
     }
+    /// Where a robot past its own goal lobs pieces: the middle of the zone between its wall
+    /// and that goal. Only for goals set back in the alliance's own half (REBUILT hubs), so
+    /// midfield goals such as REEFSCAPE nets and the synthetic baskets never shuttle.
+    fn shuttle(&self, i: usize) -> Option<Vector<f32>> {
+        let r = &self.season.robots[i];
+        if !r.can(Action::Fire) {
+            return None;
+        }
+        let [l, w] = self.season.field;
+        let (wall, dir) = if r.side == 0 { (0., 1.) } else { (l, -1.) };
+        let goal = self
+            .season
+            .targets
+            .iter()
+            .filter(|t| t.side == r.side)
+            .map(|t| (t.center[0] - wall) * dir)
+            .reduce(f32::max)?;
+        let pos = self.world.bodies[self.drivers[i].body].translation();
+        (goal < l / 2. - 1. && (pos.x - wall) * dir > goal + 1.)
+            .then(|| vector![wall + dir * goal / 2., pos.y.clamp(1., w - 1.), 0.])
+    }
     fn actuate(&mut self, i: usize, cmd: Input) {
         let ready = self.transfer_remaining(&self.drivers[i]) == 0;
         let d = &mut self.drivers[i];
@@ -1179,7 +1303,11 @@ impl Game {
             let lanes = p.lanes.unwrap_or(1).min(d.inventory.len() as u32);
             let from = *b.position();
             let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
+            let aim = d.aim_yaw.map_or(turn, |yaw| {
+                rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), yaw)
+            });
             let base = d.aim_angle.unwrap_or(p.elevation);
+            let launch = d.aim_speed.unwrap_or(p.launch);
             let mut released = Vec::new();
             for lane in 0..lanes {
                 let id = d.inventory.pop_front().unwrap();
@@ -1197,8 +1325,8 @@ impl Game {
                     let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
-                let velocity = drift
-                    + turn * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
+                let velocity =
+                    drift + aim * vector![launch * elevation.cos(), 0., launch * elevation.sin()];
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
@@ -1224,6 +1352,9 @@ impl Game {
             && self.tick >= d.pickup
             && d.inventory.len() < p.capacity
         {
+            let batch = p.pickup_batch.unwrap_or(1) as usize;
+            let (at, turn) = (*b.translation(), *b.rotation());
+            let mut picked = Vec::new();
             for (id, ball) in self.balls.iter_mut().enumerate() {
                 let Life::Free(handle) = ball.life else {
                     continue;
@@ -1233,8 +1364,7 @@ impl Game {
                 }
                 let piece = self.season.piece_at(ball.kind);
                 let rad = piece.extent();
-                let v = b.rotation().inverse()
-                    * (self.world.bodies[handle].translation() - b.translation());
+                let v = turn.inverse() * (self.world.bodies[handle].translation() - at);
                 let [l, w, _] = p.size;
                 let (x, y, width) = match r.intake_edge() {
                     Edge::Front => (v.x - l / 2., v.y, w),
@@ -1271,10 +1401,15 @@ impl Game {
                     );
                     d.inventory.push_back(id);
                     d.pickup = self.tick + p.pickup_ticks;
-                    self.log("Pickup".into(), Some(i), Some(id), side, 0);
-                    self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
-                    break;
+                    picked.push(id);
+                    if picked.len() >= batch || d.inventory.len() >= p.capacity {
+                        break;
+                    }
                 }
+            }
+            for id in picked {
+                self.log("Pickup".into(), Some(i), Some(id), side, 0);
+                self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
             }
         }
     }
@@ -1532,4 +1667,68 @@ impl Game {
             self.boundary(Trigger::PhaseStart);
         }
     }
+}
+
+/// Elevation and exit speed reaching `dist` across and `dz` up with at most `max_speed`.
+/// Like a real hooded shooter, it keeps the hood angle and dials speed down, which scatters far
+/// less than a full-speed lob, as long as the ball still drops in at 15° or steeper. Otherwise
+/// the full-speed arc, flatter one first under the same condition. None when out of reach.
+fn arc(dist: f32, dz: f32, max_speed: f32, hood: f32) -> Option<(f32, f32)> {
+    let steep = |elevation: f32, speed: f32| {
+        let (vx, vz) = (speed * elevation.cos(), speed * elevation.sin());
+        9.81 * dist / vx - vz >= 0.268 * vx
+    };
+    // Close in, tilt steeper from the hood angle until the ball comes down into the goal.
+    for k in 0..=16 {
+        let elevation = hood + (1.45 - hood).max(0.) * k as f32 / 16.;
+        let rise = dist * elevation.tan() - dz;
+        if rise <= 0. {
+            continue;
+        }
+        let speed = (9.81 * dist * dist / (2. * elevation.cos().powi(2) * rise)).sqrt();
+        if speed <= max_speed && steep(elevation, speed) {
+            return Some((elevation, speed));
+        }
+    }
+    let s2 = max_speed * max_speed;
+    let disc = s2 * s2 - 9.81 * (9.81 * dist * dist + 2. * dz * s2);
+    if disc < 0. {
+        return None;
+    }
+    let low = (s2 - disc.sqrt()).atan2(9.81 * dist);
+    Some(if steep(low, max_speed) {
+        (low, max_speed)
+    } else {
+        ((s2 + disc.sqrt()).atan2(9.81 * dist), max_speed)
+    })
+}
+/// World yaw, elevation and exit speed that carry a launch from `origin` to `aim`, leading for
+/// the shooter's horizontal `drift`. Out of reach returns None, or with `lob` the full-speed
+/// 45° maximum-range shot so a shuttle still travels as far as it can.
+fn ballistic(
+    origin: Vector<f32>,
+    aim: Vector<f32>,
+    drift: Vector<f32>,
+    max_speed: f32,
+    hood: f32,
+    lob: bool,
+) -> Option<(f32, f32, f32)> {
+    let drift = vector![drift.x, drift.y, 0.];
+    // Solve for flight time; flight time swings with distance, so damp each step to converge.
+    let mut flight = 0.;
+    let mut out = None;
+    for _ in 0..24 {
+        let lead = aim - origin - drift * flight;
+        let dist = lead.xy().norm().max(0.01);
+        let (elevation, speed) = if let Some(shot) = arc(dist, lead.z, max_speed, hood) {
+            shot
+        } else if lob {
+            (std::f32::consts::FRAC_PI_4, max_speed)
+        } else {
+            return None;
+        };
+        out = Some((lead.y.atan2(lead.x), elevation, speed));
+        flight = 0.5 * (flight + dist / (speed * elevation.cos()).max(0.1));
+    }
+    out
 }

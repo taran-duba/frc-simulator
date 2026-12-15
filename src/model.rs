@@ -166,7 +166,10 @@ record!(Profile {
     com: Option<V>,
     /// Balls released side by side per shot (wide drum shooters). Absent means one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    lanes: Option<u32>
+    lanes: Option<u32>,
+    /// Pieces an intake can take in at once per pickup interval (wide rollers). Absent means one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pickup_batch: Option<u32>
 });
 record!(Waypoint {
     x: f32,
@@ -202,7 +205,9 @@ record!(Equipment {
     intake_edge:Edge,
     intake_width:Option<f32>,
     transfer_ticks:u32,
-    elevation_spread:f32
+    elevation_spread:f32,
+    /// Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.
+    #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>
 });
 record!(Robot {
     equipment:Option<Equipment>,
@@ -792,6 +797,7 @@ impl Season {
                     && (0.1..=3.).contains(&q.grip)
                     && (1..=200).contains(&q.capacity)
                     && q.lanes.is_none_or(|n| (1..=8).contains(&n))
+                    && q.pickup_batch.is_none_or(|n| (1..=8).contains(&n))
                     && a.preload <= q.capacity
                     && (0.0..=1.).contains(&q.intake)
                     && (1..=6000).contains(&q.pickup_ticks)
