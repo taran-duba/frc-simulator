@@ -1,42 +1,9 @@
-   Compiling objc2-exception-helper v0.1.1
-   Compiling objc2 v0.6.5
-   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
     Checking frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
-   Compiling objc2-foundation v0.3.2
-   Compiling wry v0.58.2
-    Checking block2 v0.6.2
-    Checking objc2-core-foundation v0.3.2
-    Checking dispatch2 v0.3.1
-    Checking objc2-quartz-core v0.3.2
-    Checking objc2-app-kit v0.3.2
-    Checking objc2-web-kit v0.3.2
-    Checking tao v0.38.0
-    Checking window-vibrancy v0.8.1
-    Checking muda v0.22.2
-    Checking rfd v0.15.4
-    Checking tauri-runtime v2.13.1
-    Checking tauri-runtime-wry v2.14.0
-    Checking tauri v2.13.1
-    Finished `release` profile [optimized] target(s) in 8.41s
-   Compiling objc2-exception-helper v0.1.1
    Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
-   Compiling objc2 v0.6.5
-   Compiling block2 v0.6.2
-   Compiling objc2-core-foundation v0.3.2
-   Compiling dispatch2 v0.3.1
-   Compiling objc2-foundation v0.3.2
-   Compiling objc2-quartz-core v0.3.2
-   Compiling objc2-app-kit v0.3.2
-   Compiling objc2-web-kit v0.3.2
-   Compiling tao v0.38.0
-   Compiling window-vibrancy v0.8.1
-   Compiling muda v0.22.2
-   Compiling rfd v0.15.4
-   Compiling tauri-runtime v2.13.1
-   Compiling wry v0.58.2
-   Compiling tauri-runtime-wry v2.14.0
-   Compiling tauri v2.13.1
-    Finished `release` profile [optimized] target(s) in 14.48s
+    Finished `release` profile [optimized] target(s) in 2.18s
+   Compiling frc-sim v0.1.0 (/Users/tduba/dev/frc-simulator)
+   Compiling desktop v0.1.0 (/Users/tduba/dev/frc-simulator/desktop)
+    Finished `release` profile [optimized] target(s) in 11.30s
      Running unittests src/main.rs (target/release/deps/desktop-9779527079ddbcd2)
 
 running 6 tests
@@ -44,34 +11,34 @@ test review_requires_live_epoch_confirmation_and_alignment ... ok
 
 running 1 test
 test tests::desktop_lifecycle_and_corrupt_apply ... ok
-test experiment::controlled_replay ... ok
 test portable::tests::synthetic_bundle_roundtrip_and_corruption ... ok
+test experiment::controlled_replay ... ok
 test tests::imported_project_restart ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 4.24s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 4.57s
 
 
 running 1 test
 test tests::imported_project_restart ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.21s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.37s
 
 
 running 1 test
 test tests::imported_project_restart ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.98s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.16s
 
 
 running 1 test
 test tests::imported_project_restart ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.20s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.23s
 
 test tests::imported_project_restart ... ok
 test experiment::imported_pair_changes_only_speed ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.36s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.34s
 
      Running unittests src/lib.rs (target/release/deps/frc_sim-53d5b65c3eb1d778)
 
@@ -89,92 +56,93 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/engine.rs (target/release/deps/engine-81143346ec9b362a)
 
-running 52 tests
-test assessment_holds_latch_across_coast_and_checks_clearance ... ok
+running 53 tests
 test count_precedes_shift_and_corrections_are_separate ... ok
+test assessment_holds_latch_across_coast_and_checks_clearance ... ok
 test configured_acceleration_caps_drive_across_masses ... ok
-test deferred_sensor_and_grace_are_tick_exact ... ok
 test descending_only ... ok
 test draft_diagnostics_identify_conflicting_objects_and_rule_context ... ok
-test drum_lanes_stream_side_by_side_at_the_volley_rate ... ok
-test climb_requires_physical_lift_and_reach ... ok
-test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
 test direct_support_and_pooled_settlement_preserve_identity ... ok
+test deferred_sensor_and_grace_are_tick_exact ... ok
+test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
 test drive_limits ... ok
+test drum_lanes_stream_side_by_side_at_the_volley_rate ... ok
 test auto_meets_wall_then_hands_off ... ok
-test full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity ... ok
+test climb_requires_physical_lift_and_reach ... ok
 test forward_input_uses_selected_frame ... ok
-test malformed_data ... ok
-test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
-test mixed_spawn_and_reference_validation ... ok
 test actual_ramp_and_clearance ... ok
-test invalid_transitions_and_excess_pending_work_fail_closed ... ok
 test entries_have_distinct_activation_eligibility_and_attribution ... ok
+test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
+test malformed_data ... ok
+test full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity ... ok
+test mixed_spawn_and_reference_validation ... ok
+test invalid_transitions_and_excess_pending_work_fail_closed ... ok
+test bounded_data_rules_and_audit ... ok
 test oversized_project_and_linked_inputs_are_rejected ... ok
 test holding_place_auto_aligns_from_out_of_reach ... ok
-test bounded_data_rules_and_audit ... ok
-test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
-test relay_transitions_freeze_credit_and_expire_in_order_across_phases ... ok
 test placement_uses_time_and_single_slot ... ok
+test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
+test high_center_of_mass_can_tip_over_a_low_obstacle ... ok
 test opponent_interaction_requires_matching_structure ... ok
-test removed_piece_contact_with_second_robot ... ok
+test route_diagnostics_name_the_waypoint_and_cause ... ok
+test blocked_bot_backs_out_and_acquires_another_piece ... ok
 test rules_require_matching_trigger_context ... ok
+test removed_piece_contact_with_second_robot ... ok
+test protected_climb_is_assessed_once_instead_of_stacking ... ok
 test seats_that_share_tube_wall_are_rejected_and_touching_stacks_pass ... ok
 test route_rotates_before_firing_and_rejects_unknown_actions ... ok
-test protected_climb_is_assessed_once_instead_of_stacking ... ok
-test high_center_of_mass_can_tip_over_a_low_obstacle ... ok
-test simultaneous_entries_precede_phase_change_in_piece_order ... ok
-test tie_and_inactive_return ... ok
+test relay_transitions_freeze_credit_and_expire_in_order_across_phases ... ok
 test side_pickup_transfer_and_seeded_shot ... ok
-test blocked_bot_backs_out_and_acquires_another_piece ... ok
+test simultaneous_entries_precede_phase_change_in_piece_order ... ok
 test timed_source_respects_phase_and_stock ... ok
-test validation_distinguishes_limitations_and_blockers ... ok
+test tie_and_inactive_return ... ok
 test rest_assessment_freezes_only_station_credit_and_respects_deadline ... ok
-test traction_limits_acceleration_and_speed_is_bounded ... ok
-test mixed_piece_selection_bonus_and_return ... ok
-test policy_validation_and_synthetic_cycle ... ok
 test bot_cycle_is_repeatable ... ok
-test turret_scores_while_driving_without_stopping ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
 test wide_intake_takes_a_batch_in_one_pickup ... ok
-test tags_and_storage ... ok
-test sandbox_obstruction_and_time ... ok
-test shuttle_requires_an_explicit_policy_at_any_field_position ... ok
+test policy_validation_and_synthetic_cycle ... ok
+test traction_limits_acceleration_and_speed_is_bounded ... ok
+test turret_scores_while_driving_without_stopping ... ok
 test wrong_type_does_not_trigger_slot_or_entry ... ok
-test zone_trigger_rearms_only_after_leaving ... ok
+test sandbox_obstruction_and_time ... ok
+test mixed_piece_selection_bonus_and_return ... ok
+test shuttle_requires_an_explicit_policy_at_any_field_position ... ok
 test zone_penalty_checks_oriented_robot_at_release ... ok
+test zone_trigger_rearms_only_after_leaving ... ok
+test tags_and_storage ... ok
 
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
      Running tests/reefscape.rs (target/release/deps/reefscape-6b93287cfc0f2706)
 
 running 10 tests
-test rejects_invalid_slot_and_return_contracts ... ok
 test net_requires_downward_crossing_inside_both_edges ... ok
-test paused_removal_debits_lowest_pooled_credit_and_restores_in_reverse_order ... ok
-test fifth_level_is_selectable_without_invalidating_the_season ... ok
+test rejects_invalid_slot_and_return_contracts ... ok
 test removal_requires_clear_release_space ... ok
+test paused_removal_debits_lowest_pooled_credit_and_restores_in_reverse_order ... ok
 test opposing_return_preserves_identity_and_does_not_consume_level_selection ... ok
+test fifth_level_is_selectable_without_invalidating_the_season ... ok
 test driver_can_choose_each_level_and_must_face_the_peg ... ok
 test raised_piece_obstructs_only_the_intersected_level_and_can_be_collected ... ok
 test full_game_matches_table_and_preserves_slot_occupancy ... ok
 test removing_auto_branch_keeps_auto_bonus_counters_and_slot_value ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.64s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.96s
 
      Running tests/reference.rs (target/release/deps/reference-64ce0ec87fc09464)
 
 running 19 tests
 test cancelled_conversion_does_not_publish_an_incomplete_cache ... ok
 test auto_full_crossing_and_contact_major_for_each_alliance ... ok
+test contact_at_a_physical_structure_is_phase_specific ... ok
 test district_finish_rules_use_separate_entry_and_structure_thresholds ... ok
 test auto_climb_points_do_not_choose_the_first_active_side ... ok
-test contact_at_a_physical_structure_is_phase_specific ... ok
 test all_three_physical_lifts_score_once_at_rest_before_final_cutoff ... ok
 test aim_on_shoot_is_per_robot_and_waits_for_alignment ... ok
-test inactive_target_recycles_without_credit_on_either_side ... ok
 test full_chassis_must_clear_far_edge_of_center_tape ... ok
-test shared_piece_can_transmit_tower_contact_without_a_chassis_collision ... ok
+test inactive_target_recycles_without_credit_on_either_side ... ok
 test protected_off_ground_robot_receives_one_top_level_credit ... ok
+test shared_piece_can_transmit_tower_contact_without_a_chassis_collision ... ok
 test reference_leader_cases ... ok
 test drive_now_assist_requires_fire_and_scores ... ok
 test outposts_are_finite_and_independent ... ok
@@ -184,7 +152,7 @@ test assessed_match_recycles_and_ranks ... ok
 test active_windows_and_outpost_inventory ... ok
 test source_match_and_boundaries ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.60s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.44s
 
    Doc-tests frc_sim
 

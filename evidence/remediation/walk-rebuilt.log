@@ -23,16 +23,17 @@ SESSION rebuilt-fuel-study@draft13 epoch=16 tick=0
 WALK route file restored
 SESSION rebuilt-fuel-study@draft13 epoch=17 tick=0
 WALK edited mass and saved route [{"action":"Fire","heading":0,"speed":2,"wait":0,"x":2.9800000190734863,"y":1.9479999542236328}]
-WALK match tick 18 speed 2×
-WALK match tick 2096 speed 2×
-WALK match tick 4110 speed 2×
-WALK match tick 6104 speed 2×
-WALK match tick 8100 speed 2×
-WALK match tick 10103 speed 2×
-WALK match tick 12107 speed 2×
-WALK match tick 14037 speed 2×
-WALK match tick 16059 speed 2×
+WALK match tick 19 speed 2×
+WALK match tick 2012 speed 2×
+WALK match tick 4002 speed 2×
+WALK match tick 6008 speed 2×
+WALK match tick 8008 speed 2×
+WALK match tick 10013 speed 2×
+WALK match tick 12002 speed 2×
+WALK match tick 14001 speed 2×
+WALK match tick 16013 speed 2×
 WALK results written
+SESSION range@v1 epoch=18 tick=0
 SESSION rebuilt-fuel-study@draft13 epoch=19 tick=0
 WALK project reloaded
 WALK named project created and removed

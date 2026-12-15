@@ -56,6 +56,21 @@ Run `check-registration --definition work/season.json --prepared work/prepared -
 
 Registration contains variant, step_sha256 (cache.json source), geometry_sha256 (files[0]), layout_sha256 (exact input bytes) and landmarks. Each landmark contains part (zero-based inspect-field ID), name (exact part label), tag (layout ID) and either normal (CAD direction) or back (index of the back sheet, center toward front). Optional point in CAD meters defaults to the part bounding box center. Verify the front face convention against the drawings. Do not select faces by proximity alone. The transform rotates by intrinsic XYZ radians then translates in meters. Tag +X is the expected normal. Use all available IDs and inspect unmatched tags. At least three distinct correspondences must span the field. The local review limits are 20 mm and 2 degrees. They are not official tolerances. Check hidden label counts and recovered_faces in inspect-field. Missing evidence cannot qualify as aligned. Failed evidence blocks import. Keep old packages intact and generate a fresh revision and prepared directory if source files or converter settings change.
 
+## Easy to miss
+
+Reported by independent authors working only from this kit.
+
+- One ID namespace covers blocks, targets, stations, sources, robots, phases and piece types. A cage block and its climb station need different IDs (`E_ID duplicate or invalid NAME`).
+- `Auto` control and counted entries are only accepted before the first phase that stops counting entries, in practice the opening phase. Routes therefore script the opening phase only. Teleop, endgame and climb behaviour comes from bots or a human, so derive those expectations from full-match ledgers or check them by hand in the app.
+- A route holds at most 256 waypoints. Each needs a position at least the chassis radius inside the perimeter, heading within ±7 rad, speed above 0 and at most the profile speed, wait at most 6000 ticks and an action the robot's equipment allows. `E_ROUTE /robots/I/route/J` names the waypoint and the cause.
+- `tube.bore` is the radius of the hole, below the outer `radius`.
+- Block `pitch` turns about +Y by the right-hand rule, so positive pitch lowers the +X end. Yaw is applied after it.
+- Arm values: `reach` is the largest horizontal distance in meters from chassis center to station center, `height` the largest vertical difference between them, `lift` the highest climb `station.lift` the arm can pull and `ticks` the cycle time. A station's `tolerance` is the allowed heading error in radians. Climb `station.lift` (0.05–3 m) is how far the chassis rises; Place stations use 0.
+- Ledger kinds: a placement logs `Place ID` and no Release. Contact rules log the rule with ` vs ROBOT` appended. Counters that are still zero are absent from smoke output, and an `event:` expectation may be 0.
+- Bots steer around colliders only. A zone or station footprint with no block is not avoided, so a penalty rule on such a zone will fire on bot traffic. Either give the structure a collider that leaves real lanes open or report the rule as bot-sensitive.
+- `field-converter` takes no options or help flag. Run it through `frc-sim prepare-field`.
+- Smoke reports events, counters and scores, not poses. Check staging stability and clearances in the desktop 3D view.
+
 ## Rule context and expected cases
 
 Objective matches a target on Entry and a matching station kind on Placement or Climb. PieceType requires Pickup, Release, Entry, Placement or Dislodged. Objective and Group also accept Dislodged. Phase boundaries and Finish have no robot. Opponent predicates require a contact or interaction. OpponentAttached requires a completed latch. Entry is physical assessment even for zero points. Active means currently active. Credited is only valid on Entry and includes eligible grace periods. RobotSide, HeldAtLeast and release pose predicates may have no attribution on Entry. Unknown stays unknown under Not and cannot on its own trigger an award. If a piece crosses multiple matching target planes in one tick the first declared matching target wins. Use disjoint volumes wherever possible.

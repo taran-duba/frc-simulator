@@ -631,7 +631,7 @@ impl Season {
                 p.ticks > 0
                     && !(closed && (p.control == Control::Auto || p.count_entries))
                     && !(p.count_entries && p.active != Active::Both),
-                "E_ORDER /phases/{i}"
+                "E_ORDER /phases/{i} needs ticks above 0, no Auto control or counted entries after a phase that stopped counting entries, and active Both wherever entries count"
             );
             if let Some(rest) = &p.assess_at_rest {
                 ensure!(
@@ -908,15 +908,25 @@ impl Season {
                 );
             }
             ensure!(
-                a.route.len() <= 256
-                    && a.route.iter().all(|v| inside([v.x, v.y, 2.], radius)
-                        && v.heading.abs() < 7.
-                        && v.speed > 0.
-                        && v.speed <= q.speed
-                        && v.wait <= 6000
-                        && a.can(v.action)),
-                "E_ROUTE /robots/{i}/route"
+                a.route.len() <= 256,
+                "E_ROUTE /robots/{i}/route has more than 256 waypoints"
             );
+            for (j, v) in a.route.iter().enumerate() {
+                let cause = if !inside([v.x, v.y, 2.], radius) {
+                    "is closer to the perimeter than the chassis radius"
+                } else if v.heading.abs() >= 7. {
+                    "heading is outside ±7 rad"
+                } else if !(v.speed > 0. && v.speed <= q.speed) {
+                    "speed must be above 0 and at most the profile speed"
+                } else if v.wait > 6000 {
+                    "wait exceeds 6000 ticks"
+                } else if !a.can(v.action) {
+                    "action needs equipment this robot lacks"
+                } else {
+                    continue;
+                };
+                anyhow::bail!("E_ROUTE /robots/{i}/route/{j} {cause}");
+            }
         }
         let mut seen: Vec<(V, f32, f32)> = Vec::new();
         for (kind, p) in self.pieces().enumerate() {

@@ -1,0 +1,199 @@
+== stage0 start 2026-12-15T04:28:27Z
+$ shasum -a 256 -c work/frozen
+resources/seasons/range.json: OK
+input/manual.txt: OK
+resources/seasons/slots.json: OK
+resources/kit/AGENT_PROMPT.md: OK
+resources/seasons/relay.json: OK
+resources/seasons/stack.json: OK
+resources/frc-sim: OK
+input/tags.json: OK
+input/field.step: OK
+resources/seasons/sorting.json: OK
+resources/kit/MECHANICS.md: OK
+resources/field-converter: OK
+input/2025GameManual.pdf: OK
+resources/kit/season.schema.json: OK
+exit=0
+== stage1 prepare start 2026-12-15T04:28:44Z
+$ resources/frc-sim prepare-field --step input/field.step --out work/prepared
+exit=0 elapsed=8s end 2026-12-15T04:28:52Z
+dc6aa9ddbeba25c679c58bae746bde14dba2af79a61a65d8c5f575ca6cdfd523  input/2025GameManual.pdf
+91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4  input/field.step
+2dd4dddc82f97e67fd06951365b8dca0b3aaeede6d8a0bbdaff0dca841582501  input/manual.txt
+82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89  input/tags.json
+7fad3b47aa5eb6615ed9f162ce70a719963178d800ed2f150d75291c59668a78  resources/frc-sim
+d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a  resources/field-converter
+== stage2 inspect 2026-12-15T04:29:05Z
+$ resources/frc-sim inspect-field --prepared work/prepared > work/parts.json
+exit=0
+728a93f26685fa2a54b0eb6c92db51d698303c6fa6aff30ca68759226e58f6cf  work/prepared/cache.json
+58bc2a9eadf123edcb89dfbe660d49317f26b3099ce2444f398d4be49e597b35  work/prepared/geometry.json
+325a93ef475384a6bdff441615ab82724553c046d9bc842020ce30161fdb629c  work/prepared/indices.bin
+f09662db99e4676899ad12959a2c95a94b5081128f713c3ad841b593b72456b4  work/prepared/positions.bin
+4ad8338cd4f485e960dd38202966daaa42a815a21a62b1804da6a53282090c5f  work/parts.json
+== stage3 registration 2026-12-15T04:29:28Z
+$ resources/frc-sim check-registration --alignment work/alignment.json --prepared work/prepared --tags input/tags.json > work/logs/registration_alignment.json
+exit=0
+== note 2026-12-15T04:37:13Z listing diagnostic strings embedded in resources/frc-sim (read-only) to learn validation limits not in MECHANICS.md
+== stage4 definition r1 2026-12-15T04:42:29Z
+$ python3 -I work/scripts/gen_season.py r1 work/season_r1.json
+e1fb7124459f6534f8870919c58fa12ced0a828203d66169b02fadd9e54703b6  work/season_r1.json
+$ resources/frc-sim validate-season --definition work/season_r1.json > work/logs/validate_def_r1.json
+exit=1 elapsed=0s
+rejection 1 (r1): E_ID duplicate or invalid blue_cage_0 -> cage block ids renamed in r2
+== stage4 definition r2 2026-12-15T04:42:38Z
+$ python3 -I work/scripts/gen_season.py r2 work/season_r2.json
+{"out": "work/season_r2.json", "blocks": 36, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+9fb6421c3238238f1f6096d9cc27fcb61a55b22941198b512b11a856a77bffb7  work/season_r2.json
+$ resources/frc-sim validate-season --definition work/season_r2.json > work/logs/validate_def_r2.json
+exit=0
+== stage5 registration with definition r2 2026-12-15T04:42:46Z
+$ resources/frc-sim check-registration --definition work/season_r2.json --prepared work/prepared --tags input/tags.json > work/logs/registration_def_r2.json
+exit=0
+== stage6 exploratory smoke on definition r2 seed 42 2026-12-15T04:42:46Z
+$ resources/frc-sim smoke --definition work/season_r2.json --seed 42 --events work/logs/explore_r2_s42.ledger.json > work/logs/explore_r2_s42.json
+exit=0 elapsed=5s
+== note 2026-12-15T04:45:59Z r2 was valid; design correction after exploratory smoke: rigid cage blocks removed (r3). Expected cases written to work/cases before running them.
+== stage4 definition r3 2026-12-15T04:45:59Z
+$ python3 -I work/scripts/gen_season.py r3 work/season_r3.json
+{"out": "work/season_r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+0fea5a4322c9a6979b6eb671586bc7c787c28d2bee47d30d306b914d9836aa97  work/season_r3.json
+$ resources/frc-sim validate-season --definition work/season_r3.json > work/logs/validate_def_r3.json
+exit=0
+== stage7 physical cases on r3 2026-12-15T04:46:06Z
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case1_auto_l4.r3.json case1_auto_l4
+{"out": "work/cases/case1_auto_l4.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case1_auto_l4.r3.json --seed 42 --events work/cases/case1_auto_l4.r3.ledger.json --expect work/cases/case1_auto_l4.expect.json > work/cases/case1_auto_l4.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case2_teleop_l4.r3.json case2_teleop_l4
+{"out": "work/cases/case2_teleop_l4.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case2_teleop_l4.r3.json --seed 42 --events work/cases/case2_teleop_l4.r3.ledger.json --expect work/cases/case2_teleop_l4.expect.json > work/cases/case2_teleop_l4.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case3_algae_block.r3.json case3_algae_block
+{"out": "work/cases/case3_algae_block.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case3_algae_block.r3.json --seed 42 --events work/cases/case3_algae_block.r3.ledger.json --expect work/cases/case3_algae_block.expect.json > work/cases/case3_algae_block.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case4_processor.r3.json case4_processor
+{"out": "work/cases/case4_processor.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case4_processor.r3.json --seed 42 --events work/cases/case4_processor.r3.ledger.json --expect work/cases/case4_processor.expect.json > work/cases/case4_processor.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case5a_barge14.r3.json case5a_barge14
+{"out": "work/cases/case5a_barge14.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case5a_barge14.r3.json --seed 42 --events work/cases/case5a_barge14.r3.ledger.json --expect work/cases/case5a_barge14.expect.json > work/cases/case5a_barge14.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case5b_barge16.r3.json case5b_barge16
+{"out": "work/cases/case5b_barge16.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case5b_barge16.r3.json --seed 42 --events work/cases/case5b_barge16.r3.ledger.json --expect work/cases/case5b_barge16.expect.json > work/cases/case5b_barge16.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case6a_g427_teleop.r3.json case6a_g427_teleop
+{"out": "work/cases/case6a_g427_teleop.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case6a_g427_teleop.r3.json --seed 42 --events work/cases/case6a_g427_teleop.r3.ledger.json --expect work/cases/case6a_g427_teleop.expect.json > work/cases/case6a_g427_teleop.r3.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case6b_g403_auto.r3.json case6b_g403_auto
+{"out": "work/cases/case6b_g403_auto.r3.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case6b_g403_auto.r3.json --seed 42 --events work/cases/case6b_g403_auto.r3.ledger.json --expect work/cases/case6b_g403_auto.expect.json > work/cases/case6b_g403_auto.r3.out.json
+exit=1
+== fixture rejection (not a season attempt): all 8 case fixtures E_ORDER /phases/2 (Auto after Coast). Retrying fixtures as *.r3b with auto_assess removed. 2026-12-15T04:46:22Z
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case1_auto_l4.r3b.json case1_auto_l4
+{"out": "work/cases/case1_auto_l4.r3b.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 144}
+$ resources/frc-sim smoke --definition work/cases/case1_auto_l4.r3b.json --seed 42 --events work/cases/case1_auto_l4.r3b.ledger.json --expect work/cases/case1_auto_l4.expect.json > work/cases/case1_auto_l4.r3b.out.json
+exit=1
+== fixture rejection 2 (not a season attempt): case1 r3b E_ORDER /phases/1. Fixtures redesigned (r3c): AUTO-only scripts, Drive phases shortened; cases 5a/5b/6a not runnable. 2026-12-15T04:47:25Z
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case1_auto_l4.r3c.json case1_auto_l4
+{"out": "work/cases/case1_auto_l4.r3c.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case1_auto_l4.r3c.json --seed 42 --events work/cases/case1_auto_l4.r3c.ledger.json --expect work/cases/case1_auto_l4.expect.json > work/cases/case1_auto_l4.r3c.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case2_teleop_l4.r3c.json case2_teleop_l4
+{"out": "work/cases/case2_teleop_l4.r3c.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case2_teleop_l4.r3c.json --seed 42 --events work/cases/case2_teleop_l4.r3c.ledger.json --expect work/cases/case2_teleop_l4.expect.json > work/cases/case2_teleop_l4.r3c.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case3_algae_block.r3c.json case3_algae_block
+{"out": "work/cases/case3_algae_block.r3c.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 140}
+$ resources/frc-sim smoke --definition work/cases/case3_algae_block.r3c.json --seed 42 --events work/cases/case3_algae_block.r3c.ledger.json --expect work/cases/case3_algae_block.expect.json > work/cases/case3_algae_block.r3c.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case4_processor.r3c.json case4_processor
+{"out": "work/cases/case4_processor.r3c.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case4_processor.r3c.json --seed 42 --events work/cases/case4_processor.r3c.ledger.json --expect work/cases/case4_processor.expect.json > work/cases/case4_processor.r3c.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case6b_g403_auto.r3c.json case6b_g403_auto
+{"out": "work/cases/case6b_g403_auto.r3c.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 140}
+$ resources/frc-sim smoke --definition work/cases/case6b_g403_auto.r3c.json --seed 42 --events work/cases/case6b_g403_auto.r3c.ledger.json --expect work/cases/case6b_g403_auto.expect.json > work/cases/case6b_g403_auto.r3c.out.json
+exit=1
+== fixture rejection 3 (not a season attempt): r3c fixtures E_ROUTE /robots/N/route (idle wait 30000 suspected over an undocumented wait limit). Retrying as r3d with wait 1500. 2026-12-15T04:47:35Z
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case1_auto_l4.r3d.json case1_auto_l4
+{"out": "work/cases/case1_auto_l4.r3d.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case1_auto_l4.r3d.json --seed 42 --events work/cases/case1_auto_l4.r3d.ledger.json --expect work/cases/case1_auto_l4.expect.json > work/cases/case1_auto_l4.r3d.out.json
+exit=0
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case2_teleop_l4.r3d.json case2_teleop_l4
+{"out": "work/cases/case2_teleop_l4.r3d.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case2_teleop_l4.r3d.json --seed 42 --events work/cases/case2_teleop_l4.r3d.ledger.json --expect work/cases/case2_teleop_l4.expect.json > work/cases/case2_teleop_l4.r3d.out.json
+exit=0
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case3_algae_block.r3d.json case3_algae_block
+{"out": "work/cases/case3_algae_block.r3d.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 140}
+$ resources/frc-sim smoke --definition work/cases/case3_algae_block.r3d.json --seed 42 --events work/cases/case3_algae_block.r3d.ledger.json --expect work/cases/case3_algae_block.expect.json > work/cases/case3_algae_block.r3d.out.json
+exit=0
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case4_processor.r3d.json case4_processor
+{"out": "work/cases/case4_processor.r3d.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case4_processor.r3d.json --seed 42 --events work/cases/case4_processor.r3d.ledger.json --expect work/cases/case4_processor.expect.json > work/cases/case4_processor.r3d.out.json
+exit=1
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case6b_g403_auto.r3d.json case6b_g403_auto
+{"out": "work/cases/case6b_g403_auto.r3d.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 140}
+$ resources/frc-sim smoke --definition work/cases/case6b_g403_auto.r3d.json --seed 42 --events work/cases/case6b_g403_auto.r3d.ledger.json --expect work/cases/case6b_g403_auto.expect.json > work/cases/case6b_g403_auto.r3d.out.json
+exit=1
+== case results r3d: case1/2/3 pass; case4 fixture rejected E_ROUTE /robots/2/route; case6b ran but mismatched (scripted red path hit B3 on the blue line; ledger g427_red vs B3 at 593, g403_red vs B3 at 686). New fixtures r3e. 2026-12-15T04:48:23Z
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case4_processor.r3e.json case4_processor
+{"out": "work/cases/case4_processor.r3e.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 139}
+$ resources/frc-sim smoke --definition work/cases/case4_processor.r3e.json --seed 42 --events work/cases/case4_processor.r3e.ledger.json --expect work/cases/case4_processor.expect.json > work/cases/case4_processor.r3e.out.json
+exit=0
+$ python3 -I work/scripts/gen_season.py r3 work/cases/case6c_g403_g427_auto.r3e.json case6c_g403_g427_auto
+{"out": "work/cases/case6c_g403_g427_auto.r3e.json", "blocks": 30, "stations": 104, "rules": 33, "coverage": 33, "pieces": 140}
+$ resources/frc-sim smoke --definition work/cases/case6c_g403_g427_auto.r3e.json --seed 42 --events work/cases/case6c_g403_g427_auto.r3e.ledger.json --expect work/cases/case6c_g403_g427_auto.expect.json > work/cases/case6c_g403_g427_auto.r3e.out.json
+exit=0
+== stage8 import r3 2026-12-15T04:48:58Z
+$ resources/frc-sim check-registration --definition work/season_r3.json --prepared work/prepared --tags input/tags.json > work/logs/registration_def_r3.json
+exit=0
+$ resources/frc-sim import-season --definition work/season_r3.json --tags input/tags.json --prepared work/prepared --out work/draft_r3 > work/logs/import_r3.json
+exit=0 elapsed=0s
+$ resources/frc-sim validate-season --package work/draft_r3 > work/logs/validate_pkg_r3.json
+exit=0
+== stage9 smoke package r3 seeds 42,43,42 2026-12-15T04:49:07Z
+$ resources/frc-sim smoke --package work/draft_r3 --seed 42 --events work/smoke/run1_seed42.ledger.json > work/smoke/run1_seed42.json
+exit=0 elapsed=4s
+$ python3 -I work/scripts/audit.py work/smoke/run1_seed42.json work/smoke/run1_seed42.ledger.json > work/smoke/run1_seed42.audit.json
+audit exit=0
+$ resources/frc-sim smoke --package work/draft_r3 --seed 43 --events work/smoke/run2_seed43.ledger.json > work/smoke/run2_seed43.json
+exit=0 elapsed=5s
+$ python3 -I work/scripts/audit.py work/smoke/run2_seed43.json work/smoke/run2_seed43.ledger.json > work/smoke/run2_seed43.audit.json
+audit exit=0
+$ resources/frc-sim smoke --package work/draft_r3 --seed 42 --events work/smoke/run3_seed42.ledger.json > work/smoke/run3_seed42.json
+exit=0 elapsed=4s
+$ python3 -I work/scripts/audit.py work/smoke/run3_seed42.json work/smoke/run3_seed42.ledger.json > work/smoke/run3_seed42.audit.json
+audit exit=0
+60690fea3067bb5403fe696dd9917dab7f407d1378cd858bbf1e89b65222d9c1  work/smoke/run1_seed42.ledger.json
+3aaf8732dbf22dd74ef4b77fd441ee8dba604ffa9029dc086c51037d0dc6df11  work/smoke/run2_seed43.ledger.json
+60690fea3067bb5403fe696dd9917dab7f407d1378cd858bbf1e89b65222d9c1  work/smoke/run3_seed42.ledger.json
+LEDGER 42 vs 42: byte-identical
+LEDGER 42 vs 43: differ
+== stage10 install r3 2026-12-15T04:49:34Z HOME=/tmp/fieldlab.Yi79KRuk/home
+$ resources/frc-sim install-season --package work/draft_r3 > work/logs/install_r3.json
+exit=0
+== stage11 final frozen verification 2026-12-15T04:49:38Z
+$ shasum -a 256 -c work/frozen
+resources/seasons/range.json: OK
+input/manual.txt: OK
+resources/seasons/slots.json: OK
+resources/kit/AGENT_PROMPT.md: OK
+resources/seasons/relay.json: OK
+resources/seasons/stack.json: OK
+resources/frc-sim: OK
+input/tags.json: OK
+input/field.step: OK
+resources/seasons/sorting.json: OK
+resources/kit/MECHANICS.md: OK
+resources/field-converter: OK
+input/2025GameManual.pdf: OK
+resources/kit/season.schema.json: OK
+exit=0
+52c2e28654c8ab35a5a642bd47272827afdb2e0b70be7b415e0aad918f9e7237  work/review.md
+== end 2026-12-15T04:50:43Z

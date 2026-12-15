@@ -1,0 +1,13 @@
+== /tmp/fieldlab.Yi79KRuk/work/draft_r3
+tick 1500, removed blue_L4_f60a (Slot), [30, 30] -> [23, 30], counters {"L4": 3, "auto_coral": 3, "leave": 3} -> {"L4": 2, "auto_coral": 3, "leave": 3}
+tick 1600, removed blue_L4_f0a (Slot), [23, 30] -> [16, 30], counters {"L4": 2, "auto_coral": 3, "leave": 3} -> {"L4": 1, "auto_coral": 3, "leave": 3}
+tick 7700, removed blue_L1_f120_1 (Group), [190, 220] -> [188, 220], counters {"L1": 1, "L2": 1, "L3": 9, "L4": 12, "auto_coral": 3, "leave": 3, "proc": 7} -> {"L1": 0, "L2": 1, "L3": 9, "L4": 12, "auto_coral": 3, "leave": 3, "proc": 7}
+22 tags, 15600 ticks conserved, 2 slot, 1 pooled and 0 stacked removals, ledger reconciles to [226, 293]
+== work/reef/study1
+tick 1500, removed B5_1_L4 (Slot), [70, 82] -> [63, 82], counters {"L4": 5, "autoPieces": 5, "left": 3, "processor": 3} -> {"L4": 4, "autoPieces": 5, "left": 3, "processor": 3}
+tick 1600, removed B0_1_L4 (Slot), [63, 82] -> [56, 82], counters {"L4": 4, "autoPieces": 5, "left": 3, "processor": 3} -> {"L4": 3, "autoPieces": 5, "left": 3, "processor": 3}
+tick 7200, removed R1_0_L1 (Group), [138, 240] -> [138, 238], counters {"L1": 1, "L2": 9, "L3": 12, "L4": 12, "autoPieces": 7, "left": 3, "processor": 8} -> {"L1": 0, "L2": 9, "L3": 12, "L4": 12, "autoPieces": 7, "left": 3, "processor": 8}
+22 tags, 15600 ticks conserved, 2 slot, 1 pooled and 0 stacked removals, ledger reconciles to [174, 307]
+== socket clearance
+96 occupied, 0 intersections []
+96 occupied, 0 intersections []

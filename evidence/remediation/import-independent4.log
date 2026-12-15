@@ -1,0 +1,13 @@
+desktop step definition tags 04ab7195481f65f865916fccfb5117ea9c42674a45e80525ad5b498c2b169bc1 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4 0fea5a4322c9a6979b6eb671586bc7c787c28d2bee47d30d306b914d9836aa97 82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89
+cold 17.453 s peak_kib 1792304
+SESSION range@v1 epoch=1 tick=0
+Converting 91d026df043dc8b0f016f538a16e809b14eba26750ead709fea78a224cfd96e4
+IMPORT 16.229s Ok("reefscape-2025-review-draft@r3")
+SESSION reefscape-2025-review-draft@r3 epoch=2 tick=0
+restart 0.722 s peak_kib 367392
+SESSION reefscape-2025-review-draft@r3 epoch=2 tick=0
+warm 1.285 s peak_kib 685328
+SESSION reefscape-2025-review-draft@r3 epoch=2 tick=0
+Cache hit
+IMPORT 0.336s Ok("reefscape-2025-review-draft@warm-test")
+SESSION reefscape-2025-review-draft@warm-test epoch=3 tick=0

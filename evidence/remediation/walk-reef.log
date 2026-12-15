@@ -12,6 +12,6 @@ WALK camera station3
 WALK camera orbit
 WALK STEP toggle changed paused pixels
 SESSION reefscape-study@study1 epoch=4 tick=3
-WALK dislodged B0_1_L4 -7 at tick 185
+WALK dislodged B0_1_L4 -7 at tick 238
 WALK PASS
 

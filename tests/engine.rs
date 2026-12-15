@@ -1544,3 +1544,30 @@ fn seats_that_share_tube_wall_are_rejected_and_touching_stacks_pass() {
     stations[1].socket.as_mut().unwrap().tilt = 1.2;
     s.validate().unwrap();
 }
+
+#[test]
+fn route_diagnostics_name_the_waypoint_and_cause() {
+    let mut s = range();
+    let ok = Waypoint {
+        x: 2.,
+        y: 2.,
+        heading: 0.,
+        speed: 1.,
+        wait: 0,
+        action: Action::Idle,
+    };
+    s.robots[0].route = vec![
+        ok.clone(),
+        Waypoint {
+            wait: 6001,
+            ..ok.clone()
+        },
+    ];
+    let err = s.validate().unwrap_err().to_string();
+    assert!(
+        err.contains("E_ROUTE /robots/0/route/1") && err.contains("6000"),
+        "{err}"
+    );
+    s.robots[0].route[1] = ok;
+    s.validate().unwrap();
+}
