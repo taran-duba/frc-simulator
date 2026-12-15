@@ -495,6 +495,85 @@ fn yaw_acceleration_time_and_angle() {
     }
 }
 
+// (e) brake_decel only ever slows the robot. With a brake far stronger than the drive
+// (25 m/s² against F/m = 2 m/s², traction 3 g above both):
+// - a start from rest gains (F/m) DT on its first tick in every direction, whatever residual
+//   velocity the resting chassis carries;
+// - a full reversal from v0 follows v(t) = v0 - b t until t* = v0/b, then v(t) = -(F/m)(t - t*).
+//   The tick that contains t* brakes for part of it and speeds up for the rest.
+// Tolerance: 2 mm/s absolute, twenty times the solver noise seen on the cruise speed.
+#[test]
+fn braking_stops_at_zero_and_never_accelerates_the_robot() {
+    let (force, mass, brake, top) = (104., 52., 25., 3.4);
+    let a = force / mass;
+    let strong = |s: &mut Season| {
+        s.robots[0].start = [20., 10., 0.];
+        s.robots[0].profile.grip = 3.;
+        s.robots[0].profile.speed = top as f32;
+        s.robots[0].drivetrain = model(json!({"max_force": force, "brake_decel": brake}));
+    };
+    let mut g = drive(strong);
+    for k in 0..8 {
+        let angle = f64::from(k) * std::f64::consts::FRAC_PI_4;
+        let (x, y) = (angle.cos(), angle.sin());
+        run(&mut g, 150, Input::default());
+        let before = vel(&g, 0);
+        assert!(before[0].hypot(before[1]) < 1e-4, "at rest: {before:?}");
+        g.step(Input {
+            x: x as f32,
+            y: y as f32,
+            ..Default::default()
+        });
+        let v = vel(&g, 0);
+        let gained = v[0] * x + v[1] * y;
+        println!(
+            "start toward {:.0} deg: {gained:.5} m/s",
+            angle.to_degrees()
+        );
+        assert!((gained - a * TICK).abs() < 1e-4, "{gained}");
+        assert!(v[0].hypot(v[1]) < a * TICK + 1e-4, "{v:?}");
+    }
+    let mut g = drive(strong);
+    run(&mut g, 260, ahead());
+    let v0 = vel(&g, 0)[0];
+    close("cruise", v0, top, 0.001);
+    let crossing = v0 / brake;
+    for n in 1..=60 {
+        g.step(Input {
+            x: -1.,
+            ..Default::default()
+        });
+        let t = n as f64 * TICK;
+        let expected = if t <= crossing {
+            v0 - brake * t
+        } else {
+            -a * (t - crossing)
+        };
+        let v = vel(&g, 0)[0];
+        assert!(
+            (v - expected).abs() < 2e-3,
+            "tick {n}: measured {v}, expected {expected}"
+        );
+    }
+    // The tick holding t* = 0.136 s is the fourteenth: 4 ms of drive after 6 ms of braking.
+    assert_eq!((crossing / TICK).ceil(), 14.);
+}
+
+// Validation added by this stage: a fitted curve with no acceleration at standstill describes a
+// robot that can never start (and, without brake_decel, never stop). It is rejected.
+#[test]
+fn a_curve_without_standstill_acceleration_is_rejected() {
+    let check = |first: f64| {
+        let mut s = arena();
+        s.robots[0].drivetrain = model(json!({"max_force": 300.0,
+            "accel_curve": [[0.0, first], [2.0, 4.0]], "reference_mass": 50.0}));
+        s.validate()
+    };
+    check(0.5).unwrap();
+    let error = check(0.).unwrap_err().to_string();
+    assert!(error.contains("E_DRIVETRAIN"), "{error}");
+}
+
 // (i) Legacy robots are untouched: the cap is an acceleration, independent of mass, and the
 // chassis skid takes 0.06 g back. The documented migration max_force = accel × mass gives the
 // same nominal acceleration without that deficit.
@@ -981,6 +1060,27 @@ fn spinup_delays_the_first_release_only_and_reapplies_after_idling() {
     assert!(!text.contains("spinup_remaining"));
 }
 
+// (l) The idle threshold is exact: "idle again after spinup_ticks ticks without a fire command".
+// Fire is held on ticks 0-40 (first release at 30, the next allowed from 55), then paused.
+// - 29 ticks without a command (41-69), resumed at 70: still spinning, releases at 70, 95, 120.
+// - 30 ticks without a command (41-70), resumed at 71: idle, releases at 71 + 30 = 101, 126.
+#[test]
+fn spinup_is_idle_after_exactly_spinup_ticks_without_a_command() {
+    let shots = |resume: u32| {
+        let mut g = Game::new(shooter(Some(30)), 42, Some(0)).unwrap();
+        for tick in 0..140 {
+            g.step(Input {
+                fire: tick <= 40 || tick >= resume,
+                ..Default::default()
+            });
+            assert!(g.conserved());
+        }
+        releases(&g)
+    };
+    assert_eq!(shots(70), [30, 70, 95, 120]);
+    assert_eq!(shots(71), [30, 101, 126]);
+}
+
 // (l) An authored Fire waypoint issues its command once, on arrival. With a spin-up the shot
 // leaves spinup_ticks later, still exactly once.
 #[test]
@@ -1249,6 +1349,122 @@ fn disabled_force_model_robot_brakes_and_legacy_robot_still_slides() {
     close("disabled force model", d, v * v / (2. * 5.), 0.03);
     let (d, v) = coast(None);
     close("disabled legacy", d, v * v / (2. * 0.06 * G), 0.03);
+}
+
+// (g) A disabled robot does not act on commands still inside its response delay. With
+// response_ticks = 50 and a = F/m = 4 m/s², full command from tick 0:
+// - enabled ticks 0-99: the command of tick k acts on tick k + 50, so v = a (n - 50) DT after n
+//   ticks, 2 m/s at the buzzer;
+// - disabled ticks 100-249: the fifty commands still in the delay line are dropped. The robot
+//   brakes at once at a(0) = 4 m/s²: it never goes faster than at the buzzer, stops within
+//   v/a = 0.5 s and v²/(2a) = 0.5 m (less v DT/2 for the integrator);
+// - enabled again from tick 250: the delay is a full fifty ticks again, motion resumes on
+//   tick 300.
+#[test]
+fn a_disabled_robot_drops_commands_still_in_its_response_delay() {
+    let (force, mass, delay) = (208., 52., 50usize);
+    let a = force / mass;
+    let mut s = arena();
+    s.phases[0].ticks = 100;
+    let mut disabled = s.phases[0].clone();
+    disabled.id = "disabled".into();
+    disabled.ticks = 150;
+    disabled.control = Control::Coast;
+    let mut again = s.phases[0].clone();
+    again.id = "again".into();
+    again.ticks = 200;
+    s.phases.extend([disabled, again]);
+    s.robots[0].drivetrain = model(json!({"max_force": force, "response_ticks": delay}));
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, delay, ahead());
+    assert!(vel(&g, 0)[0].abs() < 1e-4);
+    run(&mut g, 100 - delay, ahead());
+    assert_eq!(g.snapshot().phase, 1);
+    let (x0, v0) = (pos(&g, 0)[0], vel(&g, 0)[0]);
+    close(
+        "speed at the buzzer",
+        v0,
+        a * (100 - delay) as f64 * TICK,
+        0.005,
+    );
+    let mut stopped = None;
+    for n in 1..=150 {
+        g.step(ahead());
+        let v = vel(&g, 0)[0];
+        assert!(v <= v0 + 1e-4, "sped up while disabled: {v} at tick {n}");
+        if n <= 40 {
+            assert!(
+                (v - (v0 - a * n as f64 * TICK)).abs() < 2e-3,
+                "tick {n}: {v}"
+            );
+        }
+        if stopped.is_none() && v.abs() < 1e-3 {
+            stopped = Some(n);
+        }
+    }
+    assert!((stopped.unwrap() as f64 - v0 / a / TICK).abs() <= 1.);
+    let d = pos(&g, 0)[0] - x0;
+    close("disabled stop", d, v0 * v0 / (2. * a), 0.03);
+    close(
+        "disabled stop, Euler",
+        d,
+        v0 * v0 / (2. * a) - v0 * TICK / 2.,
+        0.005,
+    );
+    // Re-enabled: nothing moves for exactly `delay` ticks, then the first command acts.
+    assert_eq!(g.snapshot().phase, 2);
+    run(&mut g, delay, ahead());
+    assert!(vel(&g, 0)[0].abs() < 1e-4);
+    g.step(ahead());
+    close("first tick after the delay", vel(&g, 0)[0], a * TICK, 0.01);
+}
+
+// (i) A legacy robot sharing the field with a force-model robot is untouched, bit for bit: the
+// contact hook only acts on colliders that opted in. Both robots drive authored routes 20 m
+// apart; the legacy robot's pose trace must not depend on which model the other one uses.
+#[test]
+fn a_legacy_robot_is_bit_identical_beside_a_force_model_robot() {
+    let traces = |drivetrain: Option<Drivetrain>| {
+        let mut s = arena();
+        s.phases[0].control = Control::Auto;
+        s.robots[0].start = [8., 10., 0.];
+        let mut other = s.robots[0].clone();
+        other.id = "B2".into();
+        other.start = [30., 5., 0.];
+        other.drivetrain = drivetrain;
+        s.robots.push(other);
+        for (r, goal) in s.robots.iter_mut().zip([[14., 13.], [34., 8.]]) {
+            r.route = vec![Waypoint {
+                x: goal[0],
+                y: goal[1],
+                heading: 1.,
+                speed: 3.,
+                wait: 0,
+                action: Action::Idle,
+            }];
+        }
+        let mut g = Game::new(s, 42, None).unwrap();
+        let mut trace = (vec![], vec![]);
+        for _ in 0..600 {
+            g.step(Input::default());
+            let robots = g.snapshot().robots;
+            for (out, r) in [&mut trace.0, &mut trace.1].into_iter().zip(&robots) {
+                out.push((r.pose.pos, r.pose.vel, r.pose.rotation));
+            }
+        }
+        trace
+    };
+    let legacy = traces(None);
+    let mixed = traces(model(json!({"max_force": 208.0, "brake_decel": 5.0})));
+    assert_eq!(legacy.0, mixed.0);
+    // The comparison is not vacuous: the other robot did drive differently, and both arrived.
+    assert_ne!(legacy.1, mixed.1);
+    for trace in [&legacy.0, &mixed.0] {
+        let end = trace[599].0;
+        assert!((end[0] - 14.).hypot(end[1] - 13.) < 0.15, "{end:?}");
+    }
+    let end = mixed.1[599].0;
+    assert!((end[0] - 34.).hypot(end[1] - 8.) < 0.15, "{end:?}");
 }
 
 // ---------------------------------------------------------------------------------------------

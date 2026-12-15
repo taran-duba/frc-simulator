@@ -10,9 +10,9 @@
 //! 1. the translation and turn commands leave their FIFO delay lines (`response_ticks`,
 //!    `yaw_response_ticks`);
 //! 2. the commanded planar velocity is capped at `min(profile.speed, reachable_speed)`;
-//! 3. the velocity change toward it is capped at `limit(..) × DT`, where the speed that sets the
-//!    available force is the robot's speed along that change, and a change that opposes the
-//!    motion uses the brake limit;
+//! 3. the velocity change toward it is capped at `step(..)`: `limit(..) × DT`, where the speed
+//!    that sets the available force is the robot's speed along that change, and a change that
+//!    opposes the motion uses the brake limit until that speed is shed;
 //! 4. the yaw rate slews toward the command at `yaw_accel`.
 //!
 //! The floor contact of such a robot is frictionless (see `physics::Frictionless`), so these
@@ -93,6 +93,25 @@ pub fn limit(
     }
     .min(traction_accel(grip, surface_grip))
 }
+/// Largest change of planar velocity along the commanded change during one tick of `dt`
+/// seconds, m/s. `along` is the robot's planar speed along that change, negative while the
+/// change opposes the motion.
+///
+/// A change that opposes the motion sheds that speed at the brake limit. If the speed runs out
+/// inside the tick, the rest of the tick speeds the robot up from rest at the drive limit, so
+/// `brake_decel` never accelerates the robot: not through zero on a reversal, and not from a
+/// standstill whose residual velocity happens to point against the command.
+pub fn step(d: &Drivetrain, grip: f32, surface_grip: f32, along: f32, mass: f32, dt: f32) -> f32 {
+    if along >= 0. {
+        return limit(d, grip, surface_grip, along, mass, false) * dt;
+    }
+    let brake = limit(d, grip, surface_grip, 0., mass, true);
+    if brake * dt <= -along {
+        return brake * dt;
+    }
+    // Here brake > 0. Shedding `-along` took `-along / brake` of the tick.
+    -along + limit(d, grip, surface_grip, 0., mass, false) * (dt + along / brake)
+}
 /// Peak yaw acceleration, rad/s².
 pub fn yaw_accel(d: &Drivetrain) -> f32 {
     d.yaw_accel.unwrap_or(LEGACY_YAW_ACCEL)
@@ -106,8 +125,8 @@ pub(super) struct Spinup {
     last: Option<u32>,
     /// Tick the wheel reaches speed for the current run of fire commands.
     ready: u32,
-    /// A fire command is being held back by the spin-up. Lets a one-tick route command persist.
-    pub waiting: bool,
+    /// The latest fire command was held back by the spin-up.
+    held: bool,
 }
 impl Spinup {
     fn idle(&self, tick: u32, ticks: u32) -> bool {
@@ -122,8 +141,14 @@ impl Spinup {
             self.ready = tick + ticks;
         }
         self.last = Some(tick);
-        self.waiting = tick < self.ready;
-        !self.waiting
+        self.held = tick < self.ready;
+        !self.held
+    }
+    /// A fire command was held back and its spin-up has not run out yet. Lets the one-tick
+    /// command of an authored route persist until the release. A spin-up that was abandoned
+    /// stops counting once its ready tick has passed.
+    pub fn waiting(&self, tick: u32) -> bool {
+        self.held && tick <= self.ready
     }
     /// Ticks a fire command issued now would still wait. None without spin-up.
     pub fn remaining(&self, tick: u32, ticks: Option<u32>) -> Option<u32> {
@@ -158,13 +183,12 @@ impl Game {
     }
     /// A disabled force-model robot holds its brakes: a zero command through the same drive
     /// call, so it stops at its brake limit. Its floor contact has no skid friction to stop it
-    /// otherwise. Legacy robots keep sliding on the chassis skid friction exactly as before.
+    /// otherwise. Commands still inside its response delay are dropped: a disabled robot does
+    /// not act on what it was told before. Legacy robots keep sliding on the chassis skid
+    /// friction exactly as before.
     pub(super) fn coast(&mut self, i: usize) {
-        let body = self.drivers[i].body;
-        if self.world.force_limited(body) {
-            self.world
-                .drive(body, &self.season.robots[i].profile, Vector::zeros(), 0.);
-        }
+        self.world
+            .halt(self.drivers[i].body, &self.season.robots[i].profile);
     }
 }
 
@@ -196,6 +220,27 @@ mod tests {
         assert_eq!(limit(&brake, 0.5, 0.8, 0., 50., false), 0.5 * 0.8 * GRAVITY);
         assert_eq!(limit(&brake, 1., 1., 0., 50., false), 6.);
         assert_eq!(yaw_accel(&brake), 12.);
+    }
+    #[test]
+    fn a_braking_tick_hands_over_to_the_drive_limit_at_zero() {
+        // 104 N on 52 kg: drive 2 m/s². Brake 25 m/s², traction 3 g above both.
+        let d = model(serde_json::json!({"max_force":104.0,"brake_decel":25.0}));
+        let step = |along| step(&d, 3., 1., along, 52., 0.01);
+        assert_eq!(step(0.), 0.02);
+        assert_eq!(step(1.), 0.02);
+        // More opposing speed than one tick of braking removes: the whole tick brakes.
+        assert_eq!(step(-1.), 0.25);
+        assert_eq!(step(-0.25), 0.25);
+        // 0.1 m/s is shed in 0.004 s; the other 0.006 s speeds up at 2 m/s².
+        assert!((step(-0.1) - (0.1 + 2. * 0.006)).abs() < 1e-6);
+        // A standstill with residual velocity against the command starts at the drive limit.
+        assert!((step(-1e-7) - 0.02).abs() < 1e-6);
+        // A weaker brake than drive is honoured the same way.
+        let soft = model(serde_json::json!({"max_force":104.0,"brake_decel":0.5}));
+        assert_eq!(super::step(&soft, 3., 1., -1., 52., 0.01), 0.005);
+        assert!(
+            (super::step(&soft, 3., 1., -0.002, 52., 0.01) - (0.002 + 2. * 0.006)).abs() < 1e-6
+        );
     }
     #[test]
     fn fitted_curve_interpolates_clamps_and_scales_with_mass() {
@@ -241,16 +286,23 @@ mod tests {
         assert_eq!(s.remaining(10, Some(20)), Some(20));
         // Commanded from idle at tick 10: ready at 30, and stays ready while held.
         for tick in 10..30 {
-            assert!(!s.command(tick, Some(20)) && s.waiting);
+            assert!(!s.command(tick, Some(20)) && s.waiting(tick + 1));
             assert_eq!(s.remaining(tick, Some(20)), Some(30 - tick));
         }
         for tick in 30..60 {
-            assert!(s.command(tick, Some(20)) && !s.waiting);
+            assert!(s.command(tick, Some(20)) && !s.waiting(tick + 1));
         }
         // Twenty ticks without a command keep it spinning; the twenty-first finds it idle.
         assert_eq!(s.remaining(79, Some(20)), Some(0));
         assert_eq!(s.remaining(80, Some(20)), Some(20));
         assert!(!s.command(80, Some(20)));
         assert!(s.command(100, Some(20)));
+        // A spin-up abandoned part way stops holding a route command once its time has passed.
+        let mut s = Spinup::default();
+        assert!(!s.command(5, Some(20)));
+        assert!(s.waiting(6) && s.waiting(25) && !s.waiting(26));
+        // Without a spin-up nothing is ever held.
+        let mut s = Spinup::default();
+        assert!(s.command(5, None) && !s.waiting(6));
     }
 }

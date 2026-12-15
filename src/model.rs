@@ -297,6 +297,9 @@ impl Drivetrain {
             && self.accel_curve.as_ref().is_none_or(|c| {
                 (2..=16).contains(&c.len())
                     && c[0][0] == 0.
+                    // A drivetrain with no acceleration at standstill never starts, and without
+                    // brake_decel never stops.
+                    && c[0][1] > 0.
                     && c.iter()
                         .all(|[v, a]| (0.0..=20.).contains(v) && (0.0..=30.).contains(a))
                     && c.windows(2).all(|w| w[0][0] < w[1][0])

@@ -216,9 +216,16 @@ impl Physics {
             t.payload = mass;
         }
     }
-    /// True when the robot uses the force-limited drivetrain.
-    pub(crate) fn force_limited(&self, id: RigidBodyHandle) -> bool {
-        self.traction.iter().any(|t| t.body == id)
+    /// Disables a force-model robot for this tick: commands still waiting out their response
+    /// delay are dropped and the drivetrain gets a zero command, so the robot stops at its brake
+    /// limit. No effect on legacy robots.
+    pub(crate) fn halt(&mut self, id: RigidBodyHandle, p: &Profile) {
+        let Some(t) = self.traction.iter_mut().find(|t| t.body == id) else {
+            return;
+        };
+        t.line.clear();
+        t.yaw.clear();
+        self.drive(id, p, Vector::zeros(), 0.)
     }
     pub fn ball(&mut self, p: &Piece, at: V, vel: V) -> RigidBodyHandle {
         let id = self.bodies.insert(
@@ -344,17 +351,18 @@ impl Physics {
         // that change. On a straight line this is its speed; steering at speed keeps authority.
         let planar = vector![b.linvel().x, b.linvel().y, 0.];
         let along = dv.try_normalize(1e-9).map_or(0., |d| planar.dot(&d));
-        let limit = drivetrain::limit(
+        // A change that opposes the motion brakes, and only until that motion is gone.
+        let step = drivetrain::step(
             &t.model,
             p.grip,
             self.surface_grip,
-            along.max(0.),
+            along,
             b.mass() + t.payload,
-            along < 0.,
+            DT,
         );
-        // The limit is an acceleration of the loaded robot. The rigid body keeps the chassis
-        // mass, so scaling the velocity change by it yields exactly that acceleration.
-        let dv = dv.cap_magnitude(limit * DT);
+        // The step is a velocity change of the loaded robot. The rigid body keeps the chassis
+        // mass, so scaling the change by it yields exactly that change.
+        let dv = dv.cap_magnitude(step);
         b.apply_impulse(dv * b.mass(), true);
         let slew = drivetrain::yaw_accel(&t.model) * DT;
         let mut av = *b.angvel();

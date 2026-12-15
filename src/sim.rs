@@ -1044,7 +1044,8 @@ impl Game {
                 cmd.place = w.action == Action::Place;
                 cmd.climb = w.action == Action::Climb;
                 // One command on arrival. A shooter still spinning up keeps it until it releases.
-                cmd.fire = w.action == Action::Fire && (self.tick == start || d.spin.waiting);
+                cmd.fire =
+                    w.action == Action::Fire && (self.tick == start || d.spin.waiting(self.tick));
             }
             return cmd;
         }
