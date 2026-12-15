@@ -6,6 +6,7 @@ import { attribution, metrics, unattributed, difference, fmt } from "./metrics";
 // Every unit, bound, conversion and capability test comes from parameters.ts, the same
 // definitions the robot builder uses. This file holds no conversion of its own.
 import {
+  changedFields,
   describe,
   displayBounds,
   distinct,
@@ -203,15 +204,20 @@ export function Experiment({
   select,
   complete,
   units,
+  start,
 }: {
   units: UnitSystem;
   info: Info;
   slot: number;
   select: (i: number) => void;
   complete: () => void;
+  /** Setting and typed value the form opens with. The app opens it on top speed, empty. */
+  start?: { parameter: string; value: string };
 }) {
-  const [id, set] = useState("speed"),
-    [value, change] = useState(""),
+  const [id, set] = useState(
+      start && parameter(start.parameter) ? start.parameter : "speed",
+    ),
+    [value, change] = useState(start?.value ?? ""),
     [saved, show] = useState<Pair | null>(null),
     [busy, wait] = useState(true),
     [message, say] = useState(""),
@@ -230,6 +236,8 @@ export function Experiment({
     [ta, tb] = planned?.ok
       ? distinct(p, now.value, planned.effective.value, units)
       : [text(p, now.value, units), ""];
+  // One setting can own two engine fields (batch and interval, lanes and cycle): name both.
+  const moved = planned?.ok ? changedFields(r, planned.robot) : [];
   // Why Run is disabled, or empty when it can run.
   const blocked = !usable.ok
     ? usable.reason + ". Choose another setting."
@@ -338,7 +346,10 @@ export function Experiment({
               ))}
               <p id="variant-limits">
                 <small>
-                  Allowed: {limits.min} to {limits.max} {limits.unit}
+                  {limits.min > limits.max
+                    ? "No other value is allowed"
+                    : `Allowed: ${limits.min} to ${limits.max}` +
+                      (limits.unit ? " " + limits.unit : "")}
                   {limits.minReason
                     ? `. The minimum is set because ${limits.minReason}`
                     : ""}
@@ -354,6 +365,13 @@ export function Experiment({
             {planned?.ok ? (
               <>
                 B will run {phrase(p, planned.effective, units, tb)}.
+                {moved.length > 1 && (
+                  <small>
+                    {" "}
+                    It changes {moved.length} engine settings together:{" "}
+                    {moved.map((f) => `${f.field} ${f.a} → ${f.b}`).join(", ")}.
+                  </small>
+                )}
                 {planned.effective.notes
                   .filter((n) => !now.notes.includes(n))
                   .map((n) => (

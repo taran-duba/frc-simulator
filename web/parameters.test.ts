@@ -48,6 +48,8 @@ const base: Robot = {
 const withProfile = (patch: Robot["profile"] | Record<string, number>, r = base): Robot => ({ ...r, profile: { ...r.profile, ...patch } });
 /** The wide-drum shape from the audit: three lanes, 12 ticks per cycle, 25 pieces/s in total. */
 const wide = withProfile({ fire_ticks: 12, lanes: 3 });
+/** A robot whose arm is in use: the engine moves an arm only to place or to climb. */
+const armed: Robot = { ...base, equipment: { ...base.equipment!, climb: true }, arm: { reach: 0.6, height: 1, lift: 0.4, ticks: 150 } };
 const the = (id: ParameterId): Parameter => parameter(id)!;
 const reason = (p: ReturnType<typeof plan>) => (p.ok ? "accepted" : p.reason);
 
@@ -211,9 +213,10 @@ group("units", () => {
 });
 
 group("quantization preview", () => {
-  const robots = [base, wide, withProfile({ pickup_batch: 4, pickup_ticks: 47 }), { ...base, arm: { reach: 0.6, height: 1, lift: 0.4, ticks: 150 } }];
+  const robots = [base, wide, withProfile({ pickup_batch: 4, pickup_ticks: 47 }), armed];
   test("the previewed value is exactly what is written and what the engine fields give", () => {
     let accepted = 0;
+    const covered = new Set<string>();
     for (const r of robots)
       for (const p of parameters)
         for (const u of ["imperial", "metric"] as const) {
@@ -223,6 +226,7 @@ group("quantization preview", () => {
             const made = plan(p, r, typed, u);
             if (!made.ok) continue;
             accepted++;
+            covered.add(p.id);
             const label = `${r.id} ${p.id} ${typed} ${u}`;
             // What the form shows for B is the stored robot's own value, not the typed number.
             expect(made.effective, label).toEqual(p.effective(made.robot, u));
@@ -239,6 +243,8 @@ group("quantization preview", () => {
           }
         }
     expect(accepted).toBeGreaterThan(1000);
+    // No parameter is skipped by the sweep: each one was planned and checked at least once.
+    expect([...covered].sort()).toEqual(parameters.map((p) => p.id).sort());
   });
   test("tick-quantized rates show what will run, not what was typed", () => {
     const p = the("shot_rate");
@@ -292,8 +298,38 @@ group("no-op and out-of-range detection", () => {
     for (const p of parameters)
       for (const u of ["imperial", "metric"] as const) {
         const b = displayBounds(p, base, u);
-        for (const edge of [b.min, b.max]) expect(reason(plan(p, { ...base, arm: { reach: 1, height: 1, lift: 0, ticks: 150 } }, edge, u)), `${p.id} ${edge} ${u}`).not.toMatch(/minimum|maximum/);
+        for (const edge of [b.min, b.max]) {
+          const outcome = reason(plan(p, armed, edge, u));
+          expect(outcome, `${p.id} ${edge} ${u}`).not.toMatch(/minimum|maximum/);
+          // The parameter is usable on this robot, so the limit itself was what got checked.
+          expect(outcome, `${p.id} ${edge} ${u}`).not.toMatch(/has no|switched off/);
+        }
       }
+  });
+  test("a limit without a unit reads cleanly", () => {
+    expect(reason(plan(the("grip"), base, 5, "metric"))).toBe("The maximum is 3.");
+    expect(reason(plan(the("grip"), base, 0.01, "metric"))).toBe("The minimum is 0.1.");
+  });
+  test("a waypoint at the engine's top speed leaves no other value, and says why", () => {
+    const pinned: Robot = { ...withProfile({ speed: 12 }), route: [{ x: 2, y: 2, heading: 0, speed: 12, wait: 0, action: "Idle" }] };
+    // In feet per second the limits round inward past each other: 39.38 above 39.37.
+    const b = displayBounds(the("speed"), pinned, "imperial");
+    expect(b.min).toBeGreaterThan(b.max);
+    for (const typed of [39.37, 39.38, 20])
+      expect(reason(plan(the("speed"), pinned, typed, "imperial"))).toBe(
+        "No other value is allowed: waypoint 1 of B1's route drives at 39.4 ft/s, and top speed cannot be below a waypoint speed.",
+      );
+    expect(reason(plan(the("speed"), pinned, 12, "metric"))).toMatch(/already uses/);
+  });
+  test("a rate that is not a positive number never becomes a fast mechanism", () => {
+    for (const bad of [0, -3, NaN]) {
+      expect(intakeTiming(bad), String(bad)).toEqual({ pickup_batch: 1, pickup_ticks: 6000 });
+      expect(shotTicks(bad, 3), String(bad)).toBe(6000);
+    }
+    // Rates beyond what ticks can store are held to the fastest and slowest the engine accepts.
+    expect(intakeTiming(1e9)).toEqual({ pickup_batch: 8, pickup_ticks: 1 });
+    expect(intakeTiming(0.001)).toEqual({ pickup_batch: 1, pickup_ticks: 6000 });
+    expect([shotTicks(1e9, 1), shotTicks(0.001, 1)]).toEqual([1, 6000]);
   });
   test("capacity cannot go below the preload, and says so", () => {
     const b = the("capacity").bounds(base);
@@ -329,6 +365,36 @@ group("no-op and out-of-range detection", () => {
     const made = plan(the("accel"), base, 20, "metric");
     expect(made.ok && made.effective).toMatchObject({ value: 20, simulated: 1 * 9.81 });
     expect(made.ok && made.effective.notes[0]).toContain("limits it to 9.8 m/s²");
+  });
+});
+
+group("traction on the legacy drivetrain", () => {
+  // src/physics.rs reads grip once: dv.cap_magnitude(p.accel.min(p.grip * 9.81) * DT).
+  test("two tractions whose caps are both above the acceleration run the same and are refused", () => {
+    // accel 7 m/s²: grip 1 caps at 9.81 and grip 2 at 19.62, so both runs accelerate at 7.
+    expect(reason(plan(the("grip"), base, 2, "metric"))).toBe(
+      "A and B would run the same: traction only acts through the acceleration cap of traction × 9.81 m/s², and both caps are above this robot's acceleration of 7 m/s².",
+    );
+    expect(reason(plan(the("grip"), base, 0.72, "metric"))).toMatch(/run the same/);
+  });
+  test("a traction whose cap falls below the acceleration is a real change", () => {
+    // 0.5 × 9.81 = 4.905 m/s², below the profile's 7.
+    const made = plan(the("grip"), base, 0.5, "metric");
+    expect(made.ok && made.changes).toEqual({ grip: 0.5 });
+    expect(made.ok && made.effective.notes[0]).toContain("holds this robot's 7 m/s² to 4.9 m/s²");
+    // A robot already held by traction (accel 12 against a 9.81 cap) changes with any other traction.
+    expect(plan(the("grip"), withProfile({ accel: 12 }), 2, "metric").ok).toBe(true);
+    expect(plan(the("grip"), withProfile({ accel: 12 }), 1.1, "metric").ok).toBe(true);
+  });
+  test("the form says what traction does to this robot", () => {
+    expect(the("grip").effective(base, "imperial").notes).toEqual([
+      "traction only acts through the acceleration cap of traction × 9.81 m/s² (32.2 ft/s² here), and this robot's acceleration of 23 ft/s² is already below it",
+    ]);
+  });
+  test("nothing is claimed for the force-limited drivetrain, which uses traction differently", () => {
+    const forced: Robot = { ...base, drivetrain: { max_force: 400 } };
+    expect(the("grip").effective(forced).notes).toEqual([]);
+    expect(plan(the("grip"), forced, 2, "metric").ok).toBe(true);
   });
 });
 
@@ -369,7 +435,7 @@ group("capability gating", () => {
   const equipment = base.equipment!;
   test("a fully equipped robot without an arm lacks only the arm parameter", () => {
     expect(off(base)).toEqual({ arm_time: "B1 has no arm" });
-    expect(off({ ...base, arm: { reach: 0.6, height: 1, lift: 0.4, ticks: 150 } })).toEqual({});
+    expect(off(armed)).toEqual({});
   });
   test("no shooter", () => {
     const r = { ...base, equipment: { ...equipment, shooter: false } };
@@ -386,6 +452,14 @@ group("capability gating", () => {
   test("no arm", () => {
     expect(the("arm_time").available(base)).toEqual({ ok: false, reason: "B1 has no arm" });
     expect(reason(plan(the("arm_time"), base, 2, "metric"))).toBe("B1 has no arm.");
+  });
+  test("an arm that neither places nor climbs is not offered", () => {
+    // The engine moves the arm only for Place and Climb (Robot::can), so its travel time would change nothing.
+    const idle: Robot = { ...armed, equipment: { ...equipment, place: false, climb: false } };
+    expect(the("arm_time").available(idle)).toEqual({ ok: false, reason: "B1's arm is switched off for both placing and climbing" });
+    expect(the("arm_time").available({ ...idle, equipment: { ...equipment, place: true, climb: false } }).ok).toBe(true);
+    // Without an equipment block every mechanism the robot has is in use.
+    expect(the("arm_time").available({ ...idle, equipment: null }).ok).toBe(true);
   });
   test("a robot without an equipment block can shoot and collect but has no handoff to change", () => {
     const bare: Robot = { ...base, equipment: null };
@@ -450,4 +524,13 @@ group("saved comparisons are described from the stored robots", () => {
     const odd = describe(base, withProfile({ speed: 3, capacity: 20 }), "metric");
     expect(odd).toMatchObject({ parameter: null, a: "speed 4, capacity 12", b: "speed 3, capacity 20" });
   });
+});
+
+test("a count of one is printed in the singular", () => {
+  expect(text(the("capacity"), 1, "metric")).toBe("1 piece");
+  expect(text(the("lanes"), 1, "metric")).toBe("1 lane");
+  expect(text(the("lanes"), 3, "metric")).toBe("3 lanes");
+  expect(reason(plan(the("capacity"), { ...base, preload: 0 }, 0, "metric"))).toBe("The minimum is 1 piece.");
+  // Units are never altered: 1 m/s stays as it is.
+  expect(text(the("speed"), 1, "metric")).toBe("1 m/s");
 });

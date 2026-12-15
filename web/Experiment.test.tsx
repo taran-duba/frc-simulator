@@ -125,3 +125,64 @@ test("the form states what A runs, the limits for B and why Run is not yet avail
   expect(page).toContain("Allowed: 8.21 to 39.37 ft/s. The minimum is set because waypoint 1 of B1's route drives at 8.2 ft/s, and top speed cannot be below a waypoint speed.");
   expect(page).toContain("Enter a value for B.");
 });
+
+// The form as it stands after a value was typed, rendered without a browser.
+const typed = (r: Robot, parameter: string, value: string, units: "metric" | "imperial" = "metric") =>
+  renderToStaticMarkup(
+    <Experiment info={{ epoch: 1, project: { seed: 42, season: { robots: [r] } } } as unknown as Info} slot={0} select={() => {}} complete={() => {}} units={units} start={{ parameter, value }} />,
+  )
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ");
+const runDisabled = (r: Robot, parameter: string, value: string) =>
+  /<button class="primary" disabled=""/.test(
+    renderToStaticMarkup(
+      <Experiment info={{ epoch: 1, project: { seed: 42, season: { robots: [r] } } } as unknown as Info} slot={0} select={() => {}} complete={() => {}} units="metric" start={{ parameter, value }} />,
+    ),
+  );
+
+test("the live preview states what B will run after quantization, on a multi-lane shooter", () => {
+  const wide = robot({ lanes: 3, fire_ticks: 12 });
+  // 100 × 3 ÷ 12 = 25 pieces/s. The form this replaces showed 8.3 here.
+  expect(typed(wide, "shot_rate", "")).toContain("A uses 25 pieces/s (12 ticks per cycle across 3 lanes)");
+  // 40 pieces/s over three lanes is 7.5 ticks, stored as 8: 37.5 pieces/s.
+  const page = typed(wide, "shot_rate", "40");
+  expect(page).toContain("B will run 37.5 pieces/s (8 ticks per cycle across 3 lanes).");
+  expect(runDisabled(wide, "shot_rate", "40")).toBe(false);
+  // Typing A's own rate is refused with the reason, and Run stays off.
+  expect(typed(wide, "shot_rate", "25")).toContain("which is what A already uses");
+  expect(runDisabled(wide, "shot_rate", "25")).toBe(true);
+});
+
+test("an intake rate that moves batch and interval together names both engine settings", () => {
+  const batch = robot({ pickup_batch: 4, pickup_ticks: 47 });
+  const page = typed(batch, "intake_rate", "30");
+  expect(page).toContain("A uses 8.5 pieces/s (4 at a time every 47 ticks (0.47 s))");
+  expect(page).toContain("B will run 30 pieces/s (3 at a time every 10 ticks (0.1 s)).");
+  expect(page).toContain("It changes 2 engine settings together: pickup_ticks 47 → 10, pickup_batch 4 → 3.");
+  // One engine setting: nothing extra to name.
+  expect(typed(robot({}), "capacity", "20")).not.toContain("engine settings together");
+});
+
+test("a traction change the engine cannot see keeps Run off and says why", () => {
+  const page = typed(robot({}), "grip", "2");
+  expect(page).toContain("Allowed: 0.1 to 3.");
+  expect(page).toContain("A and B would run the same: traction only acts through the acceleration cap");
+  expect(runDisabled(robot({}), "grip", "2")).toBe(true);
+  expect(runDisabled(robot({}), "grip", "0.5")).toBe(false);
+});
+
+test("a setting the robot cannot use is listed off with its reason and cannot run", () => {
+  const none: Robot = { ...robot({}), equipment: { intake: true, shooter: false, place: false, climb: false, intake_edge: "Front", transfer_ticks: 0, elevation_spread: 0 } };
+  const page = typed(none, "shot_rate", "10");
+  expect(page).toContain("B1 has no shooter. Choose another setting.");
+  expect(page).not.toContain("B will run");
+  expect(runDisabled(none, "shot_rate", "10")).toBe(true);
+});
+
+test("limits that leave no other value say so instead of printing an empty range", () => {
+  const pinned: Robot = { ...robot({ speed: 12 }), route: [{ x: 2, y: 2, heading: 0, speed: 12, wait: 0, action: "Idle" }] };
+  const page = typed(pinned, "speed", "30", "imperial");
+  expect(page).toContain("No other value is allowed. The minimum is set because waypoint 1 of B1's route drives at 39.4 ft/s");
+  expect(page).not.toContain("Allowed: 39.38 to 39.37");
+});

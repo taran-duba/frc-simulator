@@ -7,7 +7,8 @@
 //   - one tick is 0.01 s (DT, src/lib.rs)
 //   - a shooter releases `lanes` pieces per `fire_ticks`, one lane at a time (src/sim.rs actuate)
 //   - an intake takes up to `pickup_batch` pieces, then waits `pickup_ticks` (src/sim.rs actuate)
-//   - the legacy drivetrain caps acceleration at min(accel, grip × 9.81) (src/physics.rs)
+//   - the legacy drivetrain caps acceleration at min(accel, grip × 9.81), and that cap is the
+//     only place it reads grip (src/physics.rs)
 //   - bots scale their drive command by bot.speed_scale (src/sim/bot.rs)
 //   - field ranges are the ones Season::validate enforces (src/model.rs)
 // tests/fixtures/parameters.json pins the shot and intake conversions for this file and the Rust core.
@@ -53,6 +54,11 @@ export const show = (base: number, kind: Kind, u: UnitSystem) => {
 };
 /** Unit label for a parameter: its unit, or what a plain count counts. */
 export const unitLabel = (p: { kind: Kind; noun?: string }, u: UnitSystem) => unit(p.kind, u).label || p.noun || "";
+/** A printed number with its label: "3 lanes", "1 lane", "4 m/s", or the bare number when there is no unit. */
+const labelled = (printed: string, p: { kind: Kind; noun?: string }, u: UnitSystem) => {
+  const x = unit(p.kind, u).label || (printed === "1" ? p.noun?.replace(/s$/, "") : p.noun) || "";
+  return printed + (x ? " " + x : "");
+};
 
 /** Seconds per engine tick. */
 export const TICK = 0.01;
@@ -85,7 +91,9 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Total pieces per second across all lanes. */
 export const shotRate = (fire_ticks: number, lanes: number) => (100 * lanes) / fire_ticks;
 /** Ticks per shooter cycle (every lane fires once) closest to `rate` total pieces per second. */
-export const shotTicks = (rate: number, lanes: number) => clamp(Math.round((100 * lanes) / rate), RANGE.fire_ticks);
+export const shotTicks = (rate: number, lanes: number) =>
+  // Anything that is not a positive rate gets the slowest cycle the engine stores, never a fast one.
+  rate > 0 ? clamp(Math.round((100 * lanes) / rate), RANGE.fire_ticks) : RANGE.fire_ticks[1];
 /** Pieces per second while pieces keep arriving `pickup_batch` at a time. */
 export const intakeRate = (pickup_ticks: number, pickup_batch: number) => (100 * pickup_batch) / pickup_ticks;
 /** Relative error a batch and interval may have before a larger batch is considered. */
@@ -96,6 +104,8 @@ export const INTAKE_TOLERANCE = 0.02;
  * a long interval collects single-file pieces far slower than the rate it is labelled with.
  */
 export function intakeTiming(rate: number) {
+  // Anything that is not a positive rate gets the slowest intake the engine stores, never a fast one.
+  if (!(rate > 0)) return { pickup_batch: 1, pickup_ticks: RANGE.pickup_ticks[1] };
   let best = { pickup_batch: 1, pickup_ticks: 1 },
     least = Infinity;
   for (let n = RANGE.pickup_batch[0]; n <= RANGE.pickup_batch[1]; n++) {
@@ -119,11 +129,14 @@ export const usefulYawRate = (yaw_accel = LEGACY_YAW_ACCEL) => Math.sqrt(2 * yaw
 
 // --- Robots ------------------------------------------------------------------------------
 
-/** What the engine lets this robot do (Robot::can in src/model.rs). */
+/**
+ * What the engine lets this robot do (Robot::can in src/model.rs). The arm only ever moves to
+ * place or to climb, so an arm with both switched off in the equipment block is never used.
+ */
 export const can = {
   fire: (r: Robot) => r.equipment?.shooter ?? true,
   intake: (r: Robot) => r.equipment?.intake ?? true,
-  arm: (r: Robot) => !!r.arm,
+  arm: (r: Robot) => !!r.arm && ((r.equipment?.place ?? true) || (r.equipment?.climb ?? true)),
 };
 /** The engine fields of a robot. A missing lane or batch count is one; a missing mechanism reads 0. */
 export function values(r: Robot): Values {
@@ -235,6 +248,11 @@ type Definition = {
   limits?: (r: Robot, u: UnitSystem) => Partial<Bounds>;
   /** Engine caps on the labelled value. */
   caps?: (r: Robot, u: UnitSystem) => { simulated?: number; notes: string[] };
+  /**
+   * Why two robots that differ only in this parameter's fields would still run the same
+   * simulation, or null when the difference reaches the engine.
+   */
+  inert?: (a: Robot, b: Robot, u: UnitSystem) => string | null;
 };
 export type Parameter = Definition & {
   /** Whether the robot can use this parameter, with the reason when it cannot. */
@@ -254,7 +272,7 @@ export type Parameter = Definition & {
 const missing: Record<Need, (r: Robot) => string | null> = {
   shooter: (r) => (can.fire(r) ? null : `${r.id} has no shooter`),
   intake: (r) => (can.intake(r) ? null : `${r.id} has no intake`),
-  arm: (r) => (can.arm(r) ? null : `${r.id} has no arm`),
+  arm: (r) => (can.arm(r) ? null : r.arm ? `${r.id}'s arm is switched off for both placing and climbing` : `${r.id} has no arm`),
   equipment: (r) => (r.equipment ? null : `${r.id} has no equipment block yet; apply it once in Robots`),
   "legacy drive": (r) =>
     r.drivetrain ? `${r.id} uses the force-limited drivetrain, which ignores profile acceleration` : null,
@@ -338,7 +356,33 @@ const definitions: Definition[] = [
         : { notes: [] };
     },
   },
-  { id: "grip", label: "Traction", kind: "ratio", ...simple("grip") },
+  {
+    id: "grip",
+    label: "Traction",
+    kind: "ratio",
+    ...simple("grip"),
+    // The legacy drivetrain reads traction in one place: the acceleration cap of grip × 9.81.
+    caps: (r, u) => {
+      if (r.drivetrain) return { notes: [] };
+      const v = values(r),
+        cap = v.grip * G;
+      return {
+        notes: [
+          v.accel > cap
+            ? `traction only acts through the acceleration cap of traction × ${G} m/s², which holds this robot's ${show(v.accel, "accel", u)} to ${show(cap, "accel", u)}`
+            : `traction only acts through the acceleration cap of traction × ${G} m/s² (${show(cap, "accel", u)} here), and this robot's acceleration of ${show(v.accel, "accel", u)} is already below it`,
+        ],
+      };
+    },
+    inert: (a, b, u) => {
+      if (a.drivetrain || b.drivetrain) return null;
+      const [x, y] = [values(a), values(b)],
+        limit = (v: Values) => Math.fround(Math.min(v.accel, v.grip * G));
+      return limit(x) === limit(y)
+        ? `traction only acts through the acceleration cap of traction × ${G} m/s², and both caps are above this robot's acceleration of ${show(x.accel, "accel", u)}`
+        : null;
+    },
+  },
   { id: "mass", label: "Weight", kind: "mass", ...simple("mass") },
   {
     id: "shot_rate",
@@ -453,9 +497,8 @@ export const on = <S extends Values>(id: ParameterId) => {
 
 /** A value in display units with its unit. `digits` overrides the usual three significant figures. */
 export function text(p: { kind: Kind; noun?: string }, base: number, u: UnitSystem, digits?: number) {
-  const k = unit(p.kind, u).k,
-    label = unitLabel(p, u);
-  return (digits === undefined ? num(base * k) : fixed(base * k, digits)) + (label ? " " + label : "");
+  const k = unit(p.kind, u).k;
+  return labelled(digits === undefined ? num(base * k) : fixed(base * k, digits), p, u);
 }
 /** A value the engine runs with its tick, lane or batch detail: "25 pieces/s (12 ticks per cycle across 3 lanes)". */
 export const phrase = (p: { kind: Kind; noun?: string }, e: Effective, u: UnitSystem, shown = text(p, e.value, u)) =>
@@ -505,9 +548,13 @@ export function plan(p: Parameter, r: Robot, entered: number, u: UnitSystem): Pl
     value = entered / k,
     shown = displayBounds(p, r, u),
     b = p.bounds(r, u);
+  const amount = (x: number) => labelled(fixed(x, 2), p, u),
+    why = (cause?: string) => (cause ? ": " + cause : "");
+  // A cross-field limit can leave nothing to choose from, for example a waypoint at the engine's top speed.
+  if (shown.min > shown.max) return { ok: false, reason: `No other value is allowed${why(b.minReason ?? b.maxReason)}.` };
   // The limits are checked in display units as shown, then the value is held to the exact range.
-  if (entered < shown.min) return { ok: false, reason: `The minimum is ${fixed(shown.min, 2)} ${shown.unit}${b.minReason ? ": " + b.minReason : ""}.` };
-  if (entered > shown.max) return { ok: false, reason: `The maximum is ${fixed(shown.max, 2)} ${shown.unit}${b.maxReason ? ": " + b.maxReason : ""}.` };
+  if (entered < shown.min) return { ok: false, reason: `The minimum is ${amount(shown.min)}${why(b.minReason)}.` };
+  if (entered > shown.max) return { ok: false, reason: `The maximum is ${amount(shown.max)}${why(b.maxReason)}.` };
   const held = clamp(value, [b.min, b.max]),
     robot = p.write(r, held),
     changes = p.changes(r, held),
@@ -523,6 +570,8 @@ export function plan(p: Parameter, r: Robot, entered: number, u: UnitSystem): Pl
     return { ok: false, reason: `B would equal A at the shown precision (${text(p, now.value, u)}). Enter a value that differs.` };
   if (now.simulated === next.simulated && next.simulated !== next.value)
     return { ok: false, reason: `A and B would run the same: ${next.notes[0] ?? "an engine cap applies to both"}.` };
+  const same = p.inert?.(r, robot, u);
+  if (same) return { ok: false, reason: `A and B would run the same: ${same}.` };
   return { ok: true, value: held, robot, changes, effective: next };
 }
 
