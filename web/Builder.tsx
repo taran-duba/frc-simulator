@@ -4,8 +4,9 @@ import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
-import { build, fitting, fromSpec, identify, remember, saveArchetype, toSpec, type Fitted } from "./robots";
-import { params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
+import { build, fitting, fromSpec, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
+import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Robot, Season } from "./types";
 import "./builder.css";
 
@@ -60,8 +61,12 @@ export function Builder({
     units,
     field: season.field[0],
     targetZ: target ? target.center[2] : null,
-    outletZ: (r.profile.outlet as number[])[2] ?? 0.4,
+    // The engine measures the outlet from the robot's middle, which rides half the chassis height up.
+    outletZ: r.profile.size[2] / 2 + ((r.profile.outlet as number[])[2] ?? 0.4),
+    outletX: (r.profile.outlet as number[])[0] ?? 0,
     centerZ: r.profile.size[2] / 2,
+    yawAccel: r.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
+    botScale: r.bot?.speed_scale ?? 1,
   };
   const size = r.profile.size;
   // Without a saved name, describe the build by its drivetrain and main scorer.
@@ -75,7 +80,13 @@ export function Builder({
   // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
   const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
   const tabs = systems.filter((x) => placing || x.id !== "arm");
-  const rows = step === "shooter" ? shooterParams : params[step];
+  // With the Arm tab hidden, the Endgame tab carries the climbing mount's reach, height and time.
+  const rows = step === "shooter" ? shooterParams : step === "endgame" && !placing ? [...params.endgame, ...mountParams] : params[step];
+  // What Apply writes, and what it would do beyond the rows the user edited.
+  const applied = placing ? spec : { ...spec, place: false, arm: spec.climb };
+  const { blocks, notices } = review(r, applied, units);
+  const edge = intakeEdge(size, spec.intake_edge);
+  const rungs = spec.climb ? latching(r, spec, season.stations ?? [], units) : [];
   const current = partById(fitted[step] ?? "");
   return (
     <div className="builder bleed">
@@ -155,7 +166,7 @@ export function Builder({
                 role="tab"
                 tabIndex={step === id ? 0 : -1}
                 aria-selected={step === id}
-                className={owns[id].some((k) => spec[k] !== base[k]) ? "edited" : ""}
+                className={(id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]) ? "edited" : ""}
                 onClick={() => setStep(id)}
               >
                 <b>{label}</b>
@@ -225,13 +236,21 @@ export function Builder({
                             name={key}
                             value={spec[key]! * unit("length", units).k}
                             min={0.05 * unit("length", units).k}
-                            max={2 * unit("length", units).k}
+                            // An intake cannot be wider than the chassis edge it sits on; the engine rejects it.
+                            max={(key === "intake_width" ? edge : 2) * unit("length", units).k}
                             step={0.5}
                             suffix={unit("length", units).label}
                             onChange={(v) => setSpec({ ...spec, [key]: v / unit("length", units).k })}
                           />
                         )}
                       </div>
+                      {key === "intake_width" && spec.intake_width != null && (
+                        <p className="explain m">
+                          {spec.intake_width > edge
+                            ? `wider than the ${spec.intake_edge.toLowerCase()} edge of this chassis · Apply uses ${show(edge, "length", units)}`
+                            : `at most ${show(edge, "length", units)}, the ${spec.intake_edge.toLowerCase()} edge of this chassis`}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -250,11 +269,47 @@ export function Builder({
                 </div>
               </div>
             )}
+            {step === "shooter" && spec.shooter && r.auto_aim === false && (
+              <p className="note">Auto aim is switched off for {r.id} in this season. The builder keeps it off.</p>
+            )}
             {present[step](spec)
               ? rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} />)
               : <p className="empty">No {systems.find((x) => x.id === step)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
+            {step === "storage" && (
+              <div className="spec">
+                <span className="k">
+                  Preload<small>on board at the start</small>
+                </span>
+                <div className="v">
+                  <p className="explain m">
+                    {r.preload} {r.preload === 1 ? "piece" : "pieces"} · set by the season
+                    {r.preload > Math.round(spec.capacity) ? ` · Apply lowers it to ${Math.round(spec.capacity)} to fit the capacity` : ""}
+                  </p>
+                </div>
+              </div>
+            )}
+            {step === "endgame" &&
+              rungs.map((t) => (
+                <p className="note" key={t.id}>
+                  {t.id} · {t.lacks.length ? "cannot latch: " + t.lacks.join("; ") : "within this climber's lift, hook height and reach"}
+                </p>
+              ))}
           </fieldset>
         </>
+      )}
+      {changed && blocks.length + notices.length > 0 && (
+        <div className="stacked" data-testid="apply-review">
+          {blocks.map((x) => (
+            <p className="review" role="alert" key={x}>
+              {x}
+            </p>
+          ))}
+          {notices.map((x) => (
+            <p className="note" key={x}>
+              {x}
+            </p>
+          ))}
+        </div>
       )}
       <div className="foot">
         {changed && saving === null ? <span className="restart">Applying restarts the match.</span> : <span className="grow" />}
@@ -283,11 +338,11 @@ export function Builder({
         {saving === null && (
           <button
             className="primary"
-            disabled={locked || !changed}
-            title="Applying restarts the match"
+            disabled={locked || !changed || blocks.length > 0}
+            title={blocks.length ? "Fix the route waypoints named above first" : "Applying restarts the match"}
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
-              apply(fromSpec(r, placing ? spec : { ...spec, place: false, arm: spec.climb }));
+              apply(fromSpec(r, applied));
             }}
           >
             Apply to {r.id}

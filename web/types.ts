@@ -27,7 +27,15 @@ export type Robot = {
     transfer_ticks: number;
     elevation_spread: number;
     shoot_on_move?: boolean | null;
+    /** Ticks from idle to the first release. The builder does not edit it and must not drop it. */
+    spinup_ticks?: number | null;
   } | null;
+  /** Opt-in force-limited drivetrain (docs/FIDELITY_SPEC.md 2.1). When present the engine ignores profile.accel. */
+  drivetrain?: { max_force: number; yaw_accel?: number; [key: string]: unknown } | null;
+  /** Opt-in fidelity blocks the builder carries through untouched (docs/FIDELITY_SPEC.md 2.2 to 2.4). */
+  reliability?: Record<string, unknown> | null;
+  driver?: Record<string, unknown> | null;
+  calibration?: Record<string, unknown> | null;
   allowed_pieces?: string[] | null;
   preload_type?: string | null;
   auto_aim?: boolean | null;
@@ -73,6 +81,8 @@ export type Season = {
         transfer_to?: string;
         kind: string;
         side: number;
+        /** Climb stations: how far the robot must be lifted, meters. */
+        lift?: number;
         phases: string[];
       }[]
     | null;

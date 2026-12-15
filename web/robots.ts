@@ -1,36 +1,35 @@
 import { fit, guess, partById, systems, type Spec, type System } from "./library";
+import { quantize, show, values, withValues, type UnitSystem } from "./parameters";
 import type { Robot } from "./types";
 
 /** Shooter geometry the sim does not store, remembered per robot slot. */
 export type Wheel = { wheel_d: number; transfer: number };
 export const defaultWheel: Wheel = { wheel_d: 4 * 0.0254, transfer: 0.5 };
+/** Length of the chassis edge an intake on that side spans, meters (the limit Season::validate applies). */
+export const intakeEdge = (size: readonly number[], edge: Spec["intake_edge"]) => (edge === "Left" || edge === "Right" ? size[0] : size[1]);
+/** The spec with its intake no wider than the chassis edge it sits on. */
+export function fitWidth(s: Spec, size: readonly number[]): Spec {
+  const edge = intakeEdge(size, s.intake_edge);
+  return s.intake_width != null && s.intake_width > edge ? { ...s, intake_width: edge } : s;
+}
 export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
   const p = r.profile as unknown as Record<string, number> & { drive: Spec["drive"] },
     e = r.equipment,
     a = r.arm;
   return {
+    // speed, accel, yaw_rate, grip, mass, capacity, the shot and intake timings and handoff time.
+    ...values(r),
     drive: p.drive,
-    speed: p.speed,
-    accel: p.accel,
-    yaw_rate: p.yaw_rate,
-    grip: p.grip,
-    mass: p.mass,
     intake: e?.intake ?? true,
     intake_edge: e?.intake_edge ?? "Front",
     intake_width: e?.intake_width ?? null,
     intake_height: e?.intake_height ?? null,
     reach: p.intake,
-    pickup_ticks: p.pickup_ticks,
-    pickup_batch: p.pickup_batch ?? 1,
-    capacity: p.capacity,
-    transfer_ticks: e?.transfer_ticks ?? 0,
     shooter: e?.shooter ?? true,
     rps: p.launch / (Math.PI * w.wheel_d * w.transfer),
     wheel_d: w.wheel_d,
     transfer: w.transfer,
     elevation: p.elevation,
-    fire_ticks: p.fire_ticks,
-    lanes: p.lanes ?? 1,
     shoot_on_move: !!e?.shoot_on_move,
     elevation_spread: e?.elevation_spread ?? 0,
     arm: !!a,
@@ -42,46 +41,92 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     lift: a?.lift ?? 0.4,
   };
 }
-/** The robot fields a spec rewrites. Auto aim always follows the shooter. */
+/**
+ * The robot fields a spec rewrites. Everything else on the robot, including equipment and
+ * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter, except that
+ * an explicit `auto_aim: false` on a robot that keeps its shooter stays off.
+ */
 export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
+  const q = quantize(fitWidth(s, r.profile.size));
   return {
     profile: {
-      ...r.profile,
-      drive: s.drive,
-      speed: s.speed,
-      accel: s.accel,
-      yaw_rate: s.yaw_rate,
-      grip: s.grip,
-      mass: s.mass,
-      intake: s.reach,
-      pickup_ticks: Math.round(s.pickup_ticks),
-      pickup_batch: s.pickup_batch > 1 ? Math.round(s.pickup_batch) : undefined,
-      capacity: Math.round(s.capacity),
+      ...withValues(r, q).profile,
+      drive: q.drive,
+      intake: q.reach,
       // Validated range is 0.1-30 m/s.
-      launch: Math.min(30, Math.max(0.1, s.rps * Math.PI * s.wheel_d * s.transfer)),
-      elevation: s.elevation,
-      fire_ticks: Math.max(1, Math.round(s.fire_ticks)),
-      // Omitted for one lane so single-lane seasons serialize exactly as before.
-      lanes: s.lanes > 1 ? Math.round(s.lanes) : undefined,
+      launch: Math.min(30, Math.max(0.1, q.rps * Math.PI * q.wheel_d * q.transfer)),
+      elevation: q.elevation,
     },
-    preload: Math.min(r.preload, Math.round(s.capacity)),
-    auto_aim: s.shooter,
+    preload: Math.min(r.preload, q.capacity),
+    auto_aim: q.shooter && r.auto_aim !== false,
     equipment: {
-      intake: s.intake,
-      shooter: s.shooter,
-      place: s.arm && s.place,
-      climb: s.arm && s.climb,
-      intake_edge: s.intake_edge,
-      intake_height: s.intake_height,
-      intake_width: s.intake_width,
-      transfer_ticks: Math.round(s.transfer_ticks),
-      elevation_spread: s.elevation_spread,
-      shoot_on_move: s.shooter && s.shoot_on_move ? true : undefined,
+      ...r.equipment,
+      intake: q.intake,
+      shooter: q.shooter,
+      place: q.arm && q.place,
+      climb: q.arm && q.climb,
+      intake_edge: q.intake_edge,
+      intake_height: q.intake_height,
+      intake_width: q.intake_width,
+      transfer_ticks: q.transfer_ticks,
+      elevation_spread: q.elevation_spread,
+      shoot_on_move: q.shooter && q.shoot_on_move ? true : undefined,
     },
-    arm: s.arm
-      ? { reach: s.arm_reach, height: s.arm_height, lift: s.lift, ticks: Math.round(s.arm_ticks) }
-      : null,
+    arm: q.arm ? { reach: q.arm_reach, height: q.arm_height, lift: q.lift, ticks: q.arm_ticks } : null,
   };
+}
+const needs: Record<Robot["route"][number]["action"], (s: Spec) => string | null> = {
+  Idle: () => null,
+  Fire: (s) => (s.shooter ? null : "a shooter"),
+  Intake: (s) => (s.intake ? null : "an intake"),
+  Place: (s) => (s.arm && s.place ? null : "a placement arm"),
+  Climb: (s) => (s.arm && s.climb ? null : "a climber"),
+};
+/**
+ * What Apply would do beyond the edited rows. `blocks` are route waypoints the new build would
+ * make invalid (the engine rejects the whole season for them), each named so the route can be
+ * fixed first. `notices` are side effects the engine accepts but the user did not ask for.
+ */
+export function review(r: Robot, s: Spec, u: UnitSystem): { blocks: string[]; notices: string[] } {
+  const q = quantize(s),
+    blocks: string[] = [],
+    notices: string[] = [];
+  r.route.forEach((w, i) => {
+    const lacks = needs[w.action](q);
+    if (lacks) blocks.push(`Waypoint ${i + 1} of ${r.id}'s route uses ${w.action}, which needs ${lacks}. Change that waypoint in Autos or keep the mechanism.`);
+    if (w.speed > q.speed)
+      blocks.push(`Waypoint ${i + 1} of ${r.id}'s route drives at ${show(w.speed, "speed", u)}, above the new top speed of ${show(q.speed, "speed", u)}. Slow that waypoint in Autos or keep top speed at or above it.`);
+  });
+  if (r.preload > q.capacity)
+    notices.push(`Apply lowers ${r.id}'s preload from ${r.preload} to ${q.capacity} to fit the new capacity. Raising capacity later does not bring it back.`);
+  if (q.shooter && r.auto_aim === false) notices.push(`Auto aim is switched off for ${r.id} in this season, and Apply keeps it off.`);
+  if (!q.shooter && r.auto_aim) notices.push(`Apply switches auto aim off for ${r.id} because the build has no shooter.`);
+  const edge = intakeEdge(r.profile.size, q.intake_edge);
+  if (q.intake && q.intake_width != null && q.intake_width > edge)
+    notices.push(`The intake is ${show(q.intake_width, "length", u)} wide but the ${q.intake_edge.toLowerCase()} edge of this chassis is ${show(edge, "length", u)}. Apply uses ${show(edge, "length", u)}.`);
+  return { blocks, notices };
+}
+/** How far past half the chassis length a bot stops from a station it works on, meters (src/sim.rs). */
+export const STATION_STANDOFF = 0.14;
+/**
+ * Which of this alliance's climbing structures the build can latch, by the engine's own tests
+ * (src/sim/station.rs): the structure asks for no more lift than the climber gives, its bar is
+ * within the hook height of the robot's middle, and a bot's stopping distance is within the
+ * hook reach. A person driving can close the distance by hand, so reach is reported as a bot limit.
+ */
+export function latching(r: Robot, s: Spec, stations: readonly { id: string; kind: string; side: number; center: readonly number[]; lift?: number }[], u: UnitSystem) {
+  const stop = r.profile.size[0] / 2 + STATION_STANDOFF,
+    middle = r.profile.size[2] / 2;
+  return stations
+    .filter((t) => t.kind === "Climb" && t.side === r.side)
+    .map((t) => {
+      const lacks: string[] = [],
+        above = Math.abs(t.center[2] - middle);
+      if ((t.lift ?? 0) > s.lift) lacks.push(`it asks for a ${show(t.lift ?? 0, "length", u)} lift and this climber gives ${show(s.lift, "length", u)}`);
+      if (above > s.arm_height) lacks.push(`its bar is ${show(above, "length", u)} from the robot's middle and the hook height is ${show(s.arm_height, "length", u)}`);
+      if (stop > s.arm_reach) lacks.push(`bots stop ${show(stop, "length", u)} from it and the hook reach is ${show(s.arm_reach, "length", u)}`);
+      return { id: t.id, lacks };
+    });
 }
 
 export type Fitted = Partial<Record<System, string>>;

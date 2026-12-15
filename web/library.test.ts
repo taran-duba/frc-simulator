@@ -70,7 +70,8 @@ test("travel and range physics", () => {
 test("intake rate picks an exact batch and interval", () => {
   expect(intakeTiming(60)).toEqual({ pickup_batch: 3, pickup_ticks: 5 });
   expect(intakeTiming(10)).toEqual({ pickup_batch: 1, pickup_ticks: 10 });
-  expect(intakeTiming(35)).toEqual({ pickup_batch: 7, pickup_ticks: 20 });
+  // Smallest batch within 2% (tests/fixtures/parameters.json); the closest-batch rule gave 7 every 20 ticks.
+  expect(intakeTiming(35)).toEqual({ pickup_batch: 6, pickup_ticks: 17 });
 });
 
 test("custom shooter parameters produce the same robot as a fitted turret", () => {

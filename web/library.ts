@@ -38,9 +38,9 @@ export type Spec = {
   /** Ball exit speed ÷ wheel surface speed. */
   transfer: number;
   elevation: number;
-  /** Volley interval in ticks; each volley releases `lanes` balls. */
+  /** Ticks per shooter cycle. Every lane fires once per cycle, taking turns, so `lanes` pieces leave per cycle. */
   fire_ticks: number;
-  /** Balls fired side by side per volley (wide drums). */
+  /** Lanes side by side (wide drums). Total rate is 100 × lanes ÷ fire_ticks pieces/s. */
   lanes: number;
   elevation_spread: number;
   /** Turret that aims on its own and leads shots while the robot drives. */
@@ -108,28 +108,37 @@ export const parts: Part[] = [
 ];
 export const partById = (id: string) => parts.find((p) => p.id === id);
 
+/** What a part leaves at its default when it does not name the key. */
+const defaults: Partial<Record<System, Partial<Spec>>> = {
+  // A shooter part that does not name its width is single-lane.
+  shooter: { lanes: 1, shoot_on_move: false },
+  intake: { pickup_batch: 1 },
+};
 /** Overlay a part onto a spec, giving the endgame an arm when it needs one. */
 export function fit(spec: Spec, p: Part): Spec {
-  // A shooter part that does not name its width is single-lane.
-  const reset = p.system === "shooter" ? { lanes: 1, shoot_on_move: false } : p.system === "intake" ? { pickup_batch: 1 } : {};
-  const next = { ...spec, ...reset, ...p.set };
+  const next = { ...spec, ...defaults[p.system], ...p.set };
   if (next.climb && !next.arm)
-    // The sim climbs through the arm, so a climber without one gets a short mount.
-    Object.assign(next, { arm: true, place: false, arm_reach: 0.35, arm_height: 0.5, arm_ticks: 250 });
+    // The sim climbs through the arm. A robot that already had one keeps its reach, height and
+    // travel time as a climb-only mount; a robot that had none gets a short mount.
+    Object.assign(next, { arm: true, place: false }, spec.arm ? {} : { arm_reach: 0.35, arm_height: 0.5, arm_ticks: 250 });
   return next;
 }
 /** The library part whose settings best match the spec, for robots built by hand. */
 export function guess(spec: Spec, system: System): Part | undefined {
-  let best: Part | undefined, score = Infinity;
+  let best: Part | undefined, score = Infinity, compared = 0;
   for (const p of parts.filter((x) => x.system === system)) {
-    let d = 0;
+    // A key the part does not name is compared with what fitting the part would leave there.
+    const set = { ...defaults[system], ...p.set };
+    let d = 0, n = 0;
     for (const k of owns[system]) {
-      const a = spec[k], b = p.set[k];
+      const a = spec[k], b = set[k];
       if (b === undefined) continue;
+      n++;
       d += typeof a === "number" && typeof b === "number" ? Math.abs(a - b) / (Math.abs(b) + 0.1) : a === b ? 0 : 3;
     }
-    if (d < score) [best, score] = [p, d];
+    // On a tie the plain "none" choice wins over a researched part that also switches the system off.
+    if (d < score || (d === score && p.glyph === "none")) [best, score, compared] = [p, d, n];
   }
-  // Only name a part when the settings are close; otherwise the build is custom.
-  return score <= 0.3 * owns[system].length ? best : undefined;
+  // Only name a part when the settings it actually names are close; otherwise the build is custom.
+  return score <= 0.3 * compared ? best : undefined;
 }
