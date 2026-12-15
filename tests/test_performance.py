@@ -41,6 +41,9 @@ def test_refresh_relative():
     assert fails(reports(59.4, 59.4), refresh=0)  # missing refresh is strict 60
     assert fails(reports(55, 55), refresh=55) is None  # 0.99 x 55 = 54.45
     assert "median" in fails(reports(60, 60, median=50), refresh=60)  # refresh not what the panel paces at
+    assert fails(reports(60, 60, median=60), refresh=120) is None  # app paced at 60 on a 120 Hz panel still passes
+    assert "median" in fails(reports(60, 60, median=58), refresh=120)
+    assert "median" in fails(reports(55, 55, median=53), refresh=55)  # 0.97 x 55 = 53.35
 
 
 def test_structure():
@@ -64,6 +67,17 @@ def test_saved_log_rejected():
     reports_, peak, refresh = parse(log.read_text())
     assert [r["match"] for r in reports_] == [1, 2, 3, 4]
     assert "30 minutes" in fails(reports_, refresh, peak)
+
+
+def test_missing_median_fails_cleanly():
+    rs = reports(60, 60)
+    rs[0]["render"]["median_fps"] = None
+    assert "missing median_fps" in fails(rs, refresh=60)
+    del rs[1]["render"]["p01_fps"]
+    assert "3D missing median_fps" in fails(rs)
+    old = Path(__file__).parent.parent / "evidence/desktop-benchmark.log"  # has matches with null median_fps
+    reports_, peak, refresh = parse(old.read_text())
+    assert "missing median_fps" in fails(reports_, refresh, peak)
 
 
 for name, fn in list(globals().items()):

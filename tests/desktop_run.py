@@ -23,16 +23,21 @@ def processes():
 GIB=1<<30
 def free():
     return shutil.disk_usage('work').free
+def fsize(f):
+    try:return f.stat().st_size if f.is_file() else 0
+    except OSError:return 0  # files in a live temp HOME vanish mid-walk
 def leftovers():
     """Biggest harness-owned directories under work/ (temp HOMEs and scratch dirs)."""
     out=[]
     for d in Path('work').glob('*'):
         if d.is_dir() and d.name.startswith(('app test ','synthetic ','metric ','tmp')):
-            out.append((sum(f.stat().st_size for f in d.rglob('*') if f.is_file()),d))
+            out.append((sum(fsize(f) for f in d.rglob('*')),d))
     return ', '.join(f'{d} ({size/GIB:.2f} GiB)' for size,d in sorted(out,reverse=True)[:5]) or 'none found under work/'
 def refresh_hz():
-    out=subprocess.check_output(['osascript','-l','JavaScript','-e','ObjC.import("AppKit"); $.NSScreen.mainScreen.maximumFramesPerSecond'],text=True).strip()
-    return out
+    try:
+        return float(subprocess.check_output(['osascript','-l','JavaScript','-e','ObjC.import("AppKit"); $.NSScreen.mainScreen.maximumFramesPerSecond'],text=True,timeout=20))
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return 0.0  # unknown refresh is judged at strict 60
 def preflight(need_gib):
     if free()<need_gib*GIB:
         sys.exit(f'Refusing to start: {free()/GIB:.1f} GiB free, need {need_gib} GiB. Biggest harness leftovers: {leftovers()}. Delete stale ones (and old work/draft* packages) or free space, then retry.')
@@ -89,7 +94,7 @@ def run(label,params,expected,timeout):
                         last=elapsed
                     if not reports or reports[-1]['total']<1800:continue
                     print(f'peak_kib={peak}',flush=True)
-                    assess(reports,peak,float(refresh or 0))
+                    assess(reports,peak,refresh)
                 elif expected not in content:
                     if 'IMPORT ' in content:
                         if imported is None:imported=elapsed
@@ -105,8 +110,8 @@ def run(label,params,expected,timeout):
                 app.wait(timeout=15)
 
 preflight(6 if args.benchmark_package or args.sustain else 3)
-# Always remove the temp HOME, including after failure or SIGTERM (SIGKILL cannot be caught).
-signal.signal(signal.SIGTERM,lambda *_:sys.exit(143))
+# Always remove the temp HOME, including after failure, SIGTERM or SIGHUP (SIGKILL cannot be caught).
+for sig in (signal.SIGTERM,signal.SIGHUP):signal.signal(sig,lambda *_:sys.exit(143))
 root=tempfile.mkdtemp(dir='work',prefix='app test ')
 try:
     home=Path(root).resolve()

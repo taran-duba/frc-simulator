@@ -48,11 +48,17 @@ def assess(reports, peak_kib, refresh_hz=0):
                 failures.append(f"{label} outside 5% of real time")
             if r.get("pieces")!=504 or r.get("robots")!=6:
                 failures.append(f"{label} incomplete reference load")
-        median = sorted(s["median_fps"] for s in samples)[len(samples) // 2]
-        p01 = min(s["p01_fps"] for s in samples)
-        print(f"{view} median_fps {median:.2f}, worst p01_fps {p01:.2f}, refresh_hz {refresh or 'unknown'}, threshold {minimum:.2f}")
-        if refresh and median < 0.97 * refresh:
-            failures.append(f"{view} median {median:.2f} FPS below 0.97 x refresh {refresh}")
+        medians = [s.get("median_fps") for s in samples]
+        lows = [s.get("p01_fps") for s in samples]
+        if None in medians or None in lows:
+            # A match with no frame intervals reports null; fail cleanly instead of crashing.
+            failures.append(f"{view} missing median_fps or p01_fps")
+        else:
+            median = sorted(medians)[len(medians) // 2]
+            print(f"{view} median_fps {median:.2f}, worst p01_fps {min(lows):.2f}, refresh_hz {refresh or 'unknown'}, threshold {minimum:.2f}")
+            # Capped at 60: the app may pace at 60 on a faster panel, where the mean rule is strict 60 anyway.
+            if refresh and median < 0.97 * min(60, refresh):
+                failures.append(f"{view} median {median:.2f} FPS below 0.97 x refresh {refresh}")
         if fps < minimum:
             failures.append(f"{view} {fps:.3f} FPS below {minimum:.2f} sustained FPS")
         if hz < 60:
