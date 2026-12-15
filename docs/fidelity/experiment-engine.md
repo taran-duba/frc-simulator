@@ -1,7 +1,9 @@
 # Stage notes: experiment-engine
 
 Track `lab`, branch `fidelity/lab`. Implements docs/FIDELITY_SPEC.md section 6 in the core crate
-so the CLI, the desktop app and the tests share one engine. Written December 15, 2026.
+so the CLI, the desktop app and the tests share one engine. Written December 15, 2026, and
+revised the same day after an independent adversarial review; the section "Review" at the end
+lists what that review found and changed. The rest of the file describes the code as it is now.
 
 Nothing here is a claim of real-world accuracy. Every number below is either a test result or a
 wall-clock measurement on the machine named in "Measured wall-clock", and every season used for
@@ -18,7 +20,7 @@ them is synthetic.
 | `src/experiment/sweep.rs` | Sensitivity sweeps and their analysis |
 | `src/experiment/legacy.rs` | `read_record`: version 1 comparisons, version 2 experiments and sweeps |
 | `src/main.rs` | `experiment run / compare / sweep / verify / parameters` subcommands. Existing commands untouched |
-| `tests/stats.rs` (8 tests), `tests/experiment.rs` (20 tests) | See "Tests" |
+| `tests/stats.rs` (9 tests), `tests/experiment.rs` (28 tests) | See "Tests" |
 | `tools/stats_fixture.py`, `tests/fixtures/stats.json` | Independent statistics reference (synthetic arithmetic vectors) |
 | `tests/fixtures/comparison_v1_single_lane.json`, `comparison_v1_three_lane.json` | Real version 1 records, see "Legacy fixtures" |
 
@@ -58,7 +60,7 @@ pub fn default_threads() -> usize                       // min(cores - 1, 4), at
 pub fn run(spec: &ExperimentSpec, options: &Options) -> Result<ExperimentRecord>
 pub fn simulate(season, seed, slot, cancel, keep) -> Result<Run, Stop>   // one headless trial
 pub fn verify(record: &ExperimentRecord) -> Result<()>
-pub fn reproduce(record, options) -> Result<ExperimentRecord>            // rerun, same results hash
+pub fn reproduce(record, options) -> Result<ExperimentRecord>            // rerun, same status and trials
 pub fn summarize(spec, trials, provenance) -> Summary
 
 // Parameters
@@ -173,7 +175,17 @@ Summarized metric keys: `focus.direct_points`, `focus.points_per_minute`, `focus
   rate is within 2% of the request, otherwise the closest.
 - `set` rejects a value the engine would simulate like the current one (`E_NOCHANGE`), a value
   out of the validated range (`E_PARAMETER`) and an unavailable parameter (`E_UNAVAILABLE`), each
-  with the robot id and the reason. A rejected value leaves the robot untouched.
+  with the robot id and the reason. A rejected value leaves the robot untouched. "Like the
+  current one" compares the effective value: an intake rate that equals the current rate is a
+  no-op even if a different batch size could express it.
+- **A SingleVariable spec is exact, not just owned.** `validate` requires the variant robot to be
+  exactly what the parameter writes for the entered value on the baseline robot
+  (`Parameter::quantize`). Changing only owned fields is not enough: a hand-written spec that
+  also slows route waypoints under `speed`, or picks its own jam duration under `jam_chance`, is
+  rejected with `E_SINGLE` and belongs in an Archetype experiment. The one tolerance is the
+  spelling of a default: an absent `lanes` or `pickup_batch` and an explicit `1` are the same
+  setting. A front end that builds the variant itself must therefore reproduce the parameter's
+  result; calling `experiment::single_variable` avoids the question.
 - `speed`: waypoints faster than a lowered top speed are clamped to it and shown in the diff.
   Raising top speed does not speed up authored waypoints.
 - `lanes` holds the volley interval, so total shot rate scales with the lane count.
@@ -196,12 +208,15 @@ frc-sim experiment verify     --record <file> [--rerun] [--threads N]
 frc-sim experiment parameters --definition .. --slot <i>
 ```
 
-- `--seeds 10` means seeds 1 to 10. A comma list is explicit seeds; one explicit seed is `42,`.
-- `--out` is never overwritten (`E_EXISTS`), checked before the run and again before saving.
+- `--seeds 10` means seeds 1 to 10. A count must be 1 to 100 and is checked before the list is
+  built. A comma list is explicit seeds; one explicit seed is `42,`.
+- `--out` is never overwritten (`E_EXISTS`): checked before the run (anything at the path counts,
+  including a dangling link), and the finished file is linked into place without clobbering, so
+  a file that appears while the experiment runs is not replaced either.
 - A Partial or Cancelled run still writes the record and prints the JSON, then exits non-zero
   (`E_INCOMPLETE`), the same pattern `smoke --expect` uses.
 - `verify` accepts a version 1 comparison and prints its converted summary with `legacy: true`.
-- `--rerun` reruns an experiment record and requires the same results hash.
+- `--rerun` reruns an experiment record and requires the same status and the same trials.
 - The CLI has no Ctrl-C handler (that needs a signal crate). Cancellation is for hosts that own
   an `AtomicBool`, such as the desktop app.
 
@@ -239,10 +254,18 @@ frc-sim experiment parameters --definition .. --slot <i>
    ledger and reproduce its metrics. **It does not rerun the simulation.** A forgery that changes
    an unconstrained count (for example `pickups`) and recomputes the summary, hash and checksum
    passes `verify`; only `reproduce` / `verify --rerun` catches it. The test suite demonstrates
-   exactly this boundary.
-8. **Wording is not re-derived.** Labels, limitation sentences and held-constant sentences are
-   covered by the checksum only, so rewording them in a later release does not invalidate old
-   records. Numbers and decisions are re-derived.
+   exactly this boundary. Stored numbers are treated as untrusted: the arithmetic checks sum in
+   64 bits, debits, awards and direct points must not be negative, and a retained event list
+   with more than 100,000 events or a single change above 10,000 points (the engine's own limits
+   are 100,000 and 1,000) is refused, so wrapped 32-bit sums cannot make an impossible record
+   look consistent.
+8. **Wording is not re-derived.** Labels, limitation sentences, held-constant sentences, the
+   calibration label and the control description are covered by the checksum only, so rewording
+   them in a later release does not invalidate old records. Numbers and decisions are
+   re-derived. Since the checksum is an unkeyed hash, someone who edits the wording and
+   recomputes the checksum is not detected; that is the same boundary as in 7. `reproduce`
+   compares the rerun's status and trials with the record's, not the `results` hash (which also
+   covers wording), so a reworded record still reproduces.
 9. **JSON values in diffs** are produced through text so a 32-bit field reads `2.2`, not
    `2.200000047683716`, and object keys are sorted so the bytes do not depend on whether
    serde_json is built with `preserve_order`.
@@ -250,11 +273,19 @@ frc-sim experiment parameters --definition .. --slot <i>
     top-level `checksum` member removed, again independent of the serde_json map type.
 11. **Sweeps use matched seeds only**: the seeds for which every value produced the metric. The
     marginal gains are differences of those matched means in ascending value order.
-    `diminishing_returns`: at least three values, and walking the values in the direction that
-    improves the metric overall, the last step's improvement per unit is less than half the best
-    step's. `reversal`: the mean paired difference against the reference is positive for one
-    value and negative for another, or one 95% interval contains zero while another excludes it.
-    A reference in the middle of the swept range usually triggers the sign rule; the note says so.
+    `diminishing_returns`: at least three values; the swept range changes the metric detectably
+    (the paired difference between the best-mean and the worst-mean value over the matched seeds
+    gives a direction by the verdict rule, so at least 5 seeds and an interval that excludes
+    zero); and walking the values in the direction that improves the metric overall, the last
+    step's improvement per unit is less than half the best step's. Without a detectable effect
+    the gains are differences of noise: the flag stays off and a note says why. The
+    detectability gate is a necessary condition, not a corrected test (best and worst are picked
+    after seeing the means). `reversal`: the mean paired difference against the reference is
+    positive for one value and negative for another, or one 95% interval contains zero while
+    another excludes it. The sign rule is applied as specified even when no difference is beyond
+    its interval; the note then says it may be seed-to-seed noise. A reference in the middle of
+    the swept range usually triggers the sign rule; the note says so. `best` is the value with
+    the best mean and carries no significance claim; read it with the paired verdicts.
 12. **Polarity.** Each metric states `higher_is_better`. Where that is a convention it is
     documented in `metrics.rs`: more pickups and releases count as better, fewer pieces left in
     the robot count as better.
@@ -264,7 +295,8 @@ frc-sim experiment parameters --definition .. --slot <i>
 ## Limits (enforced, with clear errors)
 
 - Experiment: 1 to 100 unique seeds. Sweep: 2 to 9 values distinct after quantization, 1 to 30
-  unique seeds (at most 270 trials).
+  unique seeds (at most 270 trials). The CLI refuses a seed count outside 1 to 100 before
+  building the list.
 - Total work: trials x match duration at most 4,000,000 simulated ticks (`MAX_TRIAL_TICKS`), for
   example 100 seeds of a 200 s match in both arms. Error code `E_WORK`.
 - Worker threads: default `min(available_parallelism - 1, 4)`, at least 1; an explicit request is
@@ -279,7 +311,7 @@ arms, paired statistics, interval, counts, verdict) to a relative 1e-10; all 99 
 against the fixture to 1e-12; a second check that integrates the t density by Simpson's rule
 inside the test and requires 95% central mass for every df (to 1e-9); quantile definition; the
 verdict rule; n = 1, zero variance, NaN, infinity, overflow and length mismatch; no NaN in JSON;
-limitation strings.
+limitation strings; a quantile probability that is not a number.
 
 `tests/experiment.rs` (the four-robot `arena` season is synthetic, built in code from
 seasons/range.json):
@@ -307,6 +339,26 @@ seasons/range.json):
   sweep analysis flags on constructed synthetic numbers; the CLI end to end including refusal to
   overwrite.
 
+Added by the review (each fails on the code as first submitted):
+
+- a SingleVariable spec with hand-chosen route waypoint speeds or jam duration is rejected, the
+  same changes pass as an Archetype experiment, and an explicitly written default is accepted;
+- Archetype and Alliance experiments run end to end and verify (before, only their validation
+  was tested): headline `match.margin`, margin from the focus robot's side, focus robot may not
+  change alliance in an Alliance experiment;
+- records with extreme stored numbers that are consistent only under wrapped 32-bit arithmetic
+  are rejected, never a panic;
+- a reworded record still verifies and reproduces; a changed ledger hash is named by seed and
+  arm in the reproduce error;
+- synthetic version 1 records (built by the test in the desktop layout, labelled so) for all
+  five version 1 keys, and for robots without the mechanism;
+- sweep analysis on noise-level synthetic numbers (no diminishing-returns claim, noise note on a
+  sign change), a peak inside the range, fewer than five seeds, and non-finite gains;
+- CLI: seed counts of 0, 101 and 4,000,000,000 fail fast with `E_SEEDS`; an existing file and a
+  dangling link at `--out` are left untouched; `nan`, `inf` and negative values are refused;
+- default names and arm labels show at most four decimals while the parameter keeps the exact
+  value.
+
 The existing tests were not modified. `tests/engine.rs` (60) and `tests/fidelity_contract.rs`
 (6, including the legacy ledger pins) pass unchanged.
 
@@ -318,17 +370,20 @@ Final state of the branch, on the machine described below:
 |---|---|
 | `cargo fmt --all -- --check` | clean (exit 0) |
 | `cargo clippy --release --locked -p frc-sim --all-targets -- -D warnings` | clean (exit 0) |
-| `cargo test --release --locked -p frc-sim` | lib 8, engine 60, experiment 20, fidelity_contract 6, stats 8 passed; 0 failed; reefscape and reference are feature-gated and run 0 tests by default, as before |
+| `cargo test --release --locked -p frc-sim` | lib 8, engine 60, experiment 28, fidelity_contract 6, stats 9 passed; 0 failed; reefscape and reference are feature-gated and run 0 tests by default, as before |
 | `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
-| `cargo test --release --locked --workspace` | additionally desktop 8 passed. See the note below |
+| `cargo test --release --locked --workspace` | exit 0: desktop 8 passed in addition to the core results above. Run by the implementer before their last commit and again by the review on the final code. See the note below |
 | `python tools/stats_fixture.py` (Python 3.13.18, scipy 1.18.1) | rewrites `tests/fixtures/stats.json` with zero diff |
-| two cancellation tests repeated 25 times | 0 failures |
+| two cancellation tests repeated 25 times (implementer), 20 times (review) | 0 failures |
+| whole `tests/experiment.rs` binary repeated 5 times (review) | 0 failures |
 
 Note on the workspace run: building the desktop test binary needs the frontend bundle
-(`../dist`), which this worktree does not have. For that one run and for generating the version 1
-fixtures I created an untracked, git-ignored placeholder `dist/index.html`, then deleted it. No
-frontend build was run and nothing under `web/` or `desktop/` is changed in this branch. I did
-not touch `desktop/`, so the `-p frc-sim` commands are the applicable ones.
+(`../dist`), which this worktree does not have. For the workspace runs and for generating the
+version 1 fixtures an untracked, git-ignored placeholder `dist/index.html` was created and
+deleted afterwards (by the implementer, and again by the review). No frontend build was run, so
+the workspace result says the desktop crate compiles and its 8 unit tests pass against this
+core; it says nothing about the web frontend. Nothing under `web/` or `desktop/` is changed in
+this branch, so the `-p frc-sim` commands are the applicable ones.
 
 One failure occurred during development and was a test bug, not an engine bug: the first version
 of the sweep cancellation test cancelled after 4 finished trials and assumed at least one whole
@@ -396,6 +451,11 @@ under `desktop/`. Reading them:
 
 ## Deviations from the contract
 
+0. **Section 6 names versus field names.** The paired statistics call section 6's "wins, ties,
+   losses" `better`, `equal`, `worse` (seeds where the variant did better by the metric's
+   direction), because `wins`, `ties`, `losses` are used for simulated match results in
+   `summary.baseline_results` and `summary.variant_results`. A trial has no `status` field: it
+   has either `metrics` or `error`.
 1. **Sensitivity is a separate record type.** Section 6 lists `Sensitivity` as a spec `kind`.
    Here `Kind::Sensitivity` exists in the enum, but a sweep has its own `SweepSpec` and
    `SweepRecord` (`format: "fieldlab-sweep"`, `kind: "Sensitivity"`), because it has N values
@@ -407,7 +467,19 @@ under `desktop/`. Reading them:
 4. **Calibration label text** is "Uncalibrated, builder values" (the stage brief's wording;
    section 2.4 writes it with a middle dot).
 5. **Intake rule** follows the revised shared fixture rather than the earlier "closest batch"
-   wording in the stage brief.
+   wording in the stage brief. Commit 568e9f5 is on `fidelity/sim`, `fidelity/web` and the main
+   branch as well, so it is the shared contract, not a local change.
+6. **Verdict detail.** `NoDifference` needs at least two pairs; one pair with a zero difference
+   is `Inconclusive`, consistent with "n = 1: no interval".
+7. **`jam_chance` also writes `jam_ticks`** (a fixed 100 ticks) when the robot has none, and
+   **`speed` also owns `/route/*/speed`** (waypoints above a lowered top speed are clamped).
+   Model validation requires both. They appear in the diff.
+8. **Kind rules are slightly stricter than the brief.** SingleVariable requires the variant to be
+   exactly the parameter's result (see "Parameter vocabulary"). Archetype requires the replaced
+   robot, and Alliance the focus robot, to stay on the same alliance, because robot metrics and
+   the score margin are read from the focus robot's side in both arms.
+9. **`run_with` and `run_sweep_with`** are doc-hidden public seams that take the per-trial
+   function, so tests can make a chosen trial fail or panic.
 
 ## Known limitations
 
@@ -415,7 +487,15 @@ under `desktop/`. Reading them:
   `place_success`, `climb_success`, `jam_chance` and `aim_error` write the contract fields, and
   the failure event kinds are counted, but the engine in this worktree does not implement them
   yet (another track owns `src/sim*`). Until that lands, such an experiment will report
-  NoDifference. The parameter notes say so.
+  NoDifference while labelling its inputs Uncertain. The parameter notes say so. No test here
+  shows a reliability parameter changing an outcome or a failure kind coming from the engine;
+  the failure counting is tested on hand-written synthetic ledger lines only.
+- **`diminishing_returns` and `best` are heuristics on means.** The flag needs a detectable
+  best-versus-worst difference but applies no multiple-comparison correction, and it compares
+  only the last step with the best step.
+- **Records are not tamper-proof.** The checksum is an unkeyed SHA-256. It catches damage and
+  casual edits; `verify` additionally catches numbers that contradict each other. Anyone who
+  recomputes hashes can change wording or forge consistent trials; only a rerun shows that.
 - **"Modified since calibration" is not detected.** Provenance copies `robot.calibration` and its
   status; comparing the fingerprint needs `src/calibration.rs`, which is another track's stub.
 - **`transfer_time` needs an `equipment` block.** A hand-written robot without one (for example
@@ -442,3 +522,55 @@ under `desktop/`. Reading them:
 - **No JSON Schema is emitted for record types.** The shapes above and the serde structs are the
   contract.
 - **No measurement on Apple Silicon or with an official full-field season.**
+
+## Review
+
+An independent adversarial review read every new file, reran the verification commands and
+probed the engine through the CLI and throwaway tests. The implementer's results reproduced:
+fmt, clippy and the core test suite were clean at d8b24bb, the existing tests are unmodified,
+the schema is unchanged, and regenerating `tests/fixtures/stats.json` with scipy 1.18.1 gave a
+byte-identical file.
+
+Independent cross-checks made during the review (not part of the test suite):
+
+- the Rust t table against `scipy.stats.t.ppf` for df 1 to 99: largest relative difference
+  3.4e-15; `tools/stats_fixture.py --rust-table` reproduces the table exactly;
+- every fixture case's percentiles and standard deviation against numpy, and every paired 95%
+  interval against `scipy.stats.ttest_rel(...).confidence_interval()`: largest relative
+  difference 2.9e-16;
+- every case of `tests/fixtures/parameters.json` recomputed from the rule in its note by a
+  separate Python script: 75 shot and 22 intake cases, 0 mismatches;
+- `experiment compare` (3 seeds) and `experiment verify` on all five shipped seasons: Complete
+  and valid for each.
+
+Problems found and fixed (commit "Close review findings in the experiment engine" and the one
+after it):
+
+| Severity | Problem | Fix |
+|---|---|---|
+| major | `--seeds <count>` built the whole list before validating. `--seeds 4000000000` requested 16 GB and aborted; 300,000,000 took 5.8 s and over 2 GB before the error | Count bounded to 1 to 100 before the list is built |
+| major | A SingleVariable spec could change any field its parameter owns to any value (all route waypoints to 0.2 m/s under `speed`, a 9 s jam under `jam_chance`) and still be recorded as a single-variable change | The variant must equal the parameter's own result for the entered value |
+| major | A sweep in which every comparison was inconclusive (real arena run, shot rate 4, 1, 2, 8 pieces/s, 10 seeds, means 13.8 to 14.1) was flagged `diminishing_returns` from 0.3 points of noise | The flag needs a detectable best-versus-worst difference; a note explains when it is withheld; the sign-reversal note says when it may be noise |
+| major | A version 1 record whose robot cannot use the setting (no shooter, no intake, `accel` with a force-limited drivetrain) could not be read at all, although version 1 never checked capability and the desktop still writes such records | Stored values are read without the availability check and a note says the setting could not have mattered |
+| minor | Verification arithmetic on stored 32-bit numbers could wrap (release) or panic (debug), so a record claiming scores of [2147483647, -2147483648] with a margin of -1 was internally consistent | 64-bit sums, sign checks, bounded event deltas and counts |
+| minor | `reproduce` compared the `results` hash, which covers summary wording, contradicting "rewording does not invalidate old records" | Compares status and trials; the error names the first differing seed and arm |
+| minor | `--out` could replace a file created during the run, and a dangling link passed the existence check | No-clobber creation; anything at the path counts |
+| minor | An Alliance experiment could move the focus robot to the other alliance, making the paired margin meaningless | `E_ALLIANCE` |
+| minor | `quantile` returned NaN for a NaN probability; `analyze` could emit a non-finite gain for adversarial inputs; default names showed 16-digit decimals | Guarded; names show four decimals |
+| minor | These notes omitted four deviations the implementer had reported and overstated the workspace test run | Listed under "Deviations"; table corrected |
+
+Review measurements, same kind of machine (shared 4-core Intel Xeon 2.10 GHz cloud container,
+load average about 2.5, **not Apple Silicon**), release build, single runs, on the synthetic
+four-robot `arena` season of `tests/experiment.rs` (12 s match, 18 pieces):
+
+| Run | Threads | Wall-clock |
+|---|---|---|
+| `experiment compare`, reaction_time 0.5, 30 seeds x 2 arms = 60 trials | 1 | 3.32 s |
+| same | 3 | 1.17 s |
+| `experiment verify --rerun` of that record | 3 | about 2 s including process start |
+| `experiment sweep`, shot_rate 4,1,2,8, 10 seeds = 40 trials | 3 | 0.79 s |
+
+Both 60-trial records had the same `results` hash and the same size (310,510 bytes).
+
+Not done by the review: no debug-profile test run (the suite runs in release, as the project
+scripts do), no frontend build, and no `npm` checks (`web/` is untouched).

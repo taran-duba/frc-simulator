@@ -471,7 +471,12 @@ impl ExperimentSpec {
                     "E_ARCHETYPE the replaced robot must stay on the same alliance"
                 );
             }
-            Kind::Alliance | Kind::Sensitivity => {}
+            Kind::Alliance => ensure!(
+                a.robots[self.slot].side == b.robots[self.slot].side,
+                "E_ALLIANCE focus robot {} must stay on the same alliance: its metrics and the score margin are read from that side in both arms",
+                self.slot
+            ),
+            Kind::Sensitivity => {}
         }
         ensure!(
             self.kind == Kind::SingleVariable || self.parameter.is_none(),

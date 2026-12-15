@@ -2087,6 +2087,15 @@ fn archetype_and_alliance_experiments_run_and_verify() {
         .held_constant
         .iter()
         .any(|c| c.text == "Identical in both arms: robots R1, B2."));
+    // Other robots may change alliance, the focus robot may not: the margin is read from its
+    // side in both arms, so a paired difference across a side change would mean nothing.
+    let mut swapped = alliance.clone();
+    swapped.variant.season.robots[1].side = 0;
+    swapped.variant.season.robots[2].side = 1;
+    swapped.variant.season.validate().unwrap();
+    assert!(error(swapped.validate()).contains("E_ALLIANCE focus robot 1 must stay"));
+    swapped.slot = 0;
+    swapped.validate().unwrap();
 }
 
 /// Stored numbers are untrusted. Extreme values must come back as errors, never as a panic or
