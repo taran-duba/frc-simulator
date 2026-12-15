@@ -245,6 +245,8 @@ fn fifth_level_is_selectable_without_invalidating_the_season() {
         .clone();
     extra.id = "extra_level".into();
     extra.group = Some("L5".into());
+    // Midway between the two columns, clear of every existing seated tube.
+    extra.center[1] += 0.1651;
     let [x, y, _] = extra.center;
     extra.center[2] += 0.2;
     let idx = stations.len();

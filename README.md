@@ -28,7 +28,7 @@ In Simulate, open **Live gamepad inputs** under Controls and gamepad. Press a co
 
 ## First drive
 
-The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft13** in Projects if needed. Older drafts and saved projects keep their original geometry.
+The app tries the most recently installed season at startup and falls back to the synthetic range. Open **rebuilt-fuel-study@draft14** in Projects if needed. Older drafts and saved projects keep their original geometry.
 
 1. Choose Simulate and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
 2. Both human players start in **Auto shoot**. They attempt a throw when an active phase starts and every four seconds during active play, including AUTO, transition and endgame. **Hold** saves stock. **V** switches your alliance to **Dump**, feeding the remaining stock down the chute at four per second. With all bots, V follows the inspected slot. Choose Hold or Auto shoot to interrupt. Each alliance shares 24 pieces across both methods. Reset restores the initial stock and mode.
@@ -61,10 +61,14 @@ The acquisition step downloads [FIRST field assets](https://www.firstinspires.or
 ```sh
 sh kit/fetch.sh
 sh kit/reference.sh
-target/release/frc-sim install-season --package work/draft13
+target/release/frc-sim install-season --package work/draft14
 ```
 
-Skip install when that revision already exists. For the desktop import path on a clean library choose Season → STEP + definition + tags, then work/field.step, work/rebuilt.json and work/tags.json. A changed source requires review and a new revision. See kit/MECHANICS.md for the schema and CLI.
+Skip install when that revision already exists. For the desktop import path on a clean library choose Season → STEP + definition + tags, then work/field.step, work/delivery.json and work/tags.json. A changed source requires review and a new revision. See kit/MECHANICS.md for the schema and CLI.
+
+Draft14 declares intermediate delivery on both targets. Previous packages and saved projects still open. Omitted shuttle policy now means direct delivery even for a goal in its own half. To preserve the previous tactic on a customized reference setup, add `"shuttle":{"margin":1,"landing_fraction":0.5}` to each applicable target in the definition editor, validate and save a new project copy. Keep the original for comparison. Draft13 remains reproducible as work/rebuilt.json.
+
+In Seasons, select an existing collider, target, station, supply or spawn. Edit coordinates, then use **Add a copy** for a new instance. Use a unique ID for named objects. The definition editor also accepts new object types supported by the schema, rules and coverage links. After applying, check the registration and scoring cases. With an aligned imported draft, **Record human review** exports the reviewer, timestamp, scope and limitations alongside the configuration hash and coverage. This record never certifies or modifies the installed season.
 
 ## Regression
 
@@ -73,7 +77,7 @@ npm run build
 npm test
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release --features reference -- -D warnings
-cargo test --workspace --release --features reference
+cargo test --workspace --release --features reference,reefscape
 work/venv/bin/python tests/cube.py
 sh tests/cli.sh
 ```

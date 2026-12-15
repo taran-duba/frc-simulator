@@ -543,6 +543,53 @@ impl Season {
                 "E_STATION /stations/{i}"
             );
         }
+        // Seated tubes are not colliders, so two seats that can be filled together
+        // must not share wall material. Samples the mid-wall of each tube inside
+        // the other's wall: a hit rejects the draft, a miss is not a proof.
+        let seats: Vec<_> = stations
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| {
+                let socket = t.socket.as_ref()?;
+                let piece = self.check_piece(&t.piece_type).ok()?;
+                let tube = piece.tube.as_ref()?;
+                let turn =
+                    rapier3d::na::UnitQuaternion::from_euler_angles(0., socket.tilt, socket.yaw);
+                Some((i, t, piece.radius, tube, turn))
+            })
+            .collect();
+        for (i, a, radius, tube, turn) in &seats {
+            for (j, b, outer, other, frame) in &seats {
+                let delta =
+                    rapier3d::na::Vector3::from(a.center) - rapier3d::na::Vector3::from(b.center);
+                if i == j
+                    || delta.norm()
+                        > radius.hypot(tube.length / 2.) + outer.hypot(other.length / 2.)
+                {
+                    continue;
+                }
+                let mid = (radius + tube.bore) / 2.;
+                let hit = (0..12).any(|n| {
+                    let angle = std::f32::consts::TAU * n as f32 / 12.;
+                    (-19..20).any(|k| {
+                        let local = rapier3d::na::Vector3::new(
+                            mid * angle.cos(),
+                            mid * angle.sin(),
+                            k as f32 * tube.length / 40.,
+                        );
+                        let p = frame.inverse_transform_vector(&(delta + turn * local));
+                        p.z.abs() < other.length / 2.
+                            && (other.bore / (std::f32::consts::PI / 12.).cos()..*outer)
+                                .contains(&p.x.hypot(p.y))
+                    })
+                });
+                ensure!(
+                    !hit,
+                    "E_OVERLAP /stations/{i}/socket seated piece intersects /stations/{j} ({})",
+                    b.id
+                );
+            }
+        }
         for id in self
             .blocks
             .iter()

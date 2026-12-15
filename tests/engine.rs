@@ -1489,3 +1489,58 @@ fn draft_diagnostics_identify_conflicting_objects_and_rule_context() {
     let err = s.validate().unwrap_err().to_string();
     assert!(err.contains("E_ZONE") && err.contains("/rules/1/when (count)"));
 }
+
+#[test]
+fn configured_acceleration_caps_drive_across_masses() {
+    for accel in [2., 4.] {
+        let mut velocities = vec![];
+        for mass in [35., 65.] {
+            let mut s = range();
+            s.piece.spawns.clear();
+            let profile = &mut s.robots[0].profile;
+            profile.mass = mass;
+            profile.grip = 1.;
+            profile.accel = accel;
+            let mut g = Game::new(s, 42, Some(0)).unwrap();
+            // Let the chassis settle onto the floor so every tick is supported.
+            run(&mut g, 50, Input::default());
+            let v0 = g.snapshot().robots[0].pose.vel[0];
+            run(
+                &mut g,
+                40,
+                Input {
+                    x: 1.,
+                    ..Default::default()
+                },
+            );
+            let v = g.snapshot().robots[0].pose.vel[0] - v0;
+            println!("{mass} kg at {accel} m/s² gained {v} m/s in 400 ms from {v0}");
+            // Measured, not assumed: the cap applies to the drive impulse and the
+            // chassis skid (friction 0.06) takes a constant 0.06 g back.
+            assert!((v - (accel - 0.06 * 9.81) * 0.4).abs() < 0.02, "{v}");
+            velocities.push(v);
+        }
+        // Mass does not change a capped acceleration.
+        assert!((velocities[0] - velocities[1]).abs() < 0.001);
+    }
+}
+
+#[test]
+fn seats_that_share_tube_wall_are_rejected_and_touching_stacks_pass() {
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/stack.json")).unwrap();
+    s.validate().unwrap();
+    let stations = s.stations.as_mut().unwrap();
+    // An independent second seat sunk 5 cm into the first.
+    stations[1].socket.as_mut().unwrap().supported_by = None;
+    stations[1].center[2] -= 0.05;
+    let err = s.validate().unwrap_err().to_string();
+    assert!(
+        err.contains("E_OVERLAP /stations/0/socket") && err.contains("/stations/1 (upper)"),
+        "{err}"
+    );
+    // The same seat tipped across the first one a full length away still clears.
+    let stations = s.stations.as_mut().unwrap();
+    stations[1].center = [4.5, 2.4, 0.42];
+    stations[1].socket.as_mut().unwrap().tilt = 1.2;
+    s.validate().unwrap();
+}

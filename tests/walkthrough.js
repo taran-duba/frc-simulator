@@ -17,8 +17,19 @@
     trigger.click();
     await wait("menu", () => options().length);
     const count = options().length;
-    options().find((o) => o.dataset.value === pick || o.textContent.trim() === pick).click();
-    await wait("menu closed", () => !document.querySelector('[role="listbox"]'));
+    const item = options().find((o) => o.dataset.value === pick || o.textContent.trim() === pick);
+    await wait("visible option " + pick, () => item.getBoundingClientRect().height > 0);
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    // Synthetic keys and clicks are each ignored in some menu states; a real pointer is not.
+    const closed = () => !document.querySelector('[role="listbox"]');
+    try {
+      await wait("menu closed", closed, 15);
+    } catch {
+      await report("menu " + pick + " ignored Enter, clicking");
+      item.click();
+      await wait("menu closed", closed);
+    }
     return count;
   }
   async function wait(name, fn, attempts = 100) {

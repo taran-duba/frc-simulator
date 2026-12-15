@@ -1,0 +1,102 @@
+--- baseline
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 4.19s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.21s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 2.09s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.21s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.97s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.17s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.76s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+--- base-web
+      Tests  100 passed (100)
+--- support
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.84s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.35s
+--- fifth
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.10s
+--- fixed-controls
+      Tests  102 passed (102)
+--- relay2
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+--- physics
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+--- diagnostics
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+--- editor
+      Tests  103 passed (103)
+--- sign
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+--- bundle3
+    Finished 1 bundle at:
+--- final-matrix
++ R='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources'
++ cli='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ git rev-parse HEAD
+6ec426abcdc9c95afebb543daff454a580e004b6
++ git status --short
++ sw_vers
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
++ sysctl hw.model hw.memsize machdep.cpu.brand_string
+hw.model: Mac16,12
+hw.memsize: 17179869184
+machdep.cpu.brand_string: Apple M4
++ cargo --version
+cargo 1.99.1 (5f94df478 2026-08-27) (Homebrew)
++ node --version
+v24.18.0
++ shasum -a 256 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter' 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop' kit/season.schema.json work/draft13/season.json work/draft14/season.json work/reef/study1/season.json
+a2cbc428dff2103e1c318d210e526848eb01508a8fd573e8dc9846c4b1f1b4d6  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim
+d47206aa07bb77ba5c78989b4e9d642442ce21b96f6df9a6ea5acb8ca0a7e15a  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/field-converter
+a99f223eab54dc9c7c3c1a72d676d0e15942a327d1ac954a55c63e2e60a23623  target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/../MacOS/desktop
+e4857810f2e36859250242a30ceaee993ffff360f7be64293d883a0c87dd6031  kit/season.schema.json
+5b08ae2169e88087ff38b8db867bdf79b8593b1588214425315999584ce11e2d  work/draft13/season.json
+1294943de539d0027c012ec3964d77f25d3a94f7fe3aa1fad62c930299fbd501  work/draft14/season.json
+4037842189cad653f6518771787e42ea7f813989e58f503b700f2cabbd90169d  work/reef/study1/season.json
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' schema
++ cmp - kit/season.schema.json
++ cmp kit/season.schema.json 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/kit/season.schema.json'
++ cargo fmt --all -- --check
++ npm test
+      Tests  103 passed (103)
++ npm test -- ./web/Select.test.tsx ./web/controls.test.ts ./web/fieldEdit.test.ts ./web/geometry.test.ts ./web/library.test.ts ./web/metrics.test.ts
+      Tests  103 passed (103)
++ npm run build
++ node tests/registration.mjs
+{ tags: 32, max_mm: 0.2653278030090105, max_normal_degrees: 0 }
++ python3 tests/registration.py
+Unmapped Automatic rejected. Positive and negative smoke assertions passed.
++ python3 tests/reef_registration.py 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
+welded 82d7cbd386faadca3a7de04b5cf36e98685ca4602b44c95f8138761fd730fe89 aligned 22 2.7794618606567383 0.9617196321487427 0.2654081881046295 []
+andymark 1d5b00655528b2b5baea4822744db924291a1f8e727c9d3cdb40f770e8e14af4 failed 22 72.86882019042969 24.349409103393555 0.2654081881046295 ['Tag 1 exceeds 20 mm or 2°', 'Tag 2 exceeds 20 mm or 2°', 'Tag 3 exceeds 20 mm or 2°', 'Tag 12 exceeds 20 mm or 2°', 'Tag 13 exceeds 20 mm or 2°', 'Tag 16 exceeds 20 mm or 2°']
++ CLI='target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ sh tests/cli.sh
+CLI integration passed
++ work/venv/bin/python tests/cube.py
++ work/venv/bin/python tests/kickoff.py
+Passed in 7.783138333819807 seconds
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/stack.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/relay.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/sorting.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/slots.json' --seed 42
++ for i in stack relay sorting slots range
++ 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim' smoke --definition 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/seasons/range.json' --seed 42
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/draft14 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/draft13 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ for pair in draft14 draft13 reef/study1
++ python3 tests/matches.py work/reef/study1 --cli 'target/release/bundle/macos/Fieldlab FRC.app/Contents/Resources/frc-sim'
++ echo MATRIX_OK
+MATRIX_OK
