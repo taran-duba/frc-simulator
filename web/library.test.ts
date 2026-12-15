@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { fit, guess, partById, parts } from "./library";
 import { build, fromSpec, presets, toSpec } from "./robots";
-import { range, travel, exitSpeed } from "./units";
+import { range, travel, exitSpeed, intakeTiming } from "./units";
 import type { Robot } from "./types";
 
 const robot: Robot = {
@@ -65,4 +65,10 @@ test("travel and range physics", () => {
   expect(travel(1, 4, 8)).toBeCloseTo(2 * Math.sqrt(1 / 8));
   expect(range(10, 0)).toBeCloseTo(100 / 9.81);
   expect(range(3, 2)).toBe(0);
+});
+
+test("intake rate picks an exact batch and interval", () => {
+  expect(intakeTiming(60)).toEqual({ pickup_batch: 3, pickup_ticks: 5 });
+  expect(intakeTiming(10)).toEqual({ pickup_batch: 1, pickup_ticks: 10 });
+  expect(intakeTiming(35)).toEqual({ pickup_batch: 7, pickup_ticks: 20 });
 });

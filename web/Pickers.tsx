@@ -41,7 +41,7 @@ export function keyNumbers(p: Part, u: UnitSystem) {
     case "intake":
       return s.intake === false
         ? "no pickup"
-        : `${s.intake_width ? show(s.intake_width, "length", u) : "full width"} · ${s.intake_height ? "station" : s.intake_edge!.toLowerCase()} · ${show(s.pickup_ticks!, "time", u)}`;
+        : `${s.intake_width ? show(s.intake_width, "length", u) : "full width"} · ${s.intake_height ? "station" : s.intake_edge!.toLowerCase()} · ${num((100 * (s.pickup_batch ?? 1)) / s.pickup_ticks!)}/s intake`;
     case "storage":
       return `${s.capacity} ${s.capacity === 1 ? "piece" : "pieces"} · ${show(s.transfer_ticks!, "time", u)} handoff`;
     case "shooter":

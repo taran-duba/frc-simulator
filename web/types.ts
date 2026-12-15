@@ -26,6 +26,7 @@ export type Robot = {
     intake_width?: number | null;
     transfer_ticks: number;
     elevation_spread: number;
+    shoot_on_move?: boolean | null;
   } | null;
   allowed_pieces?: string[] | null;
   preload_type?: string | null;

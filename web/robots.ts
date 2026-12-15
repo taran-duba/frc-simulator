@@ -21,6 +21,7 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     intake_height: e?.intake_height ?? null,
     reach: p.intake,
     pickup_ticks: p.pickup_ticks,
+    pickup_batch: p.pickup_batch ?? 1,
     capacity: p.capacity,
     transfer_ticks: e?.transfer_ticks ?? 0,
     shooter: e?.shooter ?? true,
@@ -30,6 +31,7 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     elevation: p.elevation,
     fire_ticks: p.fire_ticks,
     lanes: p.lanes ?? 1,
+    shoot_on_move: !!e?.shoot_on_move,
     elevation_spread: e?.elevation_spread ?? 0,
     arm: !!a,
     arm_reach: a?.reach ?? 0.75,
@@ -53,6 +55,7 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       mass: s.mass,
       intake: s.reach,
       pickup_ticks: Math.round(s.pickup_ticks),
+      pickup_batch: s.pickup_batch > 1 ? Math.round(s.pickup_batch) : undefined,
       capacity: Math.round(s.capacity),
       // Validated range is 0.1-30 m/s.
       launch: Math.min(30, Math.max(0.1, s.rps * Math.PI * s.wheel_d * s.transfer)),
@@ -73,6 +76,7 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       intake_width: s.intake_width,
       transfer_ticks: Math.round(s.transfer_ticks),
       elevation_spread: s.elevation_spread,
+      shoot_on_move: s.shooter && s.shoot_on_move ? true : undefined,
     },
     arm: s.arm
       ? { reach: s.arm_reach, height: s.arm_height, lift: s.lift, ticks: Math.round(s.arm_ticks) }

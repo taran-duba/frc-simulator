@@ -26,6 +26,8 @@ export type Spec = {
   intake_height: number | null;
   reach: number;
   pickup_ticks: number;
+  /** Pieces taken in at once each pickup interval (wide rollers). */
+  pickup_batch: number;
   capacity: number;
   transfer_ticks: number;
   shooter: boolean;
@@ -41,6 +43,8 @@ export type Spec = {
   /** Balls fired side by side per volley (wide drums). */
   lanes: number;
   elevation_spread: number;
+  /** Turret that aims on its own and leads shots while the robot drives. */
+  shoot_on_move: boolean;
   arm: boolean;
   arm_reach: number;
   arm_height: number;
@@ -52,9 +56,9 @@ export type Spec = {
 /** Which Spec keys each system owns; swapping a part only touches these. */
 export const owns: Record<System, (keyof Spec)[]> = {
   drive: ["drive", "speed", "accel", "yaw_rate", "grip"],
-  intake: ["intake", "intake_edge", "intake_width", "intake_height", "reach", "pickup_ticks"],
+  intake: ["intake", "intake_edge", "intake_width", "intake_height", "reach", "pickup_ticks", "pickup_batch"],
   storage: ["capacity", "transfer_ticks"],
-  shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "lanes", "elevation_spread"],
+  shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "lanes", "elevation_spread", "shoot_on_move"],
   arm: ["arm", "arm_reach", "arm_height", "arm_ticks", "place"],
   endgame: ["climb", "lift"],
 };
@@ -107,7 +111,8 @@ export const partById = (id: string) => parts.find((p) => p.id === id);
 /** Overlay a part onto a spec, giving the endgame an arm when it needs one. */
 export function fit(spec: Spec, p: Part): Spec {
   // A shooter part that does not name its width is single-lane.
-  const next = { ...spec, ...(p.system === "shooter" ? { lanes: 1 } : {}), ...p.set };
+  const reset = p.system === "shooter" ? { lanes: 1, shoot_on_move: false } : p.system === "intake" ? { pickup_batch: 1 } : {};
+  const next = { ...spec, ...reset, ...p.set };
   if (next.climb && !next.arm)
     // The sim climbs through the arm, so a climber without one gets a short mount.
     Object.assign(next, { arm: true, place: false, arm_reach: 0.35, arm_height: 0.5, arm_ticks: 250 });

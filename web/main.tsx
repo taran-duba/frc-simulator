@@ -1272,76 +1272,98 @@ function App() {
         )}
         {page === "Simulator" && (
           <>
-            <h2>Inspect robot</h2>
+            {f.tick === 0 && !frame.running && (
+              <p className="note">
+                Drive now starts sandbox with the inspected robot. Run follows the setup below.
+              </p>
+            )}
+            <h3>Run setup</h3>
+            <label>
+              Mode
+              <Select
+                value={p.sandbox ? "free" : "clock"}
+                disabled={locked}
+                onValueChange={(v) => apply({ sandbox: v === "free" })}
+              >
+                <option value="clock">
+                  {s.robots.length === 6 ? "Match" : "Practice"}
+                </option>
+                <option value="free">Sandbox</option>
+              </Select>
+            </label>
+            {p.sandbox && (
+              <label>
+                Practice phase
+                <Select
+                  value={p.practice_phase ?? ""}
+                  disabled={locked}
+                  onValueChange={(v) => apply({ practice_phase: v })}
+                >
+                  {s.phases
+                    .filter((x) => x.control === "Drive")
+                    .map((x) => (
+                      <option key={x.id}>{x.id}</option>
+                    ))}
+                </Select>
+              </label>
+            )}
+            <label>
+              Driver
+              <Select
+                value={p.human ?? -1}
+                disabled={locked}
+                onValueChange={(v) =>
+                  apply({ human: +v < 0 ? null : +v })
+                }
+              >
+                <option value="-1">All bots</option>
+                {s.robots.map((a, i) => (
+                  <option value={i} key={i}>
+                    {a.id}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <form
+              key={"seed-" + info.epoch}
+              onSubmit={(e) => {
+                e.preventDefault();
+                apply({
+                  seed: Number(new FormData(e.currentTarget).get("seed")),
+                });
+              }}
+            >
+              <label>
+                Seed
+                <input
+                  type="number"
+                  name="seed"
+                  min="0"
+                  max="4294967295"
+                  required
+                  defaultValue={p.seed}
+                  disabled={locked}
+                />
+                <button disabled={locked}>Apply</button>
+              </label>
+            </form>
+            {s.robots.length > 1 && (
+              <button
+                disabled={locked}
+                onClick={() =>
+                  apply({ season: { ...s, robots: [r] }, human: 0 })
+                }
+              >
+                Practice with {r.id} only
+              </button>
+            )}
+            <p className="note">Changing mode, driver or seed resets the run. Human input starts in Drive phases.</p>
+            <h3>Robot</h3>
             {robotSelect}
             <p>
               {body.controller} · {body.inventory.length} held ·{" "}
               {Math.hypot(...body.pose.vel).toFixed(2)} m/s
             </p>
-            <details>
-              <summary>Controls and gamepad</summary>
-              {f.sources.length > 0 && (
-                <>
-                  <h3>Human players</h3>
-                  {f.sources.map((gate, i) => {
-                    const source = s.sources![i];
-                    return (
-                      <div className="row" key={source.id}>
-                        <strong
-                          style={{
-                            color: source.side === 0 ? "var(--blue)" : "var(--red)",
-                          }}
-                        >
-                          {source.id}
-                        </strong>
-                        {gate.remaining}
-                        {source.stock ? "/" + source.stock : " returned"}
-                        <div className="grow" />
-                        {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
-                        {gate.remaining ? (
-                          <Select release
-                            aria-label={source.id + " human player"}
-                            value={gate.mode}
-                            disabled={busy || f.done}
-                            onValueChange={(v) => {
-                              void op("supply", {
-                                epoch: info.epoch,
-                                index: i,
-                                mode: v,
-                              });
-                            }}
-                          >
-                            {source.throw && (
-                              <option value="Auto">Auto shoot</option>
-                            )}
-                            <option value="Hold">Hold</option>
-                            <option value="Dump">Dump</option>
-                          </Select>
-                        ) : (
-                          "Empty"
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p>
-                    {s.sources?.some((x) => x.throw) &&
-                      "Auto shoots during active phases. "}
-                    {key("dump")} dumps the{" "}
-                    {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
-                    reserve.
-                  </p>
-                </>
-              )}
-              <h3>Driver station</h3>
-              <p role="status">{padStatus}</p>
-              <details>
-                <summary>Live gamepad inputs</summary>
-                <p ref={readout} />
-              </details>
-              <button onClick={() => showControls(true)}>
-                Keyboard & gamepad…
-              </button>
-            </details>
             {pilot && driver && levels.length > 0 && (
               <article>
                 <strong>
@@ -1408,133 +1430,68 @@ function App() {
                   ))}
               </article>
             )}
-            {f.tick === 0 && !frame.running && (
-              <p>
-                Drive now starts sandbox with this robot. Run follows the mode
-                and driver below.
-              </p>
-            )}
-            {p.sandbox && (
-              <label>
-                Practice phase
-                <Select
-                  value={p.practice_phase ?? ""}
-                  disabled={locked}
-                  onValueChange={(v) => apply({ practice_phase: v })}
-                >
-                  {s.phases
-                    .filter((x) => x.control === "Drive")
-                    .map((x) => (
-                      <option key={x.id}>{x.id}</option>
-                    ))}
-                </Select>
-              </label>
-            )}
-            <label>
-              Mode
-              <Select
-                value={p.sandbox ? "free" : "clock"}
-                disabled={locked}
-                onValueChange={(v) => apply({ sandbox: v === "free" })}
-              >
-                <option value="clock">
-                  {s.robots.length === 6 ? "Match" : "Practice"}
-                </option>
-                <option value="free">Sandbox</option>
-              </Select>
-            </label>
-            {s.robots.length > 1 && (
-              <button
-                disabled={locked}
-                onClick={() =>
-                  apply({ season: { ...s, robots: [r] }, human: 0 })
-                }
-              >
-                Practice with {r.id} only
-              </button>
-            )}
-            {p.sandbox && !locked && (
-              <details key={"spawn-" + info.epoch}>
-                <summary>Spawn a piece</summary>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = new FormData(e.currentTarget);
-                    op("spawn", {
-                      at: ["X", "Y", "Z"].map((k) => Number(form.get(k))),
-                      kind: form.get("kind"),
-                    });
-                  }}
-                >
-                  <label>
-                    Type
-                    <Select name="kind">
-                      {pieces(s).map((kind) => (
-                        <option key={kind.id}>{kind.id}</option>
-                      ))}
-                    </Select>
-                  </label>
-                  <label>
-                    {["X", "Y", "Z"].map((key, i) => (
-                      <input
-                        key={key}
-                        aria-label={key}
-                        name={key}
-                        type="number"
-                        step="any"
-                        required
-                        defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
-                      />
-                    ))}
-                  </label>
-                  <button disabled={locked}>Spawn at XYZ</button>
-                </form>
+              {f.sources.length > 0 && (
+                <>
+                  <h3>Human players</h3>
+                  {f.sources.map((gate, i) => {
+                    const source = s.sources![i];
+                    return (
+                      <div className="row" key={source.id}>
+                        <strong
+                          style={{
+                            color: source.side === 0 ? "var(--blue)" : "var(--red)",
+                          }}
+                        >
+                          {source.id}
+                        </strong>
+                        {gate.remaining}
+                        {source.stock ? "/" + source.stock : " returned"}
+                        <div className="grow" />
+                        {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
+                        {gate.remaining ? (
+                          <Select release
+                            aria-label={source.id + " human player"}
+                            value={gate.mode}
+                            disabled={busy || f.done}
+                            onValueChange={(v) => {
+                              void op("supply", {
+                                epoch: info.epoch,
+                                index: i,
+                                mode: v,
+                              });
+                            }}
+                          >
+                            {source.throw && (
+                              <option value="Auto">Auto shoot</option>
+                            )}
+                            <option value="Hold">Hold</option>
+                            <option value="Dump">Dump</option>
+                          </Select>
+                        ) : (
+                          "Empty"
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p>
+                    {s.sources?.some((x) => x.throw) &&
+                      "Auto shoots during active phases. "}
+                    {key("dump")} dumps the{" "}
+                    {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
+                    reserve.
+                  </p>
+                </>
+              )}
+            <h3>Controller</h3>
+              <p role="status">{padStatus}</p>
+              <details>
+                <summary>Live gamepad inputs</summary>
+                <p ref={readout} />
               </details>
-            )}
-            <form
-              key={"seed-" + info.epoch}
-              onSubmit={(e) => {
-                e.preventDefault();
-                apply({
-                  seed: Number(new FormData(e.currentTarget).get("seed")),
-                });
-              }}
-            >
-              <label>
-                Seed
-                <input
-                  type="number"
-                  name="seed"
-                  min="0"
-                  max="4294967295"
-                  required
-                  defaultValue={p.seed}
-                  disabled={locked}
-                />
-                <button disabled={locked}>Apply</button>
-              </label>
-            </form>
-            <label>
-              Driver
-              <Select
-                value={p.human ?? -1}
-                disabled={locked}
-                onValueChange={(v) =>
-                  apply({ human: +v < 0 ? null : +v })
-                }
-              >
-                <option value="-1">All bots</option>
-                {s.robots.map((a, i) => (
-                  <option value={i} key={i}>
-                    {a.id}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <p>
-              Changing driver resets the run. Human input starts in Drive
-              phases.
-            </p>
+              <button onClick={() => showControls(true)}>
+                Keyboard & gamepad…
+              </button>
+            <h3>Tools</h3>
             <details>
               <summary>Telemetry and field state</summary>
               <article>
@@ -1600,6 +1557,44 @@ function App() {
                 ) : null,
               )}
             </details>
+            {p.sandbox && !locked && (
+              <details key={"spawn-" + info.epoch}>
+                <summary>Spawn a piece</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    op("spawn", {
+                      at: ["X", "Y", "Z"].map((k) => Number(form.get(k))),
+                      kind: form.get("kind"),
+                    });
+                  }}
+                >
+                  <label>
+                    Type
+                    <Select name="kind">
+                      {pieces(s).map((kind) => (
+                        <option key={kind.id}>{kind.id}</option>
+                      ))}
+                    </Select>
+                  </label>
+                  <label>
+                    {["X", "Y", "Z"].map((key, i) => (
+                      <input
+                        key={key}
+                        aria-label={key}
+                        name={key}
+                        type="number"
+                        step="any"
+                        required
+                        defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
+                      />
+                    ))}
+                  </label>
+                  <button disabled={locked}>Spawn at XYZ</button>
+                </form>
+              </details>
+            )}
             {!!f.removable?.length && !f.done && (
               <details>
                 <summary>Dislodged piece</summary>

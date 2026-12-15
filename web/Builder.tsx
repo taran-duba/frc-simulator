@@ -73,6 +73,10 @@ export function Builder({
     browse(null);
   }
   const wide = (partById(fitted.shooter ?? "")?.set.lanes ?? 1) > 1 || spec.lanes > 1;
+  // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
+  const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
+  const tabs = systems.filter((x) => placing || x.id !== "arm");
+  const turret = partById(fitted.shooter ?? "")?.glyph === "turret";
   const rows = step === "shooter" ? shooterParams.filter((p) => p.id !== "lanes" || wide) : params[step];
   const current = partById(fitted[step] ?? "");
   return (
@@ -140,12 +144,12 @@ export function Builder({
               const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
               if (!d) return;
               e.preventDefault();
-              const i = (systems.findIndex((x) => x.id === step) + d + systems.length) % systems.length;
-              setStep(systems[i].id);
+              const i = (tabs.findIndex((x) => x.id === step) + d + tabs.length) % tabs.length;
+              setStep(tabs[i].id);
               (e.currentTarget.children[i] as HTMLElement).focus();
             }}
           >
-            {systems.map(({ id, label }) => (
+            {tabs.map(({ id, label }) => (
               <button
                 key={id}
                 role="tab"
@@ -233,6 +237,19 @@ export function Builder({
                 ))}
               </>
             )}
+            {step === "shooter" && spec.shooter && (turret || spec.shoot_on_move) && (
+              <div className="spec">
+                <label className="k">
+                  Shoot on the move<small>turret only</small>
+                </label>
+                <div className="v">
+                  <label className="inline">
+                    <input type="checkbox" checked={spec.shoot_on_move} onChange={(e) => setSpec({ ...spec, shoot_on_move: e.target.checked })} />
+                    Turret aims and leads shots while the robot drives
+                  </label>
+                </div>
+              </div>
+            )}
             {present[step](spec)
               ? rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} />)
               : <p className="empty">No {systems.find((x) => x.id === step)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
@@ -270,7 +287,7 @@ export function Builder({
             title="Applying restarts the match"
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
-              apply(fromSpec(r, spec));
+              apply(fromSpec(r, placing ? spec : { ...spec, place: false, arm: spec.climb }));
             }}
           >
             Apply to {r.id}

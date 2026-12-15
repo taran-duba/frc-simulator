@@ -67,6 +67,19 @@ export function travel(d: number, v: number, a: number) {
   const ramp = (v * v) / a;
   return ramp >= d ? 2 * Math.sqrt(d / a) : v / a + (d - ramp / 2) / v;
 }
+/**
+ * Batch and interval (0.01 s ticks) closest to `rate` pieces/s. Whole ticks alone only give
+ * 100, 50, 33.3…; a batch reaches rates like 60 exactly (3 every 5 ticks).
+ */
+export function intakeTiming(rate: number) {
+  let best = { pickup_batch: 1, pickup_ticks: Math.max(1, Math.round(100 / rate)) };
+  for (let n = 2; n <= 8; n++) {
+    const t = Math.max(1, Math.round((100 * n) / rate));
+    const err = (b: typeof best) => Math.abs((100 * b.pickup_batch) / b.pickup_ticks - rate);
+    if (err({ pickup_batch: n, pickup_ticks: t }) < err(best) - 1e-9) best = { pickup_batch: n, pickup_ticks: t };
+  }
+  return best;
+}
 /** Total balls per second across all lanes. */
 export const bps = (s: Spec) => (100 * s.lanes) / s.fire_ticks;
 export const exitSpeed = (s: Spec) => s.rps * Math.PI * s.wheel_d * s.transfer;
@@ -166,9 +179,12 @@ export const params: Record<"drive" | "intake" | "storage" | "arm" | "endgame", 
       explain: (s, c) => (s.reach < 0.02 ? "must touch pieces with the frame" : `grabs pieces ${show(s.reach, "length", c.units)} out`),
     },
     {
-      id: "pickup", label: "Pickup time", hint: "contact to controlled", kind: "time", control: "slider",
-      min: 1, max: 200, step: 0.01, ...field("pickup_ticks"),
-      explain: (s) => `at most ${num(6000 / s.pickup_ticks)} pieces a minute`,
+      id: "pickup", label: "Intake rate", hint: "pieces per second while feeding", kind: "rate", control: "slider",
+      min: 0.5, max: 60, step: 0.5,
+      get: (s) => (100 * s.pickup_batch) / s.pickup_ticks,
+      set: (s, v) => ({ ...s, ...intakeTiming(v) }),
+      explain: (s, c) =>
+        (s.pickup_batch > 1 ? `${s.pickup_batch} at a time` : "one") + ` every ${show(s.pickup_ticks, "time", c.units)}`,
     },
   ],
   storage: [

@@ -1,5 +1,16 @@
 # Implementation handoff · December 14, 2026
 
+## REBUILT shooting pass · December 14
+
+- Aim: auto-aim, turrets and shuttles keep the hood angle and dial exit speed down (`arc`, `ballistic` in src/sim.rs), tilting steeper close in, so the ball drops in at 15° or steeper. The full-speed lob is a fallback only. Bots stand off at most 2.6 m and fire with the same dialed speed. Measured on draft13 with an Overload-spec drum (9.3 m/s, ±3° spread, 3 lanes): 2.6 m from the hub 15/30 → 30/30, 3.0 m 30/30, 1.6 m 23/30.
+- Turret shoot on the move: optional `equipment.shoot_on_move`. The turret aims independently and leads for robot velocity (damped flight-time solve). Builder checkbox for turret parts, on by default for the turret part. Human and bot turrets fire while driving.
+- Shuttling: when a side's goal sits back in its own half (REBUILT hubs; not REEFSCAPE nets or the synthetic baskets), a robot more than 1 m past it lobs toward mid alliance zone instead. Human: hold shoot. Bots: whenever past the line with pieces.
+- Intake rate: optional `profile.pickup_batch` (1–8). The builder "Intake rate" (up to 60/s) picks batch × interval exactly (60 = 3 every 0.05 s). Replaces the pickup time slider.
+- REBUILT builder: Arm tab hidden in climb-only seasons, and applying keeps an arm only when a climber is fitted. No lift drawn in climb-only seasons.
+- Simulate panel regrouped: Run setup, Robot (with scoring level card), Human players, Controller, Tools (telemetry, spawn, dislodge, correction).
+- Re-pinned reference values after the aim change: draft4 Auto entries 20/20 → 31/30 (shift order follows), draft8 ranking [3,0] → [0,3], draft12 phase-ledger test seed 42 → 43 (42 now ties Auto). Sorting test accepts whole 5-point cycles. REBUILT and REEFSCAPE match evidence logs (matches13.jsonl, reef-study1.jsonl) predate this and will differ.
+- Results: cargo fmt, strict clippy, full workspace tests (46 engine, 10 reefscape, 19 reference, 5 desktop, 1 unit), npm test 26, npm run build and tests/cli.sh passed. Not run: native walkthroughs, bundle, bundled-CLI match reproduction, in-app look.
+
 ## Owner feedback pass · December 14
 
 - Gamepad: buttons are named by W3C standard-layout position (RT / R2, D-pad up…), shared by Xbox and PlayStation pads. New defaults RT shoot, LT intake, RB place, Y climb, LB drive-to-shoot, X dump, D-pad levels. Storage key moved to `fieldlab.controls.v2`, so old numeric maps reset once. Non-standard pads show raw numbers with a note.

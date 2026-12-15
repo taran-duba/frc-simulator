@@ -6601,7 +6601,8 @@
    "rps": 59.92,
    "elevation": 0.7854,
    "fire_ticks": 33,
-   "elevation_spread": 0.0262
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true
   },
   "limits": "The sim aims by turning the chassis, so a turret shows up as faster aiming and a higher shot rate."
  },
