@@ -1,5 +1,5 @@
 {
- "note": "Golden cases shared by the Rust and TypeScript test suites. Rates are pieces per second; ticks are 0.01 s. shot: fire_ticks = max(1, round(100*lanes/rate)), effective = 100*lanes/fire_ticks. intake: the batch (1..8) and interval closest to the rate, smallest batch on ties within 1e-9.",
+ "note": "Golden cases shared by the Rust and TypeScript test suites. Do not edit by hand and do not change one implementation without the other. Rates are pieces per second; ticks are 0.01 s. shot: fire_ticks = max(1, round(100*lanes/rate)) and effective = 100*lanes/fire_ticks (round = half away from zero, as JavaScript Math.round for positive numbers). intake: for batch n = 1..8 in order, ticks = max(1, round(100*n/rate)) and relative error = |100*n/ticks - rate| / rate; take the FIRST n whose relative error is at most 0.02; if none qualifies take the n with the smallest relative error (the smaller n when two are within 1e-9). The smallest adequate batch is preferred because the engine waits the whole interval after any pickup, so a large batch with a long interval collects single-file pieces far slower than the displayed rate (rule revised December 15, 2026; the previous rule took the closest batch regardless of size).",
  "shot": [
   {
    "lanes": 1,
@@ -473,9 +473,15 @@
   },
   {
    "rate": 3,
-   "pickup_batch": 3,
-   "pickup_ticks": 100,
-   "effective": 3
+   "pickup_batch": 1,
+   "pickup_ticks": 33,
+   "effective": 3.0303030303030303
+  },
+  {
+   "rate": 3.5,
+   "pickup_batch": 1,
+   "pickup_ticks": 29,
+   "effective": 3.4482758620689653
   },
   {
    "rate": 4,
@@ -491,9 +497,9 @@
   },
   {
    "rate": 7,
-   "pickup_batch": 7,
-   "pickup_ticks": 100,
-   "effective": 7
+   "pickup_batch": 2,
+   "pickup_ticks": 29,
+   "effective": 6.896551724137931
   },
   {
    "rate": 10,
@@ -539,15 +545,45 @@
   },
   {
    "rate": 45,
-   "pickup_batch": 5,
-   "pickup_ticks": 11,
-   "effective": 45.45454545454545
+   "pickup_batch": 4,
+   "pickup_ticks": 9,
+   "effective": 44.44444444444444
   },
   {
    "rate": 60,
    "pickup_batch": 3,
    "pickup_ticks": 5,
    "effective": 60
+  },
+  {
+   "rate": 75,
+   "pickup_batch": 3,
+   "pickup_ticks": 4,
+   "effective": 75
+  },
+  {
+   "rate": 90,
+   "pickup_batch": 8,
+   "pickup_ticks": 9,
+   "effective": 88.88888888888889
+  },
+  {
+   "rate": 100,
+   "pickup_batch": 1,
+   "pickup_ticks": 1,
+   "effective": 100
+  },
+  {
+   "rate": 150,
+   "pickup_batch": 3,
+   "pickup_ticks": 2,
+   "effective": 150
+  },
+  {
+   "rate": 400,
+   "pickup_batch": 4,
+   "pickup_ticks": 1,
+   "effective": 400
   }
  ]
 }
