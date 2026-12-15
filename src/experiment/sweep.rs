@@ -1,0 +1,599 @@
+//! Sensitivity sweeps: one parameter on one robot over several values, every value run on the
+//! same seeds, each compared with the first (reference) value.
+//!
+//! Limits: 2 to [`MAX_VALUES`] values that stay distinct after quantization, 1 to
+//! [`MAX_SWEEP_SEEDS`] unique seeds (at most 270 trials), and values x seeds x match duration at
+//! most [`super::MAX_TRIAL_TICKS`] simulated ticks.
+//!
+//! All statistics use matched seeds only: the seeds for which every value produced the metric.
+//! Intervals are per value against the reference and are not adjusted for comparing several
+//! values at once.
+use super::metrics::{self, Metric, TrialMetrics};
+use super::parameters::{self, UnitKind};
+use super::{
+    check_metrics, check_seeds, check_work, digest, inputs_of, json, pool, robot_provenance, text,
+    Engine, Inputs, Job, Kind, Options, RobotProvenance, Run, Status, Stop, VERSION,
+};
+use crate::model::Season;
+use crate::stats::{self, Caveats, Describe, Paired};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::sync::atomic::AtomicBool;
+
+pub const FORMAT: &str = "fieldlab-sweep";
+pub const MAX_VALUES: usize = 9;
+pub const MAX_SWEEP_SEEDS: usize = 30;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepSpec {
+    pub version: u32,
+    pub name: String,
+    /// The engineering hypothesis in words.
+    pub question: String,
+    pub season: Season,
+    /// Robot whose parameter is swept. Robot metrics are reported for it.
+    pub slot: usize,
+    /// Parameter id from the experiment vocabulary.
+    pub parameter: String,
+    /// Entered values in physical units. The first is the reference.
+    pub values: Vec<f64>,
+    pub seeds: Vec<u32>,
+    /// Key of the metric of interest, for example `focus.direct_points`.
+    pub metric: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepTrial {
+    pub seed: u32,
+    pub error: Option<String>,
+    pub metrics: Option<TrialMetrics>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepPoint {
+    pub entered: f64,
+    /// What the engine simulates after quantization.
+    pub effective: f64,
+    /// SHA-256 of this value's season.
+    pub config: String,
+    /// One per kept seed, ascending.
+    pub trials: Vec<SweepTrial>,
+    /// The metric of interest over the matched seeds.
+    pub stats: Option<Describe>,
+    /// This value minus the reference value over the matched seeds. Absent for the reference.
+    pub paired: Option<Paired>,
+}
+/// Change in the metric between two neighbouring values, in ascending value order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gain {
+    pub from: f64,
+    pub to: f64,
+    /// Mean metric at `to` minus mean metric at `from`, matched seeds.
+    pub change: f64,
+    /// `change` per unit of the parameter.
+    pub per_unit: f64,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Analysis {
+    pub metric: String,
+    pub higher_is_better: bool,
+    /// Seeds for which every value produced the metric.
+    pub matched: usize,
+    pub gains: Vec<Gain>,
+    /// Effective value with the best mean metric. Absent without matched seeds.
+    pub best: Option<f64>,
+    /// See [`analyze`].
+    pub diminishing_returns: bool,
+    /// See [`analyze`].
+    pub reversal: bool,
+    pub notes: Vec<String>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepParameter {
+    pub id: String,
+    pub label: String,
+    pub kind: UnitKind,
+    pub unit: String,
+    pub note: String,
+    /// Robot the parameter is swept on.
+    pub robot: String,
+    /// The value in the season as supplied.
+    pub current: f64,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepFailure {
+    pub entered: f64,
+    pub seed: u32,
+    pub error: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepHashes {
+    pub spec: String,
+    /// The season as supplied.
+    pub season: String,
+    /// Status and points.
+    pub results: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepRecord {
+    pub format: String,
+    pub version: u32,
+    pub kind: Kind,
+    pub status: Status,
+    /// Caller-supplied timestamp. Only the checksum covers it.
+    pub created: Option<String>,
+    pub engine: Engine,
+    pub spec: SweepSpec,
+    pub parameter: SweepParameter,
+    pub inputs: Inputs,
+    pub provenance: Vec<RobotProvenance>,
+    /// In the order the values were entered. The first is the reference.
+    pub points: Vec<SweepPoint>,
+    pub analysis: Analysis,
+    pub failures: Vec<SweepFailure>,
+    pub limitations: Vec<String>,
+    pub hashes: SweepHashes,
+    /// SHA-256 of the record with this field empty.
+    pub checksum: String,
+}
+
+impl SweepSpec {
+    /// Checks the spec and returns the effective value and season of each point.
+    pub fn plan(&self) -> Result<Vec<(f64, Season)>> {
+        ensure!(
+            self.version == VERSION,
+            "E_VERSION sweep spec version {} is not {VERSION}",
+            self.version
+        );
+        ensure!(
+            text(&self.name, 120),
+            "E_NAME name must have 1 to 120 characters"
+        );
+        ensure!(
+            text(&self.question, 500),
+            "E_QUESTION state the hypothesis in 1 to 500 characters"
+        );
+        check_seeds(&self.seeds, MAX_SWEEP_SEEDS)?;
+        ensure!(
+            (2..=MAX_VALUES).contains(&self.values.len()),
+            "E_VALUES supply 2 to {MAX_VALUES} values, got {}",
+            self.values.len()
+        );
+        metrics::metric(&self.metric)?;
+        self.season
+            .validate()
+            .context("E_SEASON the season is invalid")?;
+        let p = parameters::parameter(&self.parameter)?;
+        let robot = self
+            .season
+            .robots
+            .get(self.slot)
+            .with_context(|| format!("E_SLOT robot {} does not exist", self.slot))?;
+        let mut plan: Vec<(f64, Season)> = vec![];
+        for (i, &value) in self.values.iter().enumerate() {
+            let (next, effective) = p.quantize(robot, value)?;
+            if let Some(k) = plan.iter().position(|(e, _)| *e == effective) {
+                anyhow::bail!(
+                    "E_VALUES values {} and {value} are both simulated as {effective} {}. Remove one",
+                    self.values[k],
+                    p.kind.unit()
+                );
+            }
+            let mut season = self.season.clone();
+            season.robots[self.slot] = next;
+            season.validate().with_context(|| {
+                format!(
+                    "E_SEASON value {i} ({} = {value}) makes the season invalid",
+                    p.id
+                )
+            })?;
+            plan.push((effective, season));
+        }
+        check_work(self.values.len() * self.seeds.len(), self.season.duration())?;
+        Ok(plan)
+    }
+}
+
+/// One value's statistics on the metric of interest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PointStats {
+    /// The metric over the matched seeds.
+    pub stats: Option<Describe>,
+    /// This value minus the reference over the matched seeds. Absent for the reference.
+    pub paired: Option<Paired>,
+}
+/// Statistics per point and the sweep analysis, from the metric values of each point over the
+/// matched seeds. `effective[i]` is the parameter value of point `i`, `samples[i]` its metric
+/// values in matched-seed order; point 0 is the reference. Pure arithmetic, so it can be
+/// tested on constructed numbers.
+///
+/// - `gains`: change in the mean metric between neighbouring values in ascending value order.
+/// - `diminishing_returns`: with at least three values, walking the values in the direction
+///   that improves the metric overall, the last step's improvement per unit is less than half
+///   of the best step's, and the best step does improve the metric.
+/// - `reversal`: the mean paired difference against the reference is positive for one value
+///   and negative for another, or one value's 95% interval contains zero while another's
+///   excludes it. Either means the conclusion depends on which plausible value is chosen.
+pub fn analyze(
+    metric: &str,
+    higher_is_better: bool,
+    effective: &[f64],
+    samples: &[Vec<f64>],
+) -> (Vec<PointStats>, Analysis) {
+    let points: Vec<PointStats> = samples
+        .iter()
+        .enumerate()
+        .map(|(i, s)| PointStats {
+            stats: stats::describe(s),
+            paired: (i > 0)
+                .then(|| stats::paired(&samples[0], s, higher_is_better))
+                .flatten(),
+        })
+        .collect();
+    let mut order: Vec<(f64, f64)> = effective
+        .iter()
+        .zip(&points)
+        .filter_map(|(v, p)| Some((*v, p.stats.as_ref()?.mean)))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let gains: Vec<Gain> = order
+        .windows(2)
+        .filter(|w| w[1].0 > w[0].0)
+        .map(|w| Gain {
+            from: w[0].0,
+            to: w[1].0,
+            change: w[1].1 - w[0].1,
+            per_unit: (w[1].1 - w[0].1) / (w[1].0 - w[0].0),
+        })
+        .collect();
+    let sign = if higher_is_better { 1. } else { -1. };
+    let mut notes = vec![];
+    // Improvement per unit at each step, walked in the direction that helps overall.
+    let mut steps: Vec<f64> = gains.iter().map(|g| g.per_unit * sign).collect();
+    let rising = order
+        .first()
+        .zip(order.last())
+        .is_none_or(|(a, b)| (b.1 - a.1) * sign >= 0.);
+    if !rising {
+        steps = steps.iter().rev().map(|s| -s).collect();
+    }
+    let peak = steps.iter().copied().fold(f64::MIN, f64::max);
+    let diminishing_returns =
+        steps.len() >= 2 && peak > 0. && steps.last().is_some_and(|last| *last < 0.5 * peak);
+    if diminishing_returns {
+        notes.push(format!(
+            "Diminishing returns: the last step {} the parameter gains less than half as much per unit as the best step.",
+            if rising { "up" } else { "down" }
+        ));
+    }
+    let paired: Vec<&Paired> = points.iter().filter_map(|p| p.paired.as_ref()).collect();
+    let flips = paired.iter().any(|p| p.mean > 0.) && paired.iter().any(|p| p.mean < 0.);
+    let intervals: Vec<[f64; 2]> = paired.iter().filter_map(|p| p.ci95).collect();
+    let mixed = intervals
+        .iter()
+        .any(|[low, high]| *low <= 0. && *high >= 0.)
+        && intervals.iter().any(|[low, high]| *low > 0. || *high < 0.);
+    if flips {
+        let interior = effective.first().is_some_and(|reference| {
+            effective.iter().any(|v| v < reference) && effective.iter().any(|v| v > reference)
+        });
+        notes.push(format!(
+            "The mean difference from the reference is positive for some values and negative for others, so the conclusion depends on the value chosen.{}",
+            if interior {
+                " The reference lies inside the swept range, so values below and above it can differ in opposite directions."
+            } else {
+                ""
+            }
+        ));
+    }
+    if mixed {
+        notes.push(
+            "Some values differ from the reference beyond their 95% interval while others do not, so the conclusion depends on the value chosen.".into(),
+        );
+    }
+    let best = order
+        .iter()
+        .copied()
+        .reduce(|a, b| if (b.1 - a.1) * sign > 0. { b } else { a })
+        .map(|(value, _)| value);
+    let analysis = Analysis {
+        metric: metric.into(),
+        higher_is_better,
+        matched: samples.first().map_or(0, Vec::len),
+        gains,
+        best,
+        diminishing_returns,
+        reversal: flips || mixed,
+        notes,
+    };
+    (points, analysis)
+}
+
+fn matched_samples(points: &[SweepPoint], metric: &Metric, slot: usize) -> Vec<Vec<f64>> {
+    let count = points.first().map_or(0, |p| p.trials.len());
+    let value = |p: &SweepPoint, k: usize| {
+        p.trials
+            .get(k)
+            .and_then(|t| t.metrics.as_ref())
+            .and_then(|m| metric.value(m, slot))
+    };
+    let matched: Vec<usize> = (0..count)
+        .filter(|&k| points.iter().all(|p| value(p, k).is_some()))
+        .collect();
+    points
+        .iter()
+        .map(|p| matched.iter().filter_map(|&k| value(p, k)).collect())
+        .collect()
+}
+fn checksum(record: &SweepRecord) -> Result<String> {
+    let mut copy = record.clone();
+    copy.checksum = String::new();
+    digest(&copy)
+}
+/// Builds the record from the spec and the per-point trials. [`verify_sweep`] recomputes it.
+fn assemble(
+    spec: &SweepSpec,
+    status: Status,
+    trials: Vec<Vec<SweepTrial>>,
+    engine: Engine,
+    created: Option<String>,
+) -> Result<SweepRecord> {
+    let plan = spec.plan()?;
+    ensure!(
+        trials.len() == plan.len(),
+        "E_TRIALS one trial list per value is required"
+    );
+    let p = parameters::parameter(&spec.parameter)?;
+    let metric = metrics::metric(&spec.metric)?;
+    let robot = &spec.season.robots[spec.slot];
+    let mut points = vec![];
+    for (((effective, season), &entered), trials) in plan.iter().zip(&spec.values).zip(trials) {
+        points.push(SweepPoint {
+            entered,
+            effective: *effective,
+            config: digest(season)?,
+            trials,
+            stats: None,
+            paired: None,
+        });
+    }
+    let effective: Vec<f64> = points.iter().map(|p| p.effective).collect();
+    let samples = matched_samples(&points, metric, spec.slot);
+    let (computed, analysis) = analyze(metric.key, metric.higher_is_better, &effective, &samples);
+    for (point, computed) in points.iter_mut().zip(computed) {
+        point.stats = computed.stats;
+        point.paired = computed.paired;
+    }
+    let provenance = robot_provenance(&spec.season);
+    // A reliability or driver value in the sweep makes those points uncertain too.
+    let inputs = if plan
+        .iter()
+        .any(|(_, s)| inputs_of(&[&robot_provenance(s)]) == Inputs::Uncertain)
+    {
+        Inputs::Uncertain
+    } else {
+        Inputs::Nominal
+    };
+    let mut limitations = stats::limitations(Caveats {
+        pairs: analysis.matched,
+        uncertain: inputs == Inputs::Uncertain,
+        uncalibrated: provenance
+            .iter()
+            .filter(|r| r.calibration.is_none())
+            .count(),
+        robots: provenance.len(),
+        no_spread: analysis.matched > 1
+            && points
+                .iter()
+                .filter_map(|p| p.paired.as_ref())
+                .all(|p| p.sd == Some(0.)),
+    });
+    limitations.push(
+        "Each value is compared with the first value on matched seeds. The intervals are not adjusted for comparing several values at once.".into(),
+    );
+    let failures = points
+        .iter()
+        .flat_map(|point| {
+            point.trials.iter().filter_map(|t| {
+                Some(SweepFailure {
+                    entered: point.entered,
+                    seed: t.seed,
+                    error: t.error.clone()?,
+                })
+            })
+        })
+        .collect();
+    let mut record = SweepRecord {
+        format: FORMAT.into(),
+        version: VERSION,
+        kind: Kind::Sensitivity,
+        status,
+        created,
+        engine,
+        parameter: SweepParameter {
+            id: p.id.into(),
+            label: p.label.into(),
+            kind: p.kind,
+            unit: p.kind.unit().into(),
+            note: p.note.into(),
+            robot: robot.id.clone(),
+            current: p.get(robot)?,
+        },
+        inputs,
+        provenance,
+        hashes: SweepHashes {
+            spec: digest(spec)?,
+            season: digest(&spec.season)?,
+            results: digest(&(status, &points))?,
+        },
+        points,
+        analysis,
+        failures,
+        limitations,
+        spec: spec.clone(),
+        checksum: String::new(),
+    };
+    record.checksum = checksum(&record)?;
+    Ok(record)
+}
+
+/// Runs the sweep with the authoritative engine.
+pub fn run_sweep(spec: &SweepSpec, options: &Options) -> Result<SweepRecord> {
+    run_sweep_with(spec, options, super::simulate)
+}
+/// [`run_sweep`] with the per-trial function supplied by the caller, for tests.
+#[doc(hidden)]
+pub fn run_sweep_with<F>(spec: &SweepSpec, options: &Options, trial: F) -> Result<SweepRecord>
+where
+    F: Fn(&Season, u32, usize, &AtomicBool, bool) -> Result<Run, Stop> + Sync,
+{
+    let plan = spec.plan()?;
+    ensure!(
+        options.keep_events.is_none(),
+        "E_OPTION a sweep does not keep event lists"
+    );
+    let mut seeds = spec.seeds.clone();
+    seeds.sort_unstable();
+    // Seed-major order, so a cancelled sweep still holds whole seeds.
+    let jobs: Vec<Job> = seeds
+        .iter()
+        .flat_map(|&seed| {
+            plan.iter().map(move |(_, season)| Job {
+                season,
+                seed,
+                keep: false,
+            })
+        })
+        .collect();
+    let mut outcomes = pool(&jobs, spec.slot, options, &trial);
+    let finished = outcomes.iter().all(Option::is_some);
+    let width = plan.len();
+    let mut trials: Vec<Vec<SweepTrial>> = vec![vec![]; width];
+    for (k, &seed) in seeds.iter().enumerate() {
+        let row = &mut outcomes[k * width..(k + 1) * width];
+        if row.iter().any(Option::is_none) {
+            continue;
+        }
+        for (i, outcome) in row.iter_mut().enumerate() {
+            let (error, metrics) = match outcome.take() {
+                Some(Ok(run)) => (None, Some(run.metrics)),
+                Some(Err(error)) => (Some(error), None),
+                None => unreachable!("checked above"),
+            };
+            trials[i].push(SweepTrial {
+                seed,
+                error,
+                metrics,
+            });
+        }
+    }
+    let status = if !finished {
+        Status::Cancelled
+    } else if trials.iter().flatten().any(|t| t.error.is_some()) {
+        Status::Partial
+    } else {
+        Status::Complete
+    };
+    assemble(
+        spec,
+        status,
+        trials,
+        Engine::current(options.build.clone()),
+        options.created.clone(),
+    )
+}
+
+/// Proves a sweep record is internally consistent, like [`super::verify`]: checksum, a valid
+/// spec, the point layout, each trial's arithmetic, every hash, and that the statistics and
+/// analysis are what the trials give. Wording is covered by the checksum only.
+pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
+    ensure!(
+        record.format == FORMAT && record.version == VERSION && record.kind == Kind::Sensitivity,
+        "E_VERSION not a version {VERSION} sweep record"
+    );
+    ensure!(
+        record.checksum == checksum(record)?,
+        "E_CHECKSUM the record changed or is damaged"
+    );
+    let spec = &record.spec;
+    let expected = assemble(
+        spec,
+        record.status,
+        record.points.iter().map(|p| p.trials.clone()).collect(),
+        record.engine.clone(),
+        record.created.clone(),
+    )?;
+    let plan = spec.plan()?;
+    let seeds: Vec<u32> = record.points[0].trials.iter().map(|t| t.seed).collect();
+    let unique: BTreeSet<&u32> = seeds.iter().collect();
+    ensure!(
+        seeds.windows(2).all(|w| w[0] < w[1])
+            && unique.iter().all(|s| spec.seeds.contains(s))
+            && record.points.iter().all(|p| p
+                .trials
+                .iter()
+                .map(|t| t.seed)
+                .eq(seeds.iter().copied())),
+        "E_TRIALS every value must hold the same ascending requested seeds"
+    );
+    for (point, (_, season)) in record.points.iter().zip(&plan) {
+        for t in &point.trials {
+            ensure!(
+                t.error.is_some() != t.metrics.is_some(),
+                "E_TRIALS value {} seed {} has the wrong shape",
+                point.entered,
+                t.seed
+            );
+            if let Some(m) = &t.metrics {
+                check_metrics(season, spec.slot, m).with_context(|| {
+                    format!(
+                        "E_TRIALS value {} seed {} was edited",
+                        point.entered, t.seed
+                    )
+                })?;
+            }
+        }
+    }
+    let failed = !expected.failures.is_empty();
+    ensure!(
+        match record.status {
+            Status::Complete => seeds.len() == spec.seeds.len() && !failed,
+            Status::Partial => seeds.len() == spec.seeds.len() && failed,
+            Status::Cancelled => seeds.len() < spec.seeds.len(),
+        },
+        "E_STATUS status {:?} does not match the trials",
+        record.status
+    );
+    ensure!(
+        record.hashes.spec == expected.hashes.spec
+            && record.hashes.season == expected.hashes.season
+            && record.hashes.results == digest(&(record.status, &record.points))?,
+        "E_HASH a stored hash does not match the spec, season or results"
+    );
+    let facts = |r: &SweepRecord| {
+        let mut analysis = r.analysis.clone();
+        analysis.notes.clear();
+        json(&(
+            &r.points,
+            analysis,
+            &r.failures,
+            r.inputs,
+            &r.parameter.id,
+            r.parameter.current,
+            &r.parameter.robot,
+        ))
+    };
+    ensure!(
+        facts(record)? == facts(&expected)?,
+        "E_DERIVED the stored points, analysis or failures are not what the spec and trials give"
+    );
+    Ok(())
+}
