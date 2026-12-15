@@ -895,6 +895,8 @@ fn cancellation_keeps_only_complete_pairs() {
         assert_eq!(p.total, 16);
         // Progress rises by one per finished trial.
         assert_eq!(seen.fetch_add(1, Ordering::SeqCst) + 1, p.completed);
+        // With two workers at most one other trial is in flight when the fifth finishes, so
+        // at least two whole pairs are always kept and never all eight.
         if p.completed >= 5 {
             cancel.store(true, Ordering::SeqCst);
         }
@@ -906,7 +908,7 @@ fn cancellation_keeps_only_complete_pairs() {
     assert_eq!(record.status, Status::Cancelled);
     assert!(seen.load(Ordering::SeqCst) < 16);
     let pairs = record.trials.len() / 2;
-    assert!((1..8).contains(&pairs), "{pairs} pairs");
+    assert!((2..8).contains(&pairs), "{pairs} pairs");
     for pair in record.trials.chunks(2) {
         assert_eq!(pair[0].seed, pair[1].seed);
         assert_eq!(
@@ -1093,6 +1095,26 @@ fn verify_rejects_any_edited_score_trial_or_summary() {
     edited.status = Status::Partial;
     reseal(&mut edited);
     assert!(error(verify(&edited)).contains("E_STATUS"));
+    // A structurally broken trial is an error, never a panic.
+    let mut edited = record.clone();
+    edited.trials[0]
+        .metrics
+        .as_mut()
+        .unwrap()
+        .robots
+        .truncate(1);
+    reseal(&mut edited);
+    assert!(error(verify(&edited)).contains("E_TRIALS seed 1 Baseline was edited"));
+    let mut edited = record.clone();
+    edited.trials[0].metrics.as_mut().unwrap().robots[0].side = 5;
+    reseal(&mut edited);
+    assert!(error(verify(&edited)).contains("E_TRIALS"));
+    let mut edited = record.clone();
+    edited.trials[0].metrics.as_mut().unwrap().robots[0]
+        .points_by_phase
+        .clear();
+    reseal(&mut edited);
+    assert!(error(verify(&edited)).contains("E_TRIALS"));
     // 6. An edited spec, change list or provenance.
     let mut edited = record.clone();
     edited.spec.seeds.push(77);
@@ -1387,6 +1409,19 @@ fn sweep_runs_every_value_on_matched_seeds_and_verifies() {
     reseal(&mut edited);
     assert!(error(verify_sweep(&edited)).contains("E_TRIALS"));
     let mut edited = record.clone();
+    edited.points[0].trials[1]
+        .metrics
+        .as_mut()
+        .unwrap()
+        .robots
+        .clear();
+    reseal(&mut edited);
+    assert!(error(verify_sweep(&edited)).contains("E_TRIALS"));
+    let mut edited = record.clone();
+    edited.points.pop();
+    reseal(&mut edited);
+    assert!(error(verify_sweep(&edited)).contains("E_TRIALS one point per value"));
+    let mut edited = record.clone();
     edited.points[2].effective = 2.5;
     reseal(&mut edited);
     assert!(error(verify_sweep(&edited)).contains("E_DERIVED"));
@@ -1435,11 +1470,13 @@ fn sweep_spec_limits_and_cancellation() {
         },
         "E_WORK",
     );
-    // A cancelled sweep keeps whole seeds only.
+    // A cancelled sweep keeps whole seeds only. With two workers at most one other trial is
+    // in flight when the seventh finishes, so the six trials of the first two seeds have all
+    // started and at most one of them is unfinished: at least one whole seed is always kept.
     let spec = sweep_spec(&[3.5, 2., 1.], 5);
     let cancel = AtomicBool::new(false);
     let report = |p: Progress| {
-        if p.completed >= 4 {
+        if p.completed >= 7 {
             cancel.store(true, Ordering::SeqCst);
         }
     };
@@ -1456,6 +1493,19 @@ fn sweep_spec_limits_and_cancellation() {
         .all(|p| p.trials.len() == kept && p.trials.iter().all(|t| t.metrics.is_some())));
     assert_eq!(record.analysis.matched, kept);
     verify_sweep(&record).unwrap();
+    // Cancelled before it starts: no seeds, no statistics, still a valid record.
+    let stopped = AtomicBool::new(true);
+    let empty = run_sweep(&spec, &Options::new(&stopped)).unwrap();
+    assert_eq!(empty.status, Status::Cancelled);
+    assert!(empty
+        .points
+        .iter()
+        .all(|p| p.trials.is_empty() && p.stats.is_none() && p.paired.is_none()));
+    assert_eq!(
+        (empty.analysis.matched, empty.analysis.reversal),
+        (0, false)
+    );
+    verify_sweep(&empty).unwrap();
     // A failed trial leaves the sweep Partial and its seed out of the matched statistics.
     let cancel = AtomicBool::new(false);
     let mut options = Options::new(&cancel);

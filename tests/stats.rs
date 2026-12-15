@@ -281,6 +281,7 @@ fn limitations_are_plain_and_cover_sample_size_simulation_and_inputs() {
         .iter()
         .any(|s| s.contains("2 of 4 robots use uncalibrated")));
     assert!(!nominal.iter().any(|s| s.contains("too few")));
+    assert!(nominal.iter().any(|s| s.contains("provisional")));
     let uncertain = limitations(Caveats {
         uncertain: true,
         uncalibrated: 0,

@@ -1199,19 +1199,12 @@ pub fn verify(record: &ExperimentRecord) -> Result<()> {
             "E_TRIALS trials are not ordered pairs of requested seeds"
         );
     }
-    // Validates the spec and rebuilds every derived part from the spec and the trials.
-    let expected = assemble(
-        spec,
-        record.status,
-        record.trials.clone(),
-        record.events.clone(),
-        record.engine.clone(),
-        record.created.clone(),
-    )?;
+    // The spec and each stored trial are checked before anything is computed from them.
+    spec.validate()?;
+    let configs = [digest(arms[0])?, digest(arms[1])?];
     for t in &record.trials {
-        let config = [&expected.hashes.baseline, &expected.hashes.variant][t.arm as usize];
         ensure!(
-            t.config == *config && t.error.is_some() != t.metrics.is_some(),
+            t.config == configs[t.arm as usize] && t.error.is_some() != t.metrics.is_some(),
             "E_TRIALS seed {} {:?} has the wrong configuration hash or shape",
             t.seed,
             t.arm
@@ -1221,6 +1214,15 @@ pub fn verify(record: &ExperimentRecord) -> Result<()> {
                 .with_context(|| format!("E_TRIALS seed {} {:?} was edited", t.seed, t.arm))?;
         }
     }
+    // Rebuilds every derived part from the spec and the trials.
+    let expected = assemble(
+        spec,
+        record.status,
+        record.trials.clone(),
+        record.events.clone(),
+        record.engine.clone(),
+        record.created.clone(),
+    )?;
     let failed = record.trials.iter().any(|t| t.error.is_some());
     ensure!(
         match record.status {

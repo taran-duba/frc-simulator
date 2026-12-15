@@ -350,5 +350,8 @@ pub fn limitations(c: Caveats) -> Vec<String> {
     out.push(
         "The 95% interval describes seed-to-seed variation inside this model. It does not include error in the model or in the inputs.".into(),
     );
+    out.push(
+        "The interval assumes roughly normal paired differences, and about 1 in 20 such intervals misses the true simulated mean by chance. A direction found with few seeds is provisional: confirm it with more seeds before acting.".into(),
+    );
     out
 }

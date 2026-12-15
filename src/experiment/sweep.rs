@@ -18,7 +18,6 @@ use crate::model::Season;
 use crate::stats::{self, Caveats, Describe, Paired};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 
 pub const FORMAT: &str = "fieldlab-sweep";
@@ -524,19 +523,16 @@ pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
         "E_CHECKSUM the record changed or is damaged"
     );
     let spec = &record.spec;
-    let expected = assemble(
-        spec,
-        record.status,
-        record.points.iter().map(|p| p.trials.clone()).collect(),
-        record.engine.clone(),
-        record.created.clone(),
-    )?;
+    // The spec and each stored trial are checked before anything is computed from them.
     let plan = spec.plan()?;
+    ensure!(
+        record.points.len() == plan.len(),
+        "E_TRIALS one point per value is required"
+    );
     let seeds: Vec<u32> = record.points[0].trials.iter().map(|t| t.seed).collect();
-    let unique: BTreeSet<&u32> = seeds.iter().collect();
     ensure!(
         seeds.windows(2).all(|w| w[0] < w[1])
-            && unique.iter().all(|s| spec.seeds.contains(s))
+            && seeds.iter().all(|s| spec.seeds.contains(s))
             && record.points.iter().all(|p| p
                 .trials
                 .iter()
@@ -562,6 +558,13 @@ pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
             }
         }
     }
+    let expected = assemble(
+        spec,
+        record.status,
+        record.points.iter().map(|p| p.trials.clone()).collect(),
+        record.engine.clone(),
+        record.created.clone(),
+    )?;
     let failed = !expected.failures.is_empty();
     ensure!(
         match record.status {
