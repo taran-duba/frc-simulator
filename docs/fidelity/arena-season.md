@@ -139,7 +139,7 @@ These pins must never be re-pinned to make an engine change pass. Only a deliber
 | File | Content |
 |---|---|
 | `seasons/arena.json` | The season. Version 1, no `drivetrain`, `reliability`, `driver`, `calibration`, `surface_grip`, damping or `spinup_ticks` keys, no `evidence` block |
-| `tests/arena_baseline.rs` | Four tests, below |
+| `tests/arena_baseline.rs` | Six tests, below |
 | `docs/fidelity/arena-season.md` | This file |
 
 Tests in `tests/arena_baseline.rs`:
@@ -147,9 +147,11 @@ Tests in `tests/arena_baseline.rs`:
 | Test | Runs | Checks |
 |---|---|---|
 | `arena_is_a_labeled_synthetic_legacy_season_driven_only_by_bots` | always | validates; synthetic label; no extension key in the file or in its round trip through the current model; six robots, three per side, each with a bot policy and no route; a Defender, a Hybrid, a swerve and a differential drive; phase lengths; 134 balls |
-| `arena_ledgers_match_the_pre_extension_engine` | linux x86_64, ignored elsewhere | seeds 1, 2, 3, 42, 43 to completion, conservation every 50 ticks and at the end, no fault, then ledger hash, score and event count against the pins |
+| `arena_declares_the_scoring_elements_an_experiment_needs` | always | read from the JSON itself: synthetic label, no `evidence`, 105 s teleop plus 30 s endgame of Drive and a Coast tail; per alliance one returning goal, one stocked source, a `shelf` placement group, endgame-only climbs, the three archetypes (3-lane batch shooter, faster single-lane shooter with less capacity, non-shooting arm robot that places and climbs), a RobotEnter foul against the opponent with a matching `bot_avoid` entry; a Finish rule with a `Rank` effect on a counted threshold; every counter a ranking rule reads is written |
+| `arena_field_and_hardware_are_point_symmetric` | always | every blue block, goal, chute, station and keep zone has a red twin turned half a turn about the field center with equal sizes, points, phases and timing (15 pairs); spawns map onto themselves; mirrored robots have equal profile, equipment and preload; the lifters' arms differ in `lift` (0.3 / 0.7) only |
+| `arena_ledgers_match_the_pre_extension_engine` | linux x86_64, ignored elsewhere | first that `seasons/arena.json` still has the SHA-256 the pins were recorded for, so a season edit is not mistaken for engine drift; then seeds 1, 2, 3, 42, 43 to completion, conservation every 50 ticks and at the end, no fault, then ledger hash, score and event count against the pins |
 | `arena_replays_identically_and_seeds_differ` | always | seed 7 twice gives one ledger, seed 8 a different one, both alliances score |
-| `arena_health_report_for_seeds_1_to_10` | on demand (`--ignored`) | the per-robot report and health assertions described below |
+| `arena_health_report_for_seeds_1_to_10` | on demand (`--ignored`) | the per-robot report below; fails if a robot travels under 40 m, sits idle for 1500 ticks, a shooter has under 10 pickups or releases or under 5 actions in the last third, a lifter places under 3, the Defender shadows under 5000 ticks or at a mean gap over 6 m, a keep foul is recorded, no hang is credited in ten matches, or two seeds share a ledger |
 
 No public interface was added. Nothing outside the three owned files was touched.
 
@@ -196,7 +198,7 @@ no keep foul, no contact count, no detached or unqualified hang, no ball out of 
 ### 42 seeds (1 to 40, 42, 43), same command
 
 All 42 completed with conservation true, no fault and no tick over 10 ms. Blue won 23, red 18,
-one tie; mean margin -0.26 points, standard deviation 9.8. Scores 281 to 322. p99 tick time 202
+one tie; mean margin -0.26 points, standard deviation 9.8 (population; 9.9 sample). Scores 281 to 322. p99 tick time 202
 to 356 µs. 42 different ledgers and 13 different ranking pairs. Both alliances hung in every
 match. The contact count fired 6 times in total and the keep foul never.
 
@@ -207,8 +209,9 @@ exercised by the bots.
 
 ### Test runtime
 
-`cargo test --release --locked -p frc-sim --test arena_baseline`: 3 passed, 1 ignored, 10.2 s
-(five pinned seeds plus three replay matches, run in parallel). Well under the 60 s budget, so
+`cargo test --release --locked -p frc-sim --test arena_baseline`: 5 passed, 1 ignored, 9.9 s
+(five pinned seeds plus three replay matches, run in parallel; the two structural tests added
+in review run no match). Well under the 60 s budget, so
 all five pins are in the default run. The health report takes 19.7 s.
 
 ## Commands run for verification
@@ -217,7 +220,7 @@ all five pins are in the default run. The health report takes 19.7 s.
 |---|---|
 | `cargo fmt --all -- --check` | exit 0 |
 | `cargo clippy --release --locked -p frc-sim --all-targets -- -D warnings` | exit 0, no warnings |
-| `cargo test --release --locked -p frc-sim` | exit 0: lib 8 passed; arena_baseline 3 passed, 1 ignored; engine 60 passed; fidelity_contract 6 passed; reefscape and reference 0 (feature-gated) |
+| `cargo test --release --locked -p frc-sim` | exit 0: lib 8 passed; arena_baseline 5 passed, 1 ignored; engine 60 passed; fidelity_contract 6 passed; reefscape and reference 0 (feature-gated) |
 | `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
 | `target/release/frc-sim validate-season --definition seasons/arena.json` | valid, playable; review status "Legacy · evidence missing" |
 | `frc-sim-812fab1 validate-season --definition seasons/arena.json` | valid |
@@ -276,6 +279,15 @@ No deviation from docs/FIDELITY_SPEC.md: the season uses none of its fields.
 
 ## Known limitations
 
+- Ranking points are not symmetric between the alliances. In the 42 seeds blue's ranking ran
+  from 1 to 6 and red's from 0 to 4: red never earned `rp_volume` (83 to 96 entries against a
+  threshold of 100; blue reached it in 18 of 42) and never `rp_builder` (its Defender lifter
+  shelved 4 or 5 of the six seats; blue shelved six every time). Red's ranking varies only
+  through win, tie and `rp_auto` (23 of 42; blue 32 of 42). Compare ranking points between
+  concepts on the same alliance, or use the mirrored control, not blue against red.
+- R3 contributed exactly 79 points in each of seeds 1 to 10; its score does not vary with the
+  seed there.
+
 - Synthetic. Not any FRC game, field or robot. Scores from it say nothing about a real season.
 - Robot numbers are illustrative, not measured. Shot accuracy is about 99 %; the only scatter is
   `elevation_spread`.
@@ -296,3 +308,27 @@ No deviation from docs/FIDELITY_SPEC.md: the season uses none of its fields.
 - No `evidence` block: there is no manual to hash. `validate-season` therefore reports three
   coverage rows (field, supply, robots) as unmapped.
 - Timing was measured on a shared 4-core container while other builds ran.
+
+## Review record (adversarial review of 31893cc)
+
+Re-run in this container by the reviewer, not taken from the implementer's report:
+
+- 812fab1 binary against the worktree binary, seeds 1, 2, 3, 42, 43: every `smoke` field equal
+  except the three timing fields; `--events` files byte-identical; values equal the pins.
+- `seasons/arena.json` SHA-256 is `ec4cbfe2…74ec`; the file was not changed by the review.
+- 42 seeds (1 to 40, 42, 43): all completed and conserved, no overrun, 42 ledgers, 13 ranking
+  pairs, blue 23 / red 18 / 1 tie, scores 281 to 322, p99 201 to 341 µs, 6 contacts, no keep
+  foul, both alliances credited a hang in all 42.
+- Health report: 1 passed in 19.8 s, per-robot figures as tabulated above.
+- fmt, clippy (`-p frc-sim --all-targets -D warnings`), `cargo test -p frc-sim` and the schema
+  comparison: results in the reviewer's hand-off.
+
+Changes made: two structural tests (requirements and point symmetry) that read the JSON
+directly; a season-file hash guard at the top of the pin test; the health report's idle limit
+cut from half a match to 1500 ticks and a credited-hang assertion added; the ranking asymmetry
+and R3's constant score added to the limitations above. No pin, season value or existing test
+was changed.
+
+Left open: the pin test is ignored outside linux x86_64, so on the owner's macOS machine this
+anchor only checks replay determinism and structure, not equality with the pre-extension
+engine. Closing that needs 812fab1 built and recorded on macOS.

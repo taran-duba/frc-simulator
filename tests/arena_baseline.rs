@@ -54,6 +54,9 @@ const PINS: [(u32, &str, [i32; 2], usize); 5] = [
     ),
 ];
 
+/// SHA-256 of seasons/arena.json when the pins were recorded.
+const ARENA_SHA256: &str = "ec4cbfe276abde05dcbcd8e7a88fb1d23000554a307956eb1a837879ef8374ec";
+
 /// Keys added by the fidelity extension (docs/FIDELITY_SPEC.md section 2).
 const EXTENSION_KEYS: [&str; 8] = [
     "drivetrain",
@@ -201,6 +204,240 @@ fn arena_is_a_labeled_synthetic_legacy_season_driven_only_by_bots() {
     assert_eq!(total, 134);
 }
 
+fn raw() -> Value {
+    serde_json::from_str(ARENA).unwrap()
+}
+
+fn list<'a>(v: &'a Value, key: &str) -> &'a Vec<Value> {
+    v[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("{key} is not a list"))
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap()
+}
+
+/// True when `b` is `a` turned half a turn about the field center (16.5 x 8 m): positions map
+/// to (16.5 - x, 8 - y, z), directions to (-x, -y, z).
+fn turned(a: &Value, b: &Value, position: bool) -> bool {
+    let (ox, oy) = if position { (16.5, 8.0) } else { (0., 0.) };
+    (num(&a[0]) + num(&b[0]) - ox).abs() < 1e-6
+        && (num(&a[1]) + num(&b[1]) - oy).abs() < 1e-6
+        && a.get(2).map(num) == b.get(2).map(num)
+}
+
+/// The requirements a comparison between robot concepts leans on, read from the file itself
+/// so they do not depend on how the engine models them.
+#[test]
+fn arena_declares_the_scoring_elements_an_experiment_needs() {
+    let s = raw();
+    for doc in ["manual", "variant"] {
+        let text = s[doc].as_str().unwrap().to_lowercase();
+        assert!(text.contains("synthetic"), "{doc} is not labeled synthetic");
+    }
+    assert!(!list(&s, "coverage").is_empty());
+    assert!(
+        s.get("evidence").is_none(),
+        "a synthetic game has no manual"
+    );
+    assert_eq!(s["field"], serde_json::json!([16.5, 8.0]));
+
+    // Match-shaped phases: auto, 105 s of Drive teleop, a 30 s Drive endgame, a Coast tail.
+    let phases = list(&s, "phases");
+    assert_eq!(phases[0]["control"], "Auto");
+    let drive: u64 = phases
+        .iter()
+        .filter(|p| p["control"] == "Drive")
+        .map(|p| p["ticks"].as_u64().unwrap())
+        .sum();
+    assert_eq!(drive, 10500 + 3000);
+    assert_eq!(phases[phases.len() - 1]["control"], "Coast");
+
+    let robots = list(&s, "robots");
+    let stations = list(&s, "stations");
+    let rules = list(&s, "rules");
+    let side_of = |v: &Value| v["side"].as_u64().unwrap();
+    for side in 0..2u64 {
+        // One shot target that hands its pieces back, and one timed source.
+        let targets: Vec<&Value> = list(&s, "targets")
+            .iter()
+            .filter(|t| side_of(t) == side)
+            .collect();
+        assert_eq!(targets.len(), 1);
+        assert!(!list(targets[0], "outlets").is_empty());
+        let sources: Vec<&Value> = list(&s, "sources")
+            .iter()
+            .filter(|g| side_of(g) == side)
+            .collect();
+        assert_eq!(sources.len(), 1);
+        assert!(sources[0]["stock"].as_u64().unwrap() > 0);
+
+        // A placement group, and a climb that only opens in the endgame.
+        let mine = |kind: &str| -> Vec<&Value> {
+            stations
+                .iter()
+                .filter(|st| side_of(st) == side && st["kind"] == kind)
+                .collect()
+        };
+        assert!(mine("Place").iter().any(|st| st["group"] == "shelf"));
+        let climbs = mine("Climb");
+        assert!(!climbs.is_empty());
+        for c in climbs {
+            assert_eq!(c["phases"], serde_json::json!(["endgame"]));
+        }
+
+        // Three archetypes: a three-lane batch shooter, a single-lane shooter, an arm robot
+        // that places and climbs and cannot shoot.
+        let team: Vec<&Value> = robots.iter().filter(|r| side_of(r) == side).collect();
+        let lanes = |r: &Value| r["profile"].get("lanes").and_then(Value::as_u64);
+        let hopper = team.iter().find(|r| lanes(r) == Some(3)).unwrap();
+        assert!(hopper["profile"]["pickup_batch"].as_u64().unwrap() > 1);
+        assert_eq!(hopper["equipment"]["shooter"], true);
+        let sprinter = team
+            .iter()
+            .find(|r| r["equipment"]["shooter"] == true && lanes(r).is_none())
+            .unwrap();
+        assert!(num(&sprinter["profile"]["speed"]) > num(&hopper["profile"]["speed"]));
+        assert!(sprinter["profile"]["capacity"].as_u64() < hopper["profile"]["capacity"].as_u64());
+        let lifter = team.iter().find(|r| r.get("arm").is_some()).unwrap();
+        assert_eq!(lifter["equipment"]["shooter"], false);
+        assert_eq!(lifter["equipment"]["place"], true);
+        assert_eq!(lifter["equipment"]["climb"], true);
+
+        // The opposing alliance is fouled for entering this side's keep, and its bots are
+        // told to stay out of exactly that rule's zone.
+        let keep = rules
+            .iter()
+            .find(|r| {
+                r["on"] == "RobotEnter"
+                    && r["when"]["All"][0]["Side"] == 1 - side
+                    && r["effects"][0].get("OpponentAward").is_some()
+            })
+            .expect("no RobotEnter foul protects this side");
+        assert!(keep["when"]["All"][1]["Overlaps"]["min"].is_array());
+        assert!(list(&s, "bot_avoid").iter().any(|a| a["rule"] == keep["id"]
+            && a["side"] == 1 - side
+            && a.get("phases").is_none()));
+    }
+
+    // Ranking points: at least one tied to a counted threshold, so they vary between matches.
+    let ranked = |r: &&Value| {
+        r["on"] == "Finish" && list(r, "effects").iter().any(|e| e.get("Rank").is_some())
+    };
+    assert!(rules.iter().filter(ranked).any(|r| {
+        let when = r["when"].to_string();
+        when.contains("CounterAtLeast") || when.contains("EntriesAtLeast")
+    }));
+    // Every counter a ranking rule reads is written by some rule.
+    let text = s["rules"].to_string();
+    for key in ["auto_goals", "shelved", "hung"] {
+        assert!(text.contains(&format!("{{\"Add\":{{\"key\":\"{key}\"")));
+        assert!(text.contains(&format!("{{\"CounterAtLeast\":{{\"key\":\"{key}\"")));
+    }
+}
+
+/// The notes call the field point-symmetric and the two alliances' hardware equal apart from
+/// bot role and the lifters' arm lift. An asymmetric field would bias every comparison.
+#[test]
+fn arena_field_and_hardware_are_point_symmetric() {
+    let s = raw();
+    let red = |id: &Value| id.as_str().unwrap().replace("blue", "red");
+    let find = |key: &str, id: &str| -> Value {
+        list(&s, key)
+            .iter()
+            .find(|v| v["id"] == id)
+            .unwrap_or_else(|| panic!("no {id} in {key}"))
+            .clone()
+    };
+    let mut pairs = 0;
+    for key in ["blocks", "targets", "sources", "stations"] {
+        assert_eq!(list(&s, key).len() % 2, 0, "{key} is not paired");
+        for a in list(&s, key).iter().filter(|v| red(&v["id"]) != v["id"]) {
+            let b = find(key, &red(&a["id"]));
+            let at = if key == "sources" { "outlet" } else { "center" };
+            assert!(turned(&a[at], &b[at], true), "{} position", a["id"]);
+            assert_eq!(a["side"].as_u64().map(|x| 1 - x), b["side"].as_u64());
+            for same in [
+                "size",
+                "radius",
+                "points",
+                "phase_points",
+                "stock",
+                "interval",
+                "phases",
+                "tolerance",
+                "lift",
+                "kind",
+                "group",
+                "assessment",
+                "delay",
+                "sensor_ticks",
+                "grace_ticks",
+                "pitch",
+            ] {
+                assert_eq!(a.get(same), b.get(same), "{} {same}", a["id"]);
+            }
+            if key == "sources" {
+                assert!(turned(&a["velocity"], &b["velocity"], false));
+            }
+            if key == "targets" {
+                let (ao, bo) = (list(a, "outlets"), list(&b, "outlets"));
+                assert_eq!(ao.len(), bo.len());
+                for o in ao {
+                    assert!(
+                        bo.iter()
+                            .any(|p| turned(&o["position"], &p["position"], true)
+                                && turned(&o["velocity"], &p["velocity"], false)),
+                        "{} outlet",
+                        a["id"]
+                    );
+                }
+                for (x, y) in list(a, "approach").iter().zip(list(&b, "approach")) {
+                    assert!((num(y) - num(x) - std::f64::consts::PI).abs() < 1e-4);
+                }
+            }
+            pairs += 1;
+        }
+    }
+    // 4 blocks, 1 goal, 1 chute, 6 shelf seats, 1 recycler and 2 rungs per alliance.
+    assert_eq!(pairs, 15);
+
+    let spawns = list(&s["piece"], "spawns");
+    assert!(spawns.len() < 1024);
+    for a in spawns {
+        assert!(spawns.iter().any(|b| turned(a, b, true)), "spawn {a}");
+    }
+    let zone = |id: &str| find("rules", id)["when"]["All"][1]["Overlaps"].clone();
+    let (za, zb) = (zone("keep_blue"), zone("keep_red"));
+    for axis in 0..2 {
+        let size = [16.5, 8.0][axis];
+        assert!((num(&za["min"][axis]) + num(&zb["max"][axis]) - size).abs() < 1e-6);
+        assert!((num(&za["max"][axis]) + num(&zb["min"][axis]) - size).abs() < 1e-6);
+    }
+    assert_eq!(
+        (&za["min"][2], &za["max"][2]),
+        (&zb["min"][2], &zb["max"][2])
+    );
+
+    let robots = list(&s, "robots");
+    for (a, b) in [(0, 3), (1, 4), (2, 5)] {
+        let (a, b) = (&robots[a], &robots[b]);
+        // start is x, y, yaw.
+        assert!((num(&a["start"][0]) + num(&b["start"][0]) - 16.5).abs() < 1e-6);
+        assert!((num(&a["start"][1]) + num(&b["start"][1]) - 8.0).abs() < 1e-6);
+        assert!((num(&b["start"][2]) - num(&a["start"][2]) - std::f64::consts::PI).abs() < 1e-4);
+        for same in ["profile", "equipment", "preload"] {
+            assert_eq!(a[same], b[same], "{} and {} {same}", a["id"], b["id"]);
+        }
+    }
+    // The documented exceptions, and nothing else in the arm.
+    let (mut blue_arm, red_arm) = (robots[2]["arm"].clone(), robots[5]["arm"].clone());
+    assert_eq!((num(&blue_arm["lift"]), num(&red_arm["lift"])), (0.3, 0.7));
+    blue_arm["lift"] = red_arm["lift"].clone();
+    assert_eq!(blue_arm, red_arm);
+}
+
 // The engine calls the platform's libm outside Rapier and PRD.md does not promise bitwise
 // equality across platforms, so the recorded hashes are only compared where they were recorded.
 // Elsewhere this test is reported as ignored, never as passed; run it with `-- --ignored` to
@@ -211,6 +448,12 @@ fn arena_is_a_labeled_synthetic_legacy_season_driven_only_by_bots() {
     ignore = "pins were recorded on linux x86_64 with the 812fab1 binary"
 )]
 fn arena_ledgers_match_the_pre_extension_engine() {
+    // Tells a season edit apart from engine drift: the pins belong to exactly this file.
+    assert_eq!(
+        hash(ARENA.as_bytes()),
+        ARENA_SHA256,
+        "seasons/arena.json changed: record new pins with the 812fab1 binary, not this engine"
+    );
     for (seed, ledger, score, events) in PINS {
         let (g, _) = play(seed, false);
         assert_eq!(g.snapshot().score, score, "seed {seed} score moved");
@@ -243,6 +486,7 @@ fn arena_health_report_for_seeds_1_to_10() {
     let total = season.duration();
     let mut ledgers = vec![];
     let mut winners = [0; 3];
+    let mut climbs = 0;
     for seed in 1..=10 {
         let (g, watch) = play(seed, true);
         let end = g.snapshot();
@@ -311,22 +555,25 @@ fn arena_health_report_for_seeds_1_to_10() {
             );
             assert_eq!(fouls, 0, "{} entered a keep its bot is told to avoid", r.id);
             assert!(w.travel > 40., "{} barely moved", r.id);
-            assert!(
-                w.idle.0 < total / 2,
-                "{} sat idle for most of the match",
-                r.id
-            );
+            // Ten times the longest stretch measured when the season was written (567 ticks)
+            // would still be a robot lost for over a third of the match.
+            assert!(w.idle.0 < 1500, "{} sat idle for over 15 s", r.id);
             if r.can(Action::Fire) {
                 assert!(count("Pickup", false) >= 10 && count("Release", false) >= 10);
                 assert!(late >= 5, "{} stopped scoring in the last third", r.id);
             } else {
                 assert!(count("Place ", false) >= 3, "{} placed too little", r.id);
+                climbs += count("Climb ", false);
             }
             if r.bot.as_ref().unwrap().role == Role::Defender {
                 assert!(w.defend_ticks > 5000 && w.defend_gap / (w.defend_ticks as f32) < 6.);
             }
         }
     }
+    assert!(
+        climbs > 0,
+        "no arm robot was credited a hang in ten matches"
+    );
     ledgers.sort();
     ledgers.dedup();
     assert_eq!(ledgers.len(), 10, "seeds must give different ledgers");
