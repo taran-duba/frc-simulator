@@ -1,4 +1,5 @@
 mod bot;
+pub mod drivetrain;
 mod navigation;
 pub mod random;
 mod source;
@@ -74,6 +75,10 @@ pub struct RobotState {
     pub controller: String,
     pub station: Option<String>,
     pub auto: AutoReport,
+    /// Ticks a fire command issued now would wait for the shooter to spin up. Present only
+    /// for robots with `equipment.spinup_ticks`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spinup_remaining: Option<u32>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -136,6 +141,7 @@ struct Driver {
     climbed: bool,
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
+    spin: drivetrain::Spinup,
 }
 enum Life {
     Reserve(usize),
@@ -260,6 +266,7 @@ impl Game {
                 climbed: false,
                 credited_stations: Vec::new(),
                 task: None,
+                spin: Default::default(),
             })
         }
         let gates = source::stage(&season, &mut balls);
@@ -750,7 +757,8 @@ impl Game {
             robots: self
                 .drivers
                 .iter()
-                .map(|d| RobotState {
+                .zip(&self.season.robots)
+                .map(|(d, r)| RobotState {
                     pose: (&self.world.bodies[d.body]).into(),
                     auto: d.auto.clone(),
                     inventory: d.inventory.clone(),
@@ -762,6 +770,9 @@ impl Game {
                     station: d
                         .task
                         .map(|(j, _, _)| self.season.stations.as_ref().unwrap()[j].id.clone()),
+                    spinup_remaining: d
+                        .spin
+                        .remaining(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
                 })
                 .collect(),
             free: self
@@ -1032,7 +1043,8 @@ impl Game {
                 let start = *d.arrived.get_or_insert(self.tick);
                 cmd.place = w.action == Action::Place;
                 cmd.climb = w.action == Action::Climb;
-                cmd.fire = w.action == Action::Fire && self.tick == start;
+                // One command on arrival. A shooter still spinning up keeps it until it releases.
+                cmd.fire = w.action == Action::Fire && (self.tick == start || d.spin.waiting);
             }
             return cmd;
         }
@@ -1374,7 +1386,12 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
+        // A shooter with spin-up releases only once it has been commanded long enough.
+        let spun = !(cmd.fire && r.can(Action::Fire))
+            || d.spin
+                .command(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks));
         if ready
+            && spun
             && r.can(Action::Fire)
             && cmd.fire
             && self.tick >= d.fire
@@ -1578,6 +1595,7 @@ impl Game {
             Input::default()
         };
         for i in 0..self.drivers.len() {
+            self.load_drivetrain(i);
             let before = self.drivers[i].inventory.len();
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
@@ -1603,6 +1621,8 @@ impl Game {
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
                     self.station(i, Input::default());
+                } else {
+                    self.coast(i);
                 }
             } else if !self.station(i, cmd) {
                 self.actuate(i, cmd)
