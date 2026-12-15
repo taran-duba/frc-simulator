@@ -993,6 +993,15 @@
           "format": "float",
           "type": "number"
         },
+        "lanes": {
+          "description": "Balls released side by side per shot (wide drum shooters). Absent means one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "launch": {
           "format": "float",
           "type": "number"

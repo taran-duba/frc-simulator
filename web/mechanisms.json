@@ -6713,7 +6713,8 @@
    "rps": 64.94,
    "elevation": 0.9599,
    "fire_ticks": 12,
-   "elevation_spread": 0.0524
+   "elevation_spread": 0.0524,
+   "lanes": 3
   },
   "limits": null
  },

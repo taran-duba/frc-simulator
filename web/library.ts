@@ -36,7 +36,10 @@ export type Spec = {
   /** Ball exit speed ÷ wheel surface speed. */
   transfer: number;
   elevation: number;
+  /** Volley interval in ticks; each volley releases `lanes` balls. */
   fire_ticks: number;
+  /** Balls fired side by side per volley (wide drums). */
+  lanes: number;
   elevation_spread: number;
   arm: boolean;
   arm_reach: number;
@@ -51,7 +54,7 @@ export const owns: Record<System, (keyof Spec)[]> = {
   drive: ["drive", "speed", "accel", "yaw_rate", "grip"],
   intake: ["intake", "intake_edge", "intake_width", "intake_height", "reach", "pickup_ticks"],
   storage: ["capacity", "transfer_ticks"],
-  shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "elevation_spread"],
+  shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "lanes", "elevation_spread"],
   arm: ["arm", "arm_reach", "arm_height", "arm_ticks", "place"],
   endgame: ["climb", "lift"],
 };
@@ -103,7 +106,8 @@ export const partById = (id: string) => parts.find((p) => p.id === id);
 
 /** Overlay a part onto a spec, giving the endgame an arm when it needs one. */
 export function fit(spec: Spec, p: Part): Spec {
-  const next = { ...spec, ...p.set };
+  // A shooter part that does not name its width is single-lane.
+  const next = { ...spec, ...(p.system === "shooter" ? { lanes: 1 } : {}), ...p.set };
   if (next.climb && !next.arm)
     // The sim climbs through the arm, so a climber without one gets a short mount.
     Object.assign(next, { arm: true, place: false, arm_reach: 0.35, arm_height: 0.5, arm_ticks: 250 });

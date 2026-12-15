@@ -26,6 +26,7 @@ import { Plan, Perspective, pieceColor } from "./Field";
 import { Builder } from "./Builder";
 import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Waypoint } from "./types";
+import type { XYZ } from "./geometry";
 import "./style.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
@@ -92,6 +93,8 @@ function App() {
   const pickLevel = useRef<(i: number) => void>(() => {});
   const movement = useRef("Field");
   const [driveFrame, setDriveFrame] = useState("Camera");
+  const [startDraft, setStartDraft] = useState<XYZ>();
+  useEffect(() => setStartDraft(undefined), [slot, info?.epoch]);
   const [bindings, configure] = useState(readBindings);
   const [controlsOpen, showControls] = useState(false);
   const [units, setUnitState] = useState<UnitSystem>(() => {
@@ -471,6 +474,21 @@ function App() {
     raw === pretty(s) && draft?.selection.kind === "cad" ? draft : undefined;
   const fieldEdit =
     page === "Season" && !locked && raw === pretty(s) ? draft : undefined;
+  const origin = startDraft ?? r.start;
+  const routeEdited = !!startDraft || pretty(route) !== pretty(r.route);
+  const deg = 180 / Math.PI;
+  // One compact number box; `k` converts stored units to what the box shows.
+  const cell = (value: number, set: (v: number) => void, label: string, k = 1) => (
+    <input
+      type="number"
+      step="any"
+      aria-label={label}
+      value={Math.round(value * k * 1000) / 1000}
+      onChange={(e) => {
+        if (e.target.value !== "" && Number.isFinite(+e.target.value)) set(+e.target.value / k);
+      }}
+    />
+  );
   const view = {
     marker: fieldEdit && position(fieldEdit),
     info,
@@ -482,11 +500,15 @@ function App() {
     zones,
     cad,
     route: page === "Autos" ? route : r.route,
+    start: page === "Autos" ? origin : undefined,
+    level,
     onError: report,
     move:
       page === "Autos" && !locked
         ? (i: number, x: number, y: number) =>
-            path(route.map((w, j) => (j === i ? { ...w, x, y } : w)))
+            i < 0
+              ? setStartDraft([x, y, origin[2]])
+              : path(route.map((w, j) => (j === i ? { ...w, x, y } : w)))
         : undefined,
     add:
       page === "Autos" && !locked
@@ -1118,14 +1140,15 @@ function App() {
             <h3>Waypoint routine</h3>
             {robotSelect}
             <p>
-              Click to add a point or drag to move it. Wait in ticks, heading in
-              radians. Runs during Auto phases only.
+              Drag the robot to where it starts. Click the field to add a
+              point, drag points to move them, and pick what the robot does at
+              each one. Runs during Auto phases only.
             </p>
             <p>
               Minimum estimate{" "}
               {route
                 .reduce((time, w, i) => {
-                  const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : r.start;
+                  const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : origin;
                   return (
                     time + Math.hypot(w.x - x, w.y - y) / w.speed + w.wait / 100
                   );
@@ -1171,76 +1194,79 @@ function App() {
                 Add 15 s auto phase
               </button>
             )}
-            <fieldset disabled={locked}>
-              {route.map((v, i) => (
-                <article key={i}>
-                  Point {i + 1}
-                  {Object.entries(v).map(([k, a]) => (
-                    <label key={k}>
-                      {k}
-                      {k === "action" ? (
-                        <Select
-                          value={a}
-                          onValueChange={(v) =>
-                            path(
-                              route.map((b, j) =>
-                                i === j
-                                  ? {
-                                      ...b,
-                                      action: v as Waypoint["action"],
-                                    }
-                                  : b,
-                              ),
-                            )
-                          }
-                        >
-                          <option>Idle</option>
-                          <option>Fire</option>
-                          <option>Intake</option>
-                          <option>Place</option>
-                          <option>Climb</option>
-                        </Select>
-                      ) : (
-                        <input
-                          type="number"
-                          step="any"
-                          value={a}
-                          onChange={(e) =>
-                            path(
-                              route.map((b, j) =>
-                                i === j ? { ...b, [k]: +e.target.value } : b,
-                              ),
-                            )
-                          }
-                        />
-                      )}
-                    </label>
-                  ))}
-                  <button
-                    disabled={!i}
-                    onClick={() => {
-                      const a = route.slice();
-                      a.splice(i, 1);
-                      a.splice(i - 1, 0, v);
-                      path(a);
-                    }}
-                  >
-                    Move up
-                  </button>
-                  <button onClick={() => path(route.filter((_, j) => i !== j))}>
-                    Remove
-                  </button>
-                </article>
-              ))}
-              <button onClick={() => changeRobot({ route })}>
-                Apply route & reset
-              </button>
-              <button
-                disabled={pretty(route) === pretty(r.route)}
-                onClick={() => path(r.route)}
-              >
-                Discard route edits
-              </button>
+            <fieldset disabled={locked} className="route">
+              <div className="wp head" aria-hidden="true">
+                <span>#</span>
+                <span>x m</span>
+                <span>y m</span>
+                <span>heading °</span>
+                <span>m/s</span>
+                <span>wait s</span>
+                <span>action</span>
+                <span />
+              </div>
+              <div className="wp">
+                <span>Start</span>
+                {cell(origin[0], (v) => setStartDraft([v, origin[1], origin[2]]), "Start x")}
+                {cell(origin[1], (v) => setStartDraft([origin[0], v, origin[2]]), "Start y")}
+                {cell(origin[2], (v) => setStartDraft([origin[0], origin[1], v]), "Start heading", deg)}
+                <small className="span">drag the robot on the field</small>
+              </div>
+              {route.map((v, i) => {
+                const put = (k: keyof Waypoint) => (n: number | string) =>
+                  path(route.map((b, j) => (i === j ? { ...b, [k]: n } : b)));
+                return (
+                  <div className="wp" key={i}>
+                    <span>{i + 1}</span>
+                    {cell(v.x, put("x"), `Point ${i + 1} x`)}
+                    {cell(v.y, put("y"), `Point ${i + 1} y`)}
+                    {cell(v.heading, put("heading"), `Point ${i + 1} heading`, deg)}
+                    {cell(v.speed, put("speed"), `Point ${i + 1} speed`)}
+                    {cell(v.wait, (n) => put("wait")(Math.max(0, Math.round(n))), `Point ${i + 1} wait`, 0.01)}
+                    <Select aria-label={`Point ${i + 1} action`} value={v.action} onValueChange={put("action")}>
+                      <option>Idle</option>
+                      <option>Fire</option>
+                      <option>Intake</option>
+                      <option>Place</option>
+                      <option>Climb</option>
+                    </Select>
+                    <span className="tools">
+                      <button
+                        aria-label={`Move point ${i + 1} earlier`}
+                        disabled={!i}
+                        onClick={() => {
+                          const a = route.slice();
+                          a.splice(i, 1);
+                          a.splice(i - 1, 0, v);
+                          path(a);
+                        }}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        aria-label={`Remove point ${i + 1}`}
+                        onClick={() => path(route.filter((_, j) => i !== j))}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+              <div>
+                <button className="primary" disabled={!routeEdited} onClick={() => changeRobot({ route, start: origin })}>
+                  Apply auto & reset
+                </button>
+                <button
+                  disabled={!routeEdited}
+                  onClick={() => {
+                    path(r.route);
+                    setStartDraft(undefined);
+                  }}
+                >
+                  Discard edits
+                </button>
+              </div>
             </fieldset>
           </>
         )}

@@ -40,7 +40,7 @@ Keep piece as the primary definition and add extra_pieces as an array of the sam
 
 ### Mechanisms
 
-Optional robot.equipment configures intake, shooter, place and climb flags. Placement and climbing also require arm. An enabled shooter needs outlet clearance for all accepted types. An installed intake covers intake_width meters centered on intake_edge (Front, Left, Rear or Right) and extends profile.intake meters. Null width uses the entire selected edge. transfer_ticks delays release and placement after pickup without changing possession. Preloads are ready immediately. elevation_spread is the maximum signed angle variation in radians derived from seed, release tick and piece ID. Disabled route actions fail validation. Omitted equipment retains front intake, immediate transfer, zero spread, shooter and any installed arm capabilities.
+Optional robot.equipment configures intake, shooter, place and climb flags. Placement and climbing also require arm. An enabled shooter needs outlet clearance for all accepted types. An installed intake covers intake_width meters centered on intake_edge (Front, Left, Rear or Right) and extends profile.intake meters. Null width uses the entire selected edge. transfer_ticks delays release and placement after pickup without changing possession. Preloads are ready immediately. elevation_spread is the maximum signed angle variation in radians derived from seed, release tick and piece ID. Disabled route actions fail validation. Omitted equipment retains front intake, immediate transfer, zero spread, shooter and any installed arm capabilities. Optional `profile.lanes` (1–8, default 1) fires that many held pieces side by side in one volley every `fire_ticks`, for wide drum shooters; `profile.capacity` is 1–200.
 
 RobotEnter evaluates its condition per robot after physics each tick. OpponentContact tests direct opposing chassis contact. OpponentInteraction also includes both robots touching a common free piece. Use OpponentTouching with a list of block IDs on either contact trigger to require the other robot to touch at least one named block. All three triggers fire on the first matching tick, then require a nonmatching tick before rearming. Tracking is per rule, actor and opposing slot. Both contact directions are considered, so use Side for directional rules. Conditions match the acting chassis unless explicitly named otherwise. No contact smoothing. The same actors may separate and contact again.
 
@@ -61,6 +61,22 @@ Registration contains variant, step_sha256 (cache.json source), geometry_sha256 
 Objective matches a target on Entry and a matching station kind on Placement or Climb. PieceType requires Pickup, Release, Entry, Placement or Dislodged. Objective and Group also accept Dislodged. Phase boundaries and Finish have no robot. Opponent predicates require a contact or interaction. OpponentAttached requires a completed latch. Entry is physical assessment even for zero points. Active means currently active. Credited is only valid on Entry and includes eligible grace periods. RobotSide, HeldAtLeast and release pose predicates may have no attribution on Entry. Unknown stays unknown under Not and cannot on its own trigger an award. If a piece crosses multiple matching target planes in one tick the first declared matching target wins. Use disjoint volumes wherever possible.
 
 Use `smoke --expect path.json` with a flat object containing 1–64 exact checks. Keys are JSON pointers into smoke output or event: followed by an exact event kind. For the synthetic range only, `{"/score/0":3,"event:Pickup":1,"event:Entry basket":1,"/conserved":true}` checks the default bots. Derive your own expected cases from source rules before testing. Mismatch exits nonzero with failed_checks. Smoke still checks completion and conservation without an expectation file.
+
+### Driver controls come from the data
+
+The app has no per-season control code. Every driver action is derived from what the season declares, so model each scoring path with these declarations or it cannot be played:
+
+| Driver action | Appears when the season has | Default keys / standard gamepad |
+|---|---|---|
+| Intake | any robot with an intake | Shift / LT |
+| Shoot (auto-aim) | `targets` for the robot's side | K or Space / RT |
+| Drive to shoot | `targets` and a shooter | R / LB |
+| Pick scoring level | socket stations; levels are distinct `group`s (or ids) per side, lowest center first | 1-4 / D-pad down, left, right, up |
+| Place (auto-align) | `Place` stations and a robot with an arm | P / RB |
+| Climb | `Climb` stations and a robot with an arm | C / Y |
+| Human player dump | a source with `open: false` (held until the driver releases it) | V / X |
+
+Validation rejects more than four socket levels per side (`E_CONTROLS`): group sockets by level, as REEFSCAPE L1-L4 are. An open source feeds on its own interval and shows no dump control. If the manual gives drivers an action none of these rows can express, mark that mechanic required and Unsupported rather than approximating it silently.
 
 ### Hollow tubes, sockets and removal
 

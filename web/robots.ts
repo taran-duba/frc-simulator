@@ -29,6 +29,7 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     transfer: w.transfer,
     elevation: p.elevation,
     fire_ticks: p.fire_ticks,
+    lanes: p.lanes ?? 1,
     elevation_spread: e?.elevation_spread ?? 0,
     arm: !!a,
     arm_reach: a?.reach ?? 0.75,
@@ -57,6 +58,8 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       launch: Math.min(30, Math.max(0.1, s.rps * Math.PI * s.wheel_d * s.transfer)),
       elevation: s.elevation,
       fire_ticks: Math.max(1, Math.round(s.fire_ticks)),
+      // Omitted for one lane so single-lane seasons serialize exactly as before.
+      lanes: s.lanes > 1 ? Math.round(s.lanes) : undefined,
     },
     preload: Math.min(r.preload, Math.round(s.capacity)),
     auto_aim: s.shooter,
@@ -118,7 +121,7 @@ const cd = (title: string, url: string) => ({ title, url });
 // Mechanism types from the team's own published descriptions, collected in
 // frc-meta-lab. Rates and sizes are library estimates, never team figures.
 export const presets: Preset[] = [
-  preset(254, 2026, "Overload", { intake: "full-width-otb-roller", storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Full-width intake, net hopper with a belt floor, full-width drum shooter. The team reports 70+ pieces; the sim caps capacity at 64.", cd("Team 254: Overload", "https://www.team254.com/frc/2026/")),
+  preset(254, 2026, "Overload", { intake: "full-width-otb-roller", storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Full-width intake, net hopper with a belt floor, full-width drum shooter. The team reports 70+ pieces.", cd("Team 254: Overload", "https://www.team254.com/frc/2026/")),
   preset(1678, 2026, "Limestone", { storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Drum shooter with an expandable hopper that contracts while shooting.", cd("Citrus Circuits 2026 code", "https://github.com/frc1678/C2026-Public")),
   preset(4414, 2026, "Ripcurrent", { intake: "full-width-otb-roller", storage: "spindexer", shooter: "turreted-shooter" }, "Turreted single-stream flywheel fed by a rotor.", cd("HighTide 2026", "https://2026.team4414.com/")),
   preset(3928, 2026, "Halcyon", { intake: "full-width-otb-roller", storage: "large-hopper-roller-floor", shooter: "single-flywheel-adjustable-hood" }, "Over-the-bumper intake, hopper and adjustable-hood shooter. Team reports up to 80 pieces.", cd("Team Neutrino: 2026", "https://www.teamneutrino.org/seasons/rebuilt/")),

@@ -47,7 +47,7 @@ export function keyNumbers(p: Part, u: UnitSystem) {
     case "shooter":
       return s.shooter === false
         ? "no shooter"
-        : `${num(100 / s.fire_ticks!)} balls/s · ${show(s.rps! * Math.PI * s.wheel_d! * s.transfer!, "speed", u)} exit`;
+        : `${num((100 * (s.lanes ?? 1)) / s.fire_ticks!)} balls/s · ${show(s.rps! * Math.PI * s.wheel_d! * s.transfer!, "speed", u)} exit`;
     case "arm":
       return s.arm === false ? "no arm" : `${show(s.arm_reach!, "length", u)} reach · ${show(s.arm_ticks!, "time", u)} travel`;
     case "endgame":

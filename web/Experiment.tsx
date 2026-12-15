@@ -106,8 +106,9 @@ function Outcome({ pair, units }: { pair: Pair; units: UnitSystem }) {
       </table>
       <p>
         Only positive entry, placement and climb points for this robot’s
-        alliance count toward throughput over the whole clock. Releases are
-        attempts. Totals include all awards. A dash means unavailable.
+        alliance count toward throughput over the whole clock, so direct points
+        are gross. Alliance debits are removed pieces, penalties and other
+        negative corrections for the whole alliance. Releases are attempts. Totals include all awards. A dash means unavailable.
       </p>
       <details>
         <summary>Direct points by phase</summary>

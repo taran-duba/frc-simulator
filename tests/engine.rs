@@ -1209,3 +1209,31 @@ fn entries_have_distinct_activation_eligibility_and_attribution() {
         assert!(g.ledger.iter().any(|e| e.kind == "Entry basket"));
     }
 }
+
+#[test]
+fn drum_lanes_release_side_by_side_in_one_volley() {
+    let mut s = range();
+    s.robots[0].preload = 4;
+    s.robots[0].profile.lanes = Some(3);
+    let mut game = Game::new(s, 42, Some(0)).unwrap();
+    let fire = Input {
+        fire: true,
+        ..Default::default()
+    };
+    while game.ledger.iter().all(|e| e.kind != "Release") {
+        run(&mut game, 1, fire);
+    }
+    let volley: Vec<_> = game.ledger.iter().filter(|e| e.kind == "Release").collect();
+    assert_eq!(volley.len(), 3);
+    assert!(volley.iter().all(|e| e.tick == volley[0].tick));
+    let snap = game.snapshot();
+    assert_eq!(snap.robots[0].inventory.len(), 1);
+    let ys: Vec<f32> = volley
+        .iter()
+        .map(|e| snap.pieces[e.piece.unwrap()].unwrap()[1])
+        .collect();
+    assert!((ys[0] - ys[1]).abs() > 0.1 && (ys[1] - ys[2]).abs() > 0.1);
+    // The last piece waits a full volley interval and goes out alone.
+    run(&mut game, 30, fire);
+    assert_eq!(game.ledger.iter().filter(|e| e.kind == "Release").count(), 4);
+}

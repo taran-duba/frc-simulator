@@ -594,6 +594,8 @@ fn build_package(folder: bool, startup: bool) -> Result<String> {
     ));
     prepare(&step, &cache, &CANCEL)?;
     ensure!(!CANCEL.load(Ordering::Relaxed), "Cancelled");
+    // Commit point: a cancel after this line is ignored and the result reports the
+    // installed package truthfully. The conversion cache is kept for the next import.
     import(&def, &tags, &cache, &out)?;
     Ok(name)
 }

@@ -67,7 +67,8 @@ export function travel(d: number, v: number, a: number) {
   const ramp = (v * v) / a;
   return ramp >= d ? 2 * Math.sqrt(d / a) : v / a + (d - ramp / 2) / v;
 }
-export const bps = (s: Spec) => 100 / s.fire_ticks;
+/** Total balls per second across all lanes. */
+export const bps = (s: Spec) => (100 * s.lanes) / s.fire_ticks;
 export const exitSpeed = (s: Spec) => s.rps * Math.PI * s.wheel_d * s.transfer;
 /** Farthest horizontal distance a shot at speed v reaches a target dz above the outlet. */
 export function range(v: number, dz: number) {
@@ -77,9 +78,22 @@ export function range(v: number, dz: number) {
 export const shooterParams: Param[] = [
   {
     id: "rate", label: "Shot rate", hint: "sustained, while feeding", kind: "rate", control: "slider",
-    min: 0.2, max: 20, step: 0.1,
-    get: bps, set: (s, v) => ({ ...s, fire_ticks: Math.max(5, Math.round(100 / v)) }),
-    explain: (s, c) => `1 every ${show(s.fire_ticks, "time", c.units)} · ${s.capacity} in ${show((s.capacity * s.fire_ticks), "time", c.units)}`,
+    // 35 balls/s matches the fastest reported 2026 drum (2910). Ticks are 0.01 s, so rates snap to whole ticks.
+    min: 0.2, max: 35, step: 0.1,
+    get: bps, set: (s, v) => ({ ...s, fire_ticks: Math.max(1, Math.round((100 * s.lanes) / v)) }),
+    explain: (s, c) =>
+      `${s.lanes > 1 ? s.lanes + "-ball volley" : "1"} every ${show(s.fire_ticks, "time", c.units)} · ${s.capacity} in ${show(Math.ceil(s.capacity / s.lanes) * s.fire_ticks, "time", c.units)}`,
+  },
+  {
+    id: "lanes", label: "Width", hint: "balls fired side by side", kind: "count", control: "slider",
+    min: 1, max: 8, step: 1,
+    get: (s) => s.lanes,
+    // Keep total balls/s when widening: each volley carries more balls.
+    set: (s, v) => {
+      const lanes = Math.round(v);
+      return { ...s, lanes, fire_ticks: Math.max(1, Math.round((s.fire_ticks * lanes) / s.lanes)) };
+    },
+    explain: (s) => (s.lanes > 1 ? `${s.lanes} balls leave together each volley` : "one ball at a time"),
   },
   {
     id: "rps", label: "Flywheel top speed", hint: "the most it can hold, not per shot", kind: "rps", control: "slider",
@@ -160,9 +174,9 @@ export const params: Record<"drive" | "intake" | "storage" | "arm" | "endgame", 
   storage: [
     {
       id: "capacity", label: "Capacity", hint: "pieces held at once", kind: "count", control: "slider",
-      min: 1, max: 64, step: 1, ...field("capacity"),
+      min: 1, max: 200, step: 1, ...field("capacity"),
       set: (s, v) => ({ ...s, capacity: Math.round(v) }),
-      explain: (s, c) => (s.shooter ? `empties in ${show(s.capacity * s.fire_ticks, "time", c.units)}` : `${s.capacity} per trip`),
+      explain: (s, c) => (s.shooter ? `empties in ${show(Math.ceil(s.capacity / s.lanes) * s.fire_ticks, "time", c.units)}` : `${s.capacity} per trip`),
     },
     {
       id: "transfer_ticks", label: "Handoff time", hint: "intake to ready to score", kind: "time", control: "slider",

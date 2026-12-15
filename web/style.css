@@ -884,3 +884,28 @@ dialog.controls::backdrop {
 .events li span:first-child {
   color: var(--muted);
 }
+
+/* Auto editor: one compact row per waypoint. */
+.route .wp {
+  display: grid;
+  grid-template-columns: 2.6em repeat(5, minmax(0, 1fr)) minmax(5.5em, 1.4fr) auto;
+  gap: 4px;
+  align-items: center;
+  margin: 4px 0;
+}
+.route .wp input {
+  width: 100%;
+  min-width: 0;
+}
+.route .wp.head {
+  font-size: 11px;
+  color: var(--muted);
+}
+.route .wp .span {
+  grid-column: 5 / -1;
+  color: var(--muted);
+}
+.route .wp .tools {
+  display: flex;
+  gap: 2px;
+}

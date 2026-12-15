@@ -163,7 +163,10 @@ record!(Profile {
     launch: f32,
     elevation: f32,
     fire_ticks: u32,
-    com: Option<V>
+    com: Option<V>,
+    /// Balls released side by side per shot (wide drum shooters). Absent means one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lanes: Option<u32>
 });
 record!(Waypoint {
     x: f32,
@@ -495,6 +498,19 @@ impl Season {
                 "E_STATION /stations/{i}"
             );
         }
+        // Drivers pick a socket level with four level controls (keys 1-4, D-pad).
+        for side in 0..2 {
+            let levels: HashSet<_> = stations
+                .iter()
+                .filter(|t| t.side == side && t.socket.is_some())
+                .map(|t| t.group.as_ref().unwrap_or(&t.id))
+                .collect();
+            ensure!(
+                levels.len() <= 4,
+                "E_CONTROLS side {side} has {} socket levels; drivers can select at most 4, so group sockets by level",
+                levels.len()
+            );
+        }
         for id in self
             .blocks
             .iter()
@@ -774,7 +790,8 @@ impl Season {
                     && (0.1..=30.).contains(&q.accel)
                     && (0.1..=20.).contains(&q.yaw_rate)
                     && (0.1..=3.).contains(&q.grip)
-                    && (1..=64).contains(&q.capacity)
+                    && (1..=200).contains(&q.capacity)
+                    && q.lanes.is_none_or(|n| (1..=8).contains(&n))
                     && a.preload <= q.capacity
                     && (0.0..=1.).contains(&q.intake)
                     && (1..=6000).contains(&q.pickup_ticks)

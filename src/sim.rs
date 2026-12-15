@@ -1170,11 +1170,21 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
-        if ready && r.can(Action::Fire) && cmd.fire && self.tick >= d.fire {
-            if let Some(id) = d.inventory.pop_front() {
-                let from = *b.position();
-                let origin = *b.translation() + b.rotation() * Vector::from(p.outlet);
-                let mut elevation = d.aim_angle.unwrap_or(p.elevation);
+        if ready && r.can(Action::Fire) && cmd.fire && self.tick >= d.fire && !d.inventory.is_empty() {
+            let lanes = p.lanes.unwrap_or(1).min(d.inventory.len() as u32);
+            let from = *b.position();
+            let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
+            let base = d.aim_angle.unwrap_or(p.elevation);
+            let mut released = Vec::new();
+            for lane in 0..lanes {
+                let id = d.inventory.pop_front().unwrap();
+                let kind = self.balls[id].kind;
+                // Lanes sit side by side across the outlet, centered on it.
+                let spacing = 2.1 * self.season.piece_at(kind).radius;
+                let offset = (lane as f32 - (lanes - 1) as f32 / 2.) * spacing;
+                let outlet = Vector::from(p.outlet) + vector![0., offset, 0.];
+                let origin = at + turn * outlet;
+                let mut elevation = base;
                 if let Some(e) = &r.equipment {
                     let seed = self.seed
                         ^ self.tick.wrapping_mul(2654435761)
@@ -1182,11 +1192,9 @@ impl Game {
                     let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
-                let velocity = *b.linvel()
-                    + b.rotation()
+                let velocity = drift
+                    + turn
                         * vector![p.launch * elevation.cos(), 0., p.launch * elevation.sin()];
-                d.fire = self.tick + p.fire_ticks;
-                let kind = self.balls[id].kind;
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
@@ -1198,10 +1206,14 @@ impl Game {
                     previous: origin.into(),
                     release: Some(from),
                 };
+                released.push(id);
+            }
+            d.fire = self.tick + p.fire_ticks;
+            for id in released {
                 self.log("Release".into(), Some(i), Some(id), side, 0);
                 self.dispatch(Trigger::Release, side, Some(i), Some(id), None);
-                return;
             }
+            return;
         }
         if r.can(Action::Intake)
             && cmd.intake

@@ -23,6 +23,10 @@ export function metrics(
     ).length,
     Placements: credits.filter((e) => e.kind.startsWith("Place ")).length,
     Climbs: credits.filter((e) => e.kind.startsWith("Climb ")).length,
+    // Direct points are gross; removals and penalties land here so net is visible.
+    "Alliance debits": events
+      .filter((e) => e.side === side && e.delta < 0)
+      .reduce((n, e) => n + e.delta, 0),
   };
 }
 export const difference = (a: number | null, b: number | null) =>

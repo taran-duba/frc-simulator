@@ -19,6 +19,10 @@ type Props = {
   blocks: boolean;
   cad: boolean;
   route: Waypoint[];
+  /** Station index the human driver picked as the scoring level. */
+  level?: number | null;
+  /** Draft start pose [x, y, heading] while editing an auto. */
+  start?: XYZ;
   move?: (i: number, x: number, y: number) => void;
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
@@ -45,6 +49,7 @@ export function Plan({
   route,
   add,
   move,
+  start: draftStart,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const frames = useRef(new DisplayFrames());
@@ -267,7 +272,23 @@ export function Plan({
         circle(marker, Math.max(0.2, 11 / scale), "#FFFFFF30", true);
         ctx.lineWidth = 1 / scale;
       }
-      const start = s.robots[selected].start;
+      const start = draftStart ?? s.robots[selected].start;
+      if (draftStart) {
+        // Ghost of where the robot will start, with its nose marked.
+        const [a, b] = s.robots[selected].profile.size;
+        ctx.save();
+        ctx.translate(start[0], start[1]);
+        ctx.rotate(start[2]);
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2 / scale;
+        ctx.setLineDash([4 / scale, 3 / scale]);
+        ctx.strokeRect(-a / 2, -b / 2, a, b);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "white";
+        ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
+        ctx.restore();
+        ctx.lineWidth = 1 / scale;
+      }
       ctx.beginPath();
       ctx.moveTo(start[0], start[1]);
       for (const v of route) ctx.lineTo(v.x, v.y);
@@ -275,7 +296,14 @@ export function Plan({
       ctx.setLineDash([6 / scale, 5 / scale]);
       ctx.stroke();
       ctx.setLineDash([]);
-      route.forEach(({ x, y }, i) => {
+      route.forEach(({ x, y, heading }, i) => {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 0.3 * Math.cos(heading), y + 0.3 * Math.sin(heading));
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 3 / scale;
+        ctx.stroke();
+        ctx.lineWidth = 1 / scale;
         circle([x, y], 0.15, "#FFFFFF");
         label(String(i + 1), x, y, "#17171A");
       });
@@ -307,20 +335,18 @@ export function Plan({
       }
       onPointerDown={(e) => {
         const { scale, x, y } = view();
-        moving.current = move
-          ? route.findIndex(
-              (w) =>
-                Math.hypot(
-                  w.x * scale + x - e.nativeEvent.offsetX,
-                  y - w.y * scale - e.nativeEvent.offsetY,
-                ) < 13,
-            )
-          : -1;
+        const near = (px: number, py: number, r: number) =>
+          Math.hypot(px * scale + x - e.nativeEvent.offsetX, y - py * scale - e.nativeEvent.offsetY) < r;
+        const at = draftStart ?? s.robots[selected].start;
+        moving.current = move ? route.findIndex((w) => near(w.x, w.y, 13)) : -1;
+        // -2 marks the start pose; points on top of the robot win.
+        if (move && draftStart && moving.current < 0 && near(at[0], at[1], (Math.max(...s.robots[selected].profile.size.slice(0, 2)) / 2) * scale))
+          moving.current = -2;
         drag.current = [e.clientX, e.clientY, ...offset];
         if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (e.buttons && move && moving.current >= 0) {
+        if (e.buttons && move && moving.current !== -1) {
           const { scale, x, y } = view();
           const a = (e.nativeEvent.offsetX - x) / scale,
             b = (y - e.nativeEvent.offsetY) / scale;
@@ -335,7 +361,7 @@ export function Plan({
       }}
       onPointerUp={(e) => {
         if (
-          moving.current >= 0 ||
+          moving.current !== -1 ||
           !add ||
           Math.hypot(e.clientX - drag.current[0], e.clientY - drag.current[1]) >
             4
@@ -534,8 +560,26 @@ export function Perspective(props: Props) {
         [0, 0, c / 2 + 0.08],
         g,
       );
-      return { g, ring, load, original: load.geometry };
+      // Pick-and-place robots get a visible elevator: fixed outer stage, extending inner stage, carriage.
+      const arm = r.arm && (r.equipment?.place ?? true) ? r.arm : null;
+      let lift;
+      if (arm) {
+        const x = a * 0.3,
+          stow = c / 2 + 0.08,
+          top = Math.max(stow, arm.height),
+          stage = Math.max(0.3, (top - c / 2) / 2 + 0.1);
+        for (const y of [-b * 0.3, b * 0.3])
+          box([0.045, 0.045, stage], "#8C959C", [x, y, c / 2 + stage / 2], g);
+        const inner = [-b * 0.24, b * 0.24].map((y) =>
+          box([0.032, 0.032, 1], "#B8C0C6", [x, y, c / 2], g),
+        );
+        const carriage = box([0.12, b * 0.62, 0.06], "#D8DCDF", [x + 0.05, 0, stow], g);
+        lift = { x, stow, top, inner, carriage, z: stow, speed: (top - stow) / Math.max(0.1, arm.ticks / 100) };
+        load.position.set(x + 0.14, 0, stow + 0.06);
+      }
+      return { g, ring, load, original: load.geometry, lift };
     });
+    let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
       const color = new T.Color(p.tube ? "#f3f6fa" : pieceColor(i));
       if (!p.tube) return { radius: p.radius, color };
@@ -621,11 +665,12 @@ export function Perspective(props: Props) {
     let previous: Props | undefined;
     const frames = new DisplayFrames();
     const follow = new FollowCamera();
+    let lifting = false;
     const wall = new T.Plane();
     const cut = [wall];
     const draw = (now?: number) => {
       const p = latest.current;
-      if (!dirty && previous === p && !p.f.running && !follow.moving) return;
+      if (!dirty && previous === p && !p.f.running && !follow.moving && !lifting) return;
       dirty = false;
       previous = p;
       tagLayer.visible = p.tags;
@@ -662,8 +707,33 @@ export function Perspective(props: Props) {
         mounted.position.set(...scene(view.eye));
         mounted.lookAt(...scene(view.target));
       }
-      robots.forEach(({ g, ring, load, original }, i) => {
+      const t = performance.now(),
+        dt = Math.min(0.1, (t - lastLift) / 1000);
+      lastLift = t;
+      lifting = false;
+      robots.forEach(({ g, ring, load, original, lift }, i) => {
         const slot = snap.robots[i];
+        if (lift) {
+          // Raise to the engaged station, or to the driver's chosen level while holding a piece.
+          const station = slot.station
+            ? s.stations?.find((x) => x.id === slot.station)
+            : i === p.info.project.human && p.level != null && slot.inventory.length
+              ? s.stations?.[p.level]
+              : undefined;
+          const want = station
+            ? Math.min(lift.top, Math.max(lift.stow, station.center[2] - slot.pose.pos[2]))
+            : lift.stow;
+          const step = lift.speed * dt;
+          lift.z = Math.abs(want - lift.z) <= step ? want : lift.z + Math.sign(want - lift.z) * step;
+          lifting ||= lift.z !== want;
+          lift.carriage.position.z = lift.z;
+          for (const m of lift.inner) {
+            const h = Math.max(0.01, lift.z - lift.stow + 0.1);
+            m.scale.z = h;
+            m.position.z = lift.stow - 0.1 + h / 2;
+          }
+          load.position.z = lift.z + 0.06;
+        }
         load.visible = slot.inventory.length > 0;
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
         load.geometry = style.tubes?.geometry ?? original;

@@ -35,7 +35,8 @@ export type Robot = {
     size: XYZ;
     drive: string;
     speed: number;
-    [key: string]: number | string | XYZ;
+    lanes?: number;
+    [key: string]: number | string | XYZ | undefined;
   };
   route: Waypoint[];
   start: XYZ;

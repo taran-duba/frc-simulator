@@ -72,7 +72,8 @@ export function Builder({
     setSpec((s) => fit(s, partById(id)!));
     browse(null);
   }
-  const rows = step === "shooter" ? shooterParams : params[step];
+  const wide = (partById(fitted.shooter ?? "")?.set.lanes ?? 1) > 1 || spec.lanes > 1;
+  const rows = step === "shooter" ? shooterParams.filter((p) => p.id !== "lanes" || wide) : params[step];
   const current = partById(fitted[step] ?? "");
   return (
     <div className="builder bleed">

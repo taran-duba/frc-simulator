@@ -233,6 +233,22 @@ fn rejects_invalid_slot_and_return_contracts() {
         .insert("absent".into(), 4);
     assert!(invalid.validate().is_err());
 }
+#[test]
+fn levels_fit_the_four_driver_level_controls() {
+    let mut s = season();
+    s.validate().unwrap();
+    let stations = s.stations.as_mut().unwrap();
+    let mut extra = stations
+        .iter()
+        .find(|t| t.socket.is_some() && t.side == 0)
+        .unwrap()
+        .clone();
+    extra.id = "extra_level".into();
+    extra.group = Some("L5".into());
+    stations.push(extra);
+    let err = s.validate().unwrap_err().to_string();
+    assert!(err.contains("E_CONTROLS"), "{err}");
+}
 fn station(s: &Season, id: &str) -> usize {
     s.stations
         .as_ref()

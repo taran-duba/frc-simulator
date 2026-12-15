@@ -32,7 +32,10 @@ it("isolates direct credits for this robot and alliance", () => {
     "Zero-point entries": 1,
     Placements: 1,
     Climbs: 1,
+    "Alliance debits": 0,
   });
+  const removed = { ...events[4], kind: "Dislodged 4", robot: null, delta: -3 };
+  expect(metrics([...events, removed], 0, 0, 3000)["Alliance debits"]).toBe(-3);
   expect(metrics([], 0, 0, 0)["Points/min"]).toBeNull();
   expect(metrics([], 0, 0, 1)["First credit (s)"]).toBeNull();
   expect(difference(0, 5)).toBe(5);
