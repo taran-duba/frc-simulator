@@ -200,7 +200,7 @@ export function ControlsDialog({
       aria-labelledby="controls-title"
       onClose={close}
     >
-      <header>
+      <header className="row">
         <h2 id="controls-title">Controls</h2>
         <div className="grow" />
         <button onClick={close}>Close</button>

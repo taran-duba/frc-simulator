@@ -80,9 +80,7 @@
   color: var(--on-ink);
   font-weight: 700;
   font-size: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 .band small {
   display: block;
@@ -115,6 +113,9 @@
   margin-top: 6px !important;
 }
 .steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   border: 0;
   border-radius: 0;
   background: none;
@@ -164,9 +165,7 @@
   font-weight: 400;
   font-size: 10px;
   margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 /* Spec sheet */
 .sheet {
@@ -334,9 +333,6 @@ input[type="range"]:disabled {
   font-size: 11px;
   color: var(--muted);
   margin-top: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .spec .select {
   width: 100%;
@@ -382,20 +378,21 @@ input[type="range"]:disabled {
 }
 .picker-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   border-bottom: 2px solid var(--ink);
 }
 .picker-head h3 {
   border: 0;
-  margin: 12px 0 0;
+  margin: 0;
+  padding: 0;
 }
 .parts {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.parts li {
+.parts > li {
   border-bottom: 1px solid var(--line);
 }
 .parts li.open {
@@ -434,9 +431,6 @@ input[type="range"]:disabled {
 .part-row .m {
   font-size: 11px;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .part-row .year {
   font-weight: 400;
@@ -496,9 +490,6 @@ input[type="range"]:disabled {
 .detail th {
   width: 34%;
   font-weight: 600;
-}
-.detail a {
-  color: var(--blue);
 }
 .explain-block {
   font-size: 11px;

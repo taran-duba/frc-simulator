@@ -10,6 +10,7 @@
     Array.from(document.querySelectorAll("button")).find(
       (b) =>
         b.textContent.trim() === text ||
+        b.getAttribute("aria-label") === text ||
         b.querySelector(":scope > b")?.textContent.trim() === text,
     );
   const options = () => Array.from(document.querySelectorAll('[role="option"]'));
@@ -222,7 +223,7 @@
         initial.validation.coverage.length,
       "coverage rows",
     );
-    await click("Check definition without applying");
+    await click("Check edits without applying");
     await wait("preview", () =>
       document.body.innerText.includes("Preview · CAD aligned"),
     );
@@ -393,7 +394,7 @@
     await open("Library");
     await apply("Practice range");
     await open("Overview");
-    const reopened = await apply("Last quick save");
+    const reopened = await apply("Open last quick save");
     check(
       JSON.stringify(changed.project) === JSON.stringify(reopened.project),
       "reopen",

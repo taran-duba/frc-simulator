@@ -15,7 +15,7 @@ export function Registration({
   const v = candidate ?? report,
     g = v.registration;
   return (
-    <div>
+    <div className="stacked">
       <h3>
         {candidate ? "Preview" : "Applied"} · CAD {g?.state ?? "unverified"}
       </h3>
@@ -62,7 +62,7 @@ export function Registration({
           }
         }}
       >
-        Check definition without applying
+        Check edits without applying
       </button>
       {error && <p role="alert">{error}</p>}
     </div>

@@ -33,7 +33,7 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 ## Layout
 
 - 52px ink top bar: wordmark, three jobs (Drive, Build robot, Compare), then Controls, Help and the Projects button (opens Projects, Seasons and Edit season).
-- Left: status line, scoreboard (blue | clock | red), view toolbar, field stage, transport, one-line key hints.
+- Left: status line, scoreboard (blue | clock | red), view toolbar, field stage, transport, key hints (two lines reserved).
 - Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
 - Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.
 - Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 7px chips, 12px bumper band.
@@ -44,7 +44,7 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 
 ## Controls
 
-- Every setting is a spec row: label + plain hint at left; slider with a value readout, or a number box with its unit, at right; one monospace line below saying what the number means ("crosses the 54 ft field in 3.9 s"). That line never wraps.
+- Every setting is a spec row: label + plain hint at left; slider with a value readout, or a number box with its unit, at right; one monospace line below saying what the number means ("crosses the 54 ft field in 3.9 s"). That line wraps rather than being cut off.
 - Changed values get the highlighter, a tick on the slider at the old value, and "was X" leading the explanation line.
 - Imperial is the default display; a toggle under the bumper band switches to metric. The sim stores SI.
 - Robot systems are a 3×2 tab grid (system, then the fitted part's short name in mono, plus the highlighter dot when edited). Arrow keys move between tabs.

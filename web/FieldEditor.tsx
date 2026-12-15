@@ -41,9 +41,9 @@ export function FieldEditor({
   const selected = draft && fields(s, tags, draft.selection);
   return (
     <fieldset disabled={locked}>
-      <h3>Field objects</h3>
+      <h3>Change the field</h3>
       <label>
-        Edit
+        What to edit
         <Select
           value={kind ?? ""}
           onValueChange={(v) =>
@@ -52,7 +52,7 @@ export function FieldEditor({
               : discard() && set()
           }
         >
-          <option value="">Off</option>
+          <option value="">Nothing selected</option>
           {(Object.keys(groups) as Group[])
             .filter((k) => labels(s, tags, k).length)
             .map((k) => (
@@ -109,7 +109,7 @@ export function FieldEditor({
               </label>
             ))}
             {kind !== "tags" && (
-              <>
+              <div className="action-row">
                 <button className="primary" disabled={!position(draft)}>
                   Validate & reset
                 </button>
@@ -119,7 +119,7 @@ export function FieldEditor({
                 >
                   Revert
                 </button>
-              </>
+              </div>
             )}
           </form>
           {kind !== "tags" && kind !== "robots" && kind !== "cad" && (

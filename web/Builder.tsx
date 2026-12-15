@@ -114,9 +114,11 @@ export function Builder({
             </button>
           ))}
         </div>
-        <button className="quiet" onClick={() => browse("builds")} disabled={locked}>
-          Start from a famous robot
-        </button>
+        {!browsing && (
+          <button className="quiet" onClick={() => browse("builds")} disabled={locked}>
+            Start from a famous robot
+          </button>
+        )}
       </div>
       {browsing === "builds" ? (
         <BuildPicker

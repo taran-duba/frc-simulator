@@ -57,7 +57,7 @@ function Outcome({ pair, units }: { pair: Pair; units: UnitSystem }) {
     B = summary(b, i);
   const delta = B["Direct points"] - A["Direct points"];
   return (
-    <div data-testid="comparison">
+    <div className="stacked" data-testid="comparison">
       <h2>Saved comparison</h2>
       <p>
         {s.id} / {s.revision} · seed {a.project.seed} · {a.snapshot.tick / 100}{" "}
@@ -241,7 +241,10 @@ export function Experiment({
           </Select>
         </label>
         <label>
-          A · {described(key, r.profile[key] as number, units)} → B
+          <span>
+            New value for B
+            <small>A uses {described(key, r.profile[key] as number, units)}</small>
+          </span>
           <input
             aria-label="Variant value"
             type="number"
@@ -292,17 +295,19 @@ export function Experiment({
       {saved && (
         <>
           <Outcome pair={saved} units={units} />
-          <button disabled={busy} onClick={() => execute("export")}>
-            Export both…
-          </button>
-          <button
-            disabled={busy}
-            onClick={() =>
-              confirm("Delete both saved runs?") && execute("delete", true)
-            }
-          >
-            Delete comparison
-          </button>
+          <div className="action-row">
+            <button disabled={busy} onClick={() => execute("export")}>
+              Export both…
+            </button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm("Delete both saved runs?") && execute("delete", true)
+              }
+            >
+              Delete comparison
+            </button>
+          </div>
         </>
       )}
     </div>

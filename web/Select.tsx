@@ -108,6 +108,9 @@ export function Select({
           collisionPadding={8}
           onCloseAutoFocus={release ? (e) => e.preventDefault() : undefined}
         >
+          <R.ScrollUpButton className="select-scroll up">
+            <Chevron />
+          </R.ScrollUpButton>
           <R.Viewport>
             {groups.map((g, i) =>
               g.label === undefined ? (
@@ -120,6 +123,9 @@ export function Select({
               ),
             )}
           </R.Viewport>
+          <R.ScrollDownButton className="select-scroll">
+            <Chevron />
+          </R.ScrollDownButton>
         </R.Content>
       </R.Portal>
     </R.Root>

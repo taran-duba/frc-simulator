@@ -132,7 +132,7 @@ export function SpecRow({
             />
           </div>
         )}
-        <p className="explain m" title={explain}>
+        <p className="explain m">
           {explain}
         </p>
       </div>

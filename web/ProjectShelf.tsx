@@ -59,13 +59,15 @@ export function ProjectShelf({ info, locked, op }: Props) {
           <ul className="seasons">
             {info.hasSave && (
               <li>
-                <button
-                  className="season-row"
-                  data-action="Open"
-                  onClick={() => op("load")}
-                >
+                <div className="project-row">
                   <b>Last quick save</b>
-                </button>
+                  <button
+                    aria-label="Open last quick save"
+                    onClick={() => op("load")}
+                  >
+                    Open
+                  </button>
+                </div>
               </li>
             )}
             {info.projects.map((name) => (

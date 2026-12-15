@@ -167,7 +167,8 @@ export function Plan({
           } else circle(t.center, t.radius, tint + "66", true);
           label(t.id, t.center[0], t.center[1]);
         });
-      if (zones)
+      if (zones) {
+        const names = new Map<string, () => void>();
         for (const t of s.stations ?? []) {
           if (t.socket) {
             circle(t.center, 0.065, colors[t.side]);
@@ -175,13 +176,16 @@ export function Plan({
           }
           circle(t.center, 0.13, colors[t.side]);
           const live = t.phases.includes(s.phases[f.snap.phase].id);
-          label(
-            t.transfer_to ? t.id : t.kind,
-            t.center[0],
-            t.center[1] + 0.36,
-            live ? "white" : colors[t.side],
-          );
+          const name = t.transfer_to ? t.id : t.kind;
+          const spot = [name, t.center[0], t.center[1]].join();
+          // Stacked levels share one spot in plan view; draw their label once.
+          if (live || !names.has(spot))
+            names.set(spot, () =>
+              label(name, t.center[0], t.center[1] + 0.36, live ? "white" : colors[t.side]),
+            );
         }
+        names.forEach((draw) => draw());
+      }
       snap.pieces.forEach((p, i) => {
         if (!p) return;
         const { radius, color, tube } = styles[snap.piece_types?.[i] ?? 0];

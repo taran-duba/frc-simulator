@@ -281,7 +281,7 @@ function App() {
             : status,
       );
       if (readout.current?.parentElement?.hasAttribute("open")) {
-        const text = detected ? padReadout(detected, b) : "";
+        const text = detected ? padReadout(detected, b) : "Connect a gamepad and press a button to see its inputs here.";
         if (readout.current.textContent !== text)
           readout.current.textContent = text;
       }
@@ -513,6 +513,14 @@ function App() {
       }}
     />
   );
+  const wp = (name: string, unit: string, input: ReactNode) => (
+    <label>
+      <span>
+        {name} <small>{unit}</small>
+      </span>
+      {input}
+    </label>
+  );
   const view = {
     marker: fieldEdit && position(fieldEdit),
     info,
@@ -732,43 +740,44 @@ function App() {
               <option value="Robot">Drive: robot relative</option>
             </Select>
           )}
-          <div className="grow" />
-          <label>
-            <input
-              type="checkbox"
-              checked={blocks}
-              onChange={() => block(!blocks)}
-            />
-            Structures
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={zones}
-              onChange={() => zone(!zones)}
-            />
-            Goals
-          </label>
-          {info.tags && (
+          <div className="layers">
             <label>
               <input
                 type="checkbox"
-                checked={tags}
-                onChange={() => tag(!tags)}
+                checked={blocks}
+                onChange={() => block(!blocks)}
               />
-              Tags
+              Structures
             </label>
-          )}
-          {p.package && three && (
             <label>
               <input
                 type="checkbox"
-                checked={cad}
-                onChange={() => mesh(!cad)}
+                checked={zones}
+                onChange={() => zone(!zones)}
               />
-              STEP
+              Goals
             </label>
-          )}
+            {info.tags && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={tags}
+                  onChange={() => tag(!tags)}
+                />
+                Tags
+              </label>
+            )}
+            {p.package && three && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={cad}
+                  onChange={() => mesh(!cad)}
+                />
+                STEP
+              </label>
+            )}
+          </div>
         </div>
         <div className="stage">
           {three ? (
@@ -851,9 +860,10 @@ function App() {
             has.climb && hold("climb") + " climb",
             has.dump && hold("dump") + " human player dump",
           ];
-          const hint = parts.filter(Boolean).join(" · ");
+          // Break lines between hints, never inside one.
+          const hint = parts.filter(Boolean).join(" · ").replace(/([^·]) (?=[^·])/g, "$1\u00a0");
           return (
-            <p className="keys" title={hint}>
+            <p className="keys">
               {p.human === null
                 ? "All bots · "
                 : s.robots[p.human].id + " · " + f.robots[p.human].controller + " · " + f.robots[p.human].inventory.length + " held · "}
@@ -1008,30 +1018,33 @@ function App() {
             )}
             <details>
               <summary>Edit as JSON</summary>
-              <button
-                disabled={locked || raw === pretty(s)}
-                onClick={() => edit(pretty(s))}
-              >
-                Discard JSON edits
-              </button>
               <textarea
+                aria-label="Season definition JSON"
                 spellCheck={false}
                 value={raw}
                 disabled={locked}
                 onChange={(e) => edit(e.target.value)}
               />
-              <button
-                disabled={locked}
-                onClick={() => {
-                  try {
-                    apply({ season: JSON.parse(raw) });
-                  } catch (e) {
-                    report(e);
-                  }
-                }}
-              >
-                Validate & reset
-              </button>
+              <div className="action-row">
+                <button
+                  disabled={locked}
+                  onClick={() => {
+                    try {
+                      apply({ season: JSON.parse(raw) });
+                    } catch (e) {
+                      report(e);
+                    }
+                  }}
+                >
+                  Validate & reset
+                </button>
+                <button
+                  disabled={locked || raw === pretty(s)}
+                  onClick={() => edit(pretty(s))}
+                >
+                  Discard JSON edits
+                </button>
+              </div>
             </details>
             {p.package && <NewRevision locked={locked} op={op} />}
             {p.package && (
@@ -1072,7 +1085,7 @@ function App() {
               Export validation report…
             </button>
             {info.validation.registration?.state === "aligned" && (
-              <details key={info.epoch}>
+              <details key={"review-" + info.epoch}>
                 <summary>Record human review</summary>
                 <p>Export a dated review of the applied configuration. This leaves the installed draft unchanged. Repeat after edits.</p>
                 <form onSubmit={(e) => {
@@ -1207,43 +1220,34 @@ function App() {
               </button>
             )}
             <fieldset disabled={locked} className="route">
-              <div className="wp head" aria-hidden="true">
-                <span>#</span>
-                <span>x m</span>
-                <span>y m</span>
-                <span>heading °</span>
-                <span>m/s</span>
-                <span>wait s</span>
-                <span>action</span>
-                <span />
-              </div>
               <div className="wp">
-                <span>Start</span>
-                {cell(origin[0], (v) => setStartDraft([v, origin[1], origin[2]]), "Start x")}
-                {cell(origin[1], (v) => setStartDraft([origin[0], v, origin[2]]), "Start y")}
-                {cell(origin[2], (v) => setStartDraft([origin[0], origin[1], v]), "Start heading", deg)}
-                <small className="span">drag the robot on the field</small>
+                <div className="wp-head">
+                  <b>Start</b>
+                  <small>or drag the robot on the field</small>
+                </div>
+                <div className="wp-fields">
+                  {wp("x", "m", cell(origin[0], (v) => setStartDraft([v, origin[1], origin[2]]), "Start x"))}
+                  {wp("y", "m", cell(origin[1], (v) => setStartDraft([origin[0], v, origin[2]]), "Start y"))}
+                  {wp("heading", "°", cell(origin[2], (v) => setStartDraft([origin[0], origin[1], v]), "Start heading", deg))}
+                </div>
               </div>
               {route.map((v, i) => {
                 const put = (k: keyof Waypoint) => (n: number | string) =>
                   path(route.map((b, j) => (i === j ? { ...b, [k]: n } : b)));
                 return (
                   <div className="wp" key={i}>
-                    <span>{i + 1}</span>
-                    {cell(v.x, put("x"), `Point ${i + 1} x`)}
-                    {cell(v.y, put("y"), `Point ${i + 1} y`)}
-                    {cell(v.heading, put("heading"), `Point ${i + 1} heading`, deg)}
-                    {cell(v.speed, put("speed"), `Point ${i + 1} speed`)}
-                    {cell(v.wait, (n) => put("wait")(Math.max(0, Math.round(n))), `Point ${i + 1} wait`, 0.01)}
-                    <Select aria-label={`Point ${i + 1} action`} value={v.action} onValueChange={put("action")}>
-                      <option>Idle</option>
-                      <option>Fire</option>
-                      <option>Intake</option>
-                      <option>Place</option>
-                      <option>Climb</option>
-                    </Select>
-                    <span className="tools">
+                    <div className="wp-head">
+                      <b>Point {i + 1}</b>
+                      <Select aria-label={`Point ${i + 1} action`} value={v.action} onValueChange={put("action")}>
+                        <option>Idle</option>
+                        <option>Fire</option>
+                        <option>Intake</option>
+                        <option>Place</option>
+                        <option>Climb</option>
+                      </Select>
+                      <span className="grow" />
                       <button
+                        className="quiet"
                         aria-label={`Move point ${i + 1} earlier`}
                         disabled={!i}
                         onClick={() => {
@@ -1253,15 +1257,23 @@ function App() {
                           path(a);
                         }}
                       >
-                        ↑
+                        Move up
                       </button>
                       <button
+                        className="quiet"
                         aria-label={`Remove point ${i + 1}`}
                         onClick={() => path(route.filter((_, j) => i !== j))}
                       >
-                        ✕
+                        Remove
                       </button>
-                    </span>
+                    </div>
+                    <div className="wp-fields">
+                      {wp("x", "m", cell(v.x, put("x"), `Point ${i + 1} x`))}
+                      {wp("y", "m", cell(v.y, put("y"), `Point ${i + 1} y`))}
+                      {wp("heading", "°", cell(v.heading, put("heading"), `Point ${i + 1} heading`, deg))}
+                      {wp("speed", "m/s", cell(v.speed, put("speed"), `Point ${i + 1} speed`))}
+                      {wp("wait", "s", cell(v.wait, (n) => put("wait")(Math.max(0, Math.round(n))), `Point ${i + 1} wait`, 0.01))}
+                    </div>
                   </div>
                 );
               })}
@@ -1535,8 +1547,8 @@ function App() {
               <h3>Field state</h3>
               {!!s.extra_pieces?.length &&
                 pieces(s).map((kind, i) => (
-                  <p key={kind.id} style={{ color: pieceColor(i) }}>
-                    {kind.id} ·{" "}
+                  <p key={kind.id}>
+                    <i className="swatch" style={{ background: pieceColor(i) }} /> {kind.id} ·{" "}
                     {
                       body.inventory.filter((id) => f.piece_types?.[id] === i)
                         .length
@@ -1592,19 +1604,18 @@ function App() {
                       ))}
                     </Select>
                   </label>
-                  <label>
-                    {["X", "Y", "Z"].map((key, i) => (
+                  {["X", "Y", "Z"].map((key, i) => (
+                    <label key={key}>
+                      {key} (m)
                       <input
-                        key={key}
-                        aria-label={key}
                         name={key}
                         type="number"
                         step="any"
                         required
                         defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
                       />
-                    ))}
-                  </label>
+                    </label>
+                  ))}
                   <button disabled={locked}>Spawn at XYZ</button>
                 </form>
               </details>
@@ -1642,22 +1653,29 @@ function App() {
             <details>
               <summary>Manual correction</summary>
               <p>Log before the final tick. Changes points only.</p>
-              <Select value={side} onValueChange={(v) => team(+v)}>
-                <option value={0}>Blue</option>
-                <option value={1}>Red</option>
-              </Select>
-              <input
-                type="number"
-                aria-label="Delta"
-                value={delta}
-                onChange={(e) => points(+e.target.value)}
-              />
-              <input
-                aria-label="Reason"
-                placeholder="Reason"
-                value={reason}
-                onChange={(e) => note(e.target.value)}
-              />
+              <label>
+                Alliance
+                <Select value={side} onValueChange={(v) => team(+v)}>
+                  <option value={0}>Blue</option>
+                  <option value={1}>Red</option>
+                </Select>
+              </label>
+              <label>
+                Points to add or remove
+                <input
+                  type="number"
+                  value={delta}
+                  onChange={(e) => points(+e.target.value)}
+                />
+              </label>
+              <label>
+                Reason
+                <input
+                  placeholder="Required"
+                  value={reason}
+                  onChange={(e) => note(e.target.value)}
+                />
+              </label>
               <button
                 disabled={f.done || !reason.trim() || !delta}
                 onClick={() => {
@@ -1749,9 +1767,9 @@ function App() {
                       {line("Zero-point entries", (r) => r.m["Zero-point entries"])}
                       {line("Placements", (r) => r.m.Placements)}
                       {line("Climbs", (r) => r.m.Climbs)}
-                      {line("First credit", (r) => (r.m["First credit (s)"] === null ? "–" : fmt(r.m["First credit (s)"]) + "s"))}
-                      {line("Auto path", ({ a, auto }) =>
-                        !a.route.length ? "–" : auto.completed !== null ? auto.completed / 100 + "s" : auto.timeout ? "timeout" : "running",
+                      {line("First credit (s)", (r) => (r.m["First credit (s)"] === null ? "–" : fmt(r.m["First credit (s)"])))}
+                      {line("Auto path (s)", ({ a, auto }) =>
+                        !a.route.length ? "–" : auto.completed !== null ? auto.completed / 100 : auto.timeout ? "timeout" : "running",
                       )}
                       {line("Auto missed", ({ a, auto }) => (!a.route.length ? "–" : auto.missed + (auto.stalled ? " stalled" : "")))}
                     </tbody>
