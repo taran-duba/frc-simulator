@@ -74,11 +74,12 @@ ledgers are preserved. Migrating a robot is an explicit action: set
 | `shot_yaw_sd` | rad | 0–0.2 | Shot-to-shot horizontal direction scatter |
 | `place_success` | probability | 0–1 | Chance a placement that reaches its seat actually seats. On failure the piece is released as a free body at the seat and falls |
 | `arm_delay` | `Variation`, ticks | 0–600 | Extra arm travel time per placement or climb attempt |
-| `climb_success` | probability | 0–1 | Chance a climb attempt latches. On failure the robot stays on the floor and may retry |
+| `climb_success` | probability | 0–1 | Chance a climb attempt latches, drawn when the lift completes. On failure the hook lets go: the robot falls back under gravity alone and may retry once it is back on the floor |
 | `recovery_ticks` | ticks | 0–1000 | Time the affected mechanism is unavailable after any failed attempt |
 
 `Variation` is one of `{"Fixed":{"value":v}}`, `{"Uniform":{"min":a,"max":b}}` or
-`{"Normal":{"mean":m,"sd":s,"min":a,"max":b}}` (truncated to `[min, max]`). Bounds are validated:
+`{"Normal":{"mean":m,"sd":s,"min":a,"max":b}}` (clamped to `[min, max]`: a draw beyond a bound
+returns that bound, so asymmetric bounds shift the mean drawn). Bounds are validated:
 finite, `min ≤ max`, `sd ≥ 0`, mean inside `[min, max]`, all inside the field's range.
 
 Ledger events for failures have `delta` 0 and the robot and piece attached:

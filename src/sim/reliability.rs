@@ -18,6 +18,10 @@ pub const NUDGE: f32 = 0.5;
 pub const LAUNCH_CEILING: f32 = 30.;
 /// Second quantity of one attempt (jam duration, shot yaw): same counter, separate number.
 const SECOND: u32 = 1 << 31;
+/// Gap left under a fumbled piece released at floor level, m. The clearance test counts a
+/// sphere that touches the carpet as overlapping it, so a release spot is never lower than one
+/// piece extent plus this.
+const LIFT: f32 = 1e-3;
 
 /// Per-robot mechanism state. All zeros for a robot without `reliability`, and it stays so.
 #[derive(Default)]
@@ -30,6 +34,10 @@ pub(super) struct Mechanism {
     pub arm_until: u32,
     /// Extra arm travel drawn for the placement or climb attempt in progress.
     pub arm_extra: u32,
+    /// A climb slipped and the robot has not yet started another arm attempt. While it is still
+    /// off the floor (not resting on a fixed surface facing up) the arm starts nothing, so the
+    /// fall is gravity alone and the next attempt lifts from where the robot landed.
+    pub slipped: bool,
 }
 impl Mechanism {
     fn next(&mut self, stream: u32) -> u32 {
@@ -98,9 +106,11 @@ pub(super) fn recovery(r: &Robot) -> u32 {
 
 impl Game {
     /// A placement that reached its seat did not seat: the piece leaves the gripper as a free
-    /// body at the seat and falls. When the seat is occupied by something solid it is let go up
-    /// to three piece extents in front of it instead, and when no such spot is free it stays in
-    /// the gripper. Either way no credit is given and the piece is never lost or duplicated.
+    /// body at the seat and falls. A seat lower than one piece extent (plus `LIFT`) above the
+    /// carpet releases it at that height, resting on the carpet. When the seat is occupied by
+    /// something solid it is let go up to three piece extents in front of it instead, and when
+    /// no such spot is free it stays in the gripper. Either way no credit is given and the piece
+    /// is never lost or duplicated.
     pub(super) fn fumble(&mut self, i: usize, j: usize) {
         let st = &self.season.stations.as_ref().unwrap()[j];
         let side = self.season.robots[i].side;
@@ -123,7 +133,7 @@ impl Game {
         let spot = (0..4)
             .map(|k| {
                 let v = center + out * (k as f32 * radius);
-                [v.x, v.y, v.z.max(radius)]
+                [v.x, v.y, v.z.max(radius + LIFT)]
             })
             .find(|at| {
                 (radius..=l - radius).contains(&at[0])

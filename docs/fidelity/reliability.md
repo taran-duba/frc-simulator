@@ -144,7 +144,11 @@ completes (command released, robot moved out of pose) has consumed its draw. Whe
 and the placement would seat, `place_success` draws once. On failure:
 
 - the piece leaves the gripper as a free dynamic body at rest at the seat (`station.center`, height
-  at least one piece extent) and falls under gravity. A socketed station releases it in the pose it
+  at least one piece extent plus 1 mm) and falls under gravity. The 1 mm matters for a seat at
+  floor level (centre at one piece radius, the natural way to author a piece resting on the
+  carpet): the clearance test counts a sphere that only touches the carpet as overlapping it, so
+  before the final-review fix sim-1 every spot of such a seat was rejected and the piece stayed in
+  the gripper, turning each failure into a time-only retry. A socketed station releases it in the pose it
   was presented in (socket tilt and yaw);
 - if the seat is not clear the spot steps back by one piece extent at a time, up to three steps,
   toward the robot (for a socketed station, along the socket's yaw direction). If none of the four spots is clear and
@@ -161,11 +165,15 @@ piece does; there is no special path.
 
 Climb travel also uses `arm.ticks + arm_delay`, which slows the lift ramp. When the existing latch
 conditions are met, `climb_success` draws once. On a slip the task ends, so the lifting impulses
-stop and the robot comes back down under gravity through Rapier; no pose is written. `Climb slip`
-is logged and the arm may start a new attempt after `recovery_ticks`. With `recovery_ticks` 0 it
-restarts on the next tick; the new attempt starts its lift ramp from the chassis rest height, so
-the robot is drawn down before being lifted again. A slip never latches, so it never reaches
-`Latch …` or `Climb …` credit. Placement and climb share one arm and one recovery timer.
+stop and the robot comes back down under gravity alone through Rapier; no pose is written.
+`Climb slip` is logged and the arm may start a new attempt after `recovery_ticks` and once the
+robot is back on a fixed surface facing up (`Physics::supported`, the drive's own support test).
+So the next attempt lifts from where the robot landed. Before the final-review fix sim-4, with
+`recovery_ticks` 0 the next attempt started on the next tick with its goal at chassis rest height,
+and the climb controller pulled the robot down at about 0.38 m/s per tick (3.8 g, faster than free
+fall). A slip never latches, so it never reaches `Latch …` or `Climb …` credit. Placement and climb
+share one arm and one recovery timer. `recovery_remaining` in the snapshot shows the timer only,
+not the wait for landing.
 
 ## 4. Deviations from and additions to the contract
 
@@ -184,7 +192,17 @@ the robot is drawn down before being lifted again. A slip never latches, so it n
    documented above.
 3. **Recovery after an intake miss** is shown through `pickup_remaining`, not
    `recovery_remaining`. `recovery_remaining` is the arm's timer only.
-4. **Jam duration with `jam_ticks` absent** cannot happen (validation requires it whenever
+4. **A climb slips at the top of the lift.** The `climb_success` draw is made when the existing
+   latch conditions are met, after the lift, so a slipping robot is lifted and then falls. The
+   contract table said "the robot stays on the floor"; FIDELITY_SPEC 2.2 now states the intended
+   behavior (final-review fix sim-4). Drawing at the start of the attempt instead would have
+   changed every existing climb-reliability replay and the existing slip test.
+5. **`Normal` variations are clamped, not truncated** (final-review fix sim-3, wording only): a
+   draw beyond a bound returns that bound, so bounds within about two sd of the mean put a share
+   of draws exactly on the bound, and asymmetric bounds shift the mean drawn (Normal{10, 10, 0, 30}:
+   16% of draws at 0, mean 10.69). FIDELITY_SPEC 2.2, the `Variation` doc comment and the schema
+   now say clamped. The sampling itself is unchanged so every recorded draw replays.
+6. **Jam duration with `jam_ticks` absent** cannot happen (validation requires it whenever
    `jam_chance > 0`); the code falls back to 1 tick rather than panicking.
 
 ## 5. Tests
@@ -261,7 +279,8 @@ Measured values printed by the tests (seeded, so they repeat exactly):
 - The arm draw is per started attempt; abandoned attempts consume a draw, so the k-th arm draw is
   the k-th started attempt, not the k-th completed one.
 - A dropped piece that cannot be placed anywhere clear stays in the gripper. In practice this needs
-  a solid object filling the seat and the three spots behind it.
+  a solid object filling the seat and the three spots behind it, or a spot outside the field.
+  (Before the final-review fix sim-1 a seat at floor level also did, see section 3.5.)
 - A dropped piece can land on the robot's own chassis (tested) and is then carried until it falls.
 - The intake nudge is a fixed speed, not a property of a particular intake.
 - Changing one robot's reliability still changes later events through physics and bot decisions

@@ -182,7 +182,8 @@ impl Game {
         }
     }
     /// A disabled force-model robot holds its brakes: a zero command through the same drive
-    /// call, so it stops at its brake limit. Its floor contact has no skid friction to stop it
+    /// call, so it stops at its brake limit, and once stopped holds on a slope its standstill
+    /// force and traction can hold. Its floor contact has no skid friction to stop it
     /// otherwise. Commands still inside its response delay are dropped: a disabled robot does
     /// not act on what it was told before. Legacy robots keep sliding on the chassis skid
     /// friction exactly as before.
