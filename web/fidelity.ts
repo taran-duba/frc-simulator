@@ -129,9 +129,10 @@ export const fields: FieldDef[] = [
   field("driver", "throttle_variation", "driver", "Throttle variation", "per decision", "percent", 0.1, "Not set", 0, (v) =>
     `each decision drives at between ${pct(1 - v)} and 100% of the speed scale`),
   // The engine draws aim_error × N(0, 1) per attempt (src/sim/driver.rs `aim`): a standard
-  // deviation, not a bound. The tail shares are those of random::normal (about 33% and 4%).
+  // deviation, not a bound. The tail shares are the exact ones of random::normal, the Irwin–Hall
+  // sum of six uniforms (32.6% beyond 1 sd, 4.35% beyond 2 sd), checked in fidelity.test.ts.
   field("driver", "aim_error", "driver", "Aim error", "per attempt, standard deviation", "angle", 0.01, "Not set", 0, (v, u) =>
-    `heading error is typically within ±${show(v, "angle", u)} (one standard deviation); about 1 attempt in 3 is off by more and about 1 in 25 by more than ±${show(2 * v, "angle", u)}. Each attempt holds its error, redrawn if the attempt runs past ${secs(REAIM_TICKS)}`),
+    `heading error is typically within ±${show(v, "angle", u)} (one standard deviation); about 33% of attempts are off by more and about 4% by more than ±${show(2 * v, "angle", u)}. Each attempt holds its error, redrawn every ${secs(REAIM_TICKS)} while the attempt lasts`),
   field("driver", "execution", "driver", "Execution", "chance a ready action is triggered", "percent", 0.1, "Not set", 1, (v) =>
     `${pct(v)} of decisions with a mechanism ready actually trigger it`),
   field("driver", "reconsider_ticks", "driver", "Commitment", "minimum time on one objective", "time", 0.01, "Not set", 0, (v) =>
@@ -407,23 +408,38 @@ export function toForceModel(accel: number, mass: number): { drivetrain: Drivetr
  * surface grip × 9.81). They differ when peak force had to be held to its range, or when the
  * season's surface grip moves the traction limit below or above the setting.
  *
- * Peak force is stored to 0.01 N, so F ÷ m can differ from the setting by up to 0.005 N ÷ m
- * without any real change. Differences within 0.01 N ÷ m are therefore the same acceleration; on
- * a neutral surface an unheld force never differs by more, so a remaining difference is the
- * surface's. A difference too small to show is reported as kept, never as two equal numbers.
+ * Each cause is measured on its own: the hold by comparing today's value with the force model on a
+ * neutral surface, the surface by comparing that with the season's surface. Peak force is stored
+ * to 0.01 N, so F ÷ m can differ from the setting by up to 0.005 N ÷ m without any real change;
+ * differences within 0.01 N ÷ m are therefore the same acceleration. A difference too small to
+ * show is reported as kept, never as two equal numbers.
  */
 export function migrationEffect(accel: number, mass: number, grip: number, surface: number, u: UnitSystem): string {
   const { drivetrain, held } = toForceModel(accel, mass),
     before = Math.min(accel, grip * G),
+    neutral = standstillAccel(drivetrain, mass, grip),
     after = standstillAccel(drivetrain, mass, grip, surface),
+    near = (a: number, b: number) => Math.abs(a - b) <= 0.01 / mass,
     was = show(before, "accel", u),
     now = show(after, "accel", u),
-    same = Math.abs(after - before) <= 0.01 / mass,
-    change = `standstill acceleration becomes ${now} instead of today's ${was}`;
-  if (held) return `, held to the ${num(drivetrain.max_force)} N limit, so ` + (same || now === was ? `standstill acceleration stays ${was}` : change);
-  if (same) return ", which reproduces today's standstill acceleration setting";
-  if (now === was) return `, which keeps today's standstill acceleration setting to the precision shown (this season's surface grip ×${num(surface)} moves the traction limit very slightly)`;
-  return `, but this season's surface grip (×${num(surface)}) moves the traction limit, so ${change}`;
+    byHold = held && !near(neutral, before),
+    bySurface = after !== neutral,
+    grips = `this season's surface grip (×${factor(surface)}) moves the traction limit`,
+    lead = held ? `, held to the ${num(drivetrain.max_force)} N limit` : "";
+  if (near(after, before) || now === was) {
+    if (held) return `${lead}, so standstill acceleration stays ${was}`;
+    if (near(after, before)) return ", which reproduces today's standstill acceleration setting";
+    return `, which keeps today's standstill acceleration setting to the precision shown (${grips} very slightly)`;
+  }
+  const change = `standstill acceleration becomes ${now} instead of today's ${was}`;
+  // Not held: a difference beyond rounding can only be the surface's (min is 1-Lipschitz).
+  if (!bySurface) return `${lead}, so ${change}`;
+  return `${lead}${byHold ? ", and " : ", but "}${grips}, so ${change}`;
+}
+/** A surface grip factor as shown in the note: never printed as 1 when it is not exactly 1. */
+function factor(s: number) {
+  const t = num(s);
+  return s !== 1 && Number(t) === 1 ? String(s) : t;
 }
 /** What switching back to the simple cap throws away, named for the confirmation. */
 export function discarded(d: Drivetrain, u: UnitSystem): string[] {

@@ -205,16 +205,31 @@ and an unchanged spec therefore writes nothing.
 - **web-3.** `toForceModel` stores peak force to 0.01 N, so on a mass that is not a round number
   (any imperial weight, any calibrated mass) F ÷ m differs from the setting by up to 0.005 N ÷ m.
   `migrationEffect` compared with 1e-6 m/s² and blamed the season's surface grip "(×1)", printing
-  the same number twice. It now treats differences within 0.01 N ÷ m as the same acceleration
-  (on a neutral surface an unheld force never differs by more, so any larger difference really is
-  the surface's), and a difference too small to show is reported as kept, not as a change.
+  the same number twice. It now measures each cause on its own: the hold compares today's value
+  with the force model on a neutral surface, the surface compares that with the season's surface.
+  Differences within 0.01 N ÷ m count as the same acceleration (on a neutral surface an unheld
+  force never differs by more, so any larger difference really is the surface's), and a
+  difference too small to show is reported as kept, not as a change.
   Test: `rounding peak force to 0.01 N is not blamed on the season's surface grip (final review web-3)`.
+- **web-3, found in review of the fix.** Two more wrong causes in the same note, both fixed:
+  a held force was blamed for what the surface did (30 m/s² × 200 kg held to 5000 N with grip 1
+  and surface 0.8 said "held to the 5000 N limit, so … 7.8 instead of 9.8", but traction caps
+  both models and only the surface moved it; now "held to the 5000 N limit, but this season's
+  surface grip (×0.80) moves the traction limit, so …", and "…, and this season's …" when both
+  act). A surface grip such as 1.0001 was printed "×1" or "×1.00" while the note said it moved
+  the limit; it is now printed in full. Tests: `a held force is not blamed for what the season's
+  surface grip does (final review web-3, review)` and `a surface grip near 1 is never printed as
+  ×1 when the note says it moved something (final review web-3, review)`.
 - **web-4.** Aim error is a standard deviation (the engine draws `aim_error × N(0, 1)` per
   attempt), but the row read "lines up to within about X". The hint is now "per attempt, standard
-  deviation" and the explanation says "typically within ±X (one standard deviation); about 1
-  attempt in 3 is off by more and about 1 in 25 by more than ±2X", plus the 3 s re-aim
-  (`REAIM_TICKS`, pinned to `driver::REAIM`). Test: `aim error is labelled a standard deviation,
-  not a bound (final review web-4)`.
+  deviation" and the explanation says "typically within ±X (one standard deviation); about 33% of
+  attempts are off by more and about 4% by more than ±2X. Each attempt holds its error, redrawn
+  every 3 s while the attempt lasts" (`REAIM_TICKS`, pinned to `driver::REAIM`; the engine redraws
+  each time `REAIM` ticks pass on the same attempt). The shares are the exact tails of the
+  engine's `random::normal` (Irwin–Hall sum of six uniforms rescaled to sd 1: 32.58% beyond 1 sd,
+  4.35% beyond 2 sd), computed analytically in the test from the Irwin–Hall CDF, not sampled.
+  Tests: `aim error is labelled a standard deviation, not a bound (final review web-4)` and
+  `the stated aim error tail shares are those of the engine's normal draw (final review web-4, review)`.
 
 ## Design decisions
 

@@ -3,6 +3,7 @@ import presetFile from "../data/driver-presets.json";
 // The Rust validators themselves, so a range edited there fails here instead of drifting.
 import model from "../src/model.rs?raw";
 import driverSource from "../src/sim/driver.rs?raw";
+import randomSource from "../src/sim/random.rs?raw";
 import {
   EDITED,
   REAIM_TICKS,
@@ -184,8 +185,10 @@ group("drivetrain response model", () => {
     expect(migrationEffect(12, 120 / 2.20462, 1, 0.8, "metric")).toBe(
       ", but this season's surface grip (×0.80) moves the traction limit, so standstill acceleration becomes 7.8 m/s² instead of today's 9.8 m/s²",
     );
-    // Rounding on a held force is not reported as a change either.
+    // A held force on an odd mass: the hold is a real change (5.50 N raised to 10 N) and is named.
     expect(migrationEffect(0.1, 54.987, 1, 1, "metric")).toBe(", held to the 10 N limit, so standstill acceleration becomes 0.18 m/s² instead of today's 0.10 m/s²");
+    // A product that rounds to 9.99 N is raised by one rounding step to 10 N: no visible change.
+    expect(migrationEffect(9.99 / 54.987, 54.987, 1, 1, "metric")).toBe(", held to the 10 N limit, so standstill acceleration stays 0.18 m/s²");
     // The note never prints the same number twice as a change, whatever the mass and surface.
     for (const mass of [20.003, 54.43108, 61.2345, 77.77777])
       for (const accel of [0.7, 3.3333, 6, 8.637, 11.1])
@@ -193,6 +196,39 @@ group("drivetrain response model", () => {
           for (const u of ["metric", "imperial"] as const) {
             const m = /becomes (.+) instead of today's (.+)$/.exec(migrationEffect(accel, mass, 1.1, surface, u));
             if (m) expect(m[1], `${accel} ${mass} ${surface} ${u}`).not.toBe(m[2]);
+          }
+  });
+  test("a held force is not blamed for what the season's surface grip does (final review web-3, review)", () => {
+    // 30 × 200 = 6000 N is held to 5000 N (25 m/s²), but grip 1 caps both models at traction:
+    // holding the force changes nothing, the 0.8 surface grip moves 9.81 to 7.85 m/s².
+    expect(migrationEffect(30, 200, 1, 0.8, "metric")).toBe(
+      ", held to the 5000 N limit, but this season's surface grip (×0.80) moves the traction limit, so standstill acceleration becomes 7.8 m/s² instead of today's 9.8 m/s²",
+    );
+    // Grip 3: the hold alone gives min(25, 29.43) = 25, the surface then gives min(25, 23.54).
+    // Both causes act and both are named.
+    expect(migrationEffect(30, 200, 3, 0.8, "metric")).toBe(
+      ", held to the 5000 N limit, and this season's surface grip (×0.80) moves the traction limit, so standstill acceleration becomes 23.5 m/s² instead of today's 29.4 m/s²",
+    );
+    // Held with traction not binding: only the hold is named (unchanged wording).
+    expect(migrationEffect(30, 200, 4, 0.9, "metric")).toBe(", held to the 5000 N limit, so standstill acceleration becomes 25 m/s² instead of today's 30 m/s²");
+  });
+  test("a surface grip near 1 is never printed as ×1 when the note says it moved something (final review web-3, review)", () => {
+    // Traction binds (11.1 > 1.1 × 9.81); 1.0001 moves the cap by about 1e-3 m/s², beyond
+    // rounding (0.01 N ÷ 54.4 kg = 2e-4) but below display precision.
+    expect(migrationEffect(11.1, 54.43108, 1.1, 1.0001, "metric")).toBe(
+      ", which keeps today's standstill acceleration setting to the precision shown (this season's surface grip (×1.0001) moves the traction limit very slightly)",
+    );
+    expect(migrationEffect(11.1, 54.43108, 1.1, 0.9999, "metric")).toBe(
+      ", which keeps today's standstill acceleration setting to the precision shown (this season's surface grip (×0.9999) moves the traction limit very slightly)",
+    );
+    for (const mass of [20.003, 54.43108, 77.77777, 200])
+      for (const accel of [0.1, 3.3333, 11.1, 30])
+        for (const grip of [0.1, 1.1, 3])
+          for (const surface of [0.2, 0.9999, 1, 1.0001, 1.5]) {
+            const note = migrationEffect(accel, mass, grip, surface, "metric");
+            expect(note, `${accel} ${mass} ${grip} ${surface}`).not.toMatch(/×1(\.0+)? /);
+            // The surface is named only when it is not neutral.
+            if (surface === 1) expect(note).not.toMatch(/surface grip/);
           }
   });
   test("switching back removes the drivetrain key and restores the stored robot exactly", () => {
@@ -439,8 +475,26 @@ group("bot policy and driver presets", () => {
     // The redraw time is the engine's own constant.
     expect(driverSource).toContain(`pub const REAIM: u32 = ${REAIM_TICKS};`);
     expect(shown).toBe(
-      "heading error is typically within ±5 deg (one standard deviation); about 1 attempt in 3 is off by more and about 1 in 25 by more than ±10 deg. Each attempt holds its error, redrawn if the attempt runs past 3 s",
+      "heading error is typically within ±5 deg (one standard deviation); about 33% of attempts are off by more and about 4% by more than ±10 deg. Each attempt holds its error, redrawn every 3 s while the attempt lasts",
     );
+  });
+  test("the stated aim error tail shares are those of the engine's normal draw (final review web-4, review)", () => {
+    // random::normal is (sum of six uniforms − 3) × √2. Its tails, from the Irwin–Hall CDF
+    // F(x) = Σ_k (−1)^k C(6, k) (x − k)^6 ÷ 6!, independent of the explanation text.
+    expect(randomSource).toMatch(/\(0\.\.6u32\)[\s\S]*\(sum - 3\.\) \* std::f32::consts::SQRT_2/);
+    const f = (n: number): number => (n <= 1 ? 1 : n * f(n - 1)),
+      c = (n: number, k: number) => f(n) / (f(k) * f(n - k)),
+      cdf = (x: number) => {
+        let s = 0;
+        for (let k = 0; k <= Math.floor(x); k++) s += (-1) ** k * c(6, k) * (x - k) ** 6;
+        return s / f(6);
+      },
+      beyond = (z: number) => 2 * (1 - cdf(3 + z / Math.SQRT2));
+    const shown = fields.find((f) => f.block === "driver" && f.key === "aim_error")!.explain(0.1, "metric");
+    const [, one, two] = /about (\d+)% of attempts are off by more and about (\d+)% by more/.exec(shown)!;
+    // Each stated share is the exact share rounded to a whole percent.
+    expect(Number(one)).toBe(Math.round(100 * beyond(1)));
+    expect(Number(two)).toBe(Math.round(100 * beyond(2)));
   });
   test("a preset keeps the robot's role", () => {
     const defender = { ...readDraft(robot), bot: { ...robot.bot!, role: "Defender" as const } };
