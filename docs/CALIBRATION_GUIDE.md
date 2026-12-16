@@ -579,19 +579,28 @@ keep their provenance.
 
 ### 7.2 In the desktop app
 
-The desktop app has the same operations built in (`calibration_template`, `calibration_import`,
-`calibration_apply`, `calibration_export`, `model_validate`), but on this branch the builder has
-no buttons that call them: there is no in-app "import profile" or "apply profile" step yet. To
-use a calibrated robot in the app, apply the profile with the CLI and bring the written season
-definition in through the season workflow you already use to build and install packages
-(`frc-sim import-season` and `install-season`, see docs/KICKOFF.md; `import-season` also needs
-the season's prepared field and tags). This guide did not test that step, in the app or with a
-real season.
+In the robot builder, open the **Calibration** section under the bumper band (it appears in the
+desktop app, not in a plain browser):
 
-What the builder does show for a calibrated robot: a status line (in capitals) such as
-"Partial · 0 measured, 10 fitted, 1 estimated, 0 default · synthetic" (from the robot's
-calibration reference), and, for a fitted acceleration curve, a "Fitted acceleration, from a
-calibration profile" table that cannot be edited by hand.
+1. **Import profile…** reads and checks a profile file. You see its id, name, sources (with a
+   SYNTHETIC tag where a source is synthetic), counts by provenance and any warnings, for
+   example a telemetry source without a file hash (then the holdout rule cannot prove
+   independence).
+2. **Preview** shows the same report as `calibration apply`: each quantity with the value you
+   entered, its SI value, the engine field, the effective value after tick rounding, provenance,
+   source and how its uncertainty was used, then every skipped quantity with its reason. A
+   preview changes nothing.
+3. **Apply profile** asks for confirmation, then writes the robot and restarts the match. It is
+   disabled while the builder has unapplied edits, so apply or discard those first.
+4. **Export … as a profile** and **Save empty template…** do the same as the CLI commands.
+5. **Model validation** runs `model validate` on a dataset file you choose, with the imported
+   profile applied first or with the robot as it is, and shows the report described in section 8.
+
+The status line in the bumper band then reads, for example, "Partial · 0 measured, 10 fitted, 1
+estimated, 0 default · synthetic". A fitted acceleration curve is shown as a read-only "Fitted
+acceleration, from a calibration profile" table. This panel has been checked with the type
+checker, the production build and render tests built on real CLI output, but has not yet been
+tried by a person in the running app.
 
 ### 7.3 "Modified since calibration"
 
@@ -602,9 +611,10 @@ reported `"calibration": "Partial · profile synthetic-fitted · synthetic data 
 calibration"`.
 
 The label appears in the `label` field of `calibration apply`, the `calibration` field of a
-`model validate` report and the desktop `calibration_export` result. In this version the builder's
-status line and experiment records show the status and counts but not the "modified" flag, so
-check with `model validate` (without `--profile`) after editing a calibrated robot. If the edit
+`model validate` report, the desktop `calibration_export` result and, in the desktop app, the
+builder's status line ("· MODIFIED SINCE CALIBRATION"). Experiment records show the status and
+counts but not the "modified" flag, so after editing a calibrated robot check the builder or run
+`model validate` (without `--profile`). If the edit
 was intended, the robot no longer matches its profile: measure again rather than trusting the old
 status. (Re-applying the profile would undo the edit for every field the profile lists.)
 
