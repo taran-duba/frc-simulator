@@ -7,15 +7,79 @@ export type Waypoint = {
   wait: number;
   action: "Idle" | "Fire" | "Intake" | "Climb" | "Place";
 };
+/**
+ * Extra time or scatter drawn per event from a seeded stream (Variation in src/model.rs).
+ * Durations are engine ticks of 0.01 s. Exactly one of the three shapes.
+ */
+export type Variation =
+  | { Fixed: { value: number } }
+  | { Uniform: { min: number; max: number } }
+  | { Normal: { mean: number; sd: number; min: number; max: number } };
+/** Bot policy (Bot in src/model.rs, validated under E_BOT). */
+export type Bot = {
+  role: "Scorer" | "Hybrid" | "Defender";
+  speed_scale: number;
+  reaction_ticks: number;
+  steering_noise: number;
+};
+/** Opt-in force-limited drivetrain (Drivetrain in src/model.rs, docs/FIDELITY_SPEC.md 2.1). */
+export type Drivetrain = {
+  max_force: number;
+  free_speed?: number;
+  /** Fitted [speed m/s, acceleration m/s²] points at reference_mass. Written by a calibration profile only. */
+  accel_curve?: [number, number][];
+  reference_mass?: number;
+  brake_decel?: number;
+  yaw_accel?: number;
+  response_ticks?: number;
+  yaw_response_ticks?: number;
+};
+/** Opt-in mechanism reliability (Reliability in src/model.rs, docs/FIDELITY_SPEC.md 2.2). */
+export type Reliability = {
+  intake_success?: number;
+  intake_retry_ticks?: number;
+  transfer_delay?: Variation;
+  jam_chance?: number;
+  jam_ticks?: Variation;
+  shot_speed_sd?: number;
+  shot_yaw_sd?: number;
+  place_success?: number;
+  arm_delay?: Variation;
+  climb_success?: number;
+  recovery_ticks?: number;
+};
+/** Opt-in driver behavior for a bot-controlled robot (DriverProfile in src/model.rs, docs/FIDELITY_SPEC.md 2.3). */
+export type DriverProfile = {
+  label?: string;
+  reaction_jitter?: number;
+  throttle_variation?: number;
+  aim_error?: number;
+  align_delay?: Variation;
+  execution?: number;
+  reconsider_ticks?: number;
+  abandon_ticks?: number;
+  recovery_ticks?: number;
+  congestion_awareness?: number;
+  risk?: number;
+};
+export type CalibrationStatus = "Uncalibrated" | "Estimated" | "Partial" | "Calibrated";
+/** Where a robot's numbers came from (CalibrationRef in src/model.rs, docs/FIDELITY_SPEC.md 2.4). */
+export type CalibrationRef = {
+  id: string;
+  hash: string;
+  status: CalibrationStatus;
+  measured: number;
+  fitted: number;
+  estimated: number;
+  defaults: number;
+  /** Present only when true. */
+  synthetic?: boolean;
+  fingerprint: string;
+};
 export type Robot = {
   id: string;
   side: number;
-  bot?: {
-    role: "Scorer" | "Hybrid" | "Defender";
-    speed_scale: number;
-    reaction_ticks: number;
-    steering_noise: number;
-  } | null;
+  bot?: Bot | null;
   equipment?: {
     intake: boolean;
     shooter: boolean;
@@ -27,15 +91,15 @@ export type Robot = {
     transfer_ticks: number;
     elevation_spread: number;
     shoot_on_move?: boolean | null;
-    /** Ticks from idle to the first release. The builder does not edit it and must not drop it. */
-    spinup_ticks?: number | null;
+    /** Ticks from a fire command at idle to the first release. Nominal, not random. Omitted when unset. */
+    spinup_ticks?: number;
   } | null;
-  /** Opt-in force-limited drivetrain (docs/FIDELITY_SPEC.md 2.1). When present the engine ignores profile.accel. */
-  drivetrain?: { max_force: number; yaw_accel?: number; [key: string]: unknown } | null;
-  /** Opt-in fidelity blocks the builder carries through untouched (docs/FIDELITY_SPEC.md 2.2 to 2.4). */
-  reliability?: Record<string, unknown> | null;
-  driver?: Record<string, unknown> | null;
-  calibration?: Record<string, unknown> | null;
+  // The four opt-in fidelity blocks are omitted when unset, never written as null.
+  /** When present the engine ignores profile.accel. */
+  drivetrain?: Drivetrain;
+  reliability?: Reliability;
+  driver?: DriverProfile;
+  calibration?: CalibrationRef;
   allowed_pieces?: string[] | null;
   preload_type?: string | null;
   auto_aim?: boolean | null;
@@ -56,6 +120,10 @@ export type Piece = {
   id: string;
   radius: number;
   spawns: XYZ[];
+  /** Absent keeps the legacy 1.2 (docs/FIDELITY_SPEC.md 2.5). */
+  angular_damping?: number;
+  /** Absent keeps 0. */
+  linear_damping?: number;
 };
 export type Season = {
   id: string;
@@ -64,6 +132,8 @@ export type Season = {
   variant: string;
   field: [number, number];
   perimeter_height?: number;
+  /** Multiplier on robot traction for force-limited drivetrains, 0.2 to 1.5. Absent means 1. */
+  surface_grip?: number;
   driver_station_y?: number[][] | null;
   cad_rotation: XYZ;
   cad_offset: XYZ;

@@ -4,7 +4,9 @@ import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
-import { aimOff, build, fitting, fromSpec, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fidelity";
+import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
+import { aimOff, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Robot, Season } from "./types";
@@ -50,11 +52,17 @@ export function Builder({
   const [spec, setSpec] = useState(base);
   const [fitted, setFitted] = useState<Fitted>(() => identify(base, stored.parts));
   const [name, setName] = useState(stored.name ?? "");
-  const [step, setStep] = useState<System>("drive");
+  // The fidelity settings (response model, reliability, bot policy, driver profile) are edited next to the spec sheet.
+  const baseDraft = useMemo(() => readDraft(r), [r]);
+  const [draft, setDraft] = useState(baseDraft);
+  const [step, setStep] = useState<Area>("drive");
   const [browsing, browse] = useState<System | "builds" | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
-  const changed = !equal(spec, base) || name !== (stored.name ?? "");
-  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length;
+  const moved = changedPaths(r, draft),
+    edited = touched(r, draft),
+    specChanged = !equal(spec, base);
+  const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "");
+  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length;
   useEffect(() => dirty(changed), [changed]);
   const target = season.targets.find((t) => t.side === r.side) ?? season.targets[0];
   const ctx: Context = {
@@ -65,8 +73,9 @@ export function Builder({
     outletZ: r.profile.size[2] / 2 + ((r.profile.outlet as number[])[2] ?? 0.4),
     outletX: (r.profile.outlet as number[])[0] ?? 0,
     centerZ: r.profile.size[2] / 2,
-    yawAccel: r.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
-    botScale: r.bot?.speed_scale ?? 1,
+    yawAccel: draft.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
+    botScale: draft.bot?.speed_scale ?? 1,
+    force: draft.drivetrain ? { drivetrain: draft.drivetrain, surface: season.surface_grip ?? 1 } : null,
   };
   const size = r.profile.size;
   // Without a saved name, describe the build by its drivetrain and main scorer.
@@ -79,15 +88,32 @@ export function Builder({
   }
   // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
   const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
-  const tabs = systems.filter((x) => placing || x.id !== "arm");
+  const tabs: { id: Area; label: string }[] = [...systems.filter((x) => placing || x.id !== "arm"), { id: "driver", label: "Driver" }];
+  // Three tabs a row; four when the Driver tab makes seven, so there are never more than two rows.
+  const columns = tabs.length > 6 ? 4 : 3,
+    lastRow = Math.floor((tabs.length - 1) / columns) * columns;
+  const system = step === "driver" ? null : step;
   // With the Arm tab hidden, the Endgame tab carries the climbing mount's reach, height and time.
-  const rows = step === "shooter" ? shooterParams : step === "endgame" && !placing ? [...params.endgame, ...mountParams] : params[step];
+  const rows = !system ? [] : system === "shooter" ? shooterParams : system === "endgame" && !placing ? [...params.endgame, ...mountParams] : params[system];
   // What Apply writes, and what it would do beyond the rows the user edited.
   const applied = placing ? spec : { ...spec, place: false, arm: spec.climb };
-  const { blocks, notices } = review(r, applied, units);
+  const checked = review(r, applied, units),
+    notices = checked.notices,
+    // Anything the engine would reject in the fidelity settings blocks Apply, with the reason.
+    blocks = [...checked.blocks, ...problems(draft, units).map((x) => x.reason)];
   const edge = intakeEdge(size, spec.intake_edge);
   const rungs = spec.climb ? latching(r, spec, season.stations ?? [], units) : [];
-  const current = partById(fitted[step] ?? "");
+  const current = system ? partById(fitted[system] ?? "") : undefined;
+  // The extra arm time sits on the Arm tab only when that tab shows a placing arm. In climb-only
+  // seasons, and for a robot whose arm only climbs, the Endgame tab carries it instead.
+  const armRows = armTabCarries(placing, spec);
+  const marked = (id: Area) =>
+    (edited.has(id) && (id !== "arm" || armRows)) ||
+    // When the Endgame tab carries the arm's rows, their edits mark it.
+    (id === "endgame" && !armRows && edited.has("arm")) ||
+    (id !== "driver" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
+  const subtitle = (id: Area) =>
+    id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
   return (
     <div className="builder bleed">
       <div className="slots" role="group" aria-label="Robot slot">
@@ -114,6 +140,7 @@ export function Builder({
             {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · {show(spec.mass, "mass", units).toUpperCase()} ·{" "}
             {Math.round(size[0] * unit("length", units).k)}×{Math.round(size[1] * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
           </small>
+          <Provenance robot={draft} calibration={r.calibration} />
         </div>
         {changed && <span className="tag m">{count || 1} {count === 1 ? "CHANGE" : "CHANGES"}</span>}
       </div>
@@ -147,7 +174,7 @@ export function Builder({
       ) : (
         <>
           <div
-            className="steps"
+            className={"steps" + (columns === 4 ? " four" : "")}
             role="tablist"
             aria-label="Robot systems"
             onKeyDown={(e) => {
@@ -160,20 +187,23 @@ export function Builder({
               (e.currentTarget.children[i] as HTMLElement).focus();
             }}
           >
-            {tabs.map(({ id, label }) => (
+            {tabs.map(({ id, label }, i) => (
               <button
                 key={id}
                 role="tab"
                 tabIndex={step === id ? 0 : -1}
                 aria-selected={step === id}
-                className={(id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]) ? "edited" : ""}
+                className={(i >= lastRow ? "lower" : "upper") + (marked(id) ? " edited" : "")}
                 onClick={() => setStep(id)}
               >
                 <b>{label}</b>
-                <i className="m">{present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None"}</i>
+                <i className="m">{subtitle(id)}</i>
               </button>
             ))}
           </div>
+          {!system ? (
+            <DriverPanel id={r.id} draft={draft} base={baseDraft} speed={spec.speed} units={units} locked={locked} set={setDraft} />
+          ) : (
           <fieldset className="sheet" disabled={locked} role="tabpanel">
             <div className="part">
               {current && <Glyph kind={current.glyph} />}
@@ -181,7 +211,7 @@ export function Builder({
                 <p>{current?.name ?? "Custom settings"}</p>
                 <small>{current ? current.summary : "Hand-tuned values that match no library part."}</small>
               </div>
-              <button onClick={() => browse(step)}>Swap part</button>
+              <button onClick={() => browse(system)}>Swap part</button>
             </div>
             {current?.limits && <p className="note">{current.limits}</p>}
             {step === "drive" && (
@@ -272,9 +302,13 @@ export function Builder({
             {step === "shooter" && spec.shooter && aimOff(r) && (
               <p className="note">Auto aim is switched off for {r.id} in this season. The builder keeps it off.</p>
             )}
-            {present[step](spec)
-              ? rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} />)
-              : <p className="empty">No {systems.find((x) => x.id === step)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
+            {step === "drive" && (
+              <ResponseModel id={r.id} draft={draft} base={baseDraft} accel={spec.accel} mass={spec.mass} grip={spec.grip} speed={spec.speed} surface={season.surface_grip ?? 1} units={units} set={setDraft} />
+            )}
+            {present[system](spec)
+              ? // The force-limited model ignores the Acceleration setting, so its row is shown switched off with the reason.
+                rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} disabled={p.id === "accel" && !!draft.drivetrain} />)
+              : <p className="empty">No {systems.find((x) => x.id === system)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
             {step === "storage" && (
               <div className="spec">
                 <span className="k">
@@ -294,7 +328,9 @@ export function Builder({
                   {t.id} · {t.lacks.length ? "cannot latch: " + t.lacks.join("; ") : "within this climber's lift, hook height and reach"}
                 </p>
               ))}
+            {present[system](spec) && <ReliabilityGroup area={system} placing={armRows} draft={draft} base={baseDraft} units={units} set={setDraft} />}
           </fieldset>
+          )}
         </>
       )}
       {changed && blocks.length + notices.length > 0 && (
@@ -339,10 +375,10 @@ export function Builder({
           <button
             className="primary"
             disabled={locked || !changed || blocks.length > 0}
-            title={blocks.length ? "Fix the route waypoints named above first" : "Applying restarts the match"}
+            title={blocks.length ? "Fix what is named above first" : "Applying restarts the match"}
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
-              apply(fromSpec(r, applied));
+              apply(patchOf(r, applied, specChanged, draft));
             }}
           >
             Apply to {r.id}

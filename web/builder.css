@@ -139,14 +139,20 @@
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
-.steps button:nth-child(-n + 3) {
+/* Tabs above the last row carry a hairline; the last row sits on the ink rule. */
+.steps button.upper {
   border-bottom-color: var(--line);
 }
-.steps button:nth-child(-n + 3)[aria-selected="true"] {
+.steps button.upper[aria-selected="true"] {
   border-bottom-color: var(--ink);
 }
-.steps button:nth-child(n + 4) {
+.steps button.lower {
   margin-bottom: -2px;
+}
+/* Seven tabs (six systems and the driver): four across, so there are still two rows. */
+.steps.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 8px;
 }
 .steps button.edited b::after {
   content: "";
@@ -336,6 +342,58 @@ input[type="range"]:disabled {
 }
 .spec .select {
   width: 100%;
+}
+/* Reliability group: collapsed until opened, inside a mechanism's sheet. */
+.fidelity {
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.fidelity summary i {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.fidelity .spec:last-child {
+  border-bottom: 0;
+}
+/* The named numbers of a distribution, each with its own box. */
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+.numbers .inline {
+  margin: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.numbers .numbox input {
+  width: 64px;
+}
+.spec .review {
+  margin-top: 6px;
+  font-size: 12px;
+}
+/* A fitted curve is shown, never edited. */
+.curve {
+  font-size: 12px;
+}
+.curve th,
+.curve td {
+  text-align: right;
+  padding: 3px 0 3px 8px;
+  font-weight: 400;
+}
+.curve th {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sheet > h3 {
+  margin-top: 14px;
 }
 /* Footer */
 .foot {

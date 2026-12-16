@@ -1,5 +1,6 @@
 import type { Spec } from "./library";
-import { G, emptyTicks, halfTurn, intakeRate, num, on, shotRate, show, usefulYawRate, type Kind, type UnitSystem } from "./parameters";
+import { G, emptyTicks, halfTurn, intakeRate, num, on, shotRate, show, standstillAccel, timeToSpeed, tractionCap, usefulYawRate, type Kind, type UnitSystem } from "./parameters";
+import type { Drivetrain } from "./types";
 
 // Units, number formatting and every rate or tick conversion live in parameters.ts. This file
 // holds the builder's rows: the same conversions plus the slider bounds and explanations.
@@ -21,6 +22,11 @@ export type Context = {
   yawAccel: number;
   /** Fraction of top speed this robot's bot policy drives at. 1 without a bot. */
   botScale: number;
+  /**
+   * Set when the robot uses the force-limited drivetrain: the block as edited and the season's
+   * surface grip. The drive rows then describe that model instead of the simple cap.
+   */
+  force?: { drivetrain: Drivetrain; surface: number } | null;
 };
 export type Param = {
   id: string;
@@ -141,14 +147,20 @@ export const params: Record<"drive" | "intake" | "storage" | "arm" | "endgame", 
     {
       id: "speed", label: "Top speed", hint: "loaded, not free speed", kind: "speed", control: "number",
       min: 0.5, max: 7, step: 0.1, ...on<Spec>("speed"),
-      explain: (s, c) =>
-        `crosses the ${show(c.field, "distance", c.units)} field in ${num(travel(c.field, s.speed, accelOf(s)))} s` +
-        (c.botScale < 1 ? ` · its bot drives at ${num(c.botScale * 100)}% of this, ${show(s.speed * c.botScale, "speed", c.units)}` : ""),
+      explain: (s, c) => {
+        const bot = c.botScale < 1 ? ` · its bot drives at ${num(c.botScale * 100)}% of this, ${show(s.speed * c.botScale, "speed", c.units)}` : "";
+        if (!c.force) return `crosses the ${show(c.field, "distance", c.units)} field in ${num(travel(c.field, s.speed, accelOf(s)))} s` + bot;
+        const t = timeToSpeed(c.force.drivetrain, s.mass, s.grip, s.speed, c.force.surface);
+        return (Number.isFinite(t) ? `reaches it from rest in ${num(t)} s on open floor` : "drive force runs out below this speed, so the robot never reaches it") + bot;
+      },
     },
     {
       id: "accel", label: "Acceleration", hint: "how hard it launches", kind: "accel", control: "number",
       min: 0.5, max: 30, step: 0.5, ...on<Spec>("accel"),
-      explain: (s, c) => `full speed in ${num(s.speed / accelOf(s))} s` + (s.accel > s.grip * g ? ` · traction limits it to ${show(s.grip * g, "accel", c.units)}` : ""),
+      explain: (s, c) =>
+        c.force
+          ? "not used: the force-limited model takes acceleration from peak force and weight"
+          : `full speed in ${num(s.speed / accelOf(s))} s` + (s.accel > s.grip * g ? ` · traction limits it to ${show(s.grip * g, "accel", c.units)}` : ""),
     },
     {
       id: "yaw_rate", label: "Turn rate", hint: "top spin speed", kind: "turn", control: "slider",
@@ -163,12 +175,18 @@ export const params: Record<"drive" | "intake" | "storage" | "arm" | "endgame", 
     {
       id: "grip", label: "Traction", hint: "wheel friction on carpet", kind: "ratio", control: "slider",
       min: 0.3, max: 2, step: 0.05, ...on<Spec>("grip"),
-      explain: (s, c) => `caps acceleration at ${show(s.grip * g, "accel", c.units)}`,
+      explain: (s, c) =>
+        c.force
+          ? `caps acceleration and braking at ${show(tractionCap(s.grip, c.force.surface), "accel", c.units)}` + (c.force.surface !== 1 ? ` (this season's surface grip is ×${num(c.force.surface)})` : "")
+          : `caps acceleration at ${show(s.grip * g, "accel", c.units)}`,
     },
     {
       id: "mass", label: "Weight", hint: "with battery and bumpers", kind: "mass", control: "number",
       min: 10, max: 80, step: 1, ...on<Spec>("mass"),
-      explain: () => `heavier robots are harder to push and to stop`,
+      explain: (s, c) =>
+        c.force
+          ? `standstill acceleration ${show(standstillAccel(c.force.drivetrain, s.mass, s.grip, c.force.surface), "accel", c.units)} at this weight · weight now changes acceleration`
+          : `heavier robots are harder to push and to stop`,
     },
   ],
   intake: [
