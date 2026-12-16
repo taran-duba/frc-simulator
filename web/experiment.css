@@ -242,3 +242,216 @@
 .workspace .changes td.m {
   overflow-wrap: anywhere;
 }
+
+/* --- Compare landing, wizard and history --- */
+.compare-hero {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding-top: 4px;
+}
+.compare-art {
+  width: 120px;
+  height: 72px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.compare-hero .lead {
+  margin: 4px 0 10px;
+}
+.workspace .empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--edge);
+  border-radius: 6px;
+}
+.how {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.how li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.stepper {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.stepper li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.stepper li span {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  font: 700 11px var(--mono);
+}
+.stepper li[aria-current="step"] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+.stepper li[aria-current="step"] span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+.stepper li.done {
+  color: var(--ink);
+  border-bottom-color: var(--hl);
+}
+.stepper li.done span {
+  background: var(--hl);
+  border-color: var(--hl);
+  color: var(--ink);
+}
+.stepper li.done .icon {
+  margin: 0;
+}
+.step-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.modal-foot button .icon.after {
+  margin: 0 0 0 6px;
+}
+/* In the wizard the kinds are picture cards in a 2×2 grid. */
+.modal .kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  border: 0;
+}
+.modal .kinds legend {
+  grid-column: 1 / -1;
+}
+.workspace .modal label.kind {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease);
+}
+.workspace .modal label.kind:hover {
+  border-color: var(--edge);
+}
+.workspace .modal label.kind.on {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.workspace .modal label.kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace .modal label.kind:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.kind-art {
+  width: 48px;
+  height: 32px;
+  color: var(--ink);
+}
+.workspace label.kind:not(.modal *) .kind-art {
+  display: none;
+}
+.workspace .modal label.kind b {
+  font-size: 14px;
+}
+.seed-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+button.seed-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: left;
+}
+button.seed-pick.on {
+  background: var(--sheet);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+button.seed-pick b {
+  font-size: 18px;
+}
+button.seed-pick small {
+  font-weight: 400;
+}
+.seed-dots {
+  width: 60px;
+  height: 18px;
+  fill: var(--ink);
+  margin-bottom: 4px;
+}
+.workspace .errors.quiet {
+  background: var(--paper);
+  color: var(--muted);
+}
+/* Report sections: the long parts of a result, folded under ruled headings. */
+.workspace details.section {
+  border-top: 2px solid var(--ink);
+  padding: 10px 0 4px;
+}
+.workspace details.section > summary {
+  font-size: 13px;
+}
+.modal .saved > h3 {
+  display: none;
+}
+.workspace .bars {
+  margin: 4px 0;
+}
+.modal .kinds legend {
+  display: none;
+}
+.modal .kind-note {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+/* The wizard keeps one height across steps, so Back and Next stay put. */
+dialog.modal[data-testid="wizard"] .modal-sheet {
+  min-height: min(600px, calc(100vh - 52px));
+}
+dialog.modal[data-testid="wizard"] .modal-body {
+  flex: 1;
+}

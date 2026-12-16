@@ -1,6 +1,6 @@
 // Shared interface pieces: a modal sheet, an info tip, line icons, an on/off switch and the small
 // SVG charts the results views draw. Nothing here knows about the simulation.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 // --- Icons --------------------------------------------------------------------------------
 // 24×24 line drawings at one stroke weight, drawn at 16 px by default.
@@ -117,11 +117,20 @@ export function Modal({
 }
 
 // --- Info tip -----------------------------------------------------------------------------
-/** A small "i" button; its explanation shows on hover or keyboard focus. */
+/**
+ * A small "i" button; its explanation shows on hover or keyboard focus. Near a window edge the
+ * bubble opens toward the middle so it is never cut off.
+ */
 export function Tip({ children, label = "More about this" }: { children: ReactNode; label?: string }) {
   const id = useId();
+  const [side, setSide] = useState<"" | " start" | " end">("");
+  const place = (e: { currentTarget: HTMLElement }) => {
+    const b = e.currentTarget.getBoundingClientRect(),
+      room = 150;
+    setSide(b.left < room ? " start" : window.innerWidth - b.right < room ? " end" : "");
+  };
   return (
-    <span className="tip">
+    <span className={"tip" + side} onPointerEnter={place} onFocus={place}>
       <button type="button" className="tip-button" aria-label={label} aria-describedby={id}>
         <Icon name="info" size={14} />
       </button>
@@ -183,20 +192,30 @@ export function Keys({ keys, does }: { keys: string[]; does: string }) {
 }
 
 // --- Charts -------------------------------------------------------------------------------
-export type Bar = { label: string; value: number; tone?: "blue" | "red" | "ink" | "muted"; note?: string };
-/** Horizontal bars, labels at left and the value at the end of each bar. One scale for all rows. */
+export type Bar = { label: string; value: number; tone?: "blue" | "red" | "ink" | "muted"; note?: string; /** The value as text, when it needs formatting. */ shown?: string };
+/**
+ * Horizontal bars, labels at left and the value at the end of each bar. One scale for all rows,
+ * starting at zero; when a value is negative the zero line moves in and bars grow either way.
+ */
 export function Bars({ rows, title, unit = "", max }: { rows: Bar[]; title: string; unit?: string; max?: number }) {
-  const top = Math.max(max ?? 0, ...rows.map((r) => Math.abs(r.value)), 1);
+  const hi = Math.max(max ?? 0, 0, ...rows.map((r) => r.value)),
+    lo = Math.min(0, ...rows.map((r) => r.value)),
+    span = hi - lo || 1,
+    zero = (-lo / span) * 100;
   return (
-    <figure className="bars" role="img" aria-label={title + ": " + rows.map((r) => `${r.label} ${r.value}${unit ? " " + unit : ""}`).join(", ")}>
+    <figure className="bars" role="img" aria-label={title + ": " + rows.map((r) => `${r.label} ${r.shown ?? r.value}${unit ? " " + unit : ""}`).join(", ")}>
       {rows.map((r) => (
         <div className="bar-row" key={r.label}>
           <span className="bar-label">{r.label}</span>
           <span className="bar-track">
-            <i className={"bar-fill " + (r.tone ?? "ink")} style={{ width: (Math.abs(r.value) / top) * 100 + "%" }} />
+            {lo < 0 && <i className="bar-zero" style={{ left: zero + "%" }} />}
+            <i
+              className={"bar-fill " + (r.tone ?? "ink")}
+              style={{ left: (r.value < 0 ? zero - (-r.value / span) * 100 : zero) + "%", width: (Math.abs(r.value) / span) * 100 + "%" }}
+            />
           </span>
           <span className="bar-value m">
-            {r.value}
+            {r.shown ?? r.value}
             {r.note && <small> {r.note}</small>}
           </span>
         </div>

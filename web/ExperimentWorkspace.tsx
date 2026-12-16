@@ -84,6 +84,7 @@ import {
   type SweepRecord,
   type Verdict,
 } from "./experiments";
+import { Bars, Icon, Modal, Stat, Tip } from "./ui";
 import "./experiment.css";
 
 const desktop: Invoke = (op, data = null) => invoke("command", { op, data });
@@ -365,12 +366,17 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
     <article className="result" data-testid="result">
       <h3>{name}</h3>
       <p className="question">{s.question}</p>
-      <Facts>
-        {kindLabel[s.kind]} · focus {s.baseline.season.robots[s.slot]?.id} · {statusLabel[r.status]} · {r.summary.pairs} of {r.summary.requested} seeds ({seedList(s.seeds)}) ×
-        2 arms · {inputsShort(r.provenance.inputs)} inputs · engine {r.engine.version}
-        {r.created ? ` · run ${r.created}` : ""}
-      </Facts>
       {m ? <VerdictBlock metric={m} verdict={r.summary.verdict} cov={coverage(r)} /> : <p className="review">The headline metric is missing from this record.</p>}
+      {m && m.baseline && m.variant && (
+        <Bars
+          title={`Mean ${m.label.toLowerCase()} per match`}
+          unit={unitText(m.unit)}
+          rows={[
+            { label: labels[0], value: m.baseline.mean, shown: num(m.baseline.mean), tone: "muted" },
+            { label: labels[1], value: m.variant.mean, shown: num(m.variant.mean), tone: "ink" },
+          ]}
+        />
+      )}
       {m && <DiffStrip diffs={diffs} metric={m} />}
       {m && diffs.length > 0 && (
         <details>
@@ -397,7 +403,8 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
           </table>
         </details>
       )}
-      <h4>What changed between A and B</h4>
+      <details className="section" open>
+      <summary>What changed between A and B</summary>
       {s.parameter && (
         <p>
           {s.baseline.season.robots[s.slot]?.id} {forParameter(s.parameter.id)}: A runs {parameterText(s.parameter.id, s.parameter.baseline_effective, s.parameter.unit, units)}, B runs{" "}
@@ -414,11 +421,20 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
       <p className="note">Stored engine values: SI units and 0.01 s ticks.</p>
       <h4>Held constant</h4>
       <HeldConstant items={r.held_constant} />
-      <h4>All metrics</h4>
+      </details>
+      <details className="section">
+      <summary>All metrics</summary>
       <MetricTable summary={r.summary} labels={labels} />
       <FailureTable rows={failureRows(r.trials)} labels={labels} />
       <MatchResults summary={r.summary} />
-      <h4>Where the numbers come from</h4>
+      </details>
+      <details className="section">
+      <summary>Where the numbers come from</summary>
+      <Facts>
+        {kindLabel[s.kind]} · focus {s.baseline.season.robots[s.slot]?.id} · {statusLabel[r.status]} · {r.summary.pairs} of {r.summary.requested} seeds ({seedList(s.seeds)}) ×
+        2 arms · {inputsShort(r.provenance.inputs)} inputs · engine {r.engine.version}
+        {r.created ? ` · run ${r.created}` : ""}
+      </Facts>
       <p className="note">{inputsLabel[r.provenance.inputs]}.</p>
       <Provenance robots={r.provenance.baseline} variant={r.provenance.variant} />
       {r.failures.length > 0 && (
@@ -433,8 +449,11 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
           </ul>
         </>
       )}
-      <h4>Model limitations (from the record)</h4>
+      </details>
+      <details className="section">
+      <summary>Model limitations (from the record)</summary>
       <Limitations items={r.summary.limitations} />
+      </details>
     </article>
   );
 }
@@ -456,16 +475,16 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
     <article className="result" data-testid="result">
       <h3>{name}</h3>
       <p className="question">{r.spec.question}</p>
-      <Facts>
-        {kindLabel.Sensitivity} · {r.parameter.label} on {r.parameter.robot} · {statusLabel[r.status]} · {a.matched} of {r.spec.seeds.length} seeds matched across {r.points.length} values ·{" "}
-        {inputsShort(r.inputs)} inputs · engine {r.engine.version}
-        {r.created ? ` · run ${r.created}` : ""}
-      </Facts>
       {r.status !== "Complete" && (
         <p className="review">
           {r.status}: the statistics cover {a.matched} of {r.spec.seeds.length} requested seeds. Run it to completion before relying on it.
         </p>
       )}
+      <Bars
+        title={`Mean ${label.toLowerCase()} at each value`}
+        unit={mu}
+        rows={r.points.map((p, i) => ({ label: v(p.effective), value: p.stats?.mean ?? 0, shown: p.stats ? num(p.stats.mean) : "—", tone: best !== null && p.effective === best ? "ink" : "muted", note: i === 0 ? "reference" : undefined }))}
+      />
       <table className="sweep">
         <thead>
           <tr>
@@ -525,7 +544,13 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
         </p>
       ))}
       <SweepFailures points={r.points} slot={r.spec.slot} robot={r.parameter.robot} value={v} />
-      <h4>Where the numbers come from</h4>
+      <details className="section">
+      <summary>Where the numbers come from</summary>
+      <Facts>
+        {kindLabel.Sensitivity} · {r.parameter.label} on {r.parameter.robot} · {statusLabel[r.status]} · {a.matched} of {r.spec.seeds.length} seeds matched across {r.points.length} values ·{" "}
+        {inputsShort(r.inputs)} inputs · engine {r.engine.version}
+        {r.created ? ` · run ${r.created}` : ""}
+      </Facts>
       <p className="note">{inputsLabel[r.inputs]}. Held constant: everything except {r.parameter.label.toLowerCase()} on {r.parameter.robot}; every value runs the same seeds.</p>
       <Provenance robots={r.provenance} />
       {r.failures.length > 0 && (
@@ -540,8 +565,11 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
           </ul>
         </>
       )}
-      <h4>Model limitations (from the record)</h4>
+      </details>
+      <details className="section">
+      <summary>Model limitations (from the record)</summary>
       <Limitations items={r.limitations} />
+      </details>
     </article>
   );
 }
@@ -794,6 +822,7 @@ export function NewExperiment({
   running,
   run,
   season,
+  step,
 }: {
   form: Form;
   set: (f: Form) => void;
@@ -805,7 +834,10 @@ export function NewExperiment({
   running: boolean;
   run: () => void;
   season: Season;
+  /** In the wizard, the one step to show (see WIZARD_STEPS); without it the whole form shows. */
+  step?: number;
 }) {
+  const on = (n: number) => step === undefined || step === n;
   const r = robots[f.slot],
     checked = check(f, robots, units, saved),
     p = setting(f.parameter),
@@ -841,8 +873,8 @@ export function NewExperiment({
         <p className="m explain" data-testid="variant-effect">
           A runs {phrase(p, now, units, ta)}. Allowed {limits.min} to {limits.max}
           {limits.unit ? " " + limits.unit : ""}
-          {limits.minReason ? ` (minimum: ${limits.minReason})` : ""}.{next && !checked.errors.length ? ` B will run ${phrase(p, next, units, tb)}.` : ""}
-          {next && moved.length > 1 && !checked.errors.length
+          {limits.minReason ? ` (minimum: ${limits.minReason})` : ""}.{next && !stepErrors(checked.errors).setup.length ? ` B will run ${phrase(p, next, units, tb)}.` : ""}
+          {next && moved.length > 1 && !stepErrors(checked.errors).setup.length
             ? ` It changes ${moved.length} engine settings together: ${moved.map((x) => `${x.field} ${show(x.a)} → ${show(x.b)}`).join(", ")}.`
             : ""}
           {now.notes.map((n) => ` ${n[0].toUpperCase() + n.slice(1)}.`).join("")}
@@ -860,192 +892,299 @@ export function NewExperiment({
     }
   }
   const built = r && f.kind === "Archetype" && f.source ? rebuild(robots, saved, f.slot, f.source, units) : null;
+  const late = stepErrors(checked.errors);
   return (
     <section className="new-experiment" data-testid="form">
-      <h3>New experiment</h3>
-      <fieldset className="kinds">
-        <legend>Kind</legend>
-        {KINDS.map((k) => (
-          <label key={k} className={"kind" + (f.kind === k ? " on" : "")}>
-            <input type="radio" name="kind" checked={f.kind === k} onChange={() => patch({ kind: k })} />
-            <span>
-              <b>{kindLabel[k]}</b>
-              <small>{kindHelp[k]}</small>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <label className="column">
-        Question
-        <textarea aria-label="Question" placeholder="What do you want to find out? For example: does a faster intake raise B1's direct points?" value={f.question} onChange={(e) => patch({ question: e.target.value })} />
-      </label>
-      <label>
-        Name <small>optional; the engine names it otherwise</small>
-        <input aria-label="Name" value={f.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
-      </label>
-      <label>
-        {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : "Focus robot"}
-        <Select value={f.slot} onValueChange={(v) => patch({ slot: +v, value: "", values: "", source: "" })}>
-          {robots.map((x, i) => (
-            <option key={x.id + i} value={i}>
-              {x.id}
-            </option>
+      {step === undefined && <h3>New experiment</h3>}
+      {on(1) && (
+        <fieldset className="kinds">
+          <legend>Kind</legend>
+          {KINDS.map((k) => (
+            <label key={k} className={"kind" + (f.kind === k ? " on" : "")}>
+              <input type="radio" name="kind" checked={f.kind === k} onChange={() => patch({ kind: k })} />
+              <KindArt kind={k} />
+              <span>
+                <b>{kindLabel[k]}</b>
+                <small>{step === undefined ? kindHelp[k] : kindShort[k]}</small>
+              </span>
+            </label>
           ))}
-        </Select>
-      </label>
-      {(f.kind === "SingleVariable" || f.kind === "Sensitivity") && r && (
+          {step !== undefined && <p className="note kind-note">{kindHelp[f.kind]}</p>}
+        </fieldset>
+      )}
+      {on(2) && (
         <>
           <label>
-            {f.kind === "SingleVariable" ? "Change" : "Sweep"}
-            <Select value={f.parameter} onValueChange={(v) => patch({ parameter: v, value: "", values: "" })}>
-              {parameterOptions(r, units).map(({ group, options }) => (
-                <optgroup key={group} label={group}>
-                  {options.map((o) => (
-                    <option key={o.id} value={o.id} disabled={o.disabled}>
-                      {o.label}
-                    </option>
-                  ))}
-                </optgroup>
+            {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : "Focus robot"}
+            <Select value={f.slot} onValueChange={(v) => patch({ slot: +v, value: "", values: "", source: "" })}>
+              {robots.map((x, i) => (
+                <option key={x.id + i} value={i}>
+                  {x.id}
+                </option>
               ))}
             </Select>
           </label>
-          {!usable.ok && <p className="review">{usable.reason}. Choose another setting.</p>}
-          {caveat && (
-            <p className="review" data-testid="caveat">
-              {caveat}.
-            </p>
-          )}
-          {f.kind === "SingleVariable" ? (
-            <label>
-              B's value
-              <input aria-label="Variant value" type="number" disabled={!usable.ok} value={f.value} onChange={(e) => patch({ value: e.target.value })} />
-            </label>
-          ) : (
+          {(f.kind === "SingleVariable" || f.kind === "Sensitivity") && r && (
             <>
               <label>
-                Values <small>first is the reference, at most {MAX_SWEEP_VALUES}</small>
-                <input aria-label="Swept values" disabled={!usable.ok} value={f.values} placeholder={p && r && usable.ok ? num(p.effective(r, units).value * unit(p.kind, units).k) + ", …" : ""} onChange={(e) => patch({ values: e.target.value })} />
-              </label>
-              <label>
-                Read
-                <Select value={f.metric} onValueChange={(v) => patch({ metric: v })}>
-                  {sweepMetrics.map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.label}
-                    </option>
+                {f.kind === "SingleVariable" ? "Change" : "Sweep"}
+                <Select value={f.parameter} onValueChange={(v) => patch({ parameter: v, value: "", values: "" })}>
+                  {parameterOptions(r, units).map(({ group, options }) => (
+                    <optgroup key={group} label={group}>
+                      {options.map((o) => (
+                        <option key={o.id} value={o.id} disabled={o.disabled}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </Select>
               </label>
+              {!usable.ok && <p className="review">{usable.reason}. Choose another setting.</p>}
+              {caveat && (
+                <p className="review" data-testid="caveat">
+                  {caveat}.
+                </p>
+              )}
+              {f.kind === "SingleVariable" ? (
+                <label>
+                  New value for B
+                  <input aria-label="Variant value" type="number" disabled={!usable.ok} value={f.value} onChange={(e) => patch({ value: e.target.value })} />
+                </label>
+              ) : (
+                <>
+                  <label>
+                    Values <small>first is the reference, at most {MAX_SWEEP_VALUES}</small>
+                    <input aria-label="Swept values" disabled={!usable.ok} value={f.values} placeholder={p && r && usable.ok ? num(p.effective(r, units).value * unit(p.kind, units).k) + ", …" : ""} onChange={(e) => patch({ values: e.target.value })} />
+                  </label>
+                  <label>
+                    Read
+                    <Select value={f.metric} onValueChange={(v) => patch({ metric: v })}>
+                      {sweepMetrics.map((m) => (
+                        <option key={m.key} value={m.key}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                </>
+              )}
+              {preview}
             </>
           )}
-          {preview}
-        </>
-      )}
-      {f.kind === "Archetype" && r && (
-        <>
-          <label>
-            B rebuilds {r.id} as
-            <Select value={f.source} onValueChange={(v) => patch({ source: v })}>
-              <option value="">Choose a build</option>
-              {group(options)}
-            </Select>
-          </label>
-          <p className="note">
-            {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
-            come from the build. Library robots use library estimates, never team figures.
-          </p>
-          {built && (
-            <p className="m explain">
-              Builder fields that differ:{" "}
-              {changedFields(r, built.robot)
-                .map((x) => `${x.field} ${x.a} → ${x.b}`)
-                .join(", ") || "none of the rate fields (other parts differ; see the engine's list below)"}
-              .
-            </p>
+          {f.kind === "Archetype" && r && (
+            <>
+              <label>
+                B rebuilds {r.id} as
+                <Select value={f.source} onValueChange={(v) => patch({ source: v })}>
+                  <option value="">Choose a build</option>
+                  {group(options)}
+                </Select>
+              </label>
+              <p className="note">
+                {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
+                come from the build. Library robots use library estimates, never team figures.
+              </p>
+              {built && (
+                <p className="m explain">
+                  Builder fields that differ:{" "}
+                  {changedFields(r, built.robot)
+                    .map((x) => `${x.field} ${x.a} → ${x.b}`)
+                    .join(", ") || "none of the rate fields (other parts differ; see the engine's list below)"}
+                  .
+                </p>
+              )}
+            </>
+          )}
+          {f.kind === "Alliance" && (
+            <table className="slots">
+              <thead>
+                <tr>
+                  <th>Robot</th>
+                  <th>Build in B</th>
+                  <th>Bot role in B</th>
+                </tr>
+              </thead>
+              <tbody>
+                {robots.map((x, i) => {
+                  const c = f.slots[i] ?? { source: "", role: "" };
+                  const put = (y: Partial<typeof c>) => patch({ slots: { ...f.slots, [i]: { ...c, ...y } } });
+                  return (
+                    <tr key={x.id + i}>
+                      <th>
+                        <span className={"chip " + (x.side ? "red" : "blue")}>{x.id}</span>
+                        {i === f.slot && <small> focus</small>}
+                      </th>
+                      <td>
+                        <Select value={c.source} onValueChange={(v) => put({ source: v })}>
+                          <option value="">Unchanged</option>
+                          {group(sources(robots, saved, i))}
+                        </Select>
+                      </td>
+                      <td>
+                        {x.bot ? (
+                          <Select value={c.role || x.bot.role} onValueChange={(v) => put({ role: v })}>
+                            {ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {role}
+                                {role === x.bot!.role ? " (as now)" : ""}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <small>no bot policy</small>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {step === 2 && late.setup.length > 0 && (
+            <ul className="errors quiet" data-testid="step-errors">
+              {late.setup.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
           )}
         </>
       )}
-      {f.kind === "Alliance" && (
-        <table className="slots">
-          <thead>
-            <tr>
-              <th>Robot</th>
-              <th>Build in B</th>
-              <th>Bot role in B</th>
-            </tr>
-          </thead>
-          <tbody>
-            {robots.map((x, i) => {
-              const c = f.slots[i] ?? { source: "", role: "" };
-              const put = (y: Partial<typeof c>) => patch({ slots: { ...f.slots, [i]: { ...c, ...y } } });
-              return (
-                <tr key={x.id + i}>
-                  <th>
-                    <span className={"chip " + (x.side ? "red" : "blue")}>{x.id}</span>
-                    {i === f.slot && <small> focus</small>}
-                  </th>
-                  <td>
-                    <Select value={c.source} onValueChange={(v) => put({ source: v })}>
-                      <option value="">Unchanged</option>
-                      {group(sources(robots, saved, i))}
-                    </Select>
-                  </td>
-                  <td>
-                    {x.bot ? (
-                      <Select value={c.role || x.bot.role} onValueChange={(v) => put({ role: v })}>
-                        {ROLES.map((role) => (
-                          <option key={role} value={role}>
-                            {role}
-                            {role === x.bot!.role ? " (as now)" : ""}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <small>no bot policy</small>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {on(3) && (
+        <>
+          <fieldset className="seeds">
+            <legend>Seeds</legend>
+            <div className="seed-picks">
+              {SEED_PRESETS.map((n) => (
+                <button key={n} type="button" aria-pressed={f.seeds === n} className={"seed-pick" + (f.seeds === n ? " on" : "")} onClick={() => patch({ seeds: n })}>
+                  <SeedDots n={n} />
+                  <b>{n}</b>
+                  <small>{n === 5 ? "quick look" : n === 10 ? "firmer" : "steadiest"}</small>
+                </button>
+              ))}
+            </div>
+            <small>{SEED_NOTE}</small>
+          </fieldset>
+          <label className="column">
+            Question
+            <textarea aria-label="Question" placeholder="What do you want to find out? For example: does a faster intake raise B1's direct points?" value={f.question} onChange={(e) => patch({ question: e.target.value })} />
+          </label>
+          <label>
+            Name <small>optional; the engine names it otherwise</small>
+            <input aria-label="Name" value={f.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
+          </label>
+        </>
       )}
-      <fieldset className="seeds">
-        <legend>Seeds</legend>
-        <div className="segmented">
-          {SEED_PRESETS.map((n) => (
-            <button key={n} type="button" aria-pressed={f.seeds === n} className={f.seeds === n ? "on" : undefined} onClick={() => patch({ seeds: n })}>
+      {on(4) && (
+        <>
+          {checked.notes.map((n) => (
+            <p key={n} className="note">
               {n}
+            </p>
+          ))}
+          {checked.errors.length > 0 ? (
+            <ul className="errors" data-testid="form-errors">
+              {checked.errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          ) : planError ? (
+            <p className="alert" role="alert">
+              {planError}
+            </p>
+          ) : plan ? (
+            <>
+              {step === 4 && (
+                <div className="stats">
+                  <Stat value={plan.trials} label="simulated matches" />
+                  <Stat value={plan.seeds.length} label={plan.seeds.length === 1 ? "seed" : "seeds"} />
+                  <Stat value={plan.kind === "Sensitivity" ? plan.effective.length : 2} label={plan.kind === "Sensitivity" ? "values" : "versions, A and B"} />
+                </div>
+              )}
+              <PlanPreview plan={plan} season={season} />
+            </>
+          ) : (
+            <p className="note">Checking the setup with the engine…</p>
+          )}
+          {step === undefined && (
+            <button className="primary" disabled={!checked.request || !plan || !!planError || running} onClick={run}>
+              Run in the background
             </button>
-          ))}
-        </div>
-        <small>{SEED_NOTE}</small>
-      </fieldset>
-      {checked.notes.map((n) => (
-        <p key={n} className="note">
-          {n}
-        </p>
-      ))}
-      {checked.errors.length > 0 ? (
-        <ul className="errors" data-testid="form-errors">
-          {checked.errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      ) : planError ? (
-        <p className="alert" role="alert">
-          {planError}
-        </p>
-      ) : plan ? (
-        <PlanPreview plan={plan} season={season} />
-      ) : (
-        <p className="note">Checking the setup with the engine…</p>
+          )}
+          {running && <p className="note">One experiment runs at a time. Wait for it or cancel it to start another.</p>}
+        </>
       )}
-      <button className="primary" disabled={!checked.request || !plan || !!planError || running} onClick={run}>
-        Run in the background
-      </button>
-      {running && <p className="note">One experiment runs at a time. Wait for it or cancel it to start another.</p>}
     </section>
+  );
+}
+
+/** One short line per kind for the wizard's picture cards; the full caveat shows for the chosen one. */
+const kindShort: Record<Kind, string> = {
+  SingleVariable: "Change one number on one robot",
+  Archetype: "Swap in a whole different build",
+  Alliance: "Change builds or roles across robots",
+  Sensitivity: "Try one setting at several values",
+};
+/** The wizard's steps, in order. */
+export const WIZARD_STEPS = ["Kind", "What changes", "Seeds and question", "Check and run"] as const;
+/** The form's problems by the wizard step that fixes them: the question and seed count, or the setup. */
+export function stepErrors(errors: string[]) {
+  const late = (e: string) => /question|seeds\./i.test(e);
+  return { setup: errors.filter((e) => !late(e)), question: errors.filter(late) };
+}
+
+/** A small drawing for each kind of experiment: one slider, a swapped robot, an alliance, a sweep. */
+function KindArt({ kind }: { kind: Kind }) {
+  const ink = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <svg className="kind-art" viewBox="0 0 48 32" aria-hidden="true">
+      {kind === "SingleVariable" && (
+        <>
+          <path d="M6 16h36" {...ink} />
+          <circle cx="30" cy="16" r="5" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
+        </>
+      )}
+      {kind === "Archetype" && (
+        <>
+          <rect x="4" y="8" width="16" height="16" rx="2" {...ink} />
+          <rect x="28" y="8" width="16" height="16" rx="2" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
+          <path d="M21 16h6M24 13l3 3-3 3" {...ink} />
+        </>
+      )}
+      {kind === "Alliance" && (
+        <>
+          {[4, 18, 32].map((x, i) => (
+            <rect key={x} x={x} y="10" width="12" height="12" rx="2" fill={i === 1 ? "var(--hl)" : "var(--blue-tint)"} stroke="currentColor" strokeWidth="2" />
+          ))}
+        </>
+      )}
+      {kind === "Sensitivity" && (
+        <>
+          <path d="M4 28h40" {...ink} />
+          <path d="M6 24l10-6 10-8 16-4" {...ink} />
+          {[
+            [6, 24],
+            [16, 18],
+            [26, 10],
+            [42, 6],
+          ].map(([x, y]) => (
+            <circle key={x} cx={x} cy={y} r="2.5" fill="var(--hl)" stroke="currentColor" strokeWidth="1.5" />
+          ))}
+        </>
+      )}
+    </svg>
+  );
+}
+/** Seeds as dots: more dots, more simulated matches behind the answer. */
+function SeedDots({ n }: { n: number }) {
+  const cols = 10,
+    rows = Math.ceil(n / cols);
+  return (
+    <svg className="seed-dots" viewBox={`0 0 ${cols * 6} 18`} aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <circle key={i} cx={3 + (i % cols) * 6} cy={3 + Math.floor(i / cols) * 6 + (3 - rows) * 3} r="2" />
+      ))}
+    </svg>
   );
 }
 
@@ -1146,12 +1285,50 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
       }
     });
   }
+  const [wizard, showWizard] = useState(false),
+    [step, setStep] = useState(1),
+    [history, showHistory] = useState(false);
+  const checked = check(form, robots, units, saved, info.epoch),
+    late = stepErrors(checked.errors);
+  const blocked = step === 2 ? late.setup.length > 0 : step === 3 ? late.question.length > 0 : false;
+  const canRun = !!checked.request && !!plan && !planError && !live;
   return (
     <div className="experiment workspace">
-      <h2>Compare</h2>
-      <p className="lead">
-        Ask one question, change one thing, keep the rest and run several seeds. Every result is a simulated outcome under this model, never a prediction of a real match.
-      </p>
+      <div className="compare-hero">
+        <svg viewBox="0 0 120 72" aria-hidden="true" className="compare-art">
+          <path d="M14 62H106" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <rect x="30" y="30" width="22" height="32" fill="var(--edge)" />
+          <rect x="68" y="14" width="22" height="48" fill="currentColor" />
+          <rect x="68" y="14" width="22" height="16" fill="var(--hl)" />
+        </svg>
+        <div>
+          <h2>
+            Compare one change{" "}
+            <Tip label="How to read a comparison">
+              Every result is a simulated outcome under this model, never a prediction of a real match. A and B play the same seeds, so each seed gives one paired difference; the interval says how sure that difference is.
+            </Tip>
+          </h2>
+          <p className="lead">Change one thing, keep the rest, and let the engine play both versions many times.</p>
+          <div className="action-row">
+            <button
+              className="primary with-icon"
+              data-testid="new-experiment"
+              disabled={live}
+              onClick={() => {
+                setStep(1);
+                showWizard(true);
+              }}
+            >
+              <Icon name="plus" />
+              New experiment
+            </button>
+            <button className="with-icon" data-testid="history" onClick={() => showHistory(true)}>
+              <Icon name="history" />
+              History{rows.length ? ` (${rows.length})` : ""}
+            </button>
+          </div>
+        </div>
+      </div>
       {error && (
         <p className="alert" role="alert" onClick={() => setError("")}>
           {error}
@@ -1162,7 +1339,7 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
           {notice}
         </p>
       )}
-      {job && (
+      {job && (live || !opened || opened.id !== job.record?.id) && (
         <JobPanel
           status={job}
           units={units}
@@ -1170,46 +1347,117 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
           cancel={() => void attempt(async () => setJob({ ...((await call("experiment_cancel", { job: job.job })) as JobStatus), plan: job.plan }))}
         />
       )}
-      {opened && (
+      {opened ? (
         <>
           <ResultView opened={opened} units={units} />
           <button onClick={() => setOpened(null)}>Close result</button>
         </>
+      ) : (
+        !job && (
+          <div className="empty-state">
+            <ol className="how">
+              {["Pick what to compare", "Change one thing", "Run many seeds", "Read the chart"].map((t, i) => (
+                <li key={t}>
+                  <span className="wp-n">{i + 1}</span>
+                  {t}
+                </li>
+              ))}
+            </ol>
+            {rows.length > 0 && (
+              <button className="quiet" onClick={() => showHistory(true)}>
+                Open a saved experiment
+              </button>
+            )}
+          </div>
+        )
       )}
-      <NewExperiment form={form} set={change} robots={robots} units={units} saved={saved} plan={plan} planError={planError} running={live} run={() => void run()} season={info.project.season} />
-      <SavedList
-        rows={rows}
-        busy={busy}
-        open={(id) => void show(id)}
-        rename={(id, name) =>
-          void attempt(async () => {
-            const row = (await call("experiment_rename", { id, name })) as Row;
-            setRows((old) => old.map((r) => (r.id === id ? row : r)));
-            if (opened?.id === id) setOpened({ ...opened, name: row.name });
-          })
+      <Modal
+        open={wizard}
+        close={() => showWizard(false)}
+        title="New experiment"
+        icon="compare"
+        testId="wizard"
+        footer={
+          <>
+            <span className="m step-count">
+              Step {step} of {WIZARD_STEPS.length}
+            </span>
+            <span className="grow" />
+            {step > 1 && (
+              <button className="with-icon" onClick={() => setStep(step - 1)}>
+                <Icon name="back" />
+                Back
+              </button>
+            )}
+            {step < WIZARD_STEPS.length ? (
+              <button className="primary with-icon" disabled={blocked} onClick={() => setStep(step + 1)}>
+                Next
+                <Icon name="arrow" className="after" />
+              </button>
+            ) : (
+              <button
+                className="primary with-icon"
+                disabled={!canRun}
+                onClick={() => {
+                  showWizard(false);
+                  void run();
+                }}
+              >
+                <Icon name="play" />
+                Run in the background
+              </button>
+            )}
+          </>
         }
-        remove={(id) => {
-          if (!confirm("Delete this saved experiment? This cannot be undone. Export it first to keep a copy.")) return;
-          void attempt(async () => {
-            await call("experiment_delete", { id, confirmed: true });
-            setRows((old) => old.filter((r) => r.id !== id));
-            if (opened?.id === id) setOpened(null);
-          });
-        }}
-        exportOne={(id) => void attempt(async () => setNotice(await exportRecord(call, id, (q) => confirm(q))))}
-        importFile={(comparison) =>
-          void attempt(async () => {
-            try {
-              const { rows: next, notice } = await importInto(call, rows, comparison);
-              setRows(next);
-              setNotice(notice);
-            } catch (e) {
-              // A dismissed file dialog changes nothing.
-              if (!/^(Error: )?Cancelled/i.test(String(e))) throw e;
-            }
-          })
-        }
-      />
+      >
+        <ol className="stepper" aria-label="Steps">
+          {WIZARD_STEPS.map((t, i) => (
+            <li key={t} aria-current={i + 1 === step ? "step" : undefined} className={i + 1 < step ? "done" : undefined}>
+              <span>{i + 1 < step ? <Icon name="check" size={12} /> : i + 1}</span>
+              {t}
+            </li>
+          ))}
+        </ol>
+        <NewExperiment form={form} set={change} robots={robots} units={units} saved={saved} plan={plan} planError={planError} running={live} run={() => void run()} season={info.project.season} step={step} />
+      </Modal>
+      <Modal open={history} close={() => showHistory(false)} title="Saved experiments" icon="history" size="large" testId="history-sheet">
+        <SavedList
+          rows={rows}
+          busy={busy}
+          open={(id) => {
+            showHistory(false);
+            void show(id);
+          }}
+          rename={(id, name) =>
+            void attempt(async () => {
+              const row = (await call("experiment_rename", { id, name })) as Row;
+              setRows((old) => old.map((r) => (r.id === id ? row : r)));
+              if (opened?.id === id) setOpened({ ...opened, name: row.name });
+            })
+          }
+          remove={(id) => {
+            if (!confirm("Delete this saved experiment? This cannot be undone. Export it first to keep a copy.")) return;
+            void attempt(async () => {
+              await call("experiment_delete", { id, confirmed: true });
+              setRows((old) => old.filter((r) => r.id !== id));
+              if (opened?.id === id) setOpened(null);
+            });
+          }}
+          exportOne={(id) => void attempt(async () => setNotice(await exportRecord(call, id, (q) => confirm(q))))}
+          importFile={(comparison) =>
+            void attempt(async () => {
+              try {
+                const { rows: next, notice } = await importInto(call, rows, comparison);
+                setRows(next);
+                setNotice(notice);
+              } catch (e) {
+                // A dismissed file dialog changes nothing.
+                if (!/^(Error: )?Cancelled/i.test(String(e))) throw e;
+              }
+            })
+          }
+        />
+      </Modal>
     </div>
   );
 }

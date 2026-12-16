@@ -199,6 +199,8 @@ button.select[data-state="open"] .select-icon {
 .select-menu {
   z-index: 50;
   min-width: var(--radix-select-trigger-width);
+  /* Long option reasons wrap instead of stretching the menu across the window. */
+  max-width: min(440px, calc(100vw - 32px));
   max-height: min(360px, var(--radix-select-content-available-height));
   display: flex;
   flex-direction: column;
@@ -223,6 +225,7 @@ button.select[data-state="open"] .select-icon {
   position: relative;
   display: flex;
   align-items: center;
+  white-space: normal;
   padding: 7px 28px 7px 10px;
   border-radius: 3px;
   cursor: pointer;
