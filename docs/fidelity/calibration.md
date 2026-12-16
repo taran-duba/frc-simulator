@@ -436,7 +436,8 @@ Sections 1–7 of the spec were not edited.
    lanes), so it can be recomputed without the profile.
 10. Validation datasets, their metric kinds, units and the `WithinTarget/WithinLimit` split of the
     "10–15%" ranges are this stage's design (the spec refers to docs/CALIBRATION_GUIDE.md, which does
-    not exist in the repository).
+    not exist in the repository). **Fixed in stage calibration-guide:** the guide exists and copies
+    the tolerances from `Kind::tolerance`.
 11. `frc-sim calibration fit` takes `--mass` (recorded Estimated) and `--synthetic` (marks the
     sources synthetic); a `# … SYNTHETIC …` comment in a log does the same.
 12. (review) The report has a `validated` field next to `holdout`; the holdout rule also needs

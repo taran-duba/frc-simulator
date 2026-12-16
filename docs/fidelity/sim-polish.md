@@ -336,4 +336,5 @@ tools/bench_fidelity.sh 5                                                       
 
 Left for the lead: `kit/MECHANICS.md` (not owned by this stage) still describes the `bot_avoid`
 behaviour without the profiled-bot free firing pose; README.md has it. `docs/READINESS.md` makes
-no statement about it, so it was not changed.
+no statement about it, so it was not changed. **Fixed in stage docs:** kit/MECHANICS.md now states it,
+checked against `free_stand` in src/sim.rs.

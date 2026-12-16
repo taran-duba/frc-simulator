@@ -267,9 +267,10 @@ enum ExperimentCmd {
         workers: Workers,
     },
     /// List experiment parameters for one robot with availability and current value. By default
-    /// only the original 19 rows (capacity to aim_error); `--all` lists all 35, adding brake,
-    /// yaw response, spin-up, scatter, recovery and the remaining driver parameters, with their
-    /// ranges. `compare`, `sweep` and `run` accept every id `--all` lists.
+    /// only the original 19 rows (capacity to aim_error); `--all` lists all 35, adding brake and
+    /// yaw acceleration, response delay, spin-up, intake retry, shot scatter, recovery time and
+    /// the remaining driver parameters, with their ranges. `compare`, `sweep` and `run` accept
+    /// every id `--all` lists.
     Parameters {
         #[command(flatten)]
         source: Source,
