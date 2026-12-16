@@ -257,6 +257,22 @@ export type Info = {
   installed: string[];
   projects: string[];
 };
+/** What a driver profile is doing (DriverReport in src/sim/driver.rs). Ticks of 0.01 s. */
+export type DriverReport = {
+  /** Tick of the latest decision; the command is held until `next`. */
+  decided: number;
+  next: number;
+  /** Committed objective, such as "Target hub", "Station shelf" or "Piece 3". */
+  objective: string | null;
+  /** Ticks the driver still waits, lined up, before triggering. */
+  dwell_remaining: number;
+  /** Ticks the driver still hesitates after a missed or failed action. */
+  hesitation_remaining: number;
+  /** Objectives currently abandoned, with the tick each may be chosen again. */
+  abandoned: [string, number][];
+  /** Aim offset of the current attempt, rad. */
+  aim_offset: number | null;
+};
 export type Frame = {
   benchmarkView: boolean | null;
   epoch: number;
@@ -306,6 +322,16 @@ export type Frame = {
       waypoint: number;
       controller: string;
       station: string | null;
+      // Optional engine fields, present only for robots that use the opt-in fidelity blocks
+      // (RobotState in src/sim.rs). Ticks of 0.01 s.
+      /** Ticks a fire command would wait to spin up. Only with equipment.spinup_ticks. */
+      spinup_remaining?: number;
+      /** Ticks until a jammed feed may release again. Only with reliability.jam_chance. */
+      jam_remaining?: number;
+      /** Ticks until the arm may start a placement or climb after a failed one. Only with reliability.place_success or climb_success. */
+      recovery_remaining?: number;
+      /** What the driver profile is doing. Only for a robot whose driver sets a behavioural field. */
+      driver?: DriverReport;
     }[];
     pieces: (XYZ | null)[];
     removable?: number[];

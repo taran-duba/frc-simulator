@@ -562,3 +562,66 @@ input[type="range"]:disabled {
 .parts li > button.primary {
   margin-left: 52px;
 }
+/* Calibration panel under the bumper band: collapsed like the reliability groups. */
+.calibration {
+  padding: 10px 0;
+}
+.calibration h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.calib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.calib-block {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.calib-block .tag {
+  margin-left: 8px;
+}
+.calib-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.calib-facts dt {
+  color: var(--muted);
+}
+.calib-facts dd {
+  margin: 0;
+}
+.calib-list {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.results.calib {
+  font-size: 12px;
+}
+.results.calib th small,
+.results.calib td small {
+  color: var(--muted);
+}
+.results.calib .calib-note td {
+  color: var(--muted);
+  font-size: 11px;
+  padding-top: 0;
+}
+/* A metric verdict is stated in words; colour only repeats it. */
+.results.calib .verdict-Outside td:last-child {
+  color: var(--err);
+}
+.results.calib .verdict-NotSimulated td:last-child {
+  color: var(--warn);
+}
+/* Mechanism failures in the match event list: zero points, marked so they read as failures. */
+.events li.failure span:nth-child(3),
+.events li.failure span:last-child {
+  color: var(--err);
+}

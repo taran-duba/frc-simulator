@@ -1,0 +1,191 @@
+{
+ "profile": {
+  "created": "2026-12-16",
+  "drivetrain": {
+   "brake_decel": {
+    "provenance": "Fitted",
+    "source": "log-1",
+    "unit": "m/s^2",
+    "value": 7
+   },
+   "free_speed": {
+    "provenance": "Estimated",
+    "unit": "m/s",
+    "value": 5
+   },
+   "mass": {
+    "provenance": "Measured",
+    "source": "scale-1",
+    "uncertainty": {
+     "Sd": {
+      "sd": 0.5
+     }
+    },
+    "unit": "lb",
+    "value": 121.25
+   },
+   "max_force": {
+    "notes": "SYNTHETIC: motor curve estimate",
+    "provenance": "Estimated",
+    "unit": "N",
+    "value": 330
+   },
+   "max_speed": {
+    "provenance": "Fitted",
+    "samples": 261,
+    "source": "log-1",
+    "unit": "ft/s",
+    "value": 13.12
+   },
+   "max_yaw_rate": {
+    "provenance": "Fitted",
+    "source": "log-1",
+    "unit": "deg/s",
+    "value": 343.8
+   },
+   "response_delay": {
+    "provenance": "Fitted",
+    "source": "log-1",
+    "unit": "ms",
+    "value": 63
+   },
+   "traction": {
+    "provenance": "Default",
+    "unit": "1",
+    "value": 1.1
+   }
+  },
+  "format": "fieldlab-calibration",
+  "id": "example-synthetic",
+  "mechanisms": {
+   "intake": {
+    "acquire_time": {
+     "provenance": "Fitted",
+     "source": "events-1",
+     "unit": "s",
+     "value": 0.25
+    },
+    "success": {
+     "provenance": "Fitted",
+     "source": "events-1",
+     "unit": "%",
+     "value": 85
+    }
+   },
+   "shooter": {
+    "jam_chance": {
+     "provenance": "Fitted",
+     "source": "events-1",
+     "unit": "1",
+     "value": 0.04
+    },
+    "jam_time": {
+     "provenance": "Estimated",
+     "uncertainty": {
+      "Range": {
+       "high": 0.8,
+       "low": 0.3
+      }
+     },
+     "unit": "s",
+     "value": 0.5
+    },
+    "rate": {
+     "provenance": "Fitted",
+     "source": "events-1",
+     "unit": "pieces/s",
+     "value": 5
+    }
+   },
+   "transfer": {
+    "delay": {
+     "provenance": "Estimated",
+     "uncertainty": {
+      "Sd": {
+       "sd": 0.02
+      }
+     },
+     "unit": "s",
+     "value": 0.12
+    }
+   }
+  },
+  "name": "SYNTHETIC example profile",
+  "notes": "SYNTHETIC example for tests and documentation. Every number is invented or generated to exercise the format and its unit conversions; none was measured on a robot.",
+  "robot": "SYNTHETIC example, not a real robot",
+  "sources": [
+   {
+    "description": "SYNTHETIC: an invented scale reading",
+    "id": "scale-1",
+    "kind": "Measurement",
+    "synthetic": true
+   },
+   {
+    "description": "SYNTHETIC: calibration-drive.csv",
+    "file_sha256": "c8ea674f650e5efcbe4ed085b9a252c43799e5d54ea6476c79a7dab538acab41",
+    "id": "log-1",
+    "kind": "Telemetry",
+    "samples": 1025,
+    "synthetic": true
+   },
+   {
+    "description": "SYNTHETIC: calibration-events.csv",
+    "file_sha256": "fe7960629cedebc7eb92d36cb02d6c2d7c9668fa6ac008dff35b419b0e29c19a",
+    "id": "events-1",
+    "kind": "EventLog",
+    "samples": 258,
+    "synthetic": true
+   }
+  ],
+  "version": 1
+ },
+ "report": {
+  "conversions": [
+   {
+    "entered": 121.25,
+    "quantity": "mass",
+    "si": 54.998074862500005,
+    "si_unit": "kg",
+    "unit": "lb"
+   },
+   {
+    "entered": 13.12,
+    "quantity": "max_speed",
+    "si": 3.998976,
+    "si_unit": "m/s",
+    "unit": "ft/s"
+   },
+   {
+    "entered": 343.8,
+    "quantity": "max_yaw_rate",
+    "si": 6.000441968356506,
+    "si_unit": "rad/s",
+    "unit": "deg/s"
+   },
+   {
+    "entered": 63.0,
+    "quantity": "response_delay",
+    "si": 0.063,
+    "si_unit": "s",
+    "unit": "ms"
+   },
+   {
+    "entered": 85.0,
+    "quantity": "intake.success",
+    "si": 0.85,
+    "si_unit": "1",
+    "unit": "%"
+   }
+  ],
+  "defaults": 1,
+  "estimated": 4,
+  "fitted": 8,
+  "hash": "ccb97868624e12541202951da46e271d2b08e9a3219f40cc1f7211513037e18b",
+  "id": "example-synthetic",
+  "measured": 1,
+  "name": "SYNTHETIC example profile",
+  "quantities": 14,
+  "summary": "SYNTHETIC test profile example-synthetic with 14 quantities: 1 measured, 8 fitted, 4 estimated, 1 default. Its data is generated, not measured on a robot.",
+  "synthetic": true
+ }
+}

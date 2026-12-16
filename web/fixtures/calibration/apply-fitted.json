@@ -1,0 +1,550 @@
+{
+ "project": {
+  "sandbox": false,
+  "practice_phase": null,
+  "season": {
+   "version": 1,
+   "id": "range",
+   "revision": "v1",
+   "manual": "Synthetic range exercise 1",
+   "variant": "synthetic",
+   "field": [
+    10.0,
+    5.0
+   ],
+   "cad_offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "cad_rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "driver_station_y": null,
+   "sources": null,
+   "stations": null,
+   "hidden_parts": null,
+   "rules": null,
+   "blocks": [
+    {
+     "side": null,
+     "id": "rail",
+     "center": [
+      5.0,
+      1.0,
+      0.3
+     ],
+     "size": [
+      0.2,
+      2.0,
+      0.6
+     ],
+     "pitch": 0.0
+    }
+   ],
+   "targets": [
+    {
+     "piece_type": null,
+     "sides": null,
+     "outlets": null,
+     "sensor_ticks": null,
+     "grace_ticks": null,
+     "approach": null,
+     "id": "basket",
+     "side": 0,
+     "center": [
+      7.0,
+      2.5,
+      1.0
+     ],
+     "radius": 0.52,
+     "points": 3,
+     "return_to": null,
+     "return_velocity": null,
+     "delay": 0
+    }
+   ],
+   "phases": [
+    {
+     "id": "practice",
+     "ticks": 1000,
+     "control": "Drive",
+     "active": "Both",
+     "count_entries": false
+    }
+   ],
+   "robots": [
+    {
+     "drivetrain": {
+      "max_force": 327.0,
+      "accel_curve": [
+       [
+        0.0,
+        5.9448
+       ],
+       [
+        0.818945,
+        5.04507
+       ],
+       [
+        1.24294,
+        4.40155
+       ],
+       [
+        1.69965,
+        3.94481
+       ],
+       [
+        2.17969,
+        3.42065
+       ],
+       [
+        2.6764,
+        2.79249
+       ],
+       [
+        3.16861,
+        2.21932
+       ],
+       [
+        3.59289,
+        1.64061
+       ]
+      ],
+      "reference_mass": 55.0,
+      "brake_decel": 6.97704,
+      "yaw_accel": 14.9687,
+      "response_ticks": 6,
+      "yaw_response_ticks": 4
+     },
+     "reliability": {
+      "intake_success": 0.916667
+     },
+     "calibration": {
+      "id": "synthetic-fitted",
+      "hash": "218e630264d8fe2287253331ffe55460862dc5f82ef87fa58ccdec2aba0d9f1b",
+      "status": "Partial",
+      "measured": 0,
+      "fitted": 10,
+      "estimated": 1,
+      "defaults": 0,
+      "synthetic": true,
+      "fingerprint": "91904efb50adef08ab3621a098c6d0299610eddda9839ca7b94974be2362dfdb"
+     },
+     "equipment": null,
+     "allowed_pieces": null,
+     "preload_type": null,
+     "bot": null,
+     "auto_aim": null,
+     "arm": null,
+     "id": "B1",
+     "side": 0,
+     "start": [
+      1.0,
+      2.5,
+      0.0
+     ],
+     "profile": {
+      "drive": "Swerve",
+      "size": [
+       0.75,
+       0.72,
+       0.45
+      ],
+      "mass": 55.0,
+      "speed": 4.00108,
+      "accel": 6.0,
+      "yaw_rate": 6.00127,
+      "grip": 1.0,
+      "capacity": 4,
+      "intake": 0.28,
+      "pickup_ticks": 25,
+      "outlet": [
+       0.25,
+       0.0,
+       0.37
+      ],
+      "launch": 6.4,
+      "elevation": 0.85,
+      "fire_ticks": 20,
+      "com": null
+     },
+     "preload": 0,
+     "route": []
+    }
+   ],
+   "piece": {
+    "id": "ball",
+    "radius": 0.09,
+    "mass": 0.25,
+    "friction": 0.6,
+    "bounce": 0.3,
+    "spawns": [
+     [
+      2.6,
+      2.5,
+      0.091
+     ]
+    ]
+   },
+   "extra_pieces": null,
+   "coverage": [
+    {
+     "source": "Exercise 1",
+     "status": "Automatic",
+     "impact": "A descending entry scores three points once.",
+     "required": true
+    }
+   ]
+  },
+  "human": null,
+  "seed": 1,
+  "package": null
+ },
+ "report": {
+  "applied": [
+   {
+    "effective": 55.0,
+    "effective_si": 55.0,
+    "entered": 55.0,
+    "field": "profile.mass",
+    "provenance": "Estimated",
+    "quantity": "mass",
+    "quantized": false,
+    "si": 55.0,
+    "si_unit": "kg",
+    "unit": "kg"
+   },
+   {
+    "effective": 4.00108003616333,
+    "effective_si": 4.00108,
+    "entered": 4.00108,
+    "field": "profile.speed",
+    "provenance": "Fitted",
+    "quantity": "max_speed",
+    "quantized": false,
+    "si": 4.00108,
+    "si_unit": "m/s",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "m/s"
+   },
+   {
+    "effective": 6.001269817352295,
+    "effective_si": 6.00127,
+    "entered": 6.00127,
+    "field": "profile.yaw_rate",
+    "provenance": "Fitted",
+    "quantity": "max_yaw_rate",
+    "quantized": false,
+    "si": 6.00127,
+    "si_unit": "rad/s",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "rad/s"
+   },
+   {
+    "effective": 6.977039813995361,
+    "effective_si": 6.97704,
+    "entered": 6.97704,
+    "field": "drivetrain.brake_decel",
+    "provenance": "Fitted",
+    "quantity": "brake_decel",
+    "quantized": false,
+    "si": 6.97704,
+    "si_unit": "m/s^2",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "m/s^2"
+   },
+   {
+    "effective": 14.968700408935547,
+    "effective_si": 14.9687,
+    "entered": 14.9687,
+    "field": "drivetrain.yaw_accel",
+    "provenance": "Fitted",
+    "quantity": "yaw_accel",
+    "quantized": false,
+    "si": 14.9687,
+    "si_unit": "rad/s^2",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "rad/s^2"
+   },
+   {
+    "effective": 6.0,
+    "effective_si": 0.06,
+    "entered": 0.0584588,
+    "field": "drivetrain.response_ticks",
+    "provenance": "Fitted",
+    "quantity": "response_delay",
+    "quantized": true,
+    "si": 0.0584588,
+    "si_unit": "s",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "s"
+   },
+   {
+    "effective": 4.0,
+    "effective_si": 0.04,
+    "entered": 0.0395593,
+    "field": "drivetrain.yaw_response_ticks",
+    "provenance": "Fitted",
+    "quantity": "yaw_response_delay",
+    "quantized": true,
+    "si": 0.0395593,
+    "si_unit": "s",
+    "source": "drive-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "s"
+   },
+   {
+    "effective": 25.0,
+    "effective_si": 0.25,
+    "entered": 0.252545,
+    "field": "profile.pickup_ticks",
+    "provenance": "Fitted",
+    "quantity": "intake.acquire_time",
+    "quantized": true,
+    "si": 0.252545,
+    "si_unit": "s",
+    "source": "event-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "s"
+   },
+   {
+    "effective": 0.9166669845581055,
+    "effective_si": 0.916667,
+    "entered": 0.916667,
+    "field": "reliability.intake_success",
+    "provenance": "Fitted",
+    "quantity": "intake.success",
+    "quantized": false,
+    "si": 0.916667,
+    "si_unit": "1",
+    "source": "event-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "1"
+   },
+   {
+    "effective": 20,
+    "effective_si": 5.0,
+    "entered": 4.93692,
+    "field": "profile.fire_ticks",
+    "note": "1 lane(s) per volley every 20 ticks (100 \u00d7 lanes \u00f7 rate, rounded)",
+    "provenance": "Fitted",
+    "quantity": "shooter.rate",
+    "quantized": true,
+    "si": 4.93692,
+    "si_unit": "pieces/s",
+    "source": "event-log",
+    "uncertainty": "recorded only: this engine field holds a single value",
+    "unit": "pieces/s"
+   },
+   {
+    "effective": [
+     [
+      0.0,
+      5.944799900054932
+     ],
+     [
+      0.8189449906349182,
+      5.045070171356201
+     ],
+     [
+      1.2429399490356445,
+      4.401549816131592
+     ],
+     [
+      1.6996500492095947,
+      3.944809913635254
+     ],
+     [
+      2.179689884185791,
+      3.420650005340576
+     ],
+     [
+      2.6763999462127686,
+      2.792490005493164
+     ],
+     [
+      3.168610095977783,
+      2.219320058822632
+     ],
+     [
+      3.5928900241851807,
+      1.6406099796295166
+     ]
+    ],
+    "effective_si": [
+     [
+      0.0,
+      5.944799900054932
+     ],
+     [
+      0.8189449906349182,
+      5.045070171356201
+     ],
+     [
+      1.2429399490356445,
+      4.401549816131592
+     ],
+     [
+      1.6996500492095947,
+      3.944809913635254
+     ],
+     [
+      2.179689884185791,
+      3.420650005340576
+     ],
+     [
+      2.6763999462127686,
+      2.792490005493164
+     ],
+     [
+      3.168610095977783,
+      2.219320058822632
+     ],
+     [
+      3.5928900241851807,
+      1.6406099796295166
+     ]
+    ],
+    "entered": [
+     [
+      0.0,
+      5.9448
+     ],
+     [
+      0.818945,
+      5.04507
+     ],
+     [
+      1.24294,
+      4.40155
+     ],
+     [
+      1.69965,
+      3.94481
+     ],
+     [
+      2.17969,
+      3.42065
+     ],
+     [
+      2.6764,
+      2.79249
+     ],
+     [
+      3.16861,
+      2.21932
+     ],
+     [
+      3.59289,
+      1.64061
+     ]
+    ],
+    "field": "drivetrain.accel_curve",
+    "note": "replaces the force line; max_force and free_speed are not read while it is present",
+    "provenance": "Fitted",
+    "quantity": "accel_curve",
+    "quantized": false,
+    "si": [
+     [
+      0.0,
+      5.9448
+     ],
+     [
+      0.818945,
+      5.04507
+     ],
+     [
+      1.24294,
+      4.40155
+     ],
+     [
+      1.69965,
+      3.94481
+     ],
+     [
+      2.17969,
+      3.42065
+     ],
+     [
+      2.6764,
+      2.79249
+     ],
+     [
+      3.16861,
+      2.21932
+     ],
+     [
+      3.59289,
+      1.64061
+     ]
+    ],
+    "si_unit": "m/s, m/s^2",
+    "source": "drive-log",
+    "unit": "m/s, m/s^2"
+   }
+  ],
+  "calibration": {
+   "defaults": 0,
+   "estimated": 1,
+   "fingerprint": "91904efb50adef08ab3621a098c6d0299610eddda9839ca7b94974be2362dfdb",
+   "fitted": 10,
+   "hash": "218e630264d8fe2287253331ffe55460862dc5f82ef87fa58ccdec2aba0d9f1b",
+   "id": "synthetic-fitted",
+   "measured": 0,
+   "status": "Partial",
+   "synthetic": true
+  },
+  "derived": [
+   {
+    "field": "drivetrain.max_force",
+    "reason": "required by the force-limited model; not read while accel_curve is present. Standstill acceleration times the robot's mass",
+    "value": 327.0
+   },
+   {
+    "field": "drivetrain.reference_mass",
+    "reason": "the profile's mass: the curve is taken as measured at that mass",
+    "value": 55.0
+   }
+  ],
+  "hash": "218e630264d8fe2287253331ffe55460862dc5f82ef87fa58ccdec2aba0d9f1b",
+  "notes": [
+   "B1 now uses the force-limited drivetrain (FIDELITY_SPEC 2.1): profile.accel (6 m/s^2) is no longer read, and unmentioned drivetrain fields keep the model's defaults (constant force, brake at the standstill acceleration, yaw acceleration 12 rad/s^2, no delay)."
+  ],
+  "profile": "synthetic-fitted",
+  "robot": "B1",
+  "skipped": [
+   {
+    "quantity": "shooter.jam_chance",
+    "reason": "a jam chance above 0 needs a jam time: add shooter.jam_time to the profile"
+   },
+   {
+    "quantity": "placement.time",
+    "reason": "B1 has no placement arm (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "placement.success",
+    "reason": "B1 has no placement arm (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "climb.time",
+    "reason": "B1 has no climber (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "climb.success",
+    "reason": "B1 has no climber (equipment switched off or no arm), so the engine would never use this value"
+   }
+  ],
+  "summary": "11 of 16 quantities applied to B1 (Partial: 0 measured, 10 fitted, 1 estimated, 0 default); SYNTHETIC test data, not a real robot. A calibration status describes where the numbers came from, not how accurate the simulation is.",
+  "synthetic": true
+ },
+ "label": "Partial \u00b7 profile synthetic-fitted \u00b7 synthetic data",
+ "saved": false
+}

@@ -5,11 +5,13 @@ import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fidelity";
+import { CalibrationPanel, type Command } from "./CalibrationPanel";
+import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
 import { aimOff, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
-import type { Robot, Season } from "./types";
+import type { Project, Robot, Season } from "./types";
 import "./builder.css";
 
 const alliance = (r: Robot) => (r.side ? "red" : "blue");
@@ -36,6 +38,8 @@ export function Builder({
   setUnits,
   apply,
   dirty,
+  command,
+  load,
 }: {
   season: Season;
   slot: number;
@@ -45,6 +49,10 @@ export function Builder({
   setUnits: (u: UnitSystem) => void;
   apply: (patch: Partial<Robot>) => void;
   dirty: (d: boolean) => void;
+  /** The desktop command channel. Without it (tests, a browser) the calibration panel is not shown. */
+  command?: Command;
+  /** Loads a whole project through the existing `apply` op; used to accept a calibration preview. */
+  load?: (project: Project) => void;
 }) {
   const r = season.robots[slot];
   const stored = useMemo(() => fitting(season.id, r.id), [season.id, r.id]);
@@ -64,6 +72,20 @@ export function Builder({
   const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "");
   const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length;
   useEffect(() => dirty(changed), [changed]);
+  // The engine's calibration label for the applied robot: it alone can tell, from the stored
+  // fingerprint, whether the robot was edited after its profile was applied.
+  const [engineLabel, setEngineLabel] = useState<string | null>(null);
+  useEffect(() => {
+    setEngineLabel(null);
+    if (!command || !r.calibration) return;
+    let live = true;
+    command<{ label: string }>("calibration_export", { slot })
+      .then((x) => live && setEngineLabel(x.label))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [command, r, slot]);
   const target = season.targets.find((t) => t.side === r.side) ?? season.targets[0];
   const ctx: Context = {
     units,
@@ -140,7 +162,7 @@ export function Builder({
             {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · {show(spec.mass, "mass", units).toUpperCase()} ·{" "}
             {Math.round(size[0] * unit("length", units).k)}×{Math.round(size[1] * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
           </small>
-          <Provenance robot={draft} calibration={r.calibration} />
+          <Provenance robot={draft} calibration={r.calibration} modified={modifiedSince(engineLabel)} />
         </div>
         {changed && <span className="tag m">{count || 1} {count === 1 ? "CHANGE" : "CHANGES"}</span>}
       </div>
@@ -173,6 +195,9 @@ export function Builder({
         <PartPicker system={browsing} current={fitted[browsing]} units={units} close={() => browse(null)} pick={(p) => setPart(p.system, p.id)} />
       ) : (
         <>
+          {command && load && (
+            <CalibrationPanel season={season.id} robot={r} slot={slot} label={engineLabel} pending={changed} locked={locked} command={command} load={load} />
+          )}
           <div
             className={"steps" + (columns === 4 ? " four" : "")}
             role="tablist"

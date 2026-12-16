@@ -9,7 +9,7 @@
 //   - preset numbers are read from data/driver-presets.json at run time, never copied here
 import presetFile from "../data/driver-presets.json";
 import { DEFAULT_JAM_TICKS, FIDELITY_RANGE, FIDELITY_TICKS, G, LEGACY_YAW_ACCEL, TICK, num, show, standstillAccel, unit, type Kind, type UnitSystem } from "./parameters";
-import type { Bot, CalibrationRef, Drivetrain, DriverProfile, Reliability, Robot, Variation } from "./types";
+import type { Bot, CalibrationRef, DriverReport, Drivetrain, DriverProfile, Frame, Reliability, Robot, Variation } from "./types";
 
 // --- Variation ---------------------------------------------------------------------------
 
@@ -105,23 +105,23 @@ export const fields: FieldDef[] = [
   field("drivetrain", "yaw_response_ticks", "drive", "Turn response delay", "turn command to acting", "time", 0.01, "No delay", 0, (v) =>
     `turn commands act ${secs(v)} late (${v} ${v === 1 ? "tick" : "ticks"})`),
   field("reliability", "intake_success", "intake", "Pickup success", "chance per attempt", "percent", 0.1, "Every attempt succeeds", 1, (v) =>
-    `${pct(v)} of pickup attempts take a piece that is inside the intake; a miss leaves the piece on the floor`),
+    `${pct(v)} of pickup attempts take a piece that is inside the intake; a miss leaves the piece loose with a small push away from the intake and logs "Intake miss"`),
   field("reliability", "intake_retry_ticks", "intake", "Retry delay", "extra wait after a miss", "time", 0.01, "No extra wait", 0, (v) =>
     `waits ${secs(v)} after a miss before trying again`),
   field("reliability", "recovery_ticks", "storage", "Recovery time", "after any failed attempt, any mechanism", "time", 0.01, "No recovery time", 0, (v) =>
-    `the mechanism that failed (intake, shooter, arm or climber) is unavailable for ${secs(v)}`),
+    `the mechanism that failed (intake, shooter feed, or the arm for placing and climbing) is unavailable for ${secs(v)} more`),
   field("equipment", "spinup_ticks", "shooter", "Spin-up time", "idle to first shot", "time", 0.01, "Shoots at once", 0, (v) =>
     `the first shot waits ${secs(v)} after fire is commanded from idle · the same every time`),
   field("reliability", "jam_chance", "shooter", "Jam chance", "per shot attempt", "percent", 0.1, "Never jams", 0, (v) =>
-    `${pct(v)} of shot attempts jam the feed: nothing is released and the shooter is blocked for the jam duration`),
+    `${pct(v)} of shot attempts jam the feed: nothing is released, the piece stays on board, every lane is blocked for the jam duration and "Feed jam" is logged`),
   field("reliability", "shot_speed_sd", "shooter", "Exit speed scatter", "shot to shot, standard deviation", "percent", 0.1, "No scatter", 0, (v) =>
     `exit speed varies by about ±${pct(v)} of the commanded speed from shot to shot`),
   field("reliability", "shot_yaw_sd", "shooter", "Direction scatter", "side to side, standard deviation", "angle", 0.01, "No scatter", 0, (v, u) =>
     `about ±${show(4.57 * Math.tan(v), "length", u)} side to side at ${show(4.57, "distance", u)}`),
   field("reliability", "place_success", "arm", "Placement success", "chance per placement", "percent", 0.1, "Every placement seats", 1, (v) =>
-    `${pct(v)} of placements that reach the seat stay there; a failed one drops the piece at the seat`),
+    `${pct(v)} of placements that reach the seat stay there; a failed one drops the piece loose at the seat, earns nothing and logs "Placement failed"`),
   field("reliability", "climb_success", "endgame", "Climb success", "chance per attempt", "percent", 0.1, "Every attempt latches", 1, (v) =>
-    `${pct(v)} of climb attempts latch; after a slip the robot stays on the floor and may try again`),
+    `${pct(v)} of climb attempts latch; after a slip the robot comes back down, earns nothing, logs "Climb slip" and may try again`),
   field("driver", "reaction_jitter", "driver", "Reaction jitter", "extra reaction time, per decision", "time", 0.01, "Not set", 0, (v) =>
     `each decision waits up to ${secs(v)} longer than the reaction time`),
   field("driver", "throttle_variation", "driver", "Throttle variation", "per decision", "percent", 0.1, "Not set", 0, (v) =>
@@ -496,4 +496,37 @@ export function calibrationText(c: CalibrationRef | null | undefined): string {
   if (!c) return "Uncalibrated · builder values";
   const status = statuses.includes(c.status) ? c.status : "Uncalibrated";
   return `${status} · ${c.measured} measured, ${c.fitted} fitted, ${c.estimated} estimated, ${c.defaults} default${c.synthetic ? " · synthetic" : ""}`;
+}
+
+// --- Match view --------------------------------------------------------------------------
+
+type RobotState = Frame["snap"]["robots"][number];
+const s1 = (ticks: number) => `${(ticks * TICK).toFixed(1)} s`;
+/**
+ * The optional mechanism timers of a snapshot robot, each only when the engine sent it
+ * (src/sim.rs RobotState). With `all` a field at zero is listed too; otherwise only what is
+ * holding the robot back right now.
+ */
+export function mechanismState(r: Pick<RobotState, "jam_remaining" | "recovery_remaining" | "spinup_remaining">, all = false): string[] {
+  const out: string[] = [];
+  const add = (v: number | undefined, busy: string, idle: string) => {
+    if (v === undefined || v === null) return;
+    if (v > 0) out.push(`${busy} ${s1(v)}`);
+    else if (all) out.push(idle);
+  };
+  add(r.jam_remaining, "Jammed", "feed clear");
+  add(r.recovery_remaining, "Arm recovering", "arm ready");
+  add(r.spinup_remaining, "Spinning up", "spun up");
+  return out;
+}
+/** What the driver profile is doing, from the snapshot's DriverReport. */
+export function driverState(d: DriverReport | undefined, tick: number): string | null {
+  if (!d) return null;
+  const parts = [d.objective ? `after ${d.objective}` : "no objective"];
+  if (d.dwell_remaining > 0) parts.push(`lining up ${s1(d.dwell_remaining)}`);
+  if (d.hesitation_remaining > 0) parts.push(`hesitating ${s1(d.hesitation_remaining)}`);
+  if (d.aim_offset !== null && d.aim_offset !== undefined) parts.push(`aim off by ${((d.aim_offset * 180) / Math.PI).toFixed(1)}°`);
+  const out = d.abandoned.filter(([, until]) => until > tick).map(([what]) => what);
+  if (out.length) parts.push(`gave up on ${out.join(", ")}`);
+  return "Driver " + parts.join(" · ");
 }

@@ -201,6 +201,7 @@ export function ReliabilityGroup({ area, placing, draft, base, units, locked, se
       <fieldset disabled={locked}>
         <p className="note">
           Optional. An unset row never fails and never varies. A failure leaves the piece and the mechanism where they really are and is logged; it never edits the score.
+          The engine applies these whoever drives the robot, drawing each attempt from this robot's own seeded stream, so the same seed repeats the same failures. A value set here is an assumption unless it came from a calibration profile with measured data.
         </p>
         {rows.map((row) =>
           "kind" in row ? (
@@ -450,6 +451,11 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
       <p className="note">
         Presets are {presetProvenance.toLowerCase()}. {presetNote}
       </p>
+      {bot && draft.driver && (
+        <p className="note">
+          The engine uses this profile only while the bot drives {id}: never while a person drives it, and in auto only when {id} has no route. A profile with only a label changes nothing. Its random draws are seeded per robot, so the same seed repeats the same match.
+        </p>
+      )}
       {bot &&
         fields
           .filter((f) => f.block === "driver")
@@ -468,8 +474,12 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
   );
 }
 
-/** Two status lines for the bumper band: nominal or uncertain, and where the numbers came from. */
-export function Provenance({ robot, calibration }: { robot: Pick<Robot, "reliability" | "driver">; calibration: CalibrationRef | null | undefined }) {
+/**
+ * Two status lines for the bumper band: nominal or uncertain, and where the numbers came from.
+ * `modified` is the engine's own finding (its calibration label) that the robot was edited
+ * after the profile was applied; the stored status is shown as stored, never upgraded.
+ */
+export function Provenance({ robot, calibration, modified }: { robot: Pick<Robot, "reliability" | "driver">; calibration: CalibrationRef | null | undefined; modified?: boolean }) {
   return (
     <>
       <small className="m" data-testid="certainty">
@@ -477,6 +487,7 @@ export function Provenance({ robot, calibration }: { robot: Pick<Robot, "reliabi
       </small>
       <small className="m" data-testid="calibration">
         {calibrationText(calibration).toUpperCase()}
+        {calibration && modified ? " · MODIFIED SINCE CALIBRATION" : ""}
       </small>
     </>
   );
