@@ -60,3 +60,36 @@ Commands (real results, this worktree, 4-core machine shared, `-j 3`):
   between the releases left out", validated. `transfer.delay` 0.1 s sd 0.1 s → effective_si
   0.10763 s with the clamp note; 145 ms → 15 ticks; jam 0.5 s + recovery 0.5 s → "about 1 s in
   all" on both entries.
+
+### fix-calibration: adversarial review of the fixes above
+
+An independent reviewer re-read the commit, re-ran the checks and the reviewer scenarios, and
+found one gap and two misleading messages, all fixed in a follow-up commit:
+
+- **calibration-1 hole through the calibration-5 fix (fixed).** Export a robot fitted on the
+  holdout files without `--origin`, apply the export to a robot with builder values, then validate
+  with the export as `--profile`: the export's only trace of the fit is its `robot-calibration`
+  source (kind Other, no file hash), which no independence rule looked at, so the comparison was
+  "Validated against holdout" (the same path existed before the stage, with no source at all).
+  `check::independence` now refuses a profile with that source
+  (`apply::stands_for_calibration`, `apply::ROBOT_CALIBRATION`). This is conservative: an export
+  that gets the source only because its origin's synthetic sources were dropped is also refused.
+  Test `an_export_of_a_robot_fitted_on_the_holdout_is_not_a_holdout_profile` (failed before:
+  independence true).
+- **Spinup and ShotInterval errors (fixed).** When every run jammed before its first release, or
+  every spacing spanned a jam, the metric reported "the robot released fewer pieces than needed",
+  which is false; each now says why. The "left out" count of `Spinup` counted runs with no release
+  as jammed; it now counts only jam-first runs.
+- **Coverage added:** `spinup_leaves_out_runs_that_jam_before_the_first_release` (with jam chance
+  0.5 the simulated spin-up equals the jam-free robot's exactly, and the detail reports the runs
+  left out), `merged_counts_are_capped_and_stay_valid` (ten different profiles in turn: every
+  reference valid, fitted capped at 64, the last profile re-applied changes nothing), and
+  `the_bounded_split_keeps_the_exact_column_and_row_limits` in tests/telemetry.rs (exactly 1024
+  columns read, 1025 refused; a row one cell wide or short reports its line; quoted commas do not
+  count; quote errors; a 400 × "é" comment is cut to 255 or 256 bytes at a character boundary).
+
+Reviewed and kept: the merge rule (conservative: a robot once calibrated from a synthetic profile
+stays marked synthetic until a profile is applied to a robot with builder values, which the guide
+says), `engine_mean` (checked by the test against 200,000 engine draws), the half-tick rounding,
+the jam and recovery notes, the bounded comment list. Results of the re-run are in the stage
+result.

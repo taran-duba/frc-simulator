@@ -830,7 +830,9 @@ The independence rule. `holdout` is true only when all of these hold:
 2. a profile was given (`--profile`);
 3. the dataset lists at least one source, and every dataset source has a `file_sha256`;
 4. every `Telemetry`, `EventLog` and `Video` source of the profile has a `file_sha256`;
-5. no dataset hash is a hash of a profile source;
+5. no dataset hash is a hash of a profile source, and the profile has no `robot-calibration`
+   source (the source `calibration export` adds for a robot's earlier calibration, whose files
+   are not known);
 6. the profile applied at least one quantity to the robot;
 7. the robot carries no calibration from another profile (and its reference to this profile does
    not also count an earlier one). The rule can check only the given profile's sources: values a

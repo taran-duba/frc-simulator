@@ -1697,3 +1697,96 @@ fn intake_success_reports_attempts_and_standard_error() {
         m.detail
     );
 }
+
+// Adversarial review of the fix-calibration stage: further edge cases. All data SYNTHETIC.
+
+/// calibration-1 through calibration-5: an export of a robot fitted on the holdout files,
+/// re-applied to a robot with builder values, carries those fitted values under a new profile
+/// whose only trace of them is the `robot-calibration` source. That profile cannot be shown to
+/// be independent of the holdout, so the comparison is not a holdout validation.
+#[test]
+fn an_export_of_a_robot_fitted_on_the_holdout_is_not_a_holdout_profile() {
+    let d = dataset("validation-holdout.json");
+    let (on_holdout, _) = apply::apply(&fitted_on_holdout(), &range().robots[0]).unwrap();
+    let e = apply::export(&on_holdout, None).unwrap();
+    assert!(e.sources.iter().any(|s| s.id == "robot-calibration"));
+    let (independent, why) = check::independence(&d, Some(&e));
+    assert!(!independent, "{why}");
+    assert!(why.contains("robot-calibration"), "{why}");
+    let (laundered, _) = apply::apply(&e, &range().robots[0]).unwrap();
+    let r = check::validate(&with_robot(laundered), 0, Some(&e), &d).unwrap();
+    assert!(!r.holdout && !r.validated, "{}", r.conclusion);
+    assert!(
+        !r.conclusion.contains("Validated against"),
+        "{}",
+        r.conclusion
+    );
+    // An export of a robot with builder values has no such source and is not affected.
+    let plain = apply::export(&range().robots[0], None).unwrap();
+    assert!(plain.sources.is_empty());
+    assert!(
+        check::independence(&d, Some(&plain))
+            .1
+            .contains("none of its"),
+        "{}",
+        check::independence(&d, Some(&plain)).1
+    );
+}
+
+/// calibration-2: runs whose first shot attempt jams are left out of `Spinup`, so with jams the
+/// simulated spin-up equals the spin-up of the same robot without jams.
+#[test]
+fn spinup_leaves_out_runs_that_jam_before_the_first_release() {
+    let mut s = equipped();
+    s.robots[0].equipment.as_mut().unwrap().spinup_ticks = Some(30);
+    s.validate().unwrap();
+    let d: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"calibration","synthetic":true,
+        "sources":[],"metrics":[{"id":"spin","kind":"Spinup","measured":0.3,"unit":"s"}]}))
+    .unwrap();
+    let clean = check::validate(&s, 0, None, &d).unwrap().metrics[0].clone();
+    let expected = clean.simulated.unwrap();
+    assert!((expected - 0.3).abs() <= 0.011, "{clean:?}");
+    s.robots[0].reliability = Some(
+        serde_json::from_value(json!({"jam_chance":0.5,"jam_ticks":{"Fixed":{"value":40.0}}}))
+            .unwrap(),
+    );
+    s.validate().unwrap();
+    let m = check::validate(&s, 0, None, &d).unwrap().metrics[0].clone();
+    // These seeds jam on the first attempt in at least one run (checked by the detail), and the
+    // remaining runs give exactly the jam-free spin-up.
+    assert!(
+        m.detail
+            .contains("feed jam before the first release left out"),
+        "{}",
+        m.detail
+    );
+    assert_eq!(m.simulated, Some(expected), "{m:?}");
+}
+
+/// calibration-4: merged counts stay within `CalibrationRef::valid` however many different
+/// profiles are applied in turn, and applying the same chain again is stable at the cap.
+#[test]
+fn merged_counts_are_capped_and_stay_valid() {
+    let mut r = range().robots[0].clone();
+    for k in 0..10 {
+        let mut p = fitted();
+        p.id = format!("fit-{k}");
+        let (next, report) = apply::apply(&p, &r).unwrap();
+        let c = next.calibration.clone().unwrap();
+        assert!(c.valid(), "{c:?}");
+        assert!(c.synthetic && c.status == CalibrationStatus::Partial);
+        assert!([c.measured, c.fitted, c.estimated, c.defaults]
+            .iter()
+            .all(|n| *n <= 64));
+        assert_eq!(report.earlier.is_some(), k > 0);
+        r = next;
+    }
+    let c = r.calibration.clone().unwrap();
+    assert_eq!(c.fitted, 64, "{c:?}");
+    // The same last profile again changes nothing.
+    let mut p = fitted();
+    p.id = "fit-9".into();
+    let (again, _) = apply::apply(&p, &r).unwrap();
+    assert_eq!(json!(again), json!(r));
+}

@@ -1285,6 +1285,18 @@ fn spread_of(v: &Variation, base: f64) -> Option<Uncertainty> {
     }
 }
 
+/// Id of the source [`export`] adds for a calibration reference the origin does not account
+/// for (with `_` appended while the id is taken).
+pub const ROBOT_CALIBRATION: &str = "robot-calibration";
+/// True for the source [`export`] adds for an unaccounted calibration reference: kind Other, no
+/// file hash, id [`ROBOT_CALIBRATION`]. Its values may have been fitted on any file, so
+/// `check::independence` cannot show a profile with it independent of a holdout dataset.
+pub fn stands_for_calibration(s: &Source) -> bool {
+    matches!(s.kind, SourceKind::Other)
+        && s.file_sha256.is_none()
+        && s.id.trim_end_matches('_') == ROBOT_CALIBRATION
+}
+
 /// The robot's current engine values as a profile. Every value is labeled Default unless
 /// `origin` is the profile the robot was calibrated with and the robot has not been edited
 /// since: then each quantity that profile wrote keeps its provenance, source, samples and
@@ -1563,7 +1575,7 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
         .as_ref()
         .filter(|c| c.synthetic && !p.synthetic());
     if let Some(c) = unexplained.or(lost) {
-        let mut id = "robot-calibration".to_string();
+        let mut id = ROBOT_CALIBRATION.to_string();
         while p.sources.iter().any(|s| s.id == id) {
             id.push('_');
         }

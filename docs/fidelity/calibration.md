@@ -80,6 +80,7 @@ pub fn apply(&Profile, &Robot) -> Result<(Robot, ApplyReport)>
 pub fn export(&Robot, origin: Option<&Profile>) -> Result<Profile>
 pub fn fingerprint(&Robot) -> String;  pub fn modified(&Robot) -> Option<bool>;  pub fn label(&Robot) -> String
 pub fn engine_mean(&Variation) -> f64   // mean engine draw in ticks (clamped normal), final review
+pub const ROBOT_CALIBRATION: &str = "robot-calibration"; pub fn stands_for_calibration(&Source) -> bool   // final review
 pub struct ApplyReport { profile, hash, robot, synthetic, applied: Vec<Applied>, skipped: Vec<Skipped>,
                          derived: Vec<Derived>, notes, calibration: Option<CalibrationRef>,
                          earlier?: Option<CalibrationRef> /* final review */, summary }
@@ -305,9 +306,10 @@ needs 36 m; before the review it was reported as 20.4 m). Times use exactly 0.01
 **Holdout rule.** `holdout` is true only when the dataset role is `holdout`, a profile was given,
 every dataset source has a `file_sha256`, every file-based source of the profile (kind
 `Telemetry`, `EventLog` or `Video`) has one too, none of the dataset hashes is a `file_sha256`
-of the profile's sources, the profile applied at least one quantity, and the apply report lists
-no `earlier` reference (the robot carried no calibration but this profile's own; final review,
-calibration-1). Otherwise the conclusion reads "Calibration-fit check against dataset …,
+of the profile's sources, the profile has no `robot-calibration` source (added by `export` for
+an unaccounted calibration reference, `apply::stands_for_calibration`), the profile applied at
+least one quantity, and the apply report lists no `earlier` reference (the robot carried no
+calibration but this profile's own; final review, calibration-1 and its adversarial review). Otherwise the conclusion reads "Calibration-fit check against dataset …,
 not a holdout validation" with the reason in `independence`. `holdout` says only that the data is
 independent. `validated` is `holdout` and at least one simulated metric and no metric `Outside`;
 only then does the conclusion say "Validated against holdout dataset … on the simulated metrics".

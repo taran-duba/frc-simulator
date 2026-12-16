@@ -387,6 +387,17 @@ pub fn independence(dataset: &Dataset, profile: Option<&Profile>) -> (bool, Stri
             ),
         );
     }
+    // An export of a calibrated robot names that robot's calibration as a source with no files:
+    // its values may have been fitted on this very dataset.
+    if let Some(s) = p.sources.iter().find(|s| apply::stands_for_calibration(s)) {
+        return (
+            false,
+            format!(
+                "profile source {} stands for an earlier calibration of the exported robot whose source files are not known, so independence from the dataset cannot be checked",
+                s.id
+            ),
+        );
+    }
     let fitted: HashSet<&str> = p
         .sources
         .iter()
@@ -806,6 +817,8 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
     let mut gaps = vec![];
     let mut firsts = vec![];
     let mut spanned = 0usize;
+    // Runs whose first release came after a feed jam (left out of `Spinup`).
+    let mut jam_first = 0usize;
     for seed in SEEDS {
         let mut s = arena(season, robot, 3000 + SETTLE, vec![]).map_err(|e| format!("{e:#}"))?;
         s.robots[0].start = [3., 10., 0.];
@@ -836,7 +849,9 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
         let (releases, jams) = (mine("Release"), mine("Feed jam"));
         if let Some(first) = releases.first() {
             // A jam before the first release is a jam, not spin-up.
-            if !jams.iter().any(|j| j < first) {
+            if jams.iter().any(|j| j < first) {
+                jam_first += 1;
+            } else {
                 firsts.push(f64::from(first - from) * TICK);
             }
         }
@@ -863,11 +878,8 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
             format!(
                 "time from the first fire command to the first release, averaged over {} seed(s){}",
                 firsts.len(),
-                if firsts.len() < SEEDS.len() {
-                    format!(
-                        "; {} run(s) with a feed jam before the first release left out",
-                        SEEDS.len() - firsts.len()
-                    )
+                if jam_first > 0 {
+                    format!("; {jam_first} run(s) with a feed jam before the first release left out")
                 } else {
                     String::new()
                 }
@@ -885,6 +897,14 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
                     String::new()
                 }
             ),
+        )),
+        Kind::Spinup if jam_first > 0 => Err(format!(
+            "every run that released had a feed jam before its first release ({jam_first} run(s)), \
+             so no spin-up could be timed"
+        )),
+        Kind::ShotInterval if spanned > 0 => Err(format!(
+            "every release spacing of at most {BURST_GAP} s had a feed jam between its releases \
+             ({spanned} spacing(s)), so no shot spacing could be timed"
         )),
         _ => Err("the robot released fewer pieces than needed within 30 s".into()),
     }
