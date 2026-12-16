@@ -146,11 +146,30 @@ fn releases(g: &Game) -> Vec<(usize, u32)> {
 /// burst must also be past its own handoff (the opt-in rule); without it only the first is
 /// checked (the legacy rule). `ready` is in inventory order. No jams.
 fn feed_model(ready: &[u32], lanes: u32, fire_ticks: u32, start: u32, each: bool) -> Vec<u32> {
+    feed_model_jams(ready, lanes, fire_ticks, start, each, |_| None).0
+}
+/// `feed_model` with jams: `jam(n)` is the block (ticks) of the n-th shot attempt (a tick on
+/// which the feed would release), or None when that attempt does not jam. Returns the release
+/// ticks and the number of attempts.
+fn feed_model_jams(
+    ready: &[u32],
+    lanes: u32,
+    fire_ticks: u32,
+    start: u32,
+    each: bool,
+    jam: impl Fn(u32) -> Option<u32>,
+) -> (Vec<u32>, u32) {
     let mut out = Vec::new();
-    let (mut next, mut shot, mut k) = (0, 0, 0);
+    let (mut next, mut shot, mut k, mut attempts) = (0, 0, 0, 0);
     let mut tick = start;
     while k < ready.len() {
         if ready[k] <= tick && tick >= next {
+            attempts += 1;
+            if let Some(block) = jam(attempts - 1) {
+                next = tick + block;
+                tick += 1;
+                continue;
+            }
             let first = k;
             while k < ready.len() {
                 if each && k > first && ready[k] > tick {
@@ -169,7 +188,7 @@ fn feed_model(ready: &[u32], lanes: u32, fire_ticks: u32, start: u32, each: bool
         }
         tick += 1;
     }
-    out
+    (out, attempts)
 }
 
 // A legacy wide shooter (no transfer_delay) keeps the legacy burst: when its first piece is
@@ -269,6 +288,71 @@ fn an_opt_in_multi_lane_burst_honours_every_pieces_handoff() {
         exercised >= 2,
         "the fixture must exercise the multi-lane gap"
     );
+}
+
+// A burst split by a later piece's handoff makes that later release a new shot attempt, so with
+// `jam_chance` it takes the next JAM draw. The release ticks, the jam count and the number of
+// attempts equal the feed model driven by the documented draws `random::chance(p, seed, JAM, 0,
+// n)` (jam_ticks Fixed 15, so the block is exactly 15 ticks), and the model has more attempts
+// than bursts would give without the split.
+#[test]
+fn a_split_burst_takes_one_jam_draw_per_attempt() {
+    let spread = Variation::Uniform { min: 0., max: 30. };
+    let (p, block) = (0.3, 15);
+    let (mut split, mut jammed) = (0, 0);
+    for seed in [42, 7, 2026] {
+        let s = burst_floor(|r| {
+            r.equipment = None;
+            r.reliability = rel(json!({
+                "transfer_delay": {"Uniform": {"min": 0.0, "max": 30.0}},
+                "jam_chance": p, "jam_ticks": {"Fixed": {"value": block as f32}}
+            }));
+        });
+        let (g, pickups) = burst(seed, 9, 600, s);
+        let fire_from = g.tick - 600;
+        let ready: Vec<u32> = pickups
+            .iter()
+            .enumerate()
+            .map(|(k, (_, t))| t + random::ticks(&spread, seed, random::TRANSFER, 0, k as u32))
+            .collect();
+        let jam = |n: u32| random::chance(p, seed, random::JAM, 0, n).then_some(block);
+        let (model, attempts) = feed_model_jams(&ready, 3, 1, fire_from, true, jam);
+        let ticks: Vec<u32> = releases(&g).iter().map(|(_, t)| *t).collect();
+        assert_eq!(ticks, model, "seed {seed}");
+        let jams = (0..attempts).filter(|&n| jam(n).is_some()).count();
+        assert_eq!(count(&g, "Feed jam"), jams, "seed {seed}");
+        jammed += jams;
+        // Without the split the same releases would need fewer attempts.
+        let (_, legacy_attempts) = feed_model_jams(&ready, 3, 1, fire_from, false, |_| None);
+        if attempts - jams as u32 > legacy_attempts {
+            split += 1;
+        }
+    }
+    assert!(split >= 2, "the fixture must split bursts");
+    assert!(jammed > 0, "the fixture must jam");
+}
+
+// The per-piece check is keyed on the presence of `transfer_delay`, not on a nonzero draw:
+// with `transfer_delay` Fixed 0 the burst honours every piece's `equipment.transfer_ticks`
+// (pickup + 40, no draw), which the legacy rule of the identical robot without the field does
+// not. Documented in docs/fidelity/sim-polish.md section 1.
+#[test]
+fn a_zero_transfer_delay_still_opts_into_the_per_piece_handoff() {
+    let (g, pickups) = burst(
+        42,
+        9,
+        200,
+        burst_floor(|r| {
+            r.equipment = Some(equipment(40));
+            r.reliability = rel(json!({"transfer_delay": {"Fixed": {"value": 0.0}}}));
+        }),
+    );
+    let fire_from = g.tick - 200;
+    let ready: Vec<u32> = pickups.iter().map(|(_, t)| t + 40).collect();
+    let ticks: Vec<u32> = releases(&g).iter().map(|(_, t)| *t).collect();
+    assert_eq!(ticks, feed_model(&ready, 3, 1, fire_from, true));
+    assert!(ticks.iter().zip(&ready).all(|(t, r)| t >= r));
+    assert_ne!(ticks, feed_model(&ready, 3, 1, fire_from, false));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -544,6 +628,80 @@ fn a_profiled_bot_shoots_from_a_free_pose_when_its_stand_off_is_in_a_zone() {
     assert!(count(&undeclared, "Rule foul") > 0);
 }
 
+/// Synthetic 10 m × 10 m floor with two goals and a declared penalty box over everything from
+/// x = 2.5 m: `basket` (5, 4) is 4 m from the robot's start (1, 4) and every firing pose at its
+/// 2.85 m stand-off lies in the closed band (the box grows by about 0.64 m, to x ≈ 1.86, and
+/// the stand-off ring reaches only x = 2.15); `hoop` (1, 9.2) is 5.2 m away and its bearing
+/// stand-off (1, 6.35) is free. With `hoop_open` false `hoop` is moved into the box as well.
+fn no_free_pose(driver: Option<Value>, hoop_open: bool) -> Season {
+    let mut s = range();
+    s.id = "synthetic-no-free-pose".into();
+    s.field = [10., 10.];
+    s.blocks.clear();
+    s.piece.spawns.clear();
+    s.phases[0].ticks = 1500;
+    s.targets[0].center = [5., 4., 1.];
+    let mut hoop = s.targets[0].clone();
+    hoop.id = "hoop".into();
+    hoop.center = if hoop_open {
+        [1., 9.2, 1.]
+    } else {
+        [6.5, 9., 1.]
+    };
+    s.targets.push(hoop);
+    s.rules = Some(
+        serde_json::from_value(
+            json!([{"id": "foul", "on": "RobotEnter", "source": "Exercise 1",
+            "when": {"All": [{"Side": 0}, {"Overlaps": {"min": [2.5, 0, 0], "max": [10, 10, 3]}}]},
+            "effects": [{"OpponentAward": 5}]}]),
+        )
+        .unwrap(),
+    );
+    s.bot_avoid = serde_json::from_value(json!([{"rule": "foul", "side": 0}])).unwrap();
+    let r = &mut s.robots[0];
+    r.start = [1., 4., 0.];
+    r.preload = 3;
+    r.bot = bot(8);
+    r.driver = driver.map(|v| self::driver(v).unwrap());
+    s.validate().unwrap();
+    s
+}
+
+// A target with no free firing pose at its stand-off range is not chosen by a profiled bot:
+// it shoots at the farther goal that has one, and never enters the zone. The legacy bot picks
+// the nearer, unworkable goal and never shoots. With no workable goal at all the profiled bot
+// does not shoot and still never enters the zone.
+#[test]
+fn a_profiled_bot_skips_a_target_with_no_free_firing_pose() {
+    let legacy = play(no_free_pose(None, true), 42);
+    assert_eq!(count(&legacy, "Rule foul"), 0, "{:?}", legacy.ledger);
+    assert_eq!(count(&legacy, "Release"), 0, "{:?}", legacy.ledger);
+    let profiled = play(no_free_pose(Some(json!({"risk": 0.5})), true), 42);
+    assert_eq!(count(&profiled, "Rule foul"), 0, "{:?}", profiled.ledger);
+    assert_eq!(count(&profiled, "Release"), 3, "{:?}", profiled.ledger);
+    assert!(count(&profiled, "Entry hoop") >= 1, "{:?}", profiled.ledger);
+    assert_eq!(count(&profiled, "Entry basket"), 0, "{:?}", profiled.ledger);
+    assert!(
+        stays_out_of_zone(&no_free_pose(Some(json!({"risk": 0.5})), true)),
+        "entered the closed band"
+    );
+    let nowhere = play(no_free_pose(Some(json!({"risk": 0.5})), false), 42);
+    assert_eq!(count(&nowhere, "Rule foul"), 0, "{:?}", nowhere.ledger);
+    assert_eq!(count(&nowhere, "Release"), 0, "{:?}", nowhere.ledger);
+}
+/// Runs the match and checks that robot 0's centre never comes within 0.36 m (its half width)
+/// of the box edge x = 2.5 m on any tick.
+fn stays_out_of_zone(s: &Season) -> bool {
+    let mut g = Game::new(s.clone(), 42, None).unwrap();
+    while !g.done() {
+        step(&mut g, Input::default());
+        if g.snapshot().robots[0].pose.pos[0] > 2.5 - 0.36 {
+            return false;
+        }
+    }
+    true
+}
+
 /// Synthetic defence floor: robot 0 (side 0) defends, robot 1 (side 1, no mechanisms) stands
 /// still at (6, 4), so the defence point is (4.32, 4) (72% of the way from the own wall). A
 /// declared penalty box covers that point.
@@ -811,7 +969,8 @@ fn bench_simulation_speed() {
     let runs: usize = std::env::var("FIELDLAB_BENCH_RUNS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(5);
+        .unwrap_or(5)
+        .max(1);
     if let Ok(dir) = std::env::var("FIELDLAB_BENCH_OUT") {
         let path = std::path::Path::new(&dir).join("arena-full-fidelity.json");
         std::fs::write(&path, serde_json::to_vec_pretty(&full_fidelity()).unwrap()).unwrap();
@@ -870,6 +1029,22 @@ fn bench_simulation_speed() {
         }),
     ));
     rows.push(("arena full fidelity".into(), full_fidelity()));
+    // The season-level fields the drivetrain variant adds (surface grip, piece damping), on
+    // their own and removed from the full variant: separates their effect on the piece
+    // simulation from the cost of the per-robot hooks.
+    let mut floor = arena();
+    floor.surface_grip = Some(0.95);
+    floor.piece.linear_damping = Some(0.05);
+    floor.piece.angular_damping = Some(1.5);
+    rows.push(("arena + surface grip and piece damping only".into(), floor));
+    let mut undamped = full_fidelity();
+    undamped.surface_grip = None;
+    undamped.piece.linear_damping = None;
+    undamped.piece.angular_damping = None;
+    rows.push((
+        "arena full fidelity without surface grip and piece damping".into(),
+        undamped,
+    ));
     println!("| Season, seed 42 | Ticks | Median ticks/s | Min | Max | Simulated s per wall s | Mean free pieces |");
     println!("|---|---|---|---|---|---|---|");
     for (name, s) in rows {
