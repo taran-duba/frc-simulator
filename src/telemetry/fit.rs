@@ -719,7 +719,8 @@ fn attempts(log: &EventLog, start: &str, done: &str, failed: &str) -> (Vec<f64>,
 ///   feed limit, not the driver;
 /// - each `jam` event is one shot attempt that released nothing;
 /// - `place_start`/`climb_start` mark the command and `*_done`/`*_failed` the outcome; the
-///   time includes failed attempts (the arm moved either way).
+///   time includes failed attempts (the arm moved either way). A start followed by another
+///   start is an abandoned attempt: a failure with no duration.
 pub fn events(log: &EventLog) -> Fit {
     let mut fit = Fit::default();
     let (times, ok, bad) = attempts(log, "intake_attempt", "intake_acquired", "intake_miss");
@@ -743,15 +744,20 @@ pub fn events(log: &EventLog) -> Fit {
     let gaps = shot_gaps(log);
     if gaps.len() >= 5 {
         let m = mean(&gaps);
+        // Shot events that share a timestamp are one multi-lane volley: the spacing is between
+        // volleys and the rate counts every piece.
+        let per = per_volley(log);
         fit.estimate(
             "shooter.rate",
-            1. / m,
+            per / m,
             "pieces/s",
-            Some(sd(&gaps) / (m * m)),
+            Some(per * sd(&gaps) / (m * m)),
             gaps.len(),
             format!(
-                "1 / mean spacing of consecutive shot events closer than {BURST_GAP} s (one \
-                 burst) with no jam between them; sd from the spacing spread to first order"
+                "pieces per release time ({per:.3}) / mean spacing of consecutive distinct shot \
+                 times closer than {BURST_GAP} s (one burst) with no jam between them; assumes \
+                 one shot event per piece and that shots sharing a timestamp left together; sd \
+                 from the spacing spread to first order"
             ),
         );
     } else {
@@ -802,6 +808,11 @@ pub fn events(log: &EventLog) -> Fit {
         let mut open: Option<f64> = None;
         for e in &log.events {
             if e.event == start {
+                // A new start before an outcome: the earlier attempt was abandoned. It counts
+                // as a failure (as for the intake) but has no duration.
+                if open.is_some() {
+                    bad += 1;
+                }
                 open = Some(e.t);
             } else if e.event == done || e.event == failed {
                 if let Some(t0) = open.take() {
@@ -1131,6 +1142,23 @@ pub fn shot_gaps(log: &EventLog) -> Vec<f64> {
         }
     }
     gaps
+}
+/// Shot events per distinct shot timestamp: 1 for a single-lane feed, the lane count when a
+/// multi-lane shooter logs its pieces of one volley at the same time.
+pub fn per_volley(log: &EventLog) -> f64 {
+    let times: Vec<f64> = log
+        .events
+        .iter()
+        .filter(|e| e.event == "shot")
+        .map(|e| e.t)
+        .collect();
+    let mut distinct = times.clone();
+    distinct.dedup();
+    if distinct.is_empty() {
+        1.
+    } else {
+        times.len() as f64 / distinct.len() as f64
+    }
 }
 /// Mean spacing of consecutive shots inside bursts, seconds.
 pub fn shot_interval(log: &EventLog) -> Option<Outcome> {

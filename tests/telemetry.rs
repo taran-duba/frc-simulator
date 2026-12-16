@@ -460,3 +460,83 @@ fn a_fitted_profile_is_fitted_sourced_and_synthetic() {
         Some(drive(CALIBRATION_SEED).sha256.as_str())
     );
 }
+
+// Review additions. All logs here are SYNTHETIC strings written for the test.
+
+#[test]
+fn multi_lane_volleys_count_every_piece_in_the_rate() {
+    // Two shots logged together every 0.4 s, 8 volleys: 7 spacings of 0.4 s, 2 pieces each,
+    // so 2 / 0.4 = 5 pieces/s (hand computed). On a 2-lane robot that is fire_ticks
+    // 100 × 2 / 5 = 40: the engine streams the two lanes across those 40 ticks, the same
+    // number of pieces per second.
+    let mut csv = String::from("# SYNTHETIC\ntimestamp_s,event\n");
+    for k in 0..8 {
+        let t = 1.0 + 0.4 * f64::from(k);
+        csv.push_str(&format!("{t:.1},shot\n{t:.1},shot\n"));
+    }
+    let log = telemetry::read_events(csv.as_bytes(), None).unwrap();
+    assert_eq!(fit::per_volley(&log), 2.);
+    let f = fit::events(&log);
+    let rate = f.get("shooter.rate").unwrap();
+    assert!((rate.value - 5.).abs() < 1e-9, "{}", rate.value);
+    assert_eq!(rate.samples, 7);
+    let (n, _) = frc_sim::experiment::parameters::shot_setting(2, rate.value).unwrap();
+    assert_eq!(n, 40);
+    // Single shots: one piece per release time.
+    let single = fit::events(&events(CALIBRATION_SEED));
+    assert!(single
+        .get("shooter.rate")
+        .unwrap()
+        .method
+        .contains("(1.000)"));
+}
+
+#[test]
+fn an_abandoned_placement_counts_as_a_failure() {
+    // Five completed placements of 1 s and one start that was never finished: success 5 / 6,
+    // time 1 s from the five finished attempts only.
+    let mut csv = String::from("# SYNTHETIC\ntimestamp_s,event\n0.5,place_start\n");
+    for k in 0..5 {
+        let t = 2.0 + 3.0 * f64::from(k);
+        csv.push_str(&format!("{t:.1},place_start\n{:.1},place_done\n", t + 1.0));
+    }
+    let f = fit::events(&telemetry::read_events(csv.as_bytes(), None).unwrap());
+    let ok = f.get("placement.success").unwrap();
+    assert!((ok.value - 5. / 6.).abs() < 1e-12 && ok.samples == 6);
+    let time = f.get("placement.time").unwrap();
+    assert!((time.value - 1.).abs() < 1e-12 && time.samples == 5);
+}
+
+#[test]
+fn the_event_value_column_follows_the_map() {
+    let map = ColumnMap::parse(
+        br#"{"format":"fieldlab-column-map","version":1,"columns":{
+        "timestamp_s":{"from":"t_ms","scale":0.001},"event":{"from":"name"},
+        "value":{"from":"v_pct","scale":0.01}}}"#,
+    )
+    .unwrap();
+    let log = telemetry::read_events(b"t_ms,name,v_pct\n1500,shot,85\n", Some(&map)).unwrap();
+    let e = &log.events[0];
+    assert_eq!((e.t, e.event.as_str(), e.value), (1.5, "shot", Some(0.85)));
+}
+
+#[test]
+fn file_size_and_row_limits_are_enforced() {
+    let big = vec![b'#'; (telemetry::MAX_BYTES + 1) as usize];
+    let e = telemetry::read_drive(&big, None).unwrap_err();
+    assert!(e.to_string().contains("E_TEL_SIZE"), "{e}");
+    let mut rows = String::from("timestamp_s,vx_mps\n");
+    for i in 0..=telemetry::MAX_ROWS {
+        rows.push_str(&format!("{i},1\n"));
+    }
+    let e = telemetry::read_drive(rows.as_bytes(), None).unwrap_err();
+    assert!(e.to_string().contains("E_TEL_ROWS"), "{e}");
+    // A ragged row deep in a long file is still reported with its line number.
+    let mut rows = String::from("timestamp_s,vx_mps\n");
+    for i in 0..20 {
+        rows.push_str(&format!("{i},1\n"));
+    }
+    rows.push_str("20,1,2\n");
+    let e = telemetry::read_drive(rows.as_bytes(), None).unwrap_err();
+    assert!(e.to_string().contains("E_TEL_CSV line 22"), "{e}");
+}

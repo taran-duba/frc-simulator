@@ -131,12 +131,27 @@ impl ColumnMap {
     }
 }
 
-/// A parsed CSV: header, rows of raw cells, comment lines.
-struct Table {
+/// A CSV with its header parsed. Data rows stay as borrowed lines and are split one at a time
+/// when read, so memory is the file plus one row, not one `String` per cell of a wide export.
+struct Table<'a> {
     header: Vec<String>,
-    rows: Vec<Vec<String>>,
+    /// (1-based line number, line) of every data row.
+    rows: Vec<(usize, &'a str)>,
     synthetic: bool,
     comments: Vec<String>,
+}
+impl Table<'_> {
+    /// The cells of one data row, checked against the header width.
+    fn cells(&self, (n, line): (usize, &str)) -> Result<Vec<String>> {
+        let cells = split(line)?;
+        ensure!(
+            cells.len() == self.header.len(),
+            "E_TEL_CSV line {n}: {} cells for {} columns",
+            cells.len(),
+            self.header.len()
+        );
+        Ok(cells)
+    }
 }
 
 /// Splits one CSV line. Fields may be quoted with `"`; a doubled `""` inside quotes is a
@@ -176,7 +191,7 @@ fn split(line: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn table(bytes: &[u8]) -> Result<Table> {
+fn table(bytes: &[u8]) -> Result<Table<'_>> {
     ensure!(
         bytes.len() as u64 <= MAX_BYTES,
         "E_TEL_SIZE file is larger than {MAX_BYTES} bytes"
@@ -224,15 +239,7 @@ fn table(bytes: &[u8]) -> Result<Table> {
             rows.len() < MAX_ROWS,
             "E_TEL_ROWS more than {MAX_ROWS} data rows"
         );
-        let cells = split(line)?;
-        ensure!(
-            cells.len() == header.len(),
-            "E_TEL_CSV line {}: {} cells for {} columns",
-            n + 1,
-            cells.len(),
-            header.len()
-        );
-        rows.push(cells);
+        rows.push((n + 1, line));
     }
     let synthetic = comments.iter().any(|c| c.contains("SYNTHETIC"));
     Ok(Table {
@@ -337,7 +344,9 @@ pub fn read_drive(bytes: &[u8], map: Option<&ColumnMap>) -> Result<DriveLog> {
     let read = |row: &[String], (i, scale, offset): (usize, f64, f64)| {
         number(&row[i]).map(|v| v * scale + offset)
     };
-    for row in &t.rows {
+    for &line in &t.rows {
+        let row = t.cells(line)?;
+        let row = row.as_slice();
         let values: Option<Vec<f64>> = std::iter::once(time)
             .chain(at.iter().map(|(_, f)| *f))
             .map(|f| read(row, f))
@@ -399,6 +408,8 @@ pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
     let Some(time) = locate(&t, map, TIME)? else {
         bail!("E_TEL_HEADER missing the {TIME} column");
     };
+    // The event column is read by name only (a scale makes no sense for text); the value
+    // column, like the time, gets the map's scale and offset.
     let column = |name: &str| {
         let from = map
             .and_then(|m| m.columns.get(name))
@@ -408,7 +419,10 @@ pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
     let Some(event) = column("event") else {
         bail!("E_TEL_HEADER missing the event column");
     };
-    let value = column("value");
+    let value = column("value").map(|i| {
+        map.and_then(|m| m.columns.get("value"))
+            .map_or((i, 1., 0.), |m| (i, m.scale, m.offset))
+    });
     let mut log = EventLog {
         sha256: crate::package::hash(bytes),
         synthetic: t.synthetic,
@@ -417,7 +431,8 @@ pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
         dropped: 0,
         unknown: BTreeMap::new(),
     };
-    for row in &t.rows {
+    for &line in &t.rows {
+        let row = t.cells(line)?;
         let name = row[event].trim();
         let Some(at) = number(&row[time.0]).filter(|_| !name.is_empty()) else {
             log.dropped += 1;
@@ -429,7 +444,7 @@ pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
         log.events.push(Event {
             t: at * time.1 + time.2,
             event: name.to_string(),
-            value: value.and_then(|i| number(&row[i])),
+            value: value.and_then(|(i, scale, offset)| number(&row[i]).map(|v| v * scale + offset)),
         });
     }
     ensure!(

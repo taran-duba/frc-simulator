@@ -232,7 +232,7 @@
         "value": 0.0416667
       },
       "rate": {
-        "notes": "1 / mean spacing of consecutive shot events closer than 1 s (one burst) with no jam between them; sd from the spacing spread to first order",
+        "notes": "pieces per release time (1.000) / mean spacing of consecutive distinct shot times closer than 1 s (one burst) with no jam between them; assumes one shot event per piece and that shots sharing a timestamp left together; sd from the spacing spread to first order",
         "provenance": "Fitted",
         "samples": 36,
         "source": "event-log",

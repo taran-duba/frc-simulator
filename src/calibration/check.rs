@@ -6,9 +6,12 @@
 //! the robot's own season (its pieces and surface grip, no obstacles, no opponents). The
 //! human-control input path drives the robot, exactly as a driver at full stick would.
 //!
-//! A report says "validated against holdout" only when the dataset's role is holdout, a
-//! profile was given, every dataset source carries a file hash, and none of those hashes is
-//! a source of the profile. Anything else is a calibration-fit check. Tolerances are the
+//! A report is a holdout comparison only when the dataset's role is holdout, a profile was
+//! given, every dataset source carries a file hash, every file-based source of the profile
+//! (telemetry, event log, video) carries one too, and no dataset hash is a source of the
+//! profile. Anything else is a calibration-fit check. It says "validated against holdout" only
+//! for a holdout comparison in which at least one metric was simulated and none fell outside
+//! its outer limit. Tolerances are the
 //! prospective targets of docs/FIDELITY_SPEC.md section 5; meeting them on a synthetic
 //! dataset says the pipeline works, not that a model is accurate.
 use super::units::Dim;
@@ -51,8 +54,9 @@ pub enum Kind {
     Traversal {
         distance: f64,
     },
-    /// Mean seconds between consecutive piece releases while firing continuously (gaps over
-    /// one second excluded, as in the event fit).
+    /// Mean seconds between consecutive distinct release times while firing continuously
+    /// (pieces released in the same tick count once, gaps over one second are excluded, as in
+    /// the event fit).
     ShotInterval,
     /// Seconds from the first fire command to the first release.
     Spinup,
@@ -316,8 +320,12 @@ pub struct Report {
     pub robot: String,
     pub calibration: String,
     pub engine: String,
-    /// True only under the holdout rule in the module documentation.
+    /// True only under the holdout rule in the module documentation: the dataset is
+    /// independent of the profile's sources. Says nothing about the errors.
     pub holdout: bool,
+    /// True only for a holdout comparison with at least one simulated metric and no metric
+    /// outside its outer limit. Metrics that were not simulated are listed, not passed.
+    pub validated: bool,
     /// Why the result is or is not a holdout validation.
     pub independence: String,
     pub conclusion: String,
@@ -355,6 +363,23 @@ pub fn independence(dataset: &Dataset, profile: Option<&Profile>) -> (bool, Stri
         return (
             false,
             "the dataset lists no sources, so independence cannot be checked".into(),
+        );
+    }
+    // A file-based profile source without a hash could be the very file the dataset was
+    // measured from, so independence cannot be shown.
+    if let Some(s) = p.sources.iter().find(|s| {
+        s.file_sha256.is_none()
+            && matches!(
+                s.kind,
+                SourceKind::Telemetry | SourceKind::EventLog | SourceKind::Video
+            )
+    }) {
+        return (
+            false,
+            format!(
+                "profile source {} ({:?}) has no file hash, so independence from the dataset cannot be checked",
+                s.id, s.kind
+            ),
         );
     }
     let fitted: HashSet<&str> = p
@@ -453,6 +478,7 @@ pub fn validate(
         });
     }
     let simulated = metrics.len() - counts.not_simulated;
+    let validated = holdout && simulated > 0 && counts.outside == 0;
     let tally = format!(
         "{} of {simulated} simulated metric(s) within the target tolerance, {} more within the outer limit, {} outside; {} not simulated",
         counts.within_target, counts.within_limit, counts.outside, counts.not_simulated
@@ -460,8 +486,21 @@ pub fn validate(
     let conclusion = format!(
         "{}{}: {tally}. {}",
         if synthetic { "SYNTHETIC data. " } else { "" },
-        if holdout {
-            format!("Validated against holdout dataset {}", dataset.id)
+        if validated {
+            format!(
+                "Validated against holdout dataset {} on the simulated metrics",
+                dataset.id
+            )
+        } else if holdout {
+            format!(
+                "Holdout comparison with dataset {}: NOT validated ({})",
+                dataset.id,
+                if simulated == 0 {
+                    "no metric could be simulated".to_string()
+                } else {
+                    format!("{} metric(s) outside the outer limit", counts.outside)
+                }
+            )
         } else {
             format!(
                 "Calibration-fit check against dataset {}, not a holdout validation",
@@ -481,6 +520,7 @@ pub fn validate(
         calibration: apply::label(&robot),
         engine: format!("frc-sim {}", env!("CARGO_PKG_VERSION")),
         holdout,
+        validated,
         independence,
         conclusion,
         counts,
@@ -553,8 +593,23 @@ fn position(g: &Game) -> [f64; 2] {
     let p = g.snapshot().robots[0].pose.pos;
     [f64::from(p[0]), f64::from(p[1])]
 }
+/// Farthest x (m) the robot's centre may reach in the 50 m arena: 2.5 m of clearance beyond
+/// the largest chassis half-diagonal (sizes are at most 2 m, so at most 1.42 m). A scenario
+/// that would carry the robot past it reports that instead of a value bent by the wall.
+const FAR: f64 = 46.;
+fn wall(g: &Game, what: &str) -> Result<(), String> {
+    if position(g)[0] > FAR {
+        Err(format!(
+            "the robot would reach the end of the 50 m validation arena before {what}; the scenario cannot measure it"
+        ))
+    } else {
+        Ok(())
+    }
+}
 const SETTLE: u32 = 50;
-const TICK: f64 = DT as f64;
+/// Seconds per tick, exactly 0.01 (`DT` is the f32 0.01, which widens to 0.00999999977).
+const TICK: f64 = 1. / super::units::HZ;
+const _: () = assert!(DT == 0.01);
 
 fn start(
     season: &Season,
@@ -596,6 +651,7 @@ fn simulate(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, St
             let mut last = speed(&g);
             for n in 1..=3000u32 {
                 g.step(ahead(1.));
+                wall(&g, &format!("reaching {v} m/s"))?;
                 let now = speed(&g);
                 if now >= v {
                     let t = (f64::from(n) - 1. + (v - last) / (now - last)) * TICK;
@@ -619,6 +675,7 @@ fn simulate(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, St
             let mut last = 0.;
             for n in 1..=3000u32 {
                 g.step(ahead(1.));
+                wall(&g, &format!("covering {distance} m"))?;
                 let now = away(&g);
                 if now >= distance {
                     let t = (f64::from(n) - 1. + (distance - last) / (now - last)) * TICK;
@@ -642,6 +699,7 @@ fn simulate(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, St
             let mut reached = None;
             for n in 0..2000u32 {
                 g.step(ahead(fraction));
+                wall(&g, &format!("settling at {v} m/s"))?;
                 if reached.is_none() && speed(&g) >= 0.995 * v {
                     reached = Some(n);
                 }
@@ -656,6 +714,7 @@ fn simulate(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, St
             let rest = (0.05 * v).max(0.1);
             for n in 1..=2000u32 {
                 g.step(Input::default());
+                wall(&g, "stopping")?;
                 if speed(&g) < rest {
                     let p = position(&g);
                     return Ok((
@@ -736,7 +795,9 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
             releases
                 .windows(2)
                 .map(|w| f64::from(w[1] - w[0]) * TICK)
-                .filter(|g| *g <= BURST_GAP),
+                // Same definition as `telemetry::fit::shot_gaps`: pieces released in the same
+                // tick (several lanes when fire_ticks < lanes) are one release time.
+                .filter(|g| *g > 0. && *g <= BURST_GAP),
         );
     }
     match kind {
@@ -852,8 +913,15 @@ fn intake(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Stri
             picked as f64 / (picked + missed) as f64,
             SEEDS.len() as u32,
             format!(
-                "{picked} pickups and {missed} 'Intake miss' events over {} runs",
-                SEEDS.len()
+                "{picked} pickups and {missed} 'Intake miss' events over {} runs{}",
+                SEEDS.len(),
+                match robot.reliability.as_ref().and_then(|x| x.intake_success) {
+                    Some(p) if p < 1. && missed == 0 => format!(
+                        "; no miss occurred although reliability.intake_success is {p}: if this \
+                         engine build does not model intake misses, this value is not evidence"
+                    ),
+                    _ => String::new(),
+                }
             ),
         )),
         _ => Err("no two pickups happened in the scenario".into()),

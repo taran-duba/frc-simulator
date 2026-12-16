@@ -1065,3 +1065,290 @@ fn cli_round_trip() {
     ]);
     assert!(!ok && err.contains("E_SLOT"));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Review additions: provenance on export, the holdout verdict, the shared arm time, ranges and
+// multi-lane shot spacing. Every profile here is SYNTHETIC test data.
+
+#[test]
+fn export_keeps_origin_provenance_only_for_quantities_it_wrote() {
+    // A Measured top speed that cannot be applied (a route waypoint is faster) must not be
+    // exported with Measured provenance: the robot still holds its builder speed.
+    let mut r = range().robots[0].clone();
+    r.route.push(Waypoint {
+        x: 3.,
+        y: 2.5,
+        heading: 0.,
+        speed: 3.,
+        wait: 0,
+        action: Action::Idle,
+    });
+    let p = profile(
+        json!({"sources":[{"id":"s","kind":"Measurement","synthetic":true}],
+        "drivetrain":{
+            "max_speed":{"value":2.5,"unit":"m/s","provenance":"Measured","source":"s"},
+            "mass":{"value":50,"unit":"kg","provenance":"Measured","source":"s"}}}),
+    );
+    let (cal, report) = apply::apply(&p, &r).unwrap();
+    assert_eq!(report.skipped.len(), 1);
+    let e = apply::export(&cal, Some(&p)).unwrap();
+    let speed = e.get("max_speed").unwrap();
+    assert_eq!(speed.value, Some(f64::from(r.profile.speed)));
+    assert_eq!(speed.provenance, Provenance::Default);
+    assert_eq!(speed.source, None);
+    let mass = e.get("mass").unwrap();
+    assert_eq!(
+        (mass.value, mass.provenance),
+        (Some(50.), Provenance::Measured)
+    );
+    // A climb time that conflicted with the placement time is not vouched for either.
+    let p = profile(
+        json!({"sources":[{"id":"s","kind":"Measurement"}],"mechanisms":{
+        "placement":{"time":{"value":0.8,"unit":"s","provenance":"Measured","source":"s"}},
+        "climb":{"time":{"value":3,"unit":"s","provenance":"Measured","source":"s"}}}}),
+    );
+    let (cal, _) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    let e = apply::export(&cal, Some(&p)).unwrap();
+    assert_eq!(
+        e.get("placement.time").unwrap().provenance,
+        Provenance::Measured
+    );
+    let climb = e.get("climb.time").unwrap();
+    assert_eq!(
+        (climb.value, climb.provenance),
+        (Some(0.8), Provenance::Default)
+    );
+}
+
+#[test]
+fn placement_and_climb_share_one_arm_time() {
+    let robot = equipped().robots[0].clone();
+    // 0.8 s with sd 0.08 s: fixed round(80 − 16) = 64 ticks plus Normal(16, 8) on [0, 32]; the
+    // engine applies the extra to climbs too, so a climb time of 0.8 s is already in place.
+    let p = profile(json!({"mechanisms":{
+        "placement":{"time":{"value":0.8,"unit":"s","provenance":"Estimated","uncertainty":{"Sd":{"sd":0.08}}}},
+        "climb":{"time":{"value":0.8,"unit":"s","provenance":"Estimated"}}}}));
+    let (after, report) = apply::apply(&p, &robot).unwrap();
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert_eq!(after.arm.as_ref().unwrap().ticks, 64);
+    assert_eq!(
+        after.reliability.as_ref().unwrap().arm_delay,
+        Some(Variation::Normal {
+            mean: 16.,
+            sd: 8.,
+            min: 0.,
+            max: 32.
+        })
+    );
+    let climb = report
+        .applied
+        .iter()
+        .find(|a| a.quantity == "climb.time")
+        .unwrap();
+    assert!((climb.effective_si.as_f64().unwrap() - 0.8).abs() < 1e-9);
+    assert!(climb.note.as_deref().unwrap().contains("already set"));
+    // A climb time alone owns the arm time: the effective climb time is the stated one, so an
+    // earlier per-attempt extra is removed and reported.
+    let mut extra = robot.clone();
+    extra.reliability =
+        Some(serde_json::from_value(json!({"arm_delay":{"Fixed":{"value":30.0}}})).unwrap());
+    let p = profile(
+        json!({"mechanisms":{"climb":{"time":{"value":2.5,"unit":"s","provenance":"Estimated"}}}}),
+    );
+    let (after, report) = apply::apply(&p, &extra).unwrap();
+    assert_eq!(after.arm.as_ref().unwrap().ticks, 250);
+    assert_eq!(after.reliability.as_ref().unwrap().arm_delay, None);
+    let climb = &report.applied[0];
+    assert!((climb.effective_si.as_f64().unwrap() - 2.5).abs() < 1e-9);
+    assert!(climb.note.as_deref().unwrap().contains("removed"));
+    // Export then apply of a robot apply produced changes no engine field, extra arm delay
+    // included: placement and climb both export 0.8 s with sd 0.08 s.
+    let (r, _) = apply::apply(
+        &profile(
+            json!({"mechanisms":{"placement":{"time":{"value":0.8,"unit":"s",
+            "provenance":"Estimated","uncertainty":{"Sd":{"sd":0.08}}}}}}),
+        ),
+        &robot,
+    )
+    .unwrap();
+    let e = apply::export(&r, None).unwrap();
+    assert_eq!(e.get("climb.time").unwrap().value, Some(0.8));
+    let (back, report) = apply::apply(&e, &r).unwrap();
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert!(
+        changed(&r, &back)
+            .iter()
+            .all(|path| path.starts_with("/calibration/")),
+        "{:?}",
+        changed(&r, &back)
+    );
+    // A hand-written split (50 ticks plus Normal(10, 4) on [2, 18]) comes back as apply's own
+    // split (52 plus Normal(8, 4) on [0, 16]): the same total time distribution, 52 to 68
+    // ticks around 60, written differently.
+    let mut hand = robot.clone();
+    hand.reliability = Some(
+        serde_json::from_value(
+            json!({"arm_delay":{"Normal":{"mean":10.0,"sd":4.0,"min":2.0,"max":18.0}}}),
+        )
+        .unwrap(),
+    );
+    let e = apply::export(&hand, None).unwrap();
+    assert_eq!(e.get("climb.time").unwrap().value, Some(0.6));
+    let (back, _) = apply::apply(&e, &hand).unwrap();
+    let total = |r: &Robot| {
+        let base = r.arm.as_ref().unwrap().ticks as f32;
+        match r.reliability.as_ref().unwrap().arm_delay.clone().unwrap() {
+            Variation::Normal { mean, sd, min, max } => (base + mean, sd, base + min, base + max),
+            v => panic!("{v:?}"),
+        }
+    };
+    assert_eq!(total(&back), total(&hand));
+    assert_eq!(total(&back), (60., 4., 52., 68.));
+}
+
+#[test]
+fn a_range_reports_that_the_engine_mean_is_its_midpoint() {
+    // jam_time 0.5 s in [0.3, 0.8]: Uniform{30, 80} ticks, whose mean is 0.55 s.
+    let (after, report) = apply::apply(&example(), &equipped().robots[0]).unwrap();
+    let jam = report
+        .applied
+        .iter()
+        .find(|a| a.quantity == "shooter.jam_time")
+        .unwrap();
+    assert!((jam.effective_si.as_f64().unwrap() - 0.55).abs() < 1e-9);
+    assert!(jam.note.as_deref().unwrap().contains("midpoint 0.55 s"));
+    assert_eq!(
+        after.reliability.unwrap().jam_ticks,
+        Some(Variation::Uniform { min: 30., max: 80. })
+    );
+    // A symmetric range gets no such note.
+    let p = profile(
+        json!({"mechanisms":{"shooter":{"jam_time":{"value":0.5,"unit":"s",
+        "provenance":"Estimated","uncertainty":{"Range":{"low":0.3,"high":0.7}}}}}}),
+    );
+    let (_, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    assert_eq!(report.applied[0].note, None);
+    // A batch intake is told that the busy time is per batch.
+    let mut r = equipped().robots[0].clone();
+    r.profile.pickup_batch = Some(2);
+    let p = profile(
+        json!({"mechanisms":{"intake":{"acquire_time":{"value":0.3,"unit":"s",
+        "provenance":"Estimated"}}}}),
+    );
+    let (_, report) = apply::apply(&p, &r).unwrap();
+    assert!(report.applied[0]
+        .note
+        .as_deref()
+        .unwrap()
+        .contains("per batch"));
+}
+
+#[test]
+fn a_holdout_comparison_with_failures_is_not_called_validated() {
+    let s = range();
+    let d = dataset("validation-holdout.json");
+    let good = check::validate(&s, 0, Some(&fitted()), &d).unwrap();
+    assert!(good.holdout && good.validated);
+    assert!(good.conclusion.contains("Validated against holdout"));
+    // Independent data, but the profile leaves the drivetrain at builder values: several
+    // metrics fall outside their limits, so the report must not say validated.
+    let mut p = fitted();
+    let dt = p.drivetrain.as_mut().unwrap();
+    dt.max_speed = None;
+    dt.accel_curve = None;
+    let r = check::validate(&s, 0, Some(&p), &d).unwrap();
+    assert!(r.holdout, "{}", r.independence);
+    assert!(r.counts.outside > 0, "{:?}", r.counts);
+    assert!(!r.validated);
+    assert!(!r.conclusion.contains("Validated"), "{}", r.conclusion);
+    assert!(r.conclusion.contains("NOT validated"), "{}", r.conclusion);
+    // Nothing simulated: not validated either.
+    let none: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"holdout","synthetic":true,
+        "sources":[{"id":"a","file_sha256":"0".repeat(64)}],
+        "metrics":[{"id":"cycle","kind":"CycleTime","measured":8.5,"unit":"s"}]}))
+    .unwrap();
+    let r = check::validate(&s, 0, Some(&fitted()), &none).unwrap();
+    assert!(r.holdout && !r.validated);
+    assert!(r.conclusion.contains("no metric could be simulated"));
+}
+
+#[test]
+fn a_profile_log_without_a_hash_cannot_prove_independence() {
+    let mut p = fitted();
+    p.sources[0].file_sha256 = None;
+    let (yes, why) = check::independence(&dataset("validation-holdout.json"), Some(&p));
+    assert!(
+        !yes && why.contains("drive-log") && why.contains("no file hash"),
+        "{why}"
+    );
+    // A scale reading has no file to compare, so it does not block independence.
+    let mut p = fitted();
+    p.sources.push(calibration::Source {
+        id: "scale".into(),
+        kind: calibration::SourceKind::Measurement,
+        description: None,
+        conditions: None,
+        date: None,
+        file_sha256: None,
+        samples: None,
+        synthetic: true,
+    });
+    assert!(check::independence(&dataset("validation-holdout.json"), Some(&p)).0);
+}
+
+#[test]
+fn shot_spacing_is_measured_between_distinct_release_times() {
+    // The engine streams lanes across each interval: fire_ticks 25 over 2 lanes releases at
+    // gaps of 12 and 13 ticks (src/sim.rs). Four preloaded pieces: gaps 12, 13, 12, mean
+    // 37/3 ticks. With fire_ticks 1 over 2 lanes two pieces leave in the same tick: releases at
+    // t, t, t+1, t+1, so the only spacing between distinct release times is 1 tick, the same
+    // definition `telemetry::fit::shot_gaps` applies to shots logged with one timestamp.
+    let d: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"calibration","synthetic":true,
+        "sources":[],"metrics":[{"id":"shots","kind":"ShotInterval","measured":0.25,"unit":"s"}]}))
+    .unwrap();
+    for (lanes, fire, expected) in [(1, 25, 0.25), (2, 25, 0.37 / 3.), (2, 1, 0.01)] {
+        let mut s = range();
+        s.robots[0].profile.lanes = Some(lanes);
+        s.robots[0].profile.fire_ticks = fire;
+        s.validate().unwrap();
+        let r = check::validate(&s, 0, None, &d).unwrap();
+        let m = &r.metrics[0];
+        assert!(
+            (m.simulated.unwrap() - expected).abs() < 1e-12,
+            "{lanes} lanes, {fire} ticks: {m:?}"
+        );
+    }
+}
+
+#[test]
+fn a_scenario_that_runs_out_of_arena_is_not_simulated() {
+    // SYNTHETIC slow robot: 40 N on the range robot's mass, braking at 0.5 m/s². A stop from
+    // 6 m/s needs v² / (2 a) = 36 m after the run-up, more than the arena holds; reaching
+    // 11 m/s needs even more. Both must be reported as not simulated, not as a distance cut
+    // short by the wall.
+    let mut s = range();
+    s.robots[0].profile.speed = 12.;
+    s.robots[0].drivetrain =
+        Some(serde_json::from_value(json!({"max_force": 40, "brake_decel": 0.5})).unwrap());
+    s.validate().unwrap();
+    let d: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"calibration","synthetic":true,
+        "sources":[],"metrics":[
+            {"id":"a","kind":{"AccelTime":{"speed":11.0}},"measured":5,"unit":"s"},
+            {"id":"b","kind":{"StoppingDistance":{"speed":6.0}},"measured":36,"unit":"m"},
+            {"id":"c","kind":{"Traversal":{"distance":2.0}},"measured":2,"unit":"s"}]}))
+    .unwrap();
+    let r = check::validate(&s, 0, None, &d).unwrap();
+    for id in ["a", "b"] {
+        let m = r.metrics.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(m.verdict, check::Verdict::NotSimulated, "{m:?}");
+        assert!(
+            m.detail.contains("end of the 50 m validation arena"),
+            "{m:?}"
+        );
+    }
+    // A short traversal fits and is simulated.
+    assert!(r.metrics[2].simulated.is_some());
+}

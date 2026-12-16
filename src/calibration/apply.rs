@@ -404,6 +404,19 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
             (json!(n), hz(n))
         },
     );
+    let batch = c.r.profile.pickup_batch.unwrap_or(1);
+    if batch > 1 {
+        if let Some(a) = c
+            .applied
+            .iter_mut()
+            .find(|a| a.quantity == "intake.acquire_time")
+        {
+            a.note = Some(format!(
+                "the robot picks up to {batch} pieces per interval (profile.pickup_batch), so the \
+                 engine's intake is busy this long per batch, not per piece"
+            ));
+        }
+    }
     c.scalar(
         "intake.success",
         "reliability.intake_success",
@@ -736,7 +749,7 @@ fn transfer(c: &mut Ctx) {
         )
     });
     let note = Some(format!(
-        "fixed {base} ticks{}{}",
+        "fixed {base} ticks{}{}{}",
         variation
             .as_ref()
             .map_or(String::new(), |v| format!(" plus per-piece {}", json!(v))),
@@ -744,7 +757,8 @@ fn transfer(c: &mut Ctx) {
             "; the robot's earlier per-piece extra delay was removed because this profile states the whole handoff time"
         } else {
             ""
-        }
+        },
+        midpoint(si.value, nominal, spread.as_ref()).map_or(String::new(), |m| format!("; {m}"))
     ));
     c.applied(
         "transfer.delay",
@@ -862,7 +876,7 @@ fn shooter(c: &mut Ctx) {
                 json!(v),
                 f64::from(v.nominal()) / HZ,
                 how,
-                None,
+                midpoint(si.value, f64::from(v.nominal()), si.uncertainty.as_ref()),
             );
         } else {
             c.skip(
@@ -891,8 +905,36 @@ fn shooter(c: &mut Ctx) {
     }
 }
 
+/// Writes the shared arm time: `arm.ticks` plus the per-attempt `reliability.arm_delay`. A time
+/// stated without spread owns the whole arm time, so an earlier extra delay is removed.
+/// Returns the field description and whether an earlier extra was removed.
+fn arm_write(c: &mut Ctx, base: f64, variation: &Option<Variation>) -> (String, bool) {
+    c.r.arm.as_mut().expect("checked by the caller").ticks = base as u32;
+    let cleared = variation.is_none()
+        && c.r
+            .reliability
+            .as_ref()
+            .is_some_and(|x| x.arm_delay.is_some());
+    let mut field = "arm.ticks".to_string();
+    if variation.is_some() || cleared {
+        c.reliability().arm_delay = variation.clone();
+        field.push_str(" + reliability.arm_delay");
+    }
+    (field, cleared)
+}
+/// Nominal arm time in ticks: the fixed part plus the mean of the extra.
+fn arm_nominal(base: f64, variation: &Option<Variation>) -> f64 {
+    base + variation.as_ref().map_or(0., |v| f64::from(v.nominal()))
+}
+const ARM_RANGE: &str = "the arm time and its spread do not fit the engine's ranges (arm 1 to \
+                         6000 ticks, per-attempt extra 0 to 600 ticks)";
+
+/// Placement and climb share one arm time in the engine (`arm.ticks`, and `reliability.arm_delay`
+/// which applies to every placement and climb attempt). `placement.time` is written first;
+/// `climb.time` is then applied only when it states the same nominal time, otherwise skipped.
+/// Without `placement.time`, `climb.time` owns the arm time the same way.
 fn arm(c: &mut Ctx) {
-    let mut written: Option<f64> = None;
+    let mut written: Option<(f64, Option<Variation>)> = None;
     if let Some((q, si)) = c.get("placement.time") {
         if let Some(reason) = missing(&c.r, Action::Place, "placement arm") {
             c.skip("placement.time", reason.clone());
@@ -905,25 +947,19 @@ fn arm(c: &mut Ctx) {
             };
             let (base, variation) = split(si.value, spread.as_ref(), true, 1.);
             if base > 6000. || variation.as_ref().is_some_and(|v| !v.within(0., 600.)) {
-                let reason = "the placement time and its spread do not fit the engine's ranges \
-                              (arm 1 to 6000 ticks, per-attempt extra 0 to 600 ticks)";
-                c.skip("placement.time", reason);
-                c.skip("placement.time_sd", reason);
+                c.skip("placement.time", ARM_RANGE);
+                c.skip("placement.time_sd", ARM_RANGE);
             } else {
-                c.r.arm.as_mut().expect("can place").ticks = base as u32;
-                let cleared = variation.is_none()
-                    && c.r
-                        .reliability
-                        .as_ref()
-                        .is_some_and(|x| x.arm_delay.is_some());
-                let mut field = "arm.ticks".to_string();
-                if variation.is_some() || cleared {
-                    c.reliability().arm_delay = variation.clone();
-                    field.push_str(" + reliability.arm_delay");
-                }
-                written = Some(base);
-                let nominal = base + variation.as_ref().map_or(0., |v| f64::from(v.nominal()));
+                let (field, cleared) = arm_write(c, base, &variation);
+                let nominal = arm_nominal(base, &variation);
                 let how = spread.as_ref().map(spread_text);
+                let note = [
+                    Some("the engine has one arm time for placing and climbing".to_string()),
+                    cleared.then(|| {
+                        "the robot's earlier per-attempt extra arm delay was removed".to_string()
+                    }),
+                    midpoint(si.value, nominal, spread.as_ref()),
+                ];
                 c.applied(
                     "placement.time",
                     &q,
@@ -932,14 +968,7 @@ fn arm(c: &mut Ctx) {
                     json!({"arm_ticks": base, "arm_delay": variation}),
                     nominal / HZ,
                     how,
-                    Some(format!(
-                        "the engine has one arm time for placing and climbing{}",
-                        if cleared {
-                            "; the robot's earlier per-attempt extra arm delay was removed"
-                        } else {
-                            ""
-                        }
-                    )),
+                    Some(note.into_iter().flatten().collect::<Vec<_>>().join("; ")),
                 );
                 if let Some((qs, s)) = sd {
                     c.applied(
@@ -953,6 +982,7 @@ fn arm(c: &mut Ctx) {
                         Some("used as the sd of placement.time".into()),
                     );
                 }
+                written = Some((base, variation));
             }
         }
     } else {
@@ -961,27 +991,87 @@ fn arm(c: &mut Ctx) {
             "needs placement.time in the same profile",
         );
     }
-    if let Some((_, si)) = c.get("climb.time") {
-        let n = ticks(si.value);
-        c.scalar(
-            "climb.time",
-            "arm.ticks",
-            |r, _| {
-                missing(r, Action::Climb, "climber").or_else(|| {
-                    written.filter(|w| *w != n).map(|w| {
-                        format!(
-                            "the engine has one arm time for placing and climbing; placement.time \
-                             already set it to {w} ticks and climb.time would be {n}"
-                        )
-                    })
-                })
-            },
-            |r, n| {
-                r.arm.as_mut().expect("can climb").ticks = n as u32;
-                (json!(n), n / HZ)
-            },
-        );
+    let Some((q, si)) = c.get("climb.time") else {
+        return;
+    };
+    if let Some(reason) = missing(&c.r, Action::Climb, "climber") {
+        return c.skip("climb.time", reason);
     }
+    match written {
+        Some((base, variation)) => {
+            let nominal = arm_nominal(base, &variation);
+            if (ticks(si.value) - nominal).abs() > 0.5 {
+                return c.skip(
+                    "climb.time",
+                    format!(
+                        "the engine has one arm time for placing and climbing; placement.time \
+                         already set it to a nominal {} s and climb.time is {} s",
+                        nominal / HZ,
+                        si.value
+                    ),
+                );
+            }
+            c.applied(
+                "climb.time",
+                &q,
+                si.value,
+                "arm.ticks + reliability.arm_delay (already written by placement.time)",
+                json!({"arm_ticks": base, "arm_delay": variation}),
+                nominal / HZ,
+                None,
+                Some(
+                    "the engine has one arm time for placing and climbing; placement.time already \
+                     set it to this nominal time, so nothing more was written"
+                        .into(),
+                ),
+            );
+        }
+        None => {
+            let spread = si.uncertainty.clone();
+            let (base, variation) = split(si.value, spread.as_ref(), true, 1.);
+            if base > 6000. || variation.as_ref().is_some_and(|v| !v.within(0., 600.)) {
+                return c.skip("climb.time", ARM_RANGE);
+            }
+            let (field, cleared) = arm_write(c, base, &variation);
+            let nominal = arm_nominal(base, &variation);
+            let note = [
+                Some(
+                    "the engine has one arm time for placing and climbing, so this also sets the \
+                     placement time"
+                        .to_string(),
+                ),
+                cleared.then(|| {
+                    "the robot's earlier per-attempt extra arm delay was removed".to_string()
+                }),
+                midpoint(si.value, nominal, spread.as_ref()),
+            ];
+            c.applied(
+                "climb.time",
+                &q,
+                si.value,
+                &field,
+                json!({"arm_ticks": base, "arm_delay": variation}),
+                nominal / HZ,
+                spread.as_ref().map(spread_text),
+                Some(note.into_iter().flatten().collect::<Vec<_>>().join("; ")),
+            );
+        }
+    }
+}
+
+/// A note when a `Range` makes the engine's mean (the midpoint of the range) differ from the
+/// stated value by more than half a tick.
+fn midpoint(stated: f64, nominal_ticks: f64, spread: Option<&Uncertainty>) -> Option<String> {
+    matches!(spread, Some(Uncertainty::Range { .. }))
+        .then_some(())
+        .filter(|_| (nominal_ticks - stated * HZ).abs() > 0.5)
+        .map(|_| {
+            format!(
+                "the engine draws uniformly over the range, so its mean time is the range midpoint \
+                 {} s, not the stated value {stated} s",
+                nominal_ticks / HZ
+            )
+        })
 }
 
 fn quantity(value: f64, unit: &str, provenance: Provenance) -> Quantity {
@@ -1016,12 +1106,24 @@ fn spread_of(v: &Variation, base: f64) -> Option<Uncertainty> {
 /// force-model fields on a legacy drivetrain) are left out. `profile.accel` is not a profile
 /// quantity and is not exported.
 pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
+    // The origin vouches only for the quantities it actually wrote. The robot is unedited since
+    // it was calibrated with `o` and apply is idempotent, so applying `o` again reproduces the
+    // robot and its report lists exactly those quantities. A quantity the origin listed but that
+    // was skipped (a top speed below a route speed, a conflicting climb time, a missing
+    // mechanism) is exported as the builder value it is: Default.
     let origin = match origin {
         Some(o) => {
             let reference = robot.calibration.as_ref();
             let same = reference.is_some_and(|c| Some(&c.hash) == hash(o).ok().as_ref())
                 && modified(robot) == Some(false);
-            same.then_some(o)
+            match same.then(|| apply(o, robot)) {
+                Some(Ok((again, report))) if json!(again) == json!(robot) => {
+                    let wrote: HashSet<String> =
+                        report.applied.into_iter().map(|a| a.quantity).collect();
+                    Some((o, wrote))
+                }
+                _ => None,
+            }
         }
         None => None,
     };
@@ -1033,9 +1135,9 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
         name: format!("Engine values of {}", robot.id),
         robot: Some(robot.id.clone()),
         created: None,
-        notes: Some(match origin {
-            Some(o) => format!(
-                "Exported from the robot's engine values. Quantities from profile {} keep its \
+        notes: Some(match &origin {
+            Some((o, _)) => format!(
+                "Exported from the robot's engine values. Quantities profile {} wrote keep its \
                  provenance; the rest are builder values (Default).",
                 o.id
             ),
@@ -1150,7 +1252,13 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
             }
         }
         if r.can(Action::Climb) {
-            put("climb.time", s(arm.ticks), None)?;
+            // The extra arm delay applies to climb attempts too.
+            let nominal = f64::from(arm.ticks) + extra.map_or(0., |v| widen(v.nominal()));
+            put(
+                "climb.time",
+                nominal / HZ,
+                extra.and_then(|v| spread_of(v, f64::from(arm.ticks))),
+            )?;
             if let Some(v) = x.and_then(|x| x.climb_success) {
                 put("climb.success", widen(v), None)?;
             }
@@ -1176,11 +1284,11 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
             });
         }
     }
-    if let Some(o) = origin {
+    if let Some((o, wrote)) = origin {
         let names: Vec<&'static str> = p.entries().into_iter().map(|(n, _)| n).collect();
         let mut used = HashSet::new();
         for name in names {
-            if let Some(from) = o.get(name) {
+            if let Some(from) = o.get(name).filter(|_| wrote.contains(name)) {
                 let value = p.get(name).and_then(|q| q.value);
                 let mut kept = from.clone();
                 // The engine value in SI, with the uncertainty as the engine now holds it.
@@ -1200,7 +1308,7 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
             }
         }
         if let (Some(from), Some(c)) = (
-            o.curve(),
+            o.curve().filter(|_| wrote.contains("accel_curve")),
             p.drivetrain.as_mut().and_then(|d| d.accel_curve.as_mut()),
         ) {
             c.provenance = from.provenance;
