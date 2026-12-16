@@ -1364,6 +1364,29 @@ impl Game {
                         + p.launch * p.elevation.cos() * (vz + lift(t).max(0.).sqrt()) / 9.81;
                     reach.min(p.outlet[0] + 2.6)
                 };
+                // For a profiled bot, a firing pose outside any declared bot_avoid zone: the
+                // stand-off on the current bearing, or else the nearest free pose around the
+                // target at the same range (Grid::approach). None when every pose is barred.
+                // Legacy bots keep the bearing stand-off (steering holds at the boundary), and
+                // targets with authored approach headings keep their own pose search.
+                let free_stand = |t: &Target| -> Option<Option<Vector<f32>>> {
+                    profile.as_ref()?;
+                    if t.approach.is_some() {
+                        return None;
+                    }
+                    let delta = flat(t.center) - pos;
+                    let range = stand_off(t);
+                    let spot = flat(t.center)
+                        - delta.try_normalize(0.001).unwrap_or_else(Vector::x) * range;
+                    if !d.grid.barred_at(spot) {
+                        return None;
+                    }
+                    Some(
+                        d.grid
+                            .approach(flat(t.center), delta.y.atan2(delta.x), range, 0)
+                            .filter(|v| !d.grid.barred_at(*v)),
+                    )
+                };
                 let options: Vec<(usize, &Target)> = self
                     .season
                     .targets
@@ -1375,7 +1398,9 @@ impl Game {
                         && compatible(&t.piece_type)
                         // A profiled bot skips abandoned targets and ones it cannot reach.
                         && profile.as_ref().is_none_or(|_| {
-                            !d.drive.banned(driver::Goal::Target(*j), self.tick) && lift(t) >= 0.
+                            !d.drive.banned(driver::Goal::Target(*j), self.tick)
+                                && lift(t) >= 0.
+                                && !matches!(free_stand(t), Some(None))
                         })
                     })
                     .collect();
@@ -1421,7 +1446,11 @@ impl Game {
                             .season
                             .targets
                             .iter()
-                            .filter(|t| t.side == side && compatible(&t.piece_type))
+                            .filter(|t| {
+                                t.side == side
+                                    && compatible(&t.piece_type)
+                                    && !matches!(free_stand(t), Some(None))
+                            })
                             .min_by(|a, b| {
                                 (flat(a.center) - pos)
                                     .norm_squared()
@@ -1430,8 +1459,13 @@ impl Game {
                         {
                             d.mode = "Stage".into();
                             let delta = flat(t.center) - pos;
-                            let travel = delta.try_normalize(0.001).unwrap_or_else(Vector::x)
-                                * (delta.norm() - stand_off(t));
+                            let travel = match free_stand(t) {
+                                Some(Some(spot)) => spot - pos,
+                                _ => {
+                                    delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                                        * (delta.norm() - stand_off(t))
+                                }
+                            };
                             let nav = d.grid.steer(self.tick, pos, travel);
                             return steer(nav, delta.y.atan2(delta.x), p.speed);
                         }
@@ -1461,6 +1495,8 @@ impl Game {
                     } else {
                         preferred
                     }
+                } else if let Some(Some(spot)) = free_stand(t) {
+                    spot - pos
                 } else {
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
                 };
@@ -1647,9 +1683,23 @@ impl Game {
             let base = d.aim_angle.unwrap_or(p.elevation);
             let launch = d.aim_speed.unwrap_or(p.launch);
             let mut released = Vec::new();
+            // With a drawn handoff delay the pieces of one same-tick burst (fire_ticks < lanes)
+            // can become ready at different ticks, so each one waits for its own handoff. A
+            // robot without `transfer_delay` keeps the legacy burst, which checks only the
+            // first piece (pinned multi-lane ledgers depend on it).
+            let own_handoff = rel.is_some_and(|x| x.transfer_delay.is_some());
             // Lanes take turns across each interval: a steady stream at the same rate, not
             // a shotgun volley. Integer ticks split the interval (25 over 3 lanes: 8, 8, 9).
-            while let Some(id) = d.inventory.pop_front() {
+            while let Some(&id) = d.inventory.front() {
+                if own_handoff
+                    && !released.is_empty()
+                    && matches!(self.balls[id].life, Life::Held(at) if at > self.tick)
+                {
+                    // `d.fire` is this tick (the previous lane's gap was 0), so the piece
+                    // leaves on the tick its handoff ends, from the next lane in turn.
+                    break;
+                }
+                d.inventory.pop_front();
                 let lane = d.shot % lanes;
                 d.shot = d.shot.wrapping_add(1);
                 let kind = self.balls[id].kind;

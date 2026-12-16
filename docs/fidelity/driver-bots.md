@@ -123,7 +123,10 @@ All of this runs only for active profiles; legacy ledgers do not move.
   whenever its 1 m look-ahead enters a closed cell (test 12), and in station choice (above).
   Still not covered: the climb latch pull and contact pushes (physics), and objective choice for
   targets and Defend goals (a stand-off in a zone is handled by steering, which holds at the
-  boundary, and then by `abandon_ticks`).
+  boundary, and then by `abandon_ticks`). Update (sim-polish stage): a profiled bot whose
+  bearing stand-off lies in a closed cell now shoots from the nearest free pose at the same
+  range and skips a target with none; Defend goals were checked and need no change (steering
+  stops at the reachable cell nearest the goal). See docs/fidelity/sim-polish.md section 2.
 - Roles keep their meaning: Scorer, Defender and Hybrid select modes exactly as before; the
   profile only changes timing, objective choice within a mode and the triggers.
 
@@ -362,8 +365,8 @@ Measured values printed by the tests (seeded, so they repeat exactly):
   objectives have no stall detection, an unreachable nearest target is retried forever, idle bots
   wiggle. These are baked into pinned ledgers and are only fixed for profiled bots.
 - The climb latch pull and contact pushes can still put any bot inside a declared zone (it then
-  leaves); target stand-offs and Defend goals are not filtered by the zone (steering holds at the
-  boundary, and `abandon_ticks` moves a profiled bot on).
+  leaves). Target stand-offs of profiled bots are moved out of the zone since the sim-polish
+  stage; legacy bots and Defend goals rely on steering, which holds at the boundary.
 - `reconsider_ticks` keeps an objective within its kind. The legacy priority between kinds
   (stations, then defend, shuttle, aim, collect) is unchanged, so a placement or climb that
   becomes eligible still pre-empts a committed shot.
@@ -382,11 +385,12 @@ Measured values printed by the tests (seeded, so they repeat exactly):
   still abandons more than a human would: a held command overshoots, and two decisions without a
   5 cm improvement end the objective. With `abandon_ticks` 50 and reaction 50 the review saw the
   remaining abandonments only where the bot was genuinely stuck (pinned against the field edge).
-- `climb_fallback` picks the best other climb site of the phase without checking teammates'
-  climb assignments, so two teammates can head for one site after an abandonment.
-- The review's "kept socket taken by a teammate is not kept" rule (section 10) has no dedicated
-  test; it reuses the legacy reservation test (`occupied`) that the station priority already
-  used.
+- `climb_fallback` picked the best other climb site of the phase without checking teammates'
+  climb assignments. Fixed in the sim-polish stage: it skips sites a teammate bot is assigned to
+  or committed to, and returns none when no other site is free.
+- The review's "kept socket taken by a teammate is not kept" rule (section 10) now has a
+  dedicated test (`a_kept_socket_is_released_when_a_teammate_heads_for_it` in
+  `tests/fidelity_polish.rs`, which fails if the rule is removed).
 - Presets are illustrative and uncalibrated (data/driver-presets.json says so); the ordering
   above is one synthetic observation.
 - The official REBUILT and REEFSCAPE suites (`--features reference,reefscape`) were not run here

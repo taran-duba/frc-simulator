@@ -263,14 +263,38 @@ impl Game {
         best.map(|(_, delta)| delta)
     }
     /// For a profiled bot whose assigned climb site is abandoned: the best other site it may
-    /// use in this phase that is not abandoned.
+    /// use in this phase that is not abandoned and that no teammate bot is assigned to or
+    /// heading for. A site within a chassis width of a teammate's site is the same physical
+    /// attachment (as in `climb_choice`). None when every other site is taken.
     pub(super) fn climb_fallback(&self, i: usize) -> Option<usize> {
         let r = &self.season.robots[i];
         let arm = r.arm.as_ref()?;
         let phase = &self.season.phases[self.phase];
-        self.season
-            .stations
-            .as_ref()?
+        let stations = self.season.stations.as_ref()?;
+        // Sites teammates use: the legacy assignment of each teammate bot that has not
+        // abandoned it, and the climb station a profiled teammate is committed to.
+        let taken: Vec<usize> = (0..self.season.robots.len())
+            .filter(|&k| {
+                let other = &self.season.robots[k];
+                k != i
+                    && other.side == r.side
+                    && other.bot.is_some()
+                    && self.human != Some(k)
+                    && other.can(Action::Climb)
+            })
+            .flat_map(|k| {
+                let drive = &self.drivers[k].drive;
+                let assigned = self
+                    .climb_choice(k)
+                    .filter(|&j| !drive.banned(driver::Goal::Station(j), self.tick));
+                let committed = match drive.goal {
+                    Some(driver::Goal::Station(j)) if stations[j].kind == Task::Climb => Some(j),
+                    _ => None,
+                };
+                assigned.into_iter().chain(committed)
+            })
+            .collect();
+        stations
             .iter()
             .enumerate()
             .filter(|(j, t)| {
@@ -284,6 +308,9 @@ impl Game {
                     && !self.drivers[i]
                         .drive
                         .banned(driver::Goal::Station(*j), self.tick)
+                    && !taken.iter().any(|&k| {
+                        (flat(t.center) - flat(stations[k].center)).norm() < r.profile.size[1]
+                    })
             })
             .max_by_key(|(_, t)| t.points)
             .map(|(j, _)| j)

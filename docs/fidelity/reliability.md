@@ -272,8 +272,12 @@ Measured values printed by the tests (seeded, so they repeat exactly):
 - Preloaded pieces are not acquired by an intake attempt, so they draw no `transfer_delay`.
 - Pre-existing (legacy, unchanged): when `fire_ticks < lanes`, several pieces leave on one tick
   and only the first one's handoff timer is checked. With `transfer_delay` the pieces behind it
-  can have later ready ticks than the first, so such a burst can release a piece whose own drawn
-  handoff is not over. Fixing it would change legacy multi-lane ledgers, so it was left alone.
+  could have later ready ticks than the first, so such a burst could release a piece whose own
+  drawn handoff was not over. **Fixed by the sim-polish stage for robots with
+  `transfer_delay` only** (docs/fidelity/sim-polish.md section 1): the burst stops at the first
+  piece still in its handoff, which then leaves on the tick its handoff ends (a new shot attempt,
+  so with `jam_chance` it draws again). Robots without `transfer_delay` keep the legacy burst,
+  pinned with the pre-fix engine in `tests/fidelity_polish.rs`.
 
 ## 7. Adversarial review
 
@@ -292,7 +296,7 @@ An independent review of commits b91b74f and 607c60d re-read every changed line 
   nothing; the k-th placement and climb outcomes follow the PLACE and CLIMB streams with exact or
   bounded attempt timing; an assessed climb that slips is never latched or credited.
 - Limitations added in 6: preloads draw no handoff delay; the legacy same-tick multi-lane burst
-  checks only the first piece's handoff.
+  checks only the first piece's handoff (since fixed for `transfer_delay` robots, see 6).
 
 Commands run in review (release build, this machine):
 

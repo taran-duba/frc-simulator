@@ -330,7 +330,7 @@ Checked against the code at this commit. "Test" names a characterization test in
 | The climb controller applies its own impulses: a horizontal pull toward the station and a lift, each up to 0.28 m/s per tick (28 m/s²) scaled by mass, with no reference to drivetrain limits, traction or floor support | `sim/station.rs` (not owned by this stage) | Climb time is `arm.ticks`, independent of mass and drivetrain. The approach to a climb can exceed what the drivetrain could do | Timing only (`arm.ticks`, reliability `arm_delay`). `force_model_robot_places_and_climbs_like_a_legacy_robot` confirms a force-model robot still climbs |
 | Placement holds the robot with a zero drive command for the whole arm cycle and the arm timer does not wait for the robot to stop | `sim/station.rs` | Legacy: braking at cap + 0.06 g. Force model: braking at the brake limit, after `response_ticks`. A robot arriving fast keeps moving while the timer runs | Through `brake_decel` and `response_ticks` |
 | The first drive command of a match is dropped: support is read from the previous step | `Physics::drive` | One tick (10 ms) of dead time at tick 0 for every robot | No, and negligible. Test: `approximation_first_tick_of_a_match_has_no_floor_support` |
-| Route, assist and bot steering are fixed-gain proportional controllers, not retuned for the drivetrain | `Game::control` (not owned by this stage) | With a weak `brake_decel` they overshoot. With command delay the heading loop (gain 4–5 1/s) overshoots and goes unstable where gain × delay exceeds π/2. Measured on an authored heading change of 1.5 rad: peak 1.60 rad at 10 ticks, 2.07 at 20, 2.57 at 30 (slowly settling), unstable at 40 and 50. Bots on the range still completed their cycle at every delay up to 50/50, later (release at tick 200 with no delay, 300 at 30/30, 660 at 50/50) | The delay is real behavior of the model, the gains are not calibratable. Treat `yaw_response_ticks` above about 25 as outside what the built-in controllers handle |
+| Route, assist and bot steering are fixed-gain proportional controllers, not retuned for the drivetrain | `Game::control` (not owned by this stage) | With a weak `brake_decel` they overshoot. With command delay the gains are now limited so that gain × lag ≤ 0.5 rad (`driver::gain`, added by the driver-bots stage; see docs/fidelity/driver-bots.md section 4), so the loops are stable at every validated delay but slower. Re-measured by the sim-polish stage on the current code (authored heading change of 1.5 rad on the spot, both delays equal): peak 1.597 rad at 10 ticks (settled within 0.02 rad at tick 108), 1.565 at 20 (146), 1.567 at 30 (204), 1.566 at 40 (266), 1.565 at 50 (329); 0 ticks: no overshoot, settled at 125. A legacy bot (reaction 10, speed scale 0.9) on the range exercise releases its ball at tick 200 with no delay, 240 at 30/30 and 340 at 50/50, and scores each time. Command: `cargo test --release --locked -p frc-sim --test fidelity_polish -- --ignored --nocapture measure_controller_delay_figures`. The figures this row quoted before the gain limit were peak 1.60 / 2.07 / 2.57 rad at 10 / 20 / 30 ticks, unstable at 40 and 50, and releases at 200 / 300 / 660 | The delay is real behavior of the model, the gains are not calibratable. Large delays make the built-in controllers slow (a 1.5 rad turn takes about 3.3 s to settle at 50/50) rather than unstable |
 | Everything is denominated in ticks of a compile-time DT = 0.01 s | `src/lib.rs` | None today | n/a |
 
 Not re-verified here and taken from the audit only: tube pieces always spawn axis-vertical
@@ -347,9 +347,11 @@ are documented, with the fix available only through the opt-in fields.
   rotation does not share force.
 - With `response_ticks`, a placement's braking is delayed as well (a disabled robot's stop is
   not, section 3.4).
-- `yaw_response_ticks` validates up to 50, but the built-in heading controllers are unstable from
-  about 40 (section 6, last rows). Re-measured in review: peak heading on a 1.5 rad authored turn
-  1.60 rad at 10 ticks, 2.07 at 20, 2.57 at 30, never settling at 40 and 50.
+- `yaw_response_ticks` validates up to 50. When this stage was written the built-in heading
+  controllers were unstable from about 40 (peak 1.60 / 2.07 / 2.57 rad at 10 / 20 / 30 ticks,
+  never settling at 40 and 50). The driver-bots stage limited the loop gains with the delay; the
+  sim-polish stage re-measured them stable at every validated delay, settling more slowly (section
+  6, controller row).
 - A `Fire` waypoint needs `wait ≥ spinup_ticks`.
 - Mixed worlds (legacy and force-model robots together) run with the hook installed. Legacy
   robots in them keep their friction and arithmetic, but such a season is new by definition and
@@ -389,14 +391,16 @@ previous step (`PhysicsPipeline::step`) and damps as `v / (1 + c dt)`
 (`RigidBodyVelocity::apply_damping`); the measured values in section 5 (reproduced from
 `cargo test -- --nocapture`); the controller-delay and step-rate numbers in sections 5 and 6
 (reproduced with a rebuilt probe: 27,967 and 27,264 ticks/s legacy, 29,084 and 28,599
-force-model; bot release at ticks 200, 300 and 660 for delays 0, 30 and 50).
+force-model; bot release at ticks 200, 300 and 660 for delays 0, 30 and 50, at that commit; the
+controller figures were later changed by the gain limit and are re-measured in section 6).
 
 Left for the lead:
 
 - `yaw_response_ticks` between about 40 and 50 validates but makes the built-in heading
   controllers unstable. The fix belongs to the controller code (`Game::control`, `sim/bot.rs`),
   which this stage does not own: scale the heading gain down with the configured delay, or
-  narrow the contract range.
+  narrow the contract range. (Done by the driver-bots stage, `driver::gain`; re-measured in
+  docs/fidelity/sim-polish.md.)
 - The speed-along-the-change reading of `a(v)` (deviation 2) and the reachable-speed cap
   (deviation 3) are the implementer's choices. They are documented, tested and leave every
   straight-line closed form intact, but they are a change to the wording of contract section 2.1
