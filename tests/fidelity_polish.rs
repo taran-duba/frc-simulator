@@ -792,7 +792,7 @@ fn mean_free(s: &Season, seed: u32) -> f64 {
     let mut g = Game::new(s.clone(), seed, None).unwrap();
     let (mut sum, mut n) = (0usize, 0usize);
     while !g.done() {
-        if g.tick % 50 == 0 {
+        if g.tick.is_multiple_of(50) {
             sum += g.snapshot().free;
             n += 1;
         }
