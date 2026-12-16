@@ -1,0 +1,7770 @@
+{
+  "format": "fieldlab-experiment",
+  "version": 2,
+  "status": "Complete",
+  "created": "2026-12-16T03:56:25Z",
+  "engine": {
+    "version": "0.1.0",
+    "build": "288b47726087c790dda7a8f630b85357c16644211b4f88590891d3dcf5713044"
+  },
+  "spec": {
+    "version": 2,
+    "kind": "SingleVariable",
+    "name": "B1 Top speed: 3.4 to 3 m/s",
+    "question": "Synthetic fixture: does speed 3.0 on B1 change what B1 scores in the Arena game?",
+    "slot": 0,
+    "baseline": {
+      "label": "A: 3.4 m/s",
+      "season": {
+        "bot_avoid": [
+          {
+            "rule": "keep_blue",
+            "side": 1
+          },
+          {
+            "rule": "keep_red",
+            "side": 0
+          }
+        ],
+        "version": 1,
+        "id": "synthetic-arena",
+        "revision": "r1",
+        "manual": "SYNTHETIC test game 'Arena', invented for Fieldlab experiments and regression. It is not an FRC season and has no official manual, field or rules.",
+        "variant": "synthetic (no CAD, no AprilTag layout, illustrative robots)",
+        "field": [
+          16.5,
+          8.0
+        ],
+        "cad_offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cad_rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "driver_station_y": null,
+        "sources": [
+          {
+            "piece_type": null,
+            "throw": null,
+            "id": "chute_blue",
+            "side": 0,
+            "stock": 18,
+            "outlet": [
+              0.3,
+              0.6,
+              0.45
+            ],
+            "velocity": [
+              1.8,
+              0.1,
+              0.0
+            ],
+            "interval": 250,
+            "phases": [
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ],
+            "open": true
+          },
+          {
+            "piece_type": null,
+            "throw": null,
+            "id": "chute_red",
+            "side": 1,
+            "stock": 18,
+            "outlet": [
+              16.2,
+              7.4,
+              0.45
+            ],
+            "velocity": [
+              -1.8,
+              -0.1,
+              0.0
+            ],
+            "interval": 250,
+            "phases": [
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ],
+            "open": true
+          }
+        ],
+        "stations": [
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_1_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.9,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_1_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.9,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_2_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              2.5,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_2_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              2.5,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_3_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              3.1,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_3_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              3.1,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "transfer_to": "chute_blue",
+            "piece_type": null,
+            "assessment": null,
+            "id": "recycler_blue",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.4,
+              6.4,
+              0.5
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 1,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.12,
+              "slots": 1
+            },
+            "id": "rung_blue_low",
+            "side": 0,
+            "kind": "Climb",
+            "center": [
+              1.1,
+              5.6,
+              0.7
+            ],
+            "tolerance": 0.6,
+            "lift": 0.25,
+            "points": 6,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.4,
+              "slots": 1
+            },
+            "id": "rung_blue_high",
+            "side": 0,
+            "kind": "Climb",
+            "center": [
+              1.1,
+              5.6,
+              1.3
+            ],
+            "tolerance": 0.6,
+            "lift": 0.6,
+            "points": 16,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_1_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.6,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_1_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.6,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_2_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.0,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_2_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.0,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_3_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              13.4,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_3_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              13.4,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "transfer_to": "chute_red",
+            "piece_type": null,
+            "assessment": null,
+            "id": "recycler_red",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              15.1,
+              1.6,
+              0.5
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 1,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.12,
+              "slots": 1
+            },
+            "id": "rung_red_low",
+            "side": 1,
+            "kind": "Climb",
+            "center": [
+              15.4,
+              2.4,
+              0.7
+            ],
+            "tolerance": 0.6,
+            "lift": 0.25,
+            "points": 6,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.4,
+              "slots": 1
+            },
+            "id": "rung_red_high",
+            "side": 1,
+            "kind": "Climb",
+            "center": [
+              15.4,
+              2.4,
+              1.3
+            ],
+            "tolerance": 0.6,
+            "lift": 0.6,
+            "points": 16,
+            "phases": [
+              "endgame"
+            ]
+          }
+        ],
+        "hidden_parts": null,
+        "rules": [
+          {
+            "id": "keep_blue",
+            "source": "A6 Keep",
+            "on": "RobotEnter",
+            "when": {
+              "All": [
+                {
+                  "Side": 1
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      3.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "OpponentAward": 5
+              }
+            ]
+          },
+          {
+            "id": "keep_red",
+            "source": "A6 Keep",
+            "on": "RobotEnter",
+            "when": {
+              "All": [
+                {
+                  "Side": 0
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      13.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      16.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "OpponentAward": 5
+              }
+            ]
+          },
+          {
+            "id": "auto_goal",
+            "source": "A3 Goals",
+            "on": "Entry",
+            "when": {
+              "All": [
+                "Credited",
+                {
+                  "Phase": "auto"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Award": 2
+              },
+              {
+                "Add": {
+                  "key": "auto_goals",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "shelved",
+            "source": "A4 Shelves",
+            "on": "Placement",
+            "when": {
+              "Group": "shelf"
+            },
+            "effects": [
+              {
+                "Add": {
+                  "key": "shelved",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "recycled",
+            "source": "A4 Shelves",
+            "on": "Placement",
+            "when": {
+              "Not": {
+                "Group": "shelf"
+              }
+            },
+            "effects": [
+              {
+                "Add": {
+                  "key": "recycled",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "hung",
+            "source": "A5 Hang",
+            "on": "Climb",
+            "when": "Always",
+            "effects": [
+              {
+                "Add": {
+                  "key": "hung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "hold_mid",
+            "source": "A9 Midfield hold",
+            "on": "RobotPhaseEnd",
+            "when": {
+              "All": [
+                {
+                  "Any": [
+                    {
+                      "Phase": "open"
+                    },
+                    {
+                      "Phase": "shift1"
+                    },
+                    {
+                      "Phase": "shift2"
+                    },
+                    {
+                      "Phase": "shift3"
+                    },
+                    {
+                      "Phase": "shift4"
+                    }
+                  ]
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      6.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      10.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Award": 5
+              }
+            ]
+          },
+          {
+            "id": "contact",
+            "source": "A8 Contact count",
+            "on": "OpponentContact",
+            "when": "Always",
+            "effects": [
+              {
+                "Add": {
+                  "key": "contacts",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "rp_win",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": "Winning",
+            "effects": [
+              {
+                "Rank": 3
+              }
+            ]
+          },
+          {
+            "id": "rp_tie",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": "Tied",
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_auto",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "CounterAtLeast": {
+                "key": "auto_goals",
+                "value": 16
+              }
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_volume",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "EntriesAtLeast": 100
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_builder",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "All": [
+                {
+                  "CounterAtLeast": {
+                    "key": "shelved",
+                    "value": 6
+                  }
+                },
+                {
+                  "CounterAtLeast": {
+                    "key": "hung",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          }
+        ],
+        "blocks": [
+          {
+            "side": 0,
+            "id": "basket_blue",
+            "center": [
+              5.0,
+              4.0,
+              1.3
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 0,
+            "id": "rack_blue",
+            "center": [
+              2.5,
+              7.85,
+              0.65
+            ],
+            "size": [
+              2.0,
+              0.3,
+              1.3
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 0,
+            "id": "beam_blue",
+            "center": [
+              0.7,
+              5.6,
+              1.8
+            ],
+            "size": [
+              1.4,
+              0.08,
+              0.08
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": null,
+            "id": "pillar_blue",
+            "center": [
+              6.8,
+              2.2,
+              0.45
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.9
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "basket_red",
+            "center": [
+              11.5,
+              4.0,
+              1.3
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "rack_red",
+            "center": [
+              14.0,
+              0.15,
+              0.65
+            ],
+            "size": [
+              2.0,
+              0.3,
+              1.3
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "beam_red",
+            "center": [
+              15.8,
+              2.4,
+              1.8
+            ],
+            "size": [
+              1.4,
+              0.08,
+              0.08
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": null,
+            "id": "pillar_red",
+            "center": [
+              9.7,
+              5.8,
+              0.45
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.9
+            ],
+            "pitch": 0.0
+          }
+        ],
+        "targets": [
+          {
+            "piece_type": null,
+            "sides": null,
+            "outlets": [
+              {
+                "position": [
+                  5.75,
+                  3.7,
+                  0.8
+                ],
+                "velocity": [
+                  2.0,
+                  -0.45,
+                  0.2
+                ]
+              },
+              {
+                "position": [
+                  5.75,
+                  4.3,
+                  0.8
+                ],
+                "velocity": [
+                  2.0,
+                  0.45,
+                  0.2
+                ]
+              }
+            ],
+            "sensor_ticks": 20,
+            "grace_ticks": 150,
+            "approach": [
+              0.9,
+              0.35,
+              -0.9
+            ],
+            "id": "goal_blue",
+            "side": 0,
+            "center": [
+              5.0,
+              4.0,
+              1.7
+            ],
+            "radius": 0.4,
+            "points": 2,
+            "return_to": null,
+            "return_velocity": null,
+            "delay": 120
+          },
+          {
+            "piece_type": null,
+            "sides": null,
+            "outlets": [
+              {
+                "position": [
+                  10.75,
+                  4.3,
+                  0.8
+                ],
+                "velocity": [
+                  -2.0,
+                  0.45,
+                  0.2
+                ]
+              },
+              {
+                "position": [
+                  10.75,
+                  3.7,
+                  0.8
+                ],
+                "velocity": [
+                  -2.0,
+                  -0.45,
+                  0.2
+                ]
+              }
+            ],
+            "sensor_ticks": 20,
+            "grace_ticks": 150,
+            "approach": [
+              4.0416,
+              3.4916,
+              2.2416
+            ],
+            "id": "goal_red",
+            "side": 1,
+            "center": [
+              11.5,
+              4.0,
+              1.7
+            ],
+            "radius": 0.4,
+            "points": 2,
+            "return_to": null,
+            "return_velocity": null,
+            "delay": 120
+          }
+        ],
+        "phases": [
+          {
+            "id": "auto",
+            "ticks": 1500,
+            "control": "Auto",
+            "active": "Both",
+            "count_entries": true
+          },
+          {
+            "id": "open",
+            "ticks": 2500,
+            "control": "Drive",
+            "active": "Both",
+            "count_entries": false
+          },
+          {
+            "id": "shift1",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Trailer",
+            "count_entries": false
+          },
+          {
+            "id": "shift2",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Leader",
+            "count_entries": false
+          },
+          {
+            "id": "shift3",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Trailer",
+            "count_entries": false
+          },
+          {
+            "id": "shift4",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Leader",
+            "count_entries": false
+          },
+          {
+            "id": "endgame",
+            "ticks": 3000,
+            "control": "Drive",
+            "active": "Both",
+            "count_entries": false
+          },
+          {
+            "id": "settle",
+            "ticks": 300,
+            "control": "Coast",
+            "active": "Both",
+            "count_entries": false
+          }
+        ],
+        "robots": [
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.12
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.9,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "B1",
+            "side": 0,
+            "start": [
+              1.6,
+              2.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Differential",
+              "size": [
+                0.8,
+                0.8,
+                0.5
+              ],
+              "mass": 58.0,
+              "speed": 3.4,
+              "accel": 5.0,
+              "yaw_rate": 4.5,
+              "grip": 1.0,
+              "capacity": 12,
+              "intake": 0.3,
+              "pickup_ticks": 12,
+              "outlet": [
+                0.2,
+                0.0,
+                0.42
+              ],
+              "launch": 7.2,
+              "elevation": 1.05,
+              "fire_ticks": 24,
+              "com": null,
+              "lanes": 3,
+              "pickup_batch": 3
+            },
+            "preload": 8,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.05
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.95,
+              "reaction_ticks": 5,
+              "steering_noise": 0.03
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "B2",
+            "side": 0,
+            "start": [
+              1.6,
+              4.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.7,
+                0.7,
+                0.4
+              ],
+              "mass": 42.0,
+              "speed": 4.6,
+              "accel": 8.0,
+              "yaw_rate": 6.0,
+              "grip": 1.0,
+              "capacity": 3,
+              "intake": 0.26,
+              "pickup_ticks": 10,
+              "outlet": [
+                0.2,
+                0.0,
+                0.33
+              ],
+              "launch": 7.0,
+              "elevation": 1.0,
+              "fire_ticks": 20,
+              "com": null
+            },
+            "preload": 3,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": false,
+              "place": true,
+              "climb": true,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 20,
+              "elevation_spread": 0.0
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.85,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": {
+              "reach": 0.9,
+              "height": 1.3,
+              "lift": 0.3,
+              "ticks": 120
+            },
+            "id": "B3",
+            "side": 0,
+            "start": [
+              1.6,
+              6.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.78,
+                0.7,
+                0.45
+              ],
+              "mass": 55.0,
+              "speed": 3.2,
+              "accel": 5.0,
+              "yaw_rate": 4.0,
+              "grip": 1.0,
+              "capacity": 2,
+              "intake": 0.28,
+              "pickup_ticks": 15,
+              "outlet": [
+                0.2,
+                0.0,
+                0.4
+              ],
+              "launch": 5.0,
+              "elevation": 0.9,
+              "fire_ticks": 30,
+              "com": null
+            },
+            "preload": 2,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.12
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.9,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "R1",
+            "side": 1,
+            "start": [
+              14.9,
+              6.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Differential",
+              "size": [
+                0.8,
+                0.8,
+                0.5
+              ],
+              "mass": 58.0,
+              "speed": 3.4,
+              "accel": 5.0,
+              "yaw_rate": 4.5,
+              "grip": 1.0,
+              "capacity": 12,
+              "intake": 0.3,
+              "pickup_ticks": 12,
+              "outlet": [
+                0.2,
+                0.0,
+                0.42
+              ],
+              "launch": 7.2,
+              "elevation": 1.05,
+              "fire_ticks": 24,
+              "com": null,
+              "lanes": 3,
+              "pickup_batch": 3
+            },
+            "preload": 8,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.05
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Hybrid",
+              "speed_scale": 0.95,
+              "reaction_ticks": 5,
+              "steering_noise": 0.03
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "R2",
+            "side": 1,
+            "start": [
+              14.9,
+              4.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.7,
+                0.7,
+                0.4
+              ],
+              "mass": 42.0,
+              "speed": 4.6,
+              "accel": 8.0,
+              "yaw_rate": 6.0,
+              "grip": 1.0,
+              "capacity": 3,
+              "intake": 0.26,
+              "pickup_ticks": 10,
+              "outlet": [
+                0.2,
+                0.0,
+                0.33
+              ],
+              "launch": 7.0,
+              "elevation": 1.0,
+              "fire_ticks": 20,
+              "com": null
+            },
+            "preload": 3,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": false,
+              "place": true,
+              "climb": true,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 20,
+              "elevation_spread": 0.0
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Defender",
+              "speed_scale": 0.85,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": {
+              "reach": 0.9,
+              "height": 1.3,
+              "lift": 0.7,
+              "ticks": 120
+            },
+            "id": "R3",
+            "side": 1,
+            "start": [
+              14.9,
+              2.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.78,
+                0.7,
+                0.45
+              ],
+              "mass": 55.0,
+              "speed": 3.2,
+              "accel": 5.0,
+              "yaw_rate": 4.0,
+              "grip": 1.0,
+              "capacity": 2,
+              "intake": 0.28,
+              "pickup_ticks": 15,
+              "outlet": [
+                0.2,
+                0.0,
+                0.4
+              ],
+              "launch": 5.0,
+              "elevation": 0.9,
+              "fire_ticks": 30,
+              "com": null
+            },
+            "preload": 2,
+            "route": []
+          }
+        ],
+        "piece": {
+          "id": "ball",
+          "radius": 0.09,
+          "mass": 0.25,
+          "friction": 0.6,
+          "bounce": 0.3,
+          "spawns": [
+            [
+              8.05,
+              0.7,
+              0.091
+            ],
+            [
+              8.05,
+              0.9,
+              0.091
+            ],
+            [
+              8.05,
+              1.1,
+              0.091
+            ],
+            [
+              8.05,
+              1.3,
+              0.091
+            ],
+            [
+              8.25,
+              0.7,
+              0.091
+            ],
+            [
+              8.25,
+              0.9,
+              0.091
+            ],
+            [
+              8.25,
+              1.1,
+              0.091
+            ],
+            [
+              8.25,
+              1.3,
+              0.091
+            ],
+            [
+              8.45,
+              0.7,
+              0.091
+            ],
+            [
+              8.45,
+              0.9,
+              0.091
+            ],
+            [
+              8.45,
+              1.1,
+              0.091
+            ],
+            [
+              8.45,
+              1.3,
+              0.091
+            ],
+            [
+              8.05,
+              2.2,
+              0.091
+            ],
+            [
+              8.05,
+              2.4,
+              0.091
+            ],
+            [
+              8.05,
+              2.6,
+              0.091
+            ],
+            [
+              8.05,
+              2.8,
+              0.091
+            ],
+            [
+              8.25,
+              2.2,
+              0.091
+            ],
+            [
+              8.25,
+              2.4,
+              0.091
+            ],
+            [
+              8.25,
+              2.6,
+              0.091
+            ],
+            [
+              8.25,
+              2.8,
+              0.091
+            ],
+            [
+              8.45,
+              2.2,
+              0.091
+            ],
+            [
+              8.45,
+              2.4,
+              0.091
+            ],
+            [
+              8.45,
+              2.6,
+              0.091
+            ],
+            [
+              8.45,
+              2.8,
+              0.091
+            ],
+            [
+              8.05,
+              3.7,
+              0.091
+            ],
+            [
+              8.05,
+              3.9,
+              0.091
+            ],
+            [
+              8.05,
+              4.1,
+              0.091
+            ],
+            [
+              8.05,
+              4.3,
+              0.091
+            ],
+            [
+              8.25,
+              3.7,
+              0.091
+            ],
+            [
+              8.25,
+              3.9,
+              0.091
+            ],
+            [
+              8.25,
+              4.1,
+              0.091
+            ],
+            [
+              8.25,
+              4.3,
+              0.091
+            ],
+            [
+              8.45,
+              3.7,
+              0.091
+            ],
+            [
+              8.45,
+              3.9,
+              0.091
+            ],
+            [
+              8.45,
+              4.1,
+              0.091
+            ],
+            [
+              8.45,
+              4.3,
+              0.091
+            ],
+            [
+              8.05,
+              5.2,
+              0.091
+            ],
+            [
+              8.05,
+              5.4,
+              0.091
+            ],
+            [
+              8.05,
+              5.6,
+              0.091
+            ],
+            [
+              8.05,
+              5.8,
+              0.091
+            ],
+            [
+              8.25,
+              5.2,
+              0.091
+            ],
+            [
+              8.25,
+              5.4,
+              0.091
+            ],
+            [
+              8.25,
+              5.6,
+              0.091
+            ],
+            [
+              8.25,
+              5.8,
+              0.091
+            ],
+            [
+              8.45,
+              5.2,
+              0.091
+            ],
+            [
+              8.45,
+              5.4,
+              0.091
+            ],
+            [
+              8.45,
+              5.6,
+              0.091
+            ],
+            [
+              8.45,
+              5.8,
+              0.091
+            ],
+            [
+              8.05,
+              6.7,
+              0.091
+            ],
+            [
+              8.05,
+              6.9,
+              0.091
+            ],
+            [
+              8.05,
+              7.1,
+              0.091
+            ],
+            [
+              8.05,
+              7.3,
+              0.091
+            ],
+            [
+              8.25,
+              6.7,
+              0.091
+            ],
+            [
+              8.25,
+              6.9,
+              0.091
+            ],
+            [
+              8.25,
+              7.1,
+              0.091
+            ],
+            [
+              8.25,
+              7.3,
+              0.091
+            ],
+            [
+              8.45,
+              6.7,
+              0.091
+            ],
+            [
+              8.45,
+              6.9,
+              0.091
+            ],
+            [
+              8.45,
+              7.1,
+              0.091
+            ],
+            [
+              8.45,
+              7.3,
+              0.091
+            ],
+            [
+              6.0,
+              1.2,
+              0.091
+            ],
+            [
+              6.0,
+              2.0,
+              0.091
+            ],
+            [
+              6.0,
+              2.8,
+              0.091
+            ],
+            [
+              6.0,
+              5.2,
+              0.091
+            ],
+            [
+              6.0,
+              6.0,
+              0.091
+            ],
+            [
+              6.0,
+              6.8,
+              0.091
+            ],
+            [
+              10.5,
+              6.8,
+              0.091
+            ],
+            [
+              10.5,
+              6.0,
+              0.091
+            ],
+            [
+              10.5,
+              5.2,
+              0.091
+            ],
+            [
+              10.5,
+              2.8,
+              0.091
+            ],
+            [
+              10.5,
+              2.0,
+              0.091
+            ],
+            [
+              10.5,
+              1.2,
+              0.091
+            ]
+          ]
+        },
+        "extra_pieces": null,
+        "coverage": [
+          {
+            "source": "A1 Field",
+            "status": "Approximate",
+            "impact": "Synthetic 16.5 x 8 m field invented for this test game, point-symmetric about its center. Eight box blocks: two suspended goal baskets and two overhead hang beams that robots drive under, two shelf racks on the side walls and two floor pillars. No CAD, no AprilTags, and no real field exists to compare against.",
+            "required": true
+          },
+          {
+            "source": "A2 Pieces and supply",
+            "status": "Automatic",
+            "impact": "One ball type, 134 in total: 72 on the floor (60 at midfield, 6 staged per alliance), 26 preloaded and 18 in each alliance chute, released one every 2.5 s from the open phase on. Goals return scored balls to the floor and recyclers refill the chute, so supply does not run out.",
+            "required": true
+          },
+          {
+            "source": "A3 Goals",
+            "status": "Automatic",
+            "impact": "A ball descending through a goal opening (0.4 m radius, 1.7 m up) scores 2 for the goal's alliance, plus 2 more in auto, after a 0.2 s sensor delay. It returns to the floor 1.2 s later. Both goals count in auto, open and endgame. In shift1 to shift4 only one goal counts at a time, the auto trailer's first, with 1.5 s of grace after each shift.",
+            "required": true
+          },
+          {
+            "source": "A4 Shelves",
+            "status": "Automatic",
+            "impact": "Six single-use shelf seats per alliance: low 4 (7 in auto), high 6 (9 in auto). A recycler station scores 1 any number of times and puts the ball back into the alliance chute. Seats are virtual: placed balls do not collide and cannot be removed.",
+            "required": true
+          },
+          {
+            "source": "A5 Hang",
+            "status": "Approximate",
+            "impact": "One low rung (6 points, 0.25 m lift) and one high rung (16 points, 0.6 m lift) per alliance in the endgame, credited when the 3 s settle phase ends if the robot is still attached and clear of the floor. Timed impulse latch, not a mechanism model.",
+            "required": true
+          },
+          {
+            "source": "A6 Keep",
+            "status": "Approximate",
+            "impact": "Each alliance wall has a 3.5 m deep keep. An opposing chassis overlapping it gives 5 points to the owner on each entry. Bots are told to stay out (bot_avoid); a pushed robot can still foul. Chassis box overlap, no bumper model.",
+            "required": true
+          },
+          {
+            "source": "A7 Ranking",
+            "status": "Automatic",
+            "impact": "Win 3, tie 1, auto 1 for at least 16 credited goal entries in auto, volume 1 for at least 100 credited goal entries in the match, builder 1 for six shelved balls plus a credited hang.",
+            "required": true
+          },
+          {
+            "source": "A8 Contact count",
+            "status": "Automatic",
+            "impact": "Instrumentation only: counts the start of each opposing chassis contact per alliance. No points.",
+            "required": false
+          },
+          {
+            "source": "A9 Midfield hold",
+            "status": "Automatic",
+            "impact": "At the end of the open phase and of each shift, every robot whose chassis overlaps the midfield band (x 6.0 to 10.5 m) earns its alliance 5 points. Chassis box overlap, no possession or contact test.",
+            "required": true
+          },
+          {
+            "source": "A10 Robots",
+            "status": "Approximate",
+            "impact": "Six illustrative bot-driven robots: a hopper, a sprinter and a lifter per alliance. The two lifters differ only in climb height and bot role. Every number in their profiles is invented for the test game and not measured from any real robot.",
+            "required": false
+          }
+        ]
+      }
+    },
+    "variant": {
+      "label": "B: 3 m/s",
+      "season": {
+        "bot_avoid": [
+          {
+            "rule": "keep_blue",
+            "side": 1
+          },
+          {
+            "rule": "keep_red",
+            "side": 0
+          }
+        ],
+        "version": 1,
+        "id": "synthetic-arena",
+        "revision": "r1",
+        "manual": "SYNTHETIC test game 'Arena', invented for Fieldlab experiments and regression. It is not an FRC season and has no official manual, field or rules.",
+        "variant": "synthetic (no CAD, no AprilTag layout, illustrative robots)",
+        "field": [
+          16.5,
+          8.0
+        ],
+        "cad_offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cad_rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "driver_station_y": null,
+        "sources": [
+          {
+            "piece_type": null,
+            "throw": null,
+            "id": "chute_blue",
+            "side": 0,
+            "stock": 18,
+            "outlet": [
+              0.3,
+              0.6,
+              0.45
+            ],
+            "velocity": [
+              1.8,
+              0.1,
+              0.0
+            ],
+            "interval": 250,
+            "phases": [
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ],
+            "open": true
+          },
+          {
+            "piece_type": null,
+            "throw": null,
+            "id": "chute_red",
+            "side": 1,
+            "stock": 18,
+            "outlet": [
+              16.2,
+              7.4,
+              0.45
+            ],
+            "velocity": [
+              -1.8,
+              -0.1,
+              0.0
+            ],
+            "interval": 250,
+            "phases": [
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ],
+            "open": true
+          }
+        ],
+        "stations": [
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_1_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.9,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_1_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.9,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_2_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              2.5,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_2_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              2.5,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_3_low",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              3.1,
+              7.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_blue_3_high",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              3.1,
+              7.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "transfer_to": "chute_blue",
+            "piece_type": null,
+            "assessment": null,
+            "id": "recycler_blue",
+            "side": 0,
+            "kind": "Place",
+            "center": [
+              1.4,
+              6.4,
+              0.5
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 1,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.12,
+              "slots": 1
+            },
+            "id": "rung_blue_low",
+            "side": 0,
+            "kind": "Climb",
+            "center": [
+              1.1,
+              5.6,
+              0.7
+            ],
+            "tolerance": 0.6,
+            "lift": 0.25,
+            "points": 6,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.4,
+              "slots": 1
+            },
+            "id": "rung_blue_high",
+            "side": 0,
+            "kind": "Climb",
+            "center": [
+              1.1,
+              5.6,
+              1.3
+            ],
+            "tolerance": 0.6,
+            "lift": 0.6,
+            "points": 16,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_1_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.6,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_1_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.6,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_2_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.0,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_2_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              14.0,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 7
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_3_low",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              13.4,
+              0.5,
+              0.55
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 4,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "phase_points": {
+              "auto": 9
+            },
+            "group": "shelf",
+            "piece_type": null,
+            "assessment": null,
+            "id": "shelf_red_3_high",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              13.4,
+              0.5,
+              1.1
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 6,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "transfer_to": "chute_red",
+            "piece_type": null,
+            "assessment": null,
+            "id": "recycler_red",
+            "side": 1,
+            "kind": "Place",
+            "center": [
+              15.1,
+              1.6,
+              0.5
+            ],
+            "tolerance": 0.5,
+            "lift": 0.0,
+            "points": 1,
+            "phases": [
+              "auto",
+              "open",
+              "shift1",
+              "shift2",
+              "shift3",
+              "shift4",
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.12,
+              "slots": 1
+            },
+            "id": "rung_red_low",
+            "side": 1,
+            "kind": "Climb",
+            "center": [
+              15.4,
+              2.4,
+              0.7
+            ],
+            "tolerance": 0.6,
+            "lift": 0.25,
+            "points": 6,
+            "phases": [
+              "endgame"
+            ]
+          },
+          {
+            "piece_type": null,
+            "assessment": {
+              "phase": "settle",
+              "clearance": 0.4,
+              "slots": 1
+            },
+            "id": "rung_red_high",
+            "side": 1,
+            "kind": "Climb",
+            "center": [
+              15.4,
+              2.4,
+              1.3
+            ],
+            "tolerance": 0.6,
+            "lift": 0.6,
+            "points": 16,
+            "phases": [
+              "endgame"
+            ]
+          }
+        ],
+        "hidden_parts": null,
+        "rules": [
+          {
+            "id": "keep_blue",
+            "source": "A6 Keep",
+            "on": "RobotEnter",
+            "when": {
+              "All": [
+                {
+                  "Side": 1
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      3.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "OpponentAward": 5
+              }
+            ]
+          },
+          {
+            "id": "keep_red",
+            "source": "A6 Keep",
+            "on": "RobotEnter",
+            "when": {
+              "All": [
+                {
+                  "Side": 0
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      13.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      16.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "OpponentAward": 5
+              }
+            ]
+          },
+          {
+            "id": "auto_goal",
+            "source": "A3 Goals",
+            "on": "Entry",
+            "when": {
+              "All": [
+                "Credited",
+                {
+                  "Phase": "auto"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Award": 2
+              },
+              {
+                "Add": {
+                  "key": "auto_goals",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "shelved",
+            "source": "A4 Shelves",
+            "on": "Placement",
+            "when": {
+              "Group": "shelf"
+            },
+            "effects": [
+              {
+                "Add": {
+                  "key": "shelved",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "recycled",
+            "source": "A4 Shelves",
+            "on": "Placement",
+            "when": {
+              "Not": {
+                "Group": "shelf"
+              }
+            },
+            "effects": [
+              {
+                "Add": {
+                  "key": "recycled",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "hung",
+            "source": "A5 Hang",
+            "on": "Climb",
+            "when": "Always",
+            "effects": [
+              {
+                "Add": {
+                  "key": "hung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "hold_mid",
+            "source": "A9 Midfield hold",
+            "on": "RobotPhaseEnd",
+            "when": {
+              "All": [
+                {
+                  "Any": [
+                    {
+                      "Phase": "open"
+                    },
+                    {
+                      "Phase": "shift1"
+                    },
+                    {
+                      "Phase": "shift2"
+                    },
+                    {
+                      "Phase": "shift3"
+                    },
+                    {
+                      "Phase": "shift4"
+                    }
+                  ]
+                },
+                {
+                  "Overlaps": {
+                    "min": [
+                      6.0,
+                      0.0,
+                      0.0
+                    ],
+                    "max": [
+                      10.5,
+                      8.0,
+                      3.0
+                    ]
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Award": 5
+              }
+            ]
+          },
+          {
+            "id": "contact",
+            "source": "A8 Contact count",
+            "on": "OpponentContact",
+            "when": "Always",
+            "effects": [
+              {
+                "Add": {
+                  "key": "contacts",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "rp_win",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": "Winning",
+            "effects": [
+              {
+                "Rank": 3
+              }
+            ]
+          },
+          {
+            "id": "rp_tie",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": "Tied",
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_auto",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "CounterAtLeast": {
+                "key": "auto_goals",
+                "value": 16
+              }
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_volume",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "EntriesAtLeast": 100
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          },
+          {
+            "id": "rp_builder",
+            "source": "A7 Ranking",
+            "on": "Finish",
+            "when": {
+              "All": [
+                {
+                  "CounterAtLeast": {
+                    "key": "shelved",
+                    "value": 6
+                  }
+                },
+                {
+                  "CounterAtLeast": {
+                    "key": "hung",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            "effects": [
+              {
+                "Rank": 1
+              }
+            ]
+          }
+        ],
+        "blocks": [
+          {
+            "side": 0,
+            "id": "basket_blue",
+            "center": [
+              5.0,
+              4.0,
+              1.3
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 0,
+            "id": "rack_blue",
+            "center": [
+              2.5,
+              7.85,
+              0.65
+            ],
+            "size": [
+              2.0,
+              0.3,
+              1.3
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 0,
+            "id": "beam_blue",
+            "center": [
+              0.7,
+              5.6,
+              1.8
+            ],
+            "size": [
+              1.4,
+              0.08,
+              0.08
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": null,
+            "id": "pillar_blue",
+            "center": [
+              6.8,
+              2.2,
+              0.45
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.9
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "basket_red",
+            "center": [
+              11.5,
+              4.0,
+              1.3
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "rack_red",
+            "center": [
+              14.0,
+              0.15,
+              0.65
+            ],
+            "size": [
+              2.0,
+              0.3,
+              1.3
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": 1,
+            "id": "beam_red",
+            "center": [
+              15.8,
+              2.4,
+              1.8
+            ],
+            "size": [
+              1.4,
+              0.08,
+              0.08
+            ],
+            "pitch": 0.0
+          },
+          {
+            "side": null,
+            "id": "pillar_red",
+            "center": [
+              9.7,
+              5.8,
+              0.45
+            ],
+            "size": [
+              0.5,
+              0.5,
+              0.9
+            ],
+            "pitch": 0.0
+          }
+        ],
+        "targets": [
+          {
+            "piece_type": null,
+            "sides": null,
+            "outlets": [
+              {
+                "position": [
+                  5.75,
+                  3.7,
+                  0.8
+                ],
+                "velocity": [
+                  2.0,
+                  -0.45,
+                  0.2
+                ]
+              },
+              {
+                "position": [
+                  5.75,
+                  4.3,
+                  0.8
+                ],
+                "velocity": [
+                  2.0,
+                  0.45,
+                  0.2
+                ]
+              }
+            ],
+            "sensor_ticks": 20,
+            "grace_ticks": 150,
+            "approach": [
+              0.9,
+              0.35,
+              -0.9
+            ],
+            "id": "goal_blue",
+            "side": 0,
+            "center": [
+              5.0,
+              4.0,
+              1.7
+            ],
+            "radius": 0.4,
+            "points": 2,
+            "return_to": null,
+            "return_velocity": null,
+            "delay": 120
+          },
+          {
+            "piece_type": null,
+            "sides": null,
+            "outlets": [
+              {
+                "position": [
+                  10.75,
+                  4.3,
+                  0.8
+                ],
+                "velocity": [
+                  -2.0,
+                  0.45,
+                  0.2
+                ]
+              },
+              {
+                "position": [
+                  10.75,
+                  3.7,
+                  0.8
+                ],
+                "velocity": [
+                  -2.0,
+                  -0.45,
+                  0.2
+                ]
+              }
+            ],
+            "sensor_ticks": 20,
+            "grace_ticks": 150,
+            "approach": [
+              4.0416,
+              3.4916,
+              2.2416
+            ],
+            "id": "goal_red",
+            "side": 1,
+            "center": [
+              11.5,
+              4.0,
+              1.7
+            ],
+            "radius": 0.4,
+            "points": 2,
+            "return_to": null,
+            "return_velocity": null,
+            "delay": 120
+          }
+        ],
+        "phases": [
+          {
+            "id": "auto",
+            "ticks": 1500,
+            "control": "Auto",
+            "active": "Both",
+            "count_entries": true
+          },
+          {
+            "id": "open",
+            "ticks": 2500,
+            "control": "Drive",
+            "active": "Both",
+            "count_entries": false
+          },
+          {
+            "id": "shift1",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Trailer",
+            "count_entries": false
+          },
+          {
+            "id": "shift2",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Leader",
+            "count_entries": false
+          },
+          {
+            "id": "shift3",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Trailer",
+            "count_entries": false
+          },
+          {
+            "id": "shift4",
+            "ticks": 2000,
+            "control": "Drive",
+            "active": "Leader",
+            "count_entries": false
+          },
+          {
+            "id": "endgame",
+            "ticks": 3000,
+            "control": "Drive",
+            "active": "Both",
+            "count_entries": false
+          },
+          {
+            "id": "settle",
+            "ticks": 300,
+            "control": "Coast",
+            "active": "Both",
+            "count_entries": false
+          }
+        ],
+        "robots": [
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.12
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.9,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "B1",
+            "side": 0,
+            "start": [
+              1.6,
+              2.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Differential",
+              "size": [
+                0.8,
+                0.8,
+                0.5
+              ],
+              "mass": 58.0,
+              "speed": 3.0,
+              "accel": 5.0,
+              "yaw_rate": 4.5,
+              "grip": 1.0,
+              "capacity": 12,
+              "intake": 0.3,
+              "pickup_ticks": 12,
+              "outlet": [
+                0.2,
+                0.0,
+                0.42
+              ],
+              "launch": 7.2,
+              "elevation": 1.05,
+              "fire_ticks": 24,
+              "com": null,
+              "lanes": 3,
+              "pickup_batch": 3
+            },
+            "preload": 8,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.05
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.95,
+              "reaction_ticks": 5,
+              "steering_noise": 0.03
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "B2",
+            "side": 0,
+            "start": [
+              1.6,
+              4.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.7,
+                0.7,
+                0.4
+              ],
+              "mass": 42.0,
+              "speed": 4.6,
+              "accel": 8.0,
+              "yaw_rate": 6.0,
+              "grip": 1.0,
+              "capacity": 3,
+              "intake": 0.26,
+              "pickup_ticks": 10,
+              "outlet": [
+                0.2,
+                0.0,
+                0.33
+              ],
+              "launch": 7.0,
+              "elevation": 1.0,
+              "fire_ticks": 20,
+              "com": null
+            },
+            "preload": 3,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": false,
+              "place": true,
+              "climb": true,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 20,
+              "elevation_spread": 0.0
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.85,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": {
+              "reach": 0.9,
+              "height": 1.3,
+              "lift": 0.3,
+              "ticks": 120
+            },
+            "id": "B3",
+            "side": 0,
+            "start": [
+              1.6,
+              6.0,
+              0.0
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.78,
+                0.7,
+                0.45
+              ],
+              "mass": 55.0,
+              "speed": 3.2,
+              "accel": 5.0,
+              "yaw_rate": 4.0,
+              "grip": 1.0,
+              "capacity": 2,
+              "intake": 0.28,
+              "pickup_ticks": 15,
+              "outlet": [
+                0.2,
+                0.0,
+                0.4
+              ],
+              "launch": 5.0,
+              "elevation": 0.9,
+              "fire_ticks": 30,
+              "com": null
+            },
+            "preload": 2,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.12
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Scorer",
+              "speed_scale": 0.9,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "R1",
+            "side": 1,
+            "start": [
+              14.9,
+              6.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Differential",
+              "size": [
+                0.8,
+                0.8,
+                0.5
+              ],
+              "mass": 58.0,
+              "speed": 3.4,
+              "accel": 5.0,
+              "yaw_rate": 4.5,
+              "grip": 1.0,
+              "capacity": 12,
+              "intake": 0.3,
+              "pickup_ticks": 12,
+              "outlet": [
+                0.2,
+                0.0,
+                0.42
+              ],
+              "launch": 7.2,
+              "elevation": 1.05,
+              "fire_ticks": 24,
+              "com": null,
+              "lanes": 3,
+              "pickup_batch": 3
+            },
+            "preload": 8,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": true,
+              "place": false,
+              "climb": false,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 0,
+              "elevation_spread": 0.05
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Hybrid",
+              "speed_scale": 0.95,
+              "reaction_ticks": 5,
+              "steering_noise": 0.03
+            },
+            "auto_aim": null,
+            "arm": null,
+            "id": "R2",
+            "side": 1,
+            "start": [
+              14.9,
+              4.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.7,
+                0.7,
+                0.4
+              ],
+              "mass": 42.0,
+              "speed": 4.6,
+              "accel": 8.0,
+              "yaw_rate": 6.0,
+              "grip": 1.0,
+              "capacity": 3,
+              "intake": 0.26,
+              "pickup_ticks": 10,
+              "outlet": [
+                0.2,
+                0.0,
+                0.33
+              ],
+              "launch": 7.0,
+              "elevation": 1.0,
+              "fire_ticks": 20,
+              "com": null
+            },
+            "preload": 3,
+            "route": []
+          },
+          {
+            "equipment": {
+              "intake": true,
+              "shooter": false,
+              "place": true,
+              "climb": true,
+              "intake_edge": "Front",
+              "intake_width": null,
+              "transfer_ticks": 20,
+              "elevation_spread": 0.0
+            },
+            "allowed_pieces": null,
+            "preload_type": null,
+            "bot": {
+              "role": "Defender",
+              "speed_scale": 0.85,
+              "reaction_ticks": 8,
+              "steering_noise": 0.02
+            },
+            "auto_aim": null,
+            "arm": {
+              "reach": 0.9,
+              "height": 1.3,
+              "lift": 0.7,
+              "ticks": 120
+            },
+            "id": "R3",
+            "side": 1,
+            "start": [
+              14.9,
+              2.0,
+              3.1416
+            ],
+            "profile": {
+              "drive": "Swerve",
+              "size": [
+                0.78,
+                0.7,
+                0.45
+              ],
+              "mass": 55.0,
+              "speed": 3.2,
+              "accel": 5.0,
+              "yaw_rate": 4.0,
+              "grip": 1.0,
+              "capacity": 2,
+              "intake": 0.28,
+              "pickup_ticks": 15,
+              "outlet": [
+                0.2,
+                0.0,
+                0.4
+              ],
+              "launch": 5.0,
+              "elevation": 0.9,
+              "fire_ticks": 30,
+              "com": null
+            },
+            "preload": 2,
+            "route": []
+          }
+        ],
+        "piece": {
+          "id": "ball",
+          "radius": 0.09,
+          "mass": 0.25,
+          "friction": 0.6,
+          "bounce": 0.3,
+          "spawns": [
+            [
+              8.05,
+              0.7,
+              0.091
+            ],
+            [
+              8.05,
+              0.9,
+              0.091
+            ],
+            [
+              8.05,
+              1.1,
+              0.091
+            ],
+            [
+              8.05,
+              1.3,
+              0.091
+            ],
+            [
+              8.25,
+              0.7,
+              0.091
+            ],
+            [
+              8.25,
+              0.9,
+              0.091
+            ],
+            [
+              8.25,
+              1.1,
+              0.091
+            ],
+            [
+              8.25,
+              1.3,
+              0.091
+            ],
+            [
+              8.45,
+              0.7,
+              0.091
+            ],
+            [
+              8.45,
+              0.9,
+              0.091
+            ],
+            [
+              8.45,
+              1.1,
+              0.091
+            ],
+            [
+              8.45,
+              1.3,
+              0.091
+            ],
+            [
+              8.05,
+              2.2,
+              0.091
+            ],
+            [
+              8.05,
+              2.4,
+              0.091
+            ],
+            [
+              8.05,
+              2.6,
+              0.091
+            ],
+            [
+              8.05,
+              2.8,
+              0.091
+            ],
+            [
+              8.25,
+              2.2,
+              0.091
+            ],
+            [
+              8.25,
+              2.4,
+              0.091
+            ],
+            [
+              8.25,
+              2.6,
+              0.091
+            ],
+            [
+              8.25,
+              2.8,
+              0.091
+            ],
+            [
+              8.45,
+              2.2,
+              0.091
+            ],
+            [
+              8.45,
+              2.4,
+              0.091
+            ],
+            [
+              8.45,
+              2.6,
+              0.091
+            ],
+            [
+              8.45,
+              2.8,
+              0.091
+            ],
+            [
+              8.05,
+              3.7,
+              0.091
+            ],
+            [
+              8.05,
+              3.9,
+              0.091
+            ],
+            [
+              8.05,
+              4.1,
+              0.091
+            ],
+            [
+              8.05,
+              4.3,
+              0.091
+            ],
+            [
+              8.25,
+              3.7,
+              0.091
+            ],
+            [
+              8.25,
+              3.9,
+              0.091
+            ],
+            [
+              8.25,
+              4.1,
+              0.091
+            ],
+            [
+              8.25,
+              4.3,
+              0.091
+            ],
+            [
+              8.45,
+              3.7,
+              0.091
+            ],
+            [
+              8.45,
+              3.9,
+              0.091
+            ],
+            [
+              8.45,
+              4.1,
+              0.091
+            ],
+            [
+              8.45,
+              4.3,
+              0.091
+            ],
+            [
+              8.05,
+              5.2,
+              0.091
+            ],
+            [
+              8.05,
+              5.4,
+              0.091
+            ],
+            [
+              8.05,
+              5.6,
+              0.091
+            ],
+            [
+              8.05,
+              5.8,
+              0.091
+            ],
+            [
+              8.25,
+              5.2,
+              0.091
+            ],
+            [
+              8.25,
+              5.4,
+              0.091
+            ],
+            [
+              8.25,
+              5.6,
+              0.091
+            ],
+            [
+              8.25,
+              5.8,
+              0.091
+            ],
+            [
+              8.45,
+              5.2,
+              0.091
+            ],
+            [
+              8.45,
+              5.4,
+              0.091
+            ],
+            [
+              8.45,
+              5.6,
+              0.091
+            ],
+            [
+              8.45,
+              5.8,
+              0.091
+            ],
+            [
+              8.05,
+              6.7,
+              0.091
+            ],
+            [
+              8.05,
+              6.9,
+              0.091
+            ],
+            [
+              8.05,
+              7.1,
+              0.091
+            ],
+            [
+              8.05,
+              7.3,
+              0.091
+            ],
+            [
+              8.25,
+              6.7,
+              0.091
+            ],
+            [
+              8.25,
+              6.9,
+              0.091
+            ],
+            [
+              8.25,
+              7.1,
+              0.091
+            ],
+            [
+              8.25,
+              7.3,
+              0.091
+            ],
+            [
+              8.45,
+              6.7,
+              0.091
+            ],
+            [
+              8.45,
+              6.9,
+              0.091
+            ],
+            [
+              8.45,
+              7.1,
+              0.091
+            ],
+            [
+              8.45,
+              7.3,
+              0.091
+            ],
+            [
+              6.0,
+              1.2,
+              0.091
+            ],
+            [
+              6.0,
+              2.0,
+              0.091
+            ],
+            [
+              6.0,
+              2.8,
+              0.091
+            ],
+            [
+              6.0,
+              5.2,
+              0.091
+            ],
+            [
+              6.0,
+              6.0,
+              0.091
+            ],
+            [
+              6.0,
+              6.8,
+              0.091
+            ],
+            [
+              10.5,
+              6.8,
+              0.091
+            ],
+            [
+              10.5,
+              6.0,
+              0.091
+            ],
+            [
+              10.5,
+              5.2,
+              0.091
+            ],
+            [
+              10.5,
+              2.8,
+              0.091
+            ],
+            [
+              10.5,
+              2.0,
+              0.091
+            ],
+            [
+              10.5,
+              1.2,
+              0.091
+            ]
+          ]
+        },
+        "extra_pieces": null,
+        "coverage": [
+          {
+            "source": "A1 Field",
+            "status": "Approximate",
+            "impact": "Synthetic 16.5 x 8 m field invented for this test game, point-symmetric about its center. Eight box blocks: two suspended goal baskets and two overhead hang beams that robots drive under, two shelf racks on the side walls and two floor pillars. No CAD, no AprilTags, and no real field exists to compare against.",
+            "required": true
+          },
+          {
+            "source": "A2 Pieces and supply",
+            "status": "Automatic",
+            "impact": "One ball type, 134 in total: 72 on the floor (60 at midfield, 6 staged per alliance), 26 preloaded and 18 in each alliance chute, released one every 2.5 s from the open phase on. Goals return scored balls to the floor and recyclers refill the chute, so supply does not run out.",
+            "required": true
+          },
+          {
+            "source": "A3 Goals",
+            "status": "Automatic",
+            "impact": "A ball descending through a goal opening (0.4 m radius, 1.7 m up) scores 2 for the goal's alliance, plus 2 more in auto, after a 0.2 s sensor delay. It returns to the floor 1.2 s later. Both goals count in auto, open and endgame. In shift1 to shift4 only one goal counts at a time, the auto trailer's first, with 1.5 s of grace after each shift.",
+            "required": true
+          },
+          {
+            "source": "A4 Shelves",
+            "status": "Automatic",
+            "impact": "Six single-use shelf seats per alliance: low 4 (7 in auto), high 6 (9 in auto). A recycler station scores 1 any number of times and puts the ball back into the alliance chute. Seats are virtual: placed balls do not collide and cannot be removed.",
+            "required": true
+          },
+          {
+            "source": "A5 Hang",
+            "status": "Approximate",
+            "impact": "One low rung (6 points, 0.25 m lift) and one high rung (16 points, 0.6 m lift) per alliance in the endgame, credited when the 3 s settle phase ends if the robot is still attached and clear of the floor. Timed impulse latch, not a mechanism model.",
+            "required": true
+          },
+          {
+            "source": "A6 Keep",
+            "status": "Approximate",
+            "impact": "Each alliance wall has a 3.5 m deep keep. An opposing chassis overlapping it gives 5 points to the owner on each entry. Bots are told to stay out (bot_avoid); a pushed robot can still foul. Chassis box overlap, no bumper model.",
+            "required": true
+          },
+          {
+            "source": "A7 Ranking",
+            "status": "Automatic",
+            "impact": "Win 3, tie 1, auto 1 for at least 16 credited goal entries in auto, volume 1 for at least 100 credited goal entries in the match, builder 1 for six shelved balls plus a credited hang.",
+            "required": true
+          },
+          {
+            "source": "A8 Contact count",
+            "status": "Automatic",
+            "impact": "Instrumentation only: counts the start of each opposing chassis contact per alliance. No points.",
+            "required": false
+          },
+          {
+            "source": "A9 Midfield hold",
+            "status": "Automatic",
+            "impact": "At the end of the open phase and of each shift, every robot whose chassis overlaps the midfield band (x 6.0 to 10.5 m) earns its alliance 5 points. Chassis box overlap, no possession or contact test.",
+            "required": true
+          },
+          {
+            "source": "A10 Robots",
+            "status": "Approximate",
+            "impact": "Six illustrative bot-driven robots: a hopper, a sprinter and a lifter per alliance. The two lifters differ only in climb height and bot role. Every number in their profiles is invented for the test game and not measured from any real robot.",
+            "required": false
+          }
+        ]
+      }
+    },
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "parameter": {
+      "id": "speed",
+      "entered": 3.0,
+      "baseline_effective": 3.4,
+      "variant_effective": 3.0,
+      "unit": "m/s"
+    }
+  },
+  "changes": [
+    {
+      "path": "/robots/0/profile/speed",
+      "baseline": 3.4,
+      "variant": 3.0
+    }
+  ],
+  "held_constant": [
+    {
+      "key": "season",
+      "text": "Season synthetic-arena revision r1: field, 8 phases (153 s), targets, stations, sources, rules, pieces and blocks are identical in both arms."
+    },
+    {
+      "key": "seeds",
+      "text": "Both arms run the same 5 seeds: 1, 2, 3, 4, 5."
+    },
+    {
+      "key": "robots",
+      "text": "Identical in both arms: robots B2, B3, R1, R2, R3."
+    },
+    {
+      "key": "focus",
+      "text": "Robot B1: every field except /profile/speed."
+    },
+    {
+      "key": "control",
+      "text": "No human input: every robot runs its authored route, bot policy or the built-in planner for the full match in both arms."
+    },
+    {
+      "key": "engine",
+      "text": "One engine build (core 0.1.0) with a fixed 0.01 s step runs every trial."
+    }
+  ],
+  "provenance": {
+    "inputs": "Nominal",
+    "baseline": [
+      {
+        "index": 0,
+        "id": "B1",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 1,
+        "id": "B2",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 2,
+        "id": "B3",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 3,
+        "id": "R1",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 4,
+        "id": "R2",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Hybrid",
+        "control": "Bot policy"
+      },
+      {
+        "index": 5,
+        "id": "R3",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Defender",
+        "control": "Bot policy"
+      }
+    ],
+    "variant": [
+      {
+        "index": 0,
+        "id": "B1",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 1,
+        "id": "B2",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 2,
+        "id": "B3",
+        "side": 0,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 3,
+        "id": "R1",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Scorer",
+        "control": "Bot policy"
+      },
+      {
+        "index": 4,
+        "id": "R2",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Hybrid",
+        "control": "Bot policy"
+      },
+      {
+        "index": 5,
+        "id": "R3",
+        "side": 1,
+        "inputs": "Nominal",
+        "calibration": null,
+        "calibration_label": "Uncalibrated, builder values",
+        "driver": null,
+        "role": "Defender",
+        "control": "Bot policy"
+      }
+    ]
+  },
+  "trials": [
+    {
+      "seed": 1,
+      "arm": "Baseline",
+      "config": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+      "error": null,
+      "metrics": {
+        "ledger": "2602cb4527283e0ca8bf1160dc93162cbbcfee31d24eb10ec93b0c44b960af6b",
+        "ticks": 15300,
+        "events": 1240,
+        "score": [
+          322,
+          309
+        ],
+        "ranking": [
+          6,
+          1
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 124,
+            "points_per_minute": 48.627450980392155,
+            "first_credit_s": 3.1,
+            "pickups": 54,
+            "releases": 62,
+            "credited_entries": 62,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              12,
+              10,
+              0,
+              38,
+              2,
+              40,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 94,
+            "points_per_minute": 36.86274509803921,
+            "first_credit_s": 2.19,
+            "pickups": 45,
+            "releases": 47,
+            "credited_entries": 47,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              20,
+              16,
+              2,
+              20,
+              0,
+              24,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 72,
+            "points_per_minute": 28.235294117647058,
+            "first_credit_s": 2.16,
+            "pickups": 29,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 30,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              6,
+              5,
+              5,
+              4,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 112,
+            "points_per_minute": 43.92156862745098,
+            "first_credit_s": 3.1,
+            "pickups": 49,
+            "releases": 56,
+            "credited_entries": 56,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              10,
+              2,
+              36,
+              0,
+              32,
+              12,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 76,
+            "points_per_minute": 29.80392156862745,
+            "first_credit_s": 2.17,
+            "pickups": 36,
+            "releases": 38,
+            "credited_entries": 38,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              0,
+              16,
+              0,
+              12,
+              20,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 322,
+            "ranking_points": 6,
+            "credited_entries": 109,
+            "direct_points": 290,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              44,
+              32,
+              7,
+              63,
+              6,
+              64,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 309,
+            "ranking_points": 1,
+            "credited_entries": 94,
+            "direct_points": 242,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              37,
+              12,
+              57,
+              10,
+              49,
+              32,
+              16
+            ]
+          }
+        ],
+        "margin": 13,
+        "result": "Win"
+      }
+    },
+    {
+      "seed": 1,
+      "arm": "Variant",
+      "config": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+      "error": null,
+      "metrics": {
+        "ledger": "c4857f35f7cbe1977477c33bac9baa2b3dca77dafb0d81c9dd5e770309bdf3cb",
+        "ticks": 15300,
+        "events": 1200,
+        "score": [
+          311,
+          303
+        ],
+        "ranking": [
+          6,
+          1
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 116,
+            "points_per_minute": 45.490196078431374,
+            "first_credit_s": 3.1,
+            "pickups": 52,
+            "releases": 60,
+            "credited_entries": 58,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              14,
+              2,
+              36,
+              0,
+              34,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 92,
+            "points_per_minute": 36.07843137254902,
+            "first_credit_s": 2.19,
+            "pickups": 44,
+            "releases": 46,
+            "credited_entries": 46,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              20,
+              14,
+              0,
+              22,
+              0,
+              24,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 71,
+            "points_per_minute": 27.84313725490196,
+            "first_credit_s": 2.16,
+            "pickups": 28,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 29,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              5,
+              5,
+              5,
+              4,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 112,
+            "points_per_minute": 43.92156862745098,
+            "first_credit_s": 3.1,
+            "pickups": 49,
+            "releases": 56,
+            "credited_entries": 56,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              18,
+              0,
+              32,
+              2,
+              30,
+              10,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 70,
+            "points_per_minute": 27.45098039215686,
+            "first_credit_s": 2.17,
+            "pickups": 33,
+            "releases": 35,
+            "credited_entries": 35,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              0,
+              12,
+              0,
+              12,
+              16,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 311,
+            "ranking_points": 6,
+            "credited_entries": 104,
+            "direct_points": 279,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              40,
+              33,
+              7,
+              63,
+              4,
+              58,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 303,
+            "ranking_points": 1,
+            "credited_entries": 91,
+            "direct_points": 236,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              47,
+              10,
+              49,
+              12,
+              47,
+              26,
+              16
+            ]
+          }
+        ],
+        "margin": 8,
+        "result": "Win"
+      }
+    },
+    {
+      "seed": 2,
+      "arm": "Baseline",
+      "config": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+      "error": null,
+      "metrics": {
+        "ledger": "714efeeb47197adb2a7038ee711ede9fcf4c4dd6161f96e1f4f553b5abf1ae92",
+        "ticks": 15300,
+        "events": 1176,
+        "score": [
+          305,
+          299
+        ],
+        "ranking": [
+          6,
+          1
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 114,
+            "points_per_minute": 44.705882352941174,
+            "first_credit_s": 3.15,
+            "pickups": 51,
+            "releases": 58,
+            "credited_entries": 57,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              12,
+              0,
+              34,
+              2,
+              32,
+              14,
+              0
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 88,
+            "points_per_minute": 34.509803921568626,
+            "first_credit_s": 2.22,
+            "pickups": 41,
+            "releases": 44,
+            "credited_entries": 44,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              2,
+              20,
+              0,
+              18,
+              16,
+              2
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 71,
+            "points_per_minute": 27.84313725490196,
+            "first_credit_s": 2.16,
+            "pickups": 27,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 29,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              4,
+              5,
+              5,
+              5,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 102,
+            "points_per_minute": 40.0,
+            "first_credit_s": 3.12,
+            "pickups": 45,
+            "releases": 52,
+            "credited_entries": 51,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              6,
+              8,
+              0,
+              34,
+              0,
+              34,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 76,
+            "points_per_minute": 29.80392156862745,
+            "first_credit_s": 2.26,
+            "pickups": 37,
+            "releases": 39,
+            "credited_entries": 38,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              16,
+              0,
+              12,
+              0,
+              20,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 305,
+            "ranking_points": 6,
+            "credited_entries": 101,
+            "direct_points": 273,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              42,
+              6,
+              59,
+              7,
+              55,
+              30,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 299,
+            "ranking_points": 1,
+            "credited_entries": 89,
+            "direct_points": 232,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              33,
+              29,
+              10,
+              51,
+              10,
+              54,
+              16
+            ]
+          }
+        ],
+        "margin": 6,
+        "result": "Win"
+      }
+    },
+    {
+      "seed": 2,
+      "arm": "Variant",
+      "config": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+      "error": null,
+      "metrics": {
+        "ledger": "d5c9637ba8ef616b17e33df0639aa443bc78502494b954c4d694446a389d9497",
+        "ticks": 15300,
+        "events": 1123,
+        "score": [
+          292,
+          293
+        ],
+        "ranking": [
+          1,
+          4
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 104,
+            "points_per_minute": 40.78431372549019,
+            "first_credit_s": 3.15,
+            "pickups": 46,
+            "releases": 54,
+            "credited_entries": 52,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              18,
+              12,
+              4,
+              0,
+              36,
+              0,
+              32,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 90,
+            "points_per_minute": 35.294117647058826,
+            "first_credit_s": 2.22,
+            "pickups": 42,
+            "releases": 45,
+            "credited_entries": 45,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              14,
+              2,
+              20,
+              2,
+              20,
+              2
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 68,
+            "points_per_minute": 26.666666666666668,
+            "first_credit_s": 2.16,
+            "pickups": 25,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 26,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              4,
+              3,
+              5,
+              4,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 102,
+            "points_per_minute": 40.0,
+            "first_credit_s": 3.12,
+            "pickups": 44,
+            "releases": 51,
+            "credited_entries": 51,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              0,
+              30,
+              0,
+              32,
+              12,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 70,
+            "points_per_minute": 27.45098039215686,
+            "first_credit_s": 2.26,
+            "pickups": 33,
+            "releases": 35,
+            "credited_entries": 35,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              0,
+              10,
+              0,
+              12,
+              18,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 292,
+            "ranking_points": 1,
+            "credited_entries": 97,
+            "direct_points": 262,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 30,
+            "points_by_phase": [
+              94,
+              42,
+              22,
+              5,
+              61,
+              6,
+              52,
+              10
+            ]
+          },
+          {
+            "side": 1,
+            "score": 293,
+            "ranking_points": 4,
+            "credited_entries": 86,
+            "direct_points": 226,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              37,
+              10,
+              45,
+              10,
+              49,
+              30,
+              16
+            ]
+          }
+        ],
+        "margin": -1,
+        "result": "Loss"
+      }
+    },
+    {
+      "seed": 3,
+      "arm": "Baseline",
+      "config": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+      "error": null,
+      "metrics": {
+        "ledger": "a8a760ad48a714846ad0f6927dc106ec3cc66cad0201de9481211a2367b5d059",
+        "ticks": 15300,
+        "events": 1167,
+        "score": [
+          294,
+          307
+        ],
+        "ranking": [
+          2,
+          4
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 108,
+            "points_per_minute": 42.35294117647059,
+            "first_credit_s": 3.1,
+            "pickups": 48,
+            "releases": 55,
+            "credited_entries": 54,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              10,
+              2,
+              32,
+              0,
+              36,
+              0
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 82,
+            "points_per_minute": 32.15686274509804,
+            "first_credit_s": 2.25,
+            "pickups": 39,
+            "releases": 41,
+            "credited_entries": 41,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              16,
+              0,
+              16,
+              0,
+              22,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 72,
+            "points_per_minute": 28.235294117647058,
+            "first_credit_s": 2.16,
+            "pickups": 28,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 30,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              5,
+              5,
+              5,
+              5,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 112,
+            "points_per_minute": 43.92156862745098,
+            "first_credit_s": 3.19,
+            "pickups": 50,
+            "releases": 57,
+            "credited_entries": 56,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              0,
+              34,
+              2,
+              34,
+              14,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 74,
+            "points_per_minute": 29.019607843137255,
+            "first_credit_s": 2.23,
+            "pickups": 34,
+            "releases": 37,
+            "credited_entries": 37,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              0,
+              12,
+              2,
+              12,
+              20,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 294,
+            "ranking_points": 2,
+            "credited_entries": 95,
+            "direct_points": 262,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              36,
+              31,
+              7,
+              53,
+              5,
+              58,
+              6
+            ]
+          },
+          {
+            "side": 1,
+            "score": 307,
+            "ranking_points": 4,
+            "credited_entries": 93,
+            "direct_points": 240,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              35,
+              10,
+              51,
+              14,
+              51,
+              34,
+              16
+            ]
+          }
+        ],
+        "margin": -13,
+        "result": "Loss"
+      }
+    },
+    {
+      "seed": 3,
+      "arm": "Variant",
+      "config": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+      "error": null,
+      "metrics": {
+        "ledger": "066f21d3d8609e6d6e24f5a4c8fb5305a186198db91e1cdc0075d8c014a080c8",
+        "ticks": 15300,
+        "events": 1139,
+        "score": [
+          301,
+          289
+        ],
+        "ranking": [
+          5,
+          1
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 110,
+            "points_per_minute": 43.13725490196079,
+            "first_credit_s": 3.1,
+            "pickups": 50,
+            "releases": 57,
+            "credited_entries": 55,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              12,
+              2,
+              36,
+              2,
+              30,
+              0
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 86,
+            "points_per_minute": 33.72549019607843,
+            "first_credit_s": 2.25,
+            "pickups": 40,
+            "releases": 43,
+            "credited_entries": 43,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              16,
+              0,
+              20,
+              0,
+              18,
+              2
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 73,
+            "points_per_minute": 28.627450980392158,
+            "first_credit_s": 2.16,
+            "pickups": 29,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 31,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              6,
+              5,
+              5,
+              5,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 100,
+            "points_per_minute": 39.21568627450981,
+            "first_credit_s": 3.19,
+            "pickups": 42,
+            "releases": 50,
+            "credited_entries": 50,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              0,
+              30,
+              0,
+              30,
+              12,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 68,
+            "points_per_minute": 26.666666666666668,
+            "first_credit_s": 2.23,
+            "pickups": 31,
+            "releases": 34,
+            "credited_entries": 34,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              14,
+              0,
+              14,
+              0,
+              10,
+              16,
+              2
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 301,
+            "ranking_points": 5,
+            "credited_entries": 98,
+            "direct_points": 269,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              38,
+              34,
+              7,
+              61,
+              7,
+              48,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 289,
+            "ranking_points": 1,
+            "credited_entries": 84,
+            "direct_points": 222,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              33,
+              10,
+              49,
+              10,
+              45,
+              28,
+              18
+            ]
+          }
+        ],
+        "margin": 12,
+        "result": "Win"
+      }
+    },
+    {
+      "seed": 4,
+      "arm": "Baseline",
+      "config": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+      "error": null,
+      "metrics": {
+        "ledger": "a9ca22f7cb21743a83e46919b7df97d05c501ca6d270bf99bce2ed11495b5e1c",
+        "ticks": 15300,
+        "events": 1181,
+        "score": [
+          303,
+          303
+        ],
+        "ranking": [
+          3,
+          2
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 118,
+            "points_per_minute": 46.27450980392157,
+            "first_credit_s": 3.04,
+            "pickups": 51,
+            "releases": 59,
+            "credited_entries": 59,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              18,
+              18,
+              10,
+              2,
+              34,
+              0,
+              34,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 86,
+            "points_per_minute": 33.72549019607843,
+            "first_credit_s": 2.27,
+            "pickups": 41,
+            "releases": 43,
+            "credited_entries": 43,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              10,
+              20,
+              14,
+              0,
+              20,
+              0,
+              22,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 71,
+            "points_per_minute": 27.84313725490196,
+            "first_credit_s": 2.16,
+            "pickups": 28,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 29,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              5,
+              5,
+              5,
+              4,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 108,
+            "points_per_minute": 42.35294117647059,
+            "first_credit_s": 3.05,
+            "pickups": 46,
+            "releases": 54,
+            "credited_entries": 54,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              8,
+              0,
+              36,
+              0,
+              32,
+              12,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 74,
+            "points_per_minute": 29.019607843137255,
+            "first_credit_s": 2.2,
+            "pickups": 35,
+            "releases": 37,
+            "credited_entries": 37,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              0,
+              14,
+              0,
+              14,
+              18,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 303,
+            "ranking_points": 3,
+            "credited_entries": 102,
+            "direct_points": 275,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 28,
+            "points_by_phase": [
+              90,
+              50,
+              29,
+              7,
+              59,
+              4,
+              56,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 303,
+            "ranking_points": 2,
+            "credited_entries": 91,
+            "direct_points": 236,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              35,
+              10,
+              55,
+              10,
+              51,
+              30,
+              16
+            ]
+          }
+        ],
+        "margin": 0,
+        "result": "Tie"
+      }
+    },
+    {
+      "seed": 4,
+      "arm": "Variant",
+      "config": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+      "error": null,
+      "metrics": {
+        "ledger": "2d5af89b2c7856dce1cb8f46a63e5ca49e2f00f6f487dd298c0b168efbf2b8e8",
+        "ticks": 15300,
+        "events": 1148,
+        "score": [
+          295,
+          302
+        ],
+        "ranking": [
+          1,
+          4
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 108,
+            "points_per_minute": 42.35294117647059,
+            "first_credit_s": 3.04,
+            "pickups": 47,
+            "releases": 55,
+            "credited_entries": 54,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              18,
+              8,
+              8,
+              0,
+              36,
+              0,
+              36,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 88,
+            "points_per_minute": 34.509803921568626,
+            "first_credit_s": 2.27,
+            "pickups": 42,
+            "releases": 44,
+            "credited_entries": 44,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              10,
+              16,
+              16,
+              0,
+              20,
+              2,
+              24,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 71,
+            "points_per_minute": 27.84313725490196,
+            "first_credit_s": 2.16,
+            "pickups": 28,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 29,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              5,
+              5,
+              4,
+              5,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 110,
+            "points_per_minute": 43.13725490196079,
+            "first_credit_s": 3.05,
+            "pickups": 48,
+            "releases": 55,
+            "credited_entries": 55,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              12,
+              0,
+              34,
+              0,
+              32,
+              12,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 66,
+            "points_per_minute": 25.88235294117647,
+            "first_credit_s": 2.2,
+            "pickups": 31,
+            "releases": 33,
+            "credited_entries": 33,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              14,
+              2,
+              10,
+              0,
+              12,
+              16,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 295,
+            "ranking_points": 1,
+            "credited_entries": 98,
+            "direct_points": 267,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 28,
+            "points_by_phase": [
+              90,
+              36,
+              29,
+              5,
+              60,
+              7,
+              60,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 302,
+            "ranking_points": 4,
+            "credited_entries": 88,
+            "direct_points": 230,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 72,
+            "points_by_phase": [
+              96,
+              37,
+              12,
+              49,
+              10,
+              54,
+              28,
+              16
+            ]
+          }
+        ],
+        "margin": -7,
+        "result": "Loss"
+      }
+    },
+    {
+      "seed": 5,
+      "arm": "Baseline",
+      "config": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+      "error": null,
+      "metrics": {
+        "ledger": "559348f4522ff217da55fe042eaa9cdbaea1eba214e671d9c0b86308fedead94",
+        "ticks": 15300,
+        "events": 1163,
+        "score": [
+          298,
+          301
+        ],
+        "ranking": [
+          2,
+          4
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 108,
+            "points_per_minute": 42.35294117647059,
+            "first_credit_s": 3.09,
+            "pickups": 48,
+            "releases": 56,
+            "credited_entries": 54,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              12,
+              0,
+              30,
+              0,
+              34,
+              10,
+              2
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 86,
+            "points_per_minute": 33.72549019607843,
+            "first_credit_s": 2.18,
+            "pickups": 41,
+            "releases": 43,
+            "credited_entries": 43,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              0,
+              20,
+              0,
+              22,
+              14,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 72,
+            "points_per_minute": 28.235294117647058,
+            "first_credit_s": 2.16,
+            "pickups": 28,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 30,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              12,
+              5,
+              4,
+              5,
+              6,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 106,
+            "points_per_minute": 41.568627450980394,
+            "first_credit_s": 3.11,
+            "pickups": 47,
+            "releases": 54,
+            "credited_entries": 53,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              10,
+              12,
+              0,
+              30,
+              0,
+              34,
+              0
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 74,
+            "points_per_minute": 29.019607843137255,
+            "first_credit_s": 2.16,
+            "pickups": 34,
+            "releases": 37,
+            "credited_entries": 37,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              14,
+              0,
+              10,
+              0,
+              20,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 298,
+            "ranking_points": 2,
+            "credited_entries": 97,
+            "direct_points": 266,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              42,
+              5,
+              54,
+              5,
+              62,
+              24,
+              8
+            ]
+          },
+          {
+            "side": 1,
+            "score": 301,
+            "ranking_points": 4,
+            "credited_entries": 90,
+            "direct_points": 234,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              39,
+              31,
+              10,
+              45,
+              10,
+              54,
+              16
+            ]
+          }
+        ],
+        "margin": -3,
+        "result": "Loss"
+      }
+    },
+    {
+      "seed": 5,
+      "arm": "Variant",
+      "config": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+      "error": null,
+      "metrics": {
+        "ledger": "4196494dd369a1814f8797210e5c346c9a90ee47cc6e3b0c26c9bbd6fa376172",
+        "ticks": 15300,
+        "events": 1148,
+        "score": [
+          294,
+          301
+        ],
+        "ranking": [
+          2,
+          4
+        ],
+        "robots": [
+          {
+            "id": "B1",
+            "side": 0,
+            "direct_points": 110,
+            "points_per_minute": 43.13725490196079,
+            "first_credit_s": 3.09,
+            "pickups": 50,
+            "releases": 57,
+            "credited_entries": 55,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              14,
+              0,
+              30,
+              0,
+              32,
+              14,
+              0
+            ]
+          },
+          {
+            "id": "B2",
+            "side": 0,
+            "direct_points": 84,
+            "points_per_minute": 32.94117647058823,
+            "first_credit_s": 2.18,
+            "pickups": 40,
+            "releases": 42,
+            "credited_entries": 42,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              18,
+              0,
+              16,
+              0,
+              18,
+              20,
+              0
+            ]
+          },
+          {
+            "id": "B3",
+            "side": 0,
+            "direct_points": 68,
+            "points_per_minute": 26.666666666666668,
+            "first_credit_s": 2.16,
+            "pickups": 25,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 26,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 1,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              34,
+              11,
+              4,
+              4,
+              5,
+              4,
+              0,
+              6
+            ]
+          },
+          {
+            "id": "R1",
+            "side": 1,
+            "direct_points": 106,
+            "points_per_minute": 41.568627450980394,
+            "first_credit_s": 3.11,
+            "pickups": 46,
+            "releases": 54,
+            "credited_entries": 53,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              20,
+              12,
+              8,
+              0,
+              30,
+              0,
+              34,
+              2
+            ]
+          },
+          {
+            "id": "R2",
+            "side": 1,
+            "direct_points": 74,
+            "points_per_minute": 29.019607843137255,
+            "first_credit_s": 2.16,
+            "pickups": 34,
+            "releases": 37,
+            "credited_entries": 37,
+            "zero_point_entries": 0,
+            "placements": 0,
+            "climbs": 0,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              12,
+              16,
+              14,
+              0,
+              12,
+              2,
+              18,
+              0
+            ]
+          },
+          {
+            "id": "R3",
+            "side": 1,
+            "direct_points": 54,
+            "points_per_minute": 21.176470588235293,
+            "first_credit_s": 2.16,
+            "pickups": 3,
+            "releases": 0,
+            "credited_entries": 0,
+            "zero_point_entries": 0,
+            "placements": 5,
+            "climbs": 1,
+            "failures": {
+              "intake_miss": 0,
+              "feed_jam": 0,
+              "placement_failed": 0,
+              "climb_slip": 0
+            },
+            "final_inventory": 0,
+            "auto": {
+              "completed_tick": null,
+              "missed_actions": 0,
+              "stalled": false,
+              "timeout": false
+            },
+            "points_by_phase": [
+              32,
+              6,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ]
+          }
+        ],
+        "alliances": [
+          {
+            "side": 0,
+            "score": 294,
+            "ranking_points": 2,
+            "credited_entries": 97,
+            "direct_points": 262,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 32,
+            "points_by_phase": [
+              98,
+              43,
+              4,
+              50,
+              5,
+              54,
+              34,
+              6
+            ]
+          },
+          {
+            "side": 1,
+            "score": 301,
+            "ranking_points": 4,
+            "credited_entries": 90,
+            "direct_points": 234,
+            "debits": 0,
+            "awards_from_opponent": 0,
+            "other_points": 67,
+            "points_by_phase": [
+              96,
+              39,
+              27,
+              10,
+              47,
+              12,
+              52,
+              18
+            ]
+          }
+        ],
+        "margin": -7,
+        "result": "Loss"
+      }
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "requested": 5,
+    "pairs": 5,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "primary": "focus.direct_points",
+    "verdict": "Inconclusive",
+    "metrics": [
+      {
+        "key": "focus.direct_points",
+        "label": "Direct points",
+        "unit": "points",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 114.4,
+          "median": 114.0,
+          "min": 108.0,
+          "max": 124.0,
+          "p10": 108.0,
+          "p25": 108.0,
+          "p75": 118.0,
+          "p90": 121.6,
+          "sd": 6.841052550594828
+        },
+        "variant": {
+          "n": 5,
+          "mean": 109.6,
+          "median": 110.0,
+          "min": 104.0,
+          "max": 116.0,
+          "p10": 105.6,
+          "p25": 108.0,
+          "p75": 110.0,
+          "p90": 113.6,
+          "sd": 4.335896677735761
+        },
+        "paired": {
+          "n": 5,
+          "mean": -4.8,
+          "median": -8.0,
+          "min": -10.0,
+          "max": 2.0,
+          "sd": 6.260990336999411,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -12.574046294553824,
+            2.9740462945538235
+          ],
+          "better": 2,
+          "equal": 0,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.points_per_minute",
+        "label": "Direct points per minute",
+        "unit": "points/min",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 44.86274509803921,
+          "median": 44.705882352941174,
+          "min": 42.35294117647059,
+          "max": 48.627450980392155,
+          "p10": 42.35294117647059,
+          "p25": 42.35294117647059,
+          "p75": 46.27450980392157,
+          "p90": 47.68627450980392,
+          "sd": 2.6827657061156183
+        },
+        "variant": {
+          "n": 5,
+          "mean": 42.98039215686275,
+          "median": 43.13725490196079,
+          "min": 40.78431372549019,
+          "max": 45.490196078431374,
+          "p10": 41.41176470588235,
+          "p25": 42.35294117647059,
+          "p75": 43.13725490196079,
+          "p90": 44.54901960784314,
+          "sd": 1.7003516383277508
+        },
+        "paired": {
+          "n": 5,
+          "mean": -1.8823529411764681,
+          "median": -3.1372549019607803,
+          "min": -3.9215686274509807,
+          "max": 0.7843137254902004,
+          "sd": 2.4552903282350655,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -4.930998546883853,
+            1.1662926645309166
+          ],
+          "better": 2,
+          "equal": 0,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.first_credit_s",
+        "label": "Time to first credit",
+        "unit": "s",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 3.096,
+          "median": 3.1,
+          "min": 3.04,
+          "max": 3.15,
+          "p10": 3.06,
+          "p25": 3.09,
+          "p75": 3.1,
+          "p90": 3.13,
+          "sd": 0.03911521443121586
+        },
+        "variant": {
+          "n": 5,
+          "mean": 3.096,
+          "median": 3.1,
+          "min": 3.04,
+          "max": 3.15,
+          "p10": 3.06,
+          "p25": 3.09,
+          "p75": 3.1,
+          "p90": 3.13,
+          "sd": 0.03911521443121586
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "focus.pickups",
+        "label": "Pickups",
+        "unit": "pieces",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 50.4,
+          "median": 51.0,
+          "min": 48.0,
+          "max": 54.0,
+          "p10": 48.0,
+          "p25": 48.0,
+          "p75": 51.0,
+          "p90": 52.8,
+          "sd": 2.5099800796022267
+        },
+        "variant": {
+          "n": 5,
+          "mean": 49.0,
+          "median": 50.0,
+          "min": 46.0,
+          "max": 52.0,
+          "p10": 46.4,
+          "p25": 47.0,
+          "p75": 50.0,
+          "p90": 51.2,
+          "sd": 2.449489742783178
+        },
+        "paired": {
+          "n": 5,
+          "mean": -1.4,
+          "median": -2.0,
+          "min": -5.0,
+          "max": 2.0,
+          "sd": 3.286335345030997,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -5.480524283949535,
+            2.6805242839495356
+          ],
+          "better": 2,
+          "equal": 0,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.releases",
+        "label": "Releases",
+        "unit": "pieces",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 58.0,
+          "median": 58.0,
+          "min": 55.0,
+          "max": 62.0,
+          "p10": 55.4,
+          "p25": 56.0,
+          "p75": 59.0,
+          "p90": 60.8,
+          "sd": 2.7386127875258306
+        },
+        "variant": {
+          "n": 5,
+          "mean": 56.6,
+          "median": 57.0,
+          "min": 54.0,
+          "max": 60.0,
+          "p10": 54.4,
+          "p25": 55.0,
+          "p75": 57.0,
+          "p90": 58.8,
+          "sd": 2.302172886644268
+        },
+        "paired": {
+          "n": 5,
+          "mean": -1.4,
+          "median": -2.0,
+          "min": -4.0,
+          "max": 2.0,
+          "sd": 2.7928480087537886,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -4.867778824924651,
+            2.0677788249246514
+          ],
+          "better": 2,
+          "equal": 0,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.credited_entries",
+        "label": "Credited entries",
+        "unit": "pieces",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 57.2,
+          "median": 57.0,
+          "min": 54.0,
+          "max": 62.0,
+          "p10": 54.0,
+          "p25": 54.0,
+          "p75": 59.0,
+          "p90": 60.8,
+          "sd": 3.420526275297414
+        },
+        "variant": {
+          "n": 5,
+          "mean": 54.8,
+          "median": 55.0,
+          "min": 52.0,
+          "max": 58.0,
+          "p10": 52.8,
+          "p25": 54.0,
+          "p75": 55.0,
+          "p90": 56.8,
+          "sd": 2.1679483388678804
+        },
+        "paired": {
+          "n": 5,
+          "mean": -2.4,
+          "median": -4.0,
+          "min": -5.0,
+          "max": 1.0,
+          "sd": 3.1304951684997055,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -6.287023147276912,
+            1.4870231472769118
+          ],
+          "better": 2,
+          "equal": 0,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.zero_point_entries",
+        "label": "Zero-point entries",
+        "unit": "pieces",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "focus.placements",
+        "label": "Placements",
+        "unit": "pieces",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "focus.climbs",
+        "label": "Climbs",
+        "unit": "count",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "focus.failures",
+        "label": "Mechanism failures",
+        "unit": "events",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "focus.final_inventory",
+        "label": "Pieces left in the robot",
+        "unit": "pieces",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.4,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 1.0,
+          "p90": 1.0,
+          "sd": 0.5477225575051662
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.4,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 1.0,
+          "p90": 1.0,
+          "sd": 0.5477225575051662
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "sd": 0.7071067811865476,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -0.8779890330850831,
+            0.8779890330850831
+          ],
+          "better": 1,
+          "equal": 3,
+          "worse": 1,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "focus.auto_completed_s",
+        "label": "Autonomous route time",
+        "unit": "s",
+        "higher_is_better": false,
+        "baseline": null,
+        "variant": null,
+        "paired": null
+      },
+      {
+        "key": "focus.auto_missed",
+        "label": "Missed autonomous actions",
+        "unit": "count",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "alliance.score",
+        "label": "Alliance score",
+        "unit": "points",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 304.4,
+          "median": 303.0,
+          "min": 294.0,
+          "max": 322.0,
+          "p10": 295.6,
+          "p25": 298.0,
+          "p75": 305.0,
+          "p90": 315.2,
+          "sd": 10.737783756436892
+        },
+        "variant": {
+          "n": 5,
+          "mean": 298.6,
+          "median": 295.0,
+          "min": 292.0,
+          "max": 311.0,
+          "p10": 292.8,
+          "p25": 294.0,
+          "p75": 301.0,
+          "p90": 307.0,
+          "sd": 7.7006493232713815
+        },
+        "paired": {
+          "n": 5,
+          "mean": -5.8,
+          "median": -8.0,
+          "min": -13.0,
+          "max": 7.0,
+          "sd": 7.918333157931662,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -15.631909207986865,
+            4.031909207986867
+          ],
+          "better": 1,
+          "equal": 0,
+          "worse": 4,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "alliance.ranking_points",
+        "label": "Alliance ranking points",
+        "unit": "points",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 3.8,
+          "median": 3.0,
+          "min": 2.0,
+          "max": 6.0,
+          "p10": 2.0,
+          "p25": 2.0,
+          "p75": 6.0,
+          "p90": 6.0,
+          "sd": 2.04939015319192
+        },
+        "variant": {
+          "n": 5,
+          "mean": 3.0,
+          "median": 2.0,
+          "min": 1.0,
+          "max": 6.0,
+          "p10": 1.0,
+          "p25": 1.0,
+          "p75": 5.0,
+          "p90": 5.6,
+          "sd": 2.345207879911715
+        },
+        "paired": {
+          "n": 5,
+          "mean": -0.8,
+          "median": 0.0,
+          "min": -5.0,
+          "max": 3.0,
+          "sd": 2.949576240750525,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -4.462382628097126,
+            2.8623826280971256
+          ],
+          "better": 1,
+          "equal": 2,
+          "worse": 2,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "alliance.credited_entries",
+        "label": "Alliance credited entries",
+        "unit": "pieces",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 100.8,
+          "median": 101.0,
+          "min": 95.0,
+          "max": 109.0,
+          "p10": 95.8,
+          "p25": 97.0,
+          "p75": 102.0,
+          "p90": 106.2,
+          "sd": 5.403702434442518
+        },
+        "variant": {
+          "n": 5,
+          "mean": 98.8,
+          "median": 98.0,
+          "min": 97.0,
+          "max": 104.0,
+          "p10": 97.0,
+          "p25": 97.0,
+          "p75": 98.0,
+          "p90": 101.6,
+          "sd": 2.9495762407505253
+        },
+        "paired": {
+          "n": 5,
+          "mean": -2.0,
+          "median": -4.0,
+          "min": -5.0,
+          "max": 3.0,
+          "sd": 3.391164991562634,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -6.210687481992296,
+            2.210687481992296
+          ],
+          "better": 1,
+          "equal": 1,
+          "worse": 3,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "alliance.debits",
+        "label": "Alliance penalties and debits",
+        "unit": "points",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "alliance.awards_to_opponent",
+        "label": "Points given to the opponent by fouls",
+        "unit": "points",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "variant": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p10": 0.0,
+          "p25": 0.0,
+          "p75": 0.0,
+          "p90": 0.0,
+          "sd": 0.0
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "sd": 0.0,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "better": 0,
+          "equal": 5,
+          "worse": 0,
+          "verdict": "NoDifference"
+        }
+      },
+      {
+        "key": "opponent.score",
+        "label": "Opponent score",
+        "unit": "points",
+        "higher_is_better": false,
+        "baseline": {
+          "n": 5,
+          "mean": 303.8,
+          "median": 303.0,
+          "min": 299.0,
+          "max": 309.0,
+          "p10": 299.8,
+          "p25": 301.0,
+          "p75": 307.0,
+          "p90": 308.2,
+          "sd": 4.147288270665544
+        },
+        "variant": {
+          "n": 5,
+          "mean": 297.6,
+          "median": 301.0,
+          "min": 289.0,
+          "max": 303.0,
+          "p10": 290.6,
+          "p25": 293.0,
+          "p75": 302.0,
+          "p90": 302.6,
+          "sd": 6.2289646009589745
+        },
+        "paired": {
+          "n": 5,
+          "mean": -6.2,
+          "median": -6.0,
+          "min": -18.0,
+          "max": 0.0,
+          "sd": 7.155417527999327,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -15.084624336632942,
+            2.6846243366329405
+          ],
+          "better": 4,
+          "equal": 1,
+          "worse": 0,
+          "verdict": "Inconclusive"
+        }
+      },
+      {
+        "key": "match.margin",
+        "label": "Score margin",
+        "unit": "points",
+        "higher_is_better": true,
+        "baseline": {
+          "n": 5,
+          "mean": 0.6,
+          "median": 0.0,
+          "min": -13.0,
+          "max": 13.0,
+          "p10": -9.0,
+          "p25": -3.0,
+          "p75": 6.0,
+          "p90": 10.200000000000001,
+          "sd": 9.762171889492624
+        },
+        "variant": {
+          "n": 5,
+          "mean": 1.0,
+          "median": -1.0,
+          "min": -7.0,
+          "max": 12.0,
+          "p10": -7.0,
+          "p25": -7.0,
+          "p75": 8.0,
+          "p90": 10.4,
+          "sd": 8.689073598491383
+        },
+        "paired": {
+          "n": 5,
+          "mean": 0.4,
+          "median": -5.0,
+          "min": -7.0,
+          "max": 25.0,
+          "sd": 13.813037319865607,
+          "t_critical": 2.7764451051977943,
+          "ci95": [
+            -16.75115114592214,
+            17.551151145922137
+          ],
+          "better": 1,
+          "equal": 0,
+          "worse": 4,
+          "verdict": "Inconclusive"
+        }
+      }
+    ],
+    "baseline_results": {
+      "wins": 2,
+      "ties": 1,
+      "losses": 2
+    },
+    "variant_results": {
+      "wins": 2,
+      "ties": 0,
+      "losses": 3
+    },
+    "limitations": [
+      "These are simulated matches, not field results. A simulated frequency is not the probability of a real match outcome.",
+      "Nominal inputs: mechanisms never fail and drivers do not vary. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.",
+      "12 of 12 robots use uncalibrated builder values rather than measurements.",
+      "The 95% interval describes seed-to-seed variation inside this model. It does not include error in the model or in the inputs.",
+      "The interval assumes roughly normal paired differences, and about 1 in 20 such intervals misses the true simulated mean by chance. A direction found with few seeds is provisional: confirm it with more seeds before acting."
+    ]
+  },
+  "events": null,
+  "hashes": {
+    "spec": "510316504b11a1f20c9f1c0cae97e5346acb4b52a71ebe7a8d41091392f08e25",
+    "baseline": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+    "variant": "c050ade43f0587b01fd66de26f9e32cc98def47f4986451bc019acbdfd6b20c2",
+    "results": "890ffd407a124b97e3fc921c60017df0c9e15f496652b97bdf9a61aa18e78fe8"
+  },
+  "checksum": "6bdddbb7ba71b7a50586404be0823b5b61f47acbc5ff233cf4cdcd8e383795f5"
+}

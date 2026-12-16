@@ -1,0 +1,1613 @@
+{
+ "id": "20261216-000000-000-00000000",
+ "name": "Legacy comparison: shot rate on B1",
+ "format": "comparison-v1",
+ "kind": "SingleVariable",
+ "legacy": true,
+ "verified": true,
+ "record": {
+  "build": "26b100a1566658ebaf9f09d61014e7bd4b02745ba14c5215c115cac2bd7acaa2",
+  "changes": [
+   {
+    "baseline": 25,
+    "path": "/robots/0/profile/fire_ticks",
+    "variant": 50
+   }
+  ],
+  "legacy": true,
+  "mode": "timed bots",
+  "notes": [
+   "Legacy version 1 record: one seed and one simulated match per setting. It has no interval and cannot show a reliable difference.",
+   "Metrics were recomputed from the stored event lists.",
+   "Version 1 interpreted shot rate per lane. This robot has 3 lanes: version 1 showed 4 and 2 pieces/s, but the stored configurations actually fire a total of 12 and 6 pieces/s."
+  ],
+  "parameter": {
+   "baseline": 12.0,
+   "baseline_raw": 25.0,
+   "id": "shot_rate",
+   "key": "fire_ticks",
+   "label": "Shot rate",
+   "unit": "pieces/s",
+   "variant": 6.0,
+   "variant_raw": 50.0
+  },
+  "robot": "B1",
+  "seed": 42,
+  "slot": 0,
+  "summary": {
+   "baseline_results": {
+    "losses": 0,
+    "ties": 0,
+    "wins": 1
+   },
+   "limitations": [
+    "One seed is one simulated match per arm. It has no spread and no interval, so it cannot show a reliable difference. Use at least 5 seeds; 10 or 30 give a steadier interval.",
+    "These are simulated matches, not field results. A simulated frequency is not the probability of a real match outcome.",
+    "Nominal inputs: mechanisms never fail and drivers do not vary. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.",
+    "2 of 2 robots use uncalibrated builder values rather than measurements.",
+    "The 95% interval describes seed-to-seed variation inside this model. It does not include error in the model or in the inputs.",
+    "The interval assumes roughly normal paired differences, and about 1 in 20 such intervals misses the true simulated mean by chance. A direction found with few seeds is provisional: confirm it with more seeds before acting."
+   ],
+   "metrics": [
+    {
+     "baseline": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.direct_points",
+     "label": "Direct points",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 18.0,
+      "mean": 18.0,
+      "median": 18.0,
+      "min": 18.0,
+      "n": 1,
+      "p10": 18.0,
+      "p25": 18.0,
+      "p75": 18.0,
+      "p90": 18.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.points_per_minute",
+     "label": "Direct points per minute",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points/min",
+     "variant": {
+      "max": 18.0,
+      "mean": 18.0,
+      "median": 18.0,
+      "min": 18.0,
+      "n": 1,
+      "p10": 18.0,
+      "p25": 18.0,
+      "p75": 18.0,
+      "p90": 18.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 2.9,
+      "mean": 2.9,
+      "median": 2.9,
+      "min": 2.9,
+      "n": 1,
+      "p10": 2.9,
+      "p25": 2.9,
+      "p75": 2.9,
+      "p90": 2.9,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "focus.first_credit_s",
+     "label": "Time to first credit",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "s",
+     "variant": {
+      "max": 2.9,
+      "mean": 2.9,
+      "median": 2.9,
+      "min": 2.9,
+      "n": 1,
+      "p10": 2.9,
+      "p25": 2.9,
+      "p75": 2.9,
+      "p90": 2.9,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.pickups",
+     "label": "Pickups",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.releases",
+     "label": "Releases",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.credited_entries",
+     "label": "Credited entries",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "focus.zero_point_entries",
+     "label": "Zero-point entries",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.placements",
+     "label": "Placements",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "focus.climbs",
+     "label": "Climbs",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "count",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "focus.failures",
+     "label": "Mechanism failures",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "events",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "focus.final_inventory",
+     "label": "Pieces left in the robot",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": null,
+     "higher_is_better": false,
+     "key": "focus.auto_completed_s",
+     "label": "Autonomous route time",
+     "paired": null,
+     "unit": "s",
+     "variant": null
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "focus.auto_missed",
+     "label": "Missed autonomous actions",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "count",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "alliance.score",
+     "label": "Alliance score",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "alliance.ranking_points",
+     "label": "Alliance ranking points",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "alliance.credited_entries",
+     "label": "Alliance credited entries",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "pieces",
+     "variant": {
+      "max": 1.0,
+      "mean": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 1,
+      "p10": 1.0,
+      "p25": 1.0,
+      "p75": 1.0,
+      "p90": 1.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "alliance.debits",
+     "label": "Alliance penalties and debits",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "alliance.awards_to_opponent",
+     "label": "Points given to the opponent by fouls",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     },
+     "higher_is_better": false,
+     "key": "opponent.score",
+     "label": "Opponent score",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p10": 0.0,
+      "p25": 0.0,
+      "p75": 0.0,
+      "p90": 0.0,
+      "sd": null
+     }
+    },
+    {
+     "baseline": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     },
+     "higher_is_better": true,
+     "key": "match.margin",
+     "label": "Score margin",
+     "paired": {
+      "better": 0,
+      "ci95": null,
+      "equal": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "sd": null,
+      "t_critical": null,
+      "verdict": "Inconclusive",
+      "worse": 0
+     },
+     "unit": "points",
+     "variant": {
+      "max": 3.0,
+      "mean": 3.0,
+      "median": 3.0,
+      "min": 3.0,
+      "n": 1,
+      "p10": 3.0,
+      "p25": 3.0,
+      "p75": 3.0,
+      "p90": 3.0,
+      "sd": null
+     }
+    }
+   ],
+   "pairs": 1,
+   "primary": "focus.direct_points",
+   "requested": 1,
+   "seeds": [
+    42
+   ],
+   "variant_results": {
+    "losses": 0,
+    "ties": 0,
+    "wins": 1
+   },
+   "verdict": "Inconclusive"
+  },
+  "trials": [
+   {
+    "arm": "Baseline",
+    "config": "a1740e3aed7a426894ef6bf17b444af1b4bff5ecf33f399ebfce656a12c55c3e",
+    "error": null,
+    "metrics": {
+     "alliances": [
+      {
+       "awards_from_opponent": 0,
+       "credited_entries": 1,
+       "debits": 0,
+       "direct_points": 3,
+       "other_points": 0,
+       "points_by_phase": [
+        3
+       ],
+       "ranking_points": 0,
+       "score": 3,
+       "side": 0
+      },
+      {
+       "awards_from_opponent": 0,
+       "credited_entries": 0,
+       "debits": 0,
+       "direct_points": 0,
+       "other_points": 0,
+       "points_by_phase": [
+        0
+       ],
+       "ranking_points": 0,
+       "score": 0,
+       "side": 1
+      }
+     ],
+     "events": 3,
+     "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+     "margin": 3,
+     "ranking": [
+      0,
+      0
+     ],
+     "result": "Win",
+     "robots": [
+      {
+       "auto": {
+        "completed_tick": null,
+        "missed_actions": 0,
+        "stalled": false,
+        "timeout": false
+       },
+       "climbs": 0,
+       "credited_entries": 1,
+       "direct_points": 3,
+       "failures": {
+        "climb_slip": 0,
+        "feed_jam": 0,
+        "intake_miss": 0,
+        "placement_failed": 0
+       },
+       "final_inventory": 0,
+       "first_credit_s": 2.9,
+       "id": "B1",
+       "pickups": 1,
+       "placements": 0,
+       "points_by_phase": [
+        3
+       ],
+       "points_per_minute": 18.0,
+       "releases": 1,
+       "side": 0,
+       "zero_point_entries": 0
+      }
+     ],
+     "score": [
+      3,
+      0
+     ],
+     "ticks": 1000
+    },
+    "seed": 42
+   },
+   {
+    "arm": "Variant",
+    "config": "94d61c184382b5277025d5e1329491b08554133cfbe4e415d31dc1d90bfc2d30",
+    "error": null,
+    "metrics": {
+     "alliances": [
+      {
+       "awards_from_opponent": 0,
+       "credited_entries": 1,
+       "debits": 0,
+       "direct_points": 3,
+       "other_points": 0,
+       "points_by_phase": [
+        3
+       ],
+       "ranking_points": 0,
+       "score": 3,
+       "side": 0
+      },
+      {
+       "awards_from_opponent": 0,
+       "credited_entries": 0,
+       "debits": 0,
+       "direct_points": 0,
+       "other_points": 0,
+       "points_by_phase": [
+        0
+       ],
+       "ranking_points": 0,
+       "score": 0,
+       "side": 1
+      }
+     ],
+     "events": 3,
+     "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+     "margin": 3,
+     "ranking": [
+      0,
+      0
+     ],
+     "result": "Win",
+     "robots": [
+      {
+       "auto": {
+        "completed_tick": null,
+        "missed_actions": 0,
+        "stalled": false,
+        "timeout": false
+       },
+       "climbs": 0,
+       "credited_entries": 1,
+       "direct_points": 3,
+       "failures": {
+        "climb_slip": 0,
+        "feed_jam": 0,
+        "intake_miss": 0,
+        "placement_failed": 0
+       },
+       "final_inventory": 0,
+       "first_credit_s": 2.9,
+       "id": "B1",
+       "pickups": 1,
+       "placements": 0,
+       "points_by_phase": [
+        3
+       ],
+       "points_per_minute": 18.0,
+       "releases": 1,
+       "side": 0,
+       "zero_point_entries": 0
+      }
+     ],
+     "score": [
+      3,
+      0
+     ],
+     "ticks": 1000
+    },
+    "seed": 42
+   }
+  ],
+  "version": 1
+ },
+ "original": {
+  "baseline": {
+   "config": "a1740e3aed7a426894ef6bf17b444af1b4bff5ecf33f399ebfce656a12c55c3e",
+   "events": [
+    {
+     "delta": 0,
+     "id": 0,
+     "kind": "Pickup",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 63
+    },
+    {
+     "delta": 0,
+     "id": 1,
+     "kind": "Release",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 215
+    },
+    {
+     "delta": 3,
+     "id": 2,
+     "kind": "Entry basket",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 290
+    }
+   ],
+   "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+   "project": {
+    "human": null,
+    "package": null,
+    "practice_phase": null,
+    "sandbox": false,
+    "season": {
+     "blocks": [
+      {
+       "center": [
+        5.0,
+        1.0,
+        0.30000001192092896
+       ],
+       "id": "rail",
+       "pitch": 0.0,
+       "side": null,
+       "size": [
+        0.20000000298023224,
+        2.0,
+        0.6000000238418579
+       ]
+      }
+     ],
+     "cad_offset": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "cad_rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "coverage": [
+      {
+       "impact": "A descending entry scores three points once.",
+       "required": true,
+       "source": "Exercise 1",
+       "status": "Automatic"
+      }
+     ],
+     "driver_station_y": null,
+     "extra_pieces": null,
+     "field": [
+      10.0,
+      5.0
+     ],
+     "hidden_parts": null,
+     "id": "range",
+     "manual": "Synthetic range exercise 1",
+     "phases": [
+      {
+       "active": "Both",
+       "control": "Drive",
+       "count_entries": false,
+       "id": "practice",
+       "ticks": 1000
+      }
+     ],
+     "piece": {
+      "bounce": 0.30000001192092896,
+      "friction": 0.6000000238418579,
+      "id": "ball",
+      "mass": 0.25,
+      "radius": 0.09000000357627869,
+      "spawns": [
+       [
+        2.5999999046325684,
+        2.5,
+        0.09099999815225601
+       ]
+      ]
+     },
+     "revision": "v1",
+     "robots": [
+      {
+       "allowed_pieces": null,
+       "arm": null,
+       "auto_aim": null,
+       "bot": null,
+       "equipment": null,
+       "id": "B1",
+       "preload": 0,
+       "preload_type": null,
+       "profile": {
+        "accel": 6.0,
+        "capacity": 4,
+        "com": null,
+        "drive": "Swerve",
+        "elevation": 0.8500000238418579,
+        "fire_ticks": 25,
+        "grip": 1.0,
+        "intake": 0.2800000011920929,
+        "lanes": 3,
+        "launch": 6.400000095367432,
+        "mass": 52.0,
+        "outlet": [
+         0.25,
+         0.0,
+         0.3700000047683716
+        ],
+        "pickup_ticks": 15,
+        "size": [
+         0.75,
+         0.7200000286102295,
+         0.44999998807907104
+        ],
+        "speed": 3.5,
+        "yaw_rate": 5.0
+       },
+       "route": [],
+       "side": 0,
+       "start": [
+        1.0,
+        2.5,
+        0.0
+       ]
+      }
+     ],
+     "rules": null,
+     "sources": null,
+     "stations": null,
+     "targets": [
+      {
+       "approach": null,
+       "center": [
+        7.0,
+        2.5,
+        1.0
+       ],
+       "delay": 0,
+       "grace_ticks": null,
+       "id": "basket",
+       "outlets": null,
+       "piece_type": null,
+       "points": 3,
+       "radius": 0.5199999809265137,
+       "return_to": null,
+       "return_velocity": null,
+       "sensor_ticks": null,
+       "side": 0,
+       "sides": null
+      }
+     ],
+     "variant": "synthetic",
+     "version": 1
+    },
+    "seed": 42
+   },
+   "snapshot": {
+    "active": [
+     true,
+     true
+    ],
+    "done": true,
+    "entries": [
+     1,
+     0
+    ],
+    "events": 3,
+    "fault": null,
+    "free": 0,
+    "grace_remaining": [
+     0
+    ],
+    "phase": 0,
+    "piece_types": null,
+    "pieces": [
+     null
+    ],
+    "processing": 0,
+    "queued": 0,
+    "remaining": 0,
+    "robots": [
+     {
+      "auto": {
+       "completed": null,
+       "missed": 0,
+       "stalled": false,
+       "timeout": false
+      },
+      "controller": "Collect",
+      "fire_remaining": 0,
+      "inventory": [],
+      "pickup_remaining": 0,
+      "pose": {
+       "heading": 2.5638506412506104,
+       "pos": [
+        4.188310623168945,
+        1.4748716354370117,
+        0.22375458478927612
+       ],
+       "rotation": [
+        1.1656637980195228e-05,
+        0.00010655166261130944,
+        0.9585660696029663,
+        0.2848702073097229
+       ],
+       "vel": [
+        3.2271741474687587e-06,
+        4.800153419637354e-06,
+        -6.205278424431526e-08
+       ]
+      },
+      "station": null,
+      "transfer_remaining": 0,
+      "waypoint": 0
+     }
+    ],
+    "rules": [
+     {
+      "counters": {},
+      "ranking": 0
+     },
+     {
+      "counters": {},
+      "ranking": 0
+     }
+    ],
+    "score": [
+     3,
+     0
+    ],
+    "sources": [],
+    "target_active": [
+     true
+    ],
+    "tick": 1000
+   }
+  },
+  "build": "26b100a1566658ebaf9f09d61014e7bd4b02745ba14c5215c115cac2bd7acaa2",
+  "checksum": "3b60f504063ebb34d8c89d693b8a194a072cf2819ac2c802e46306696199b198",
+  "key": "fire_ticks",
+  "mode": "timed bots",
+  "slot": 0,
+  "variant": {
+   "config": "94d61c184382b5277025d5e1329491b08554133cfbe4e415d31dc1d90bfc2d30",
+   "events": [
+    {
+     "delta": 0,
+     "id": 0,
+     "kind": "Pickup",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 63
+    },
+    {
+     "delta": 0,
+     "id": 1,
+     "kind": "Release",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 215
+    },
+    {
+     "delta": 3,
+     "id": 2,
+     "kind": "Entry basket",
+     "phase": 0,
+     "piece": 0,
+     "robot": 0,
+     "side": 0,
+     "tick": 290
+    }
+   ],
+   "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+   "project": {
+    "human": null,
+    "package": null,
+    "practice_phase": null,
+    "sandbox": false,
+    "season": {
+     "blocks": [
+      {
+       "center": [
+        5.0,
+        1.0,
+        0.30000001192092896
+       ],
+       "id": "rail",
+       "pitch": 0.0,
+       "side": null,
+       "size": [
+        0.20000000298023224,
+        2.0,
+        0.6000000238418579
+       ]
+      }
+     ],
+     "cad_offset": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "cad_rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "coverage": [
+      {
+       "impact": "A descending entry scores three points once.",
+       "required": true,
+       "source": "Exercise 1",
+       "status": "Automatic"
+      }
+     ],
+     "driver_station_y": null,
+     "extra_pieces": null,
+     "field": [
+      10.0,
+      5.0
+     ],
+     "hidden_parts": null,
+     "id": "range",
+     "manual": "Synthetic range exercise 1",
+     "phases": [
+      {
+       "active": "Both",
+       "control": "Drive",
+       "count_entries": false,
+       "id": "practice",
+       "ticks": 1000
+      }
+     ],
+     "piece": {
+      "bounce": 0.30000001192092896,
+      "friction": 0.6000000238418579,
+      "id": "ball",
+      "mass": 0.25,
+      "radius": 0.09000000357627869,
+      "spawns": [
+       [
+        2.5999999046325684,
+        2.5,
+        0.09099999815225601
+       ]
+      ]
+     },
+     "revision": "v1",
+     "robots": [
+      {
+       "allowed_pieces": null,
+       "arm": null,
+       "auto_aim": null,
+       "bot": null,
+       "equipment": null,
+       "id": "B1",
+       "preload": 0,
+       "preload_type": null,
+       "profile": {
+        "accel": 6.0,
+        "capacity": 4,
+        "com": null,
+        "drive": "Swerve",
+        "elevation": 0.8500000238418579,
+        "fire_ticks": 50,
+        "grip": 1.0,
+        "intake": 0.2800000011920929,
+        "lanes": 3,
+        "launch": 6.400000095367432,
+        "mass": 52.0,
+        "outlet": [
+         0.25,
+         0.0,
+         0.3700000047683716
+        ],
+        "pickup_ticks": 15,
+        "size": [
+         0.75,
+         0.7200000286102295,
+         0.44999998807907104
+        ],
+        "speed": 3.5,
+        "yaw_rate": 5.0
+       },
+       "route": [],
+       "side": 0,
+       "start": [
+        1.0,
+        2.5,
+        0.0
+       ]
+      }
+     ],
+     "rules": null,
+     "sources": null,
+     "stations": null,
+     "targets": [
+      {
+       "approach": null,
+       "center": [
+        7.0,
+        2.5,
+        1.0
+       ],
+       "delay": 0,
+       "grace_ticks": null,
+       "id": "basket",
+       "outlets": null,
+       "piece_type": null,
+       "points": 3,
+       "radius": 0.5199999809265137,
+       "return_to": null,
+       "return_velocity": null,
+       "sensor_ticks": null,
+       "side": 0,
+       "sides": null
+      }
+     ],
+     "variant": "synthetic",
+     "version": 1
+    },
+    "seed": 42
+   },
+   "snapshot": {
+    "active": [
+     true,
+     true
+    ],
+    "done": true,
+    "entries": [
+     1,
+     0
+    ],
+    "events": 3,
+    "fault": null,
+    "free": 0,
+    "grace_remaining": [
+     0
+    ],
+    "phase": 0,
+    "piece_types": null,
+    "pieces": [
+     null
+    ],
+    "processing": 0,
+    "queued": 0,
+    "remaining": 0,
+    "robots": [
+     {
+      "auto": {
+       "completed": null,
+       "missed": 0,
+       "stalled": false,
+       "timeout": false
+      },
+      "controller": "Collect",
+      "fire_remaining": 0,
+      "inventory": [],
+      "pickup_remaining": 0,
+      "pose": {
+       "heading": 2.5638506412506104,
+       "pos": [
+        4.188310623168945,
+        1.4748716354370117,
+        0.22375458478927612
+       ],
+       "rotation": [
+        1.1656637980195228e-05,
+        0.00010655166261130944,
+        0.9585660696029663,
+        0.2848702073097229
+       ],
+       "vel": [
+        3.2271741474687587e-06,
+        4.800153419637354e-06,
+        -6.205278424431526e-08
+       ]
+      },
+      "station": null,
+      "transfer_remaining": 0,
+      "waypoint": 0
+     }
+    ],
+    "rules": [
+     {
+      "counters": {},
+      "ranking": 0
+     },
+     {
+      "counters": {},
+      "ranking": 0
+     }
+    ],
+    "score": [
+     3,
+     0
+    ],
+    "sources": [],
+    "target_active": [
+     true
+    ],
+    "tick": 1000
+   }
+  },
+  "version": 1
+ }
+}
