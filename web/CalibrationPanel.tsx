@@ -348,10 +348,10 @@ export function CalibrationPanel({ season, robot, slot, label, labelError = "", 
     (!robot.calibration ? "" : modifiedSince(label) ? " · modified since calibration" : labelError ? " · edits since calibration not checked" : "");
   const useProfile = !!imported && withProfile;
   return (
-    <details className="fidelity calibration" data-testid="calibration-panel">
-      <summary>
-        Calibration and model validation <i className="m">{status}</i>
-      </summary>
+    <div className="fidelity calibration" data-testid="calibration-panel">
+      <p className="calib-head">
+        <b>Calibration and model validation</b> <i className="pill m">{status}</i>
+      </p>
       <p className="note">A calibration status says where {robot.id}'s numbers came from, not how accurate the simulation is.</p>
       {robot.calibration && labelError && (
         <p className="review" role="alert">
@@ -426,6 +426,6 @@ export function CalibrationPanel({ season, robot, slot, label, labelError = "", 
         </button>
       </div>
       {report && <ValidationView report={report} />}
-    </details>
+    </div>
   );
 }

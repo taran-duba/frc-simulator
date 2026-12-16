@@ -128,7 +128,7 @@ export const shooterParams: Param[] = [
     explain: () => `measured ≈ 40% one wheel on a hood · 65% dual wheels`,
   },
   {
-    id: "elevation", label: "Hood angle", hint: "what bots shoot at; you auto-aim", kind: "angle", control: "number",
+    id: "elevation", label: "Hood angle", hint: "the angle bots shoot at; auto aim picks its own", kind: "angle", control: "number",
     min: 0.05, max: 1.5, step: 1,
     ...field("elevation"),
     explain: (s, c) =>

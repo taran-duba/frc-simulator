@@ -988,17 +988,18 @@ function App() {
               </button>
             </div>
             <div className="coverage">
+              <p className="actions-head">Rule coverage</p>
               <Bars
                 title="Rule coverage"
                 rows={[
-                  { label: "Checked", value: info.validation.coverage.filter((c) => !c.review).length, tone: "ink" },
+                  { label: "Covered", value: info.validation.coverage.filter((c) => !c.review).length, tone: "ink" },
                   { label: "Needs review", value: info.validation.coverage.filter((c) => c.review).length, tone: "muted" },
                 ]}
               />
               <div className="action-row">
                 <button className="with-icon" onClick={() => showSeasonSheet("rules")}>
                   <Icon name="list" />
-                  {info.validation.coverage.length} rules
+                  {info.validation.coverage.length} {info.validation.coverage.length === 1 ? "rule" : "rules"}
                 </button>
                 <button className="with-icon" disabled={busy} onClick={() => op("export_validation")}>
                   <Icon name="download" />

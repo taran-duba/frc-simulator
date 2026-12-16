@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Spec } from "./library";
 import { num, unit, type Context, type Param } from "./units";
+import { Tip } from "./ui";
 
 const decimals = (step: number) => (step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
 const round = (v: number, step: number) => Number(v.toFixed(decimals(step)));
@@ -108,13 +109,14 @@ export function SpecRow({
     hi = p.max * u.k;
   const changed = Math.abs(shown - was) > Math.max(p.step / 2, Math.abs(was) * 1e-4);
   const update = (v: number) => set(p.set(spec, v / u.k));
-  const explain = (changed ? `was ${num(was)} · ` : "") + p.explain(spec, ctx);
   return (
     <div className={"spec" + (changed ? " changed" : "")}>
-      <label className="k" htmlFor={id}>
-        {p.label}
-        <small>{p.hint}</small>
-      </label>
+      <span className="k">
+        <label htmlFor={id}>{p.label}</label>
+        <Tip label={"About " + p.label.toLowerCase()}>
+          <b>{p.hint[0].toUpperCase() + p.hint.slice(1)}.</b> {p.explain(spec, ctx)}
+        </Tip>
+      </span>
       <div className="v">
         {p.control === "slider" ? (
           <div className="slide">
@@ -155,9 +157,7 @@ export function SpecRow({
             />
           </div>
         )}
-        <p className="explain m">
-          {explain}
-        </p>
+        {changed && <p className="explain was m">was {num(was)}</p>}
       </div>
     </div>
   );

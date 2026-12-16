@@ -98,9 +98,10 @@
 }
 .band-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 4px 12px;
   margin-top: 2px !important;
 }
 /* System steps */
@@ -624,4 +625,33 @@ input[type="range"]:disabled {
 .events li.failure span:nth-child(3),
 .events li.failure span:last-child {
   color: var(--err);
+}
+/* A spec label with its info tip: the explanation lives in the tip, not under every row. */
+.spec .k {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  align-self: start;
+  min-height: 32px;
+}
+.spec .k label {
+  display: inline;
+  margin: 0;
+  color: inherit;
+}
+.spec .explain.was {
+  color: var(--ink);
+}
+.spec .explain.was::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--hl);
+  vertical-align: 0;
+}
+.band-actions .segmented {
+  margin-right: auto;
 }

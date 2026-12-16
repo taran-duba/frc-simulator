@@ -8,10 +8,11 @@ import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fide
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { aimOff, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { assists, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Project, Robot, Season } from "./types";
+import { Icon, Modal, Switch, Tip } from "./ui";
 import "./builder.css";
 
 const alliance = (r: Robot) => (r.side ? "red" : "blue");
@@ -66,11 +67,17 @@ export function Builder({
   const [step, setStep] = useState<Area>("drive");
   const [browsing, browse] = useState<System | "builds" | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  const [calibrating, calibrate] = useState(false);
+  // The driver assists, saved on the robot by Apply. Each is on unless switched off.
+  const [aim, setAim] = useState(() => assists.aim(r) || !assists.canAim(r)),
+    [align, setAlign] = useState(() => assists.align(r) || !assists.canAlign(r));
+  const aimMoved = spec.shooter && aim !== (assists.aim(r) || !assists.canAim(r)),
+    alignMoved = spec.arm && spec.place && align !== (assists.align(r) || !assists.canAlign(r));
   const moved = changedPaths(r, draft),
     edited = touched(r, draft),
     specChanged = !equal(spec, base);
-  const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "");
-  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length;
+  const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "") || aimMoved || alignMoved;
+  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length + (aimMoved ? 1 : 0) + (alignMoved ? 1 : 0);
   useEffect(() => dirty(changed), [changed]);
   // The engine's calibration label for the applied robot: it alone can tell, from the stored
   // fingerprint, whether the robot was edited after its profile was applied.
@@ -134,6 +141,8 @@ export function Builder({
   // seasons, and for a robot whose arm only climbs, the Endgame tab carries it instead.
   const armRows = armTabCarries(placing, spec);
   const marked = (id: Area) =>
+    (id === "shooter" && aimMoved) ||
+    (id === "arm" && alignMoved) ||
     (edited.has(id) && (id !== "arm" || armRows)) ||
     // When the Endgame tab carries the arm's rows, their edits mark it.
     (id === "endgame" && !armRows && edited.has("arm")) ||
@@ -180,7 +189,13 @@ export function Builder({
         </div>
         {!browsing && (
           <button className="quiet" onClick={() => browse("builds")} disabled={locked}>
-            Start from a famous robot
+            Famous robots
+          </button>
+        )}
+        {!browsing && command && load && (
+          <button className="quiet with-icon" onClick={() => calibrate(true)}>
+            <Icon name="chart" />
+            Calibrate
           </button>
         )}
       </div>
@@ -200,7 +215,9 @@ export function Builder({
       ) : (
         <>
           {command && load && (
-            <CalibrationPanel season={season.id} robot={r} slot={slot} label={engineLabel} labelError={labelError} pending={changed} locked={locked} command={command} load={load} />
+            <Modal open={calibrating} close={() => calibrate(false)} title={"Calibrate " + r.id + " from match logs"} icon="chart" size="large">
+              <CalibrationPanel season={season.id} robot={r} slot={slot} label={engineLabel} labelError={labelError} pending={changed} locked={locked} command={command} load={load} />
+            </Modal>
           )}
           <div
             className={"steps" + (columns === 4 ? " four" : "")}
@@ -245,25 +262,25 @@ export function Builder({
             {current?.limits && <p className="note">{current.limits}</p>}
             {step === "drive" && (
               <div className="spec">
-                <label className="k">
+                <span className="k">
                   Drivetrain
-                  <small>how it steers</small>
-                </label>
+                  <Tip label="About the drivetrain">How it steers. Holonomic drives any direction while turning; tank turns to change direction.</Tip>
+                </span>
                 <div className="v">
                   <Select aria-label="Drivetrain" value={spec.drive} onValueChange={(v) => setSpec({ ...spec, drive: v as Spec["drive"] })}>
                     <option value="Swerve">Holonomic (swerve, mecanum)</option>
                     <option value="Differential">Tank (differential)</option>
                   </Select>
-                  <p className="explain m">{spec.drive === "Swerve" ? "drives any direction while turning" : "turns to change direction"}</p>
                 </div>
               </div>
             )}
             {step === "intake" && spec.intake && (
               <>
                 <div className="spec">
-                  <label className="k">
-                    Side<small>where pieces enter</small>
-                  </label>
+                  <span className="k">
+                    Intake side
+                    <Tip label="About the intake side">Where pieces enter the robot.</Tip>
+                  </span>
                   <div className="v">
                     <Select aria-label="Intake side" value={spec.intake_edge} onValueChange={(v) => setSpec({ ...spec, intake_edge: v as Spec["intake_edge"] })}>
                       {["Front", "Rear", "Left", "Right"].map((x) => (
@@ -279,10 +296,10 @@ export function Builder({
                   ] as const
                 ).map(([key, title, hint, off, fallback]) => (
                   <div className="spec" key={key}>
-                    <label className="k">
+                    <span className="k">
                       {title}
-                      <small>{hint}</small>
-                    </label>
+                      <Tip label={"About " + title.toLowerCase()}>{hint[0].toUpperCase() + hint.slice(1)}.</Tip>
+                    </span>
                     <div className="v">
                       <div className="slide">
                         <label className="inline">
@@ -317,9 +334,10 @@ export function Builder({
             )}
             {step === "shooter" && spec.shooter && (
               <div className="spec">
-                <label className="k">
-                  Shoot on the move<small>independent turret</small>
-                </label>
+                <span className="k">
+                  Shoot on the move
+                  <Tip label="About shooting on the move">An independent turret aims and leads shots while the robot drives.</Tip>
+                </span>
                 <div className="v">
                   <label className="inline">
                     <input type="checkbox" checked={spec.shoot_on_move} onChange={(e) => setSpec({ ...spec, shoot_on_move: e.target.checked })} />
@@ -328,8 +346,27 @@ export function Builder({
                 </div>
               </div>
             )}
-            {step === "shooter" && spec.shooter && aimOff(r) && (
-              <p className="note">Auto aim is switched off for {r.id} in this season. The builder keeps it off.</p>
+            {step === "shooter" && spec.shooter && (
+              <div className="spec">
+                <span className="k">
+                  Auto aim
+                  <Tip label="About auto aim">When you drive, holding shoot turns the robot toward the goal and picks the launch angle. Bots always aim.</Tip>
+                </span>
+                <div className="v">
+                  <Switch icon="target" name="Auto aim" label={aim ? "On" : "Off"} on={aim} set={setAim} />
+                </div>
+              </div>
+            )}
+            {step === "arm" && spec.arm && spec.place && placing && (
+              <div className="spec">
+                <span className="k">
+                  Auto align
+                  <Tip label="About auto align">When you drive, holding place steers the robot onto the nearest open slot. Bots always line up.</Tip>
+                </span>
+                <div className="v">
+                  <Switch icon="align" name="Auto align" label={align ? "On" : "Off"} on={align} set={setAlign} />
+                </div>
+              </div>
             )}
             {step === "drive" && (
               <ResponseModel id={r.id} draft={draft} base={baseDraft} accel={spec.accel} mass={spec.mass} grip={spec.grip} speed={spec.speed} surface={season.surface_grip ?? 1} units={units} set={setDraft} />
@@ -341,7 +378,8 @@ export function Builder({
             {step === "storage" && (
               <div className="spec">
                 <span className="k">
-                  Preload<small>on board at the start</small>
+                  Preload
+                  <Tip label="About the preload">Pieces on board at the start. The season sets it.</Tip>
                 </span>
                 <div className="v">
                   <p className="explain m">
@@ -407,7 +445,10 @@ export function Builder({
             title={blocks.length ? "Fix what is named above first" : "Applying restarts the match"}
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
-              apply(patchOf(r, applied, specChanged, draft));
+              const patch = patchOf(r, applied, specChanged, draft);
+              if (aimMoved) patch.auto_aim = aim;
+              if (alignMoved) patch.auto_align = align;
+              apply(patch);
             }}
           >
             Apply to {r.id}

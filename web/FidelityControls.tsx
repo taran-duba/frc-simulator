@@ -2,6 +2,7 @@
 // reliability group on each mechanism tab, the Driver tab and the provenance lines in the
 // bumper band. Every control writes one engine field through fidelity.ts; nothing here converts
 // or validates on its own.
+import { Tip } from "./ui";
 import { NumberBox } from "./Fields";
 import { Select } from "./Select";
 import {
@@ -75,7 +76,7 @@ function NumberRow({ f, value, was, units, explain, disabled, set }: {
     <div className={"spec" + (changed ? " changed" : "")}>
       <span className="k">
         {f.label}
-        <small>{f.hint}</small>
+        <Tip>{f.hint}</Tip>
       </span>
       <div className="v">
         <div className="slide">
@@ -103,9 +104,9 @@ export function OptionalRow({ f, value, was, units, start, set }: {
     <div className={"spec" + (changed ? " changed" : "")}>
       <span className="k">
         {f.label}
-        <small>
+        <Tip>
           {f.hint} · {allowed(f, units)}
-        </small>
+        </Tip>
       </span>
       <div className="v">
         <div className="slide">
@@ -139,9 +140,9 @@ export function VariationRow({ v, value, was, set }: { v: VariationDef; value: V
     <div className={"spec" + (changed ? " changed" : "")}>
       <span className="k">
         {v.label}
-        <small>
+        <Tip>
           {v.hint} · {lo} to {hi} s
-        </small>
+        </Tip>
       </span>
       <div className="v">
         <Select
@@ -282,10 +283,10 @@ export function ResponseModel({ id, draft, base, accel, mass, grip, speed, surfa
   return (
     <div data-testid="response-model">
       <div className={"spec" + (!!d !== !!was ? " changed" : "")}>
-        <label className="k">
+        <span className="k">
           Response model
-          <small>how a command becomes motion</small>
-        </label>
+          <Tip>how a command becomes motion</Tip>
+        </span>
         <div className="v">
           <Select aria-label="Response model" value={d ? "force" : "legacy"} onValueChange={choose}>
             {responseModels.map((m) => (
@@ -313,7 +314,7 @@ export function ResponseModel({ id, draft, base, accel, mass, grip, speed, surfa
           <div className="spec">
             <span className="k">
               Fitted acceleration
-              <small>from a calibration profile</small>
+              <Tip>from a calibration profile</Tip>
             </span>
             <div className="v">
               <table className="curve m">
@@ -387,7 +388,7 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
       <p className="note">These settings change how the bot drives and decides. They never change the score directly.</p>
       <div className={"spec" + (!!bot !== !!was ? " changed" : "")}>
         <span className="k">
-          Bot policy<small>when nobody drives {id}</small>
+          Bot policy<Tip>when nobody drives {id}</Tip>
         </span>
         <div className="v">
           <label className="inline">
@@ -404,9 +405,9 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
       {bot && (
         <>
           <div className={"spec" + (was && was.role !== bot.role ? " changed" : "")}>
-            <label className="k">
-              Role<small>what it does in driver-controlled phases</small>
-            </label>
+            <span className="k">
+              Role<Tip>what it does in driver-controlled phases</Tip>
+            </span>
             <div className="v">
               <Select aria-label="Bot role" value={bot.role} onValueChange={(v) => setBotField("role", v as Bot["role"])}>
                 {(Object.keys(roles) as Bot["role"][]).map((x) => (
@@ -426,9 +427,9 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
       )}
       <h3>Driver profile</h3>
       <div className={"spec" + (differs(draft.driver?.label, base.driver?.label) ? " changed" : "")}>
-        <label className="k">
-          Profile<small>skill and consistency</small>
-        </label>
+        <span className="k">
+          Profile<Tip>skill and consistency</Tip>
+        </span>
         <div className="v">
           <Select aria-label="Driver profile" value={choice} disabled={!bot} onValueChange={profile}>
             {profileChoices(draft).options.map((o) => (

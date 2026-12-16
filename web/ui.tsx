@@ -151,7 +151,10 @@ export function Switch({
   disabled,
   title,
   compact,
+  name,
 }: {
+  /** The accessible name when the visible label is only "On" or "Off". */
+  name?: string;
   on: boolean;
   set: (on: boolean) => void;
   label: string;
@@ -165,6 +168,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={name}
       disabled={disabled}
       title={title}
       className={"switch" + (on ? " is-on" : "") + (compact ? " compact" : "")}
