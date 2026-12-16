@@ -1,0 +1,183 @@
+{
+ "project": {
+  "sandbox": false,
+  "practice_phase": null,
+  "season": {
+   "version": 1,
+   "id": "range",
+   "revision": "v1",
+   "manual": "Synthetic range exercise 1",
+   "variant": "synthetic",
+   "field": [
+    10.0,
+    5.0
+   ],
+   "cad_offset": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "cad_rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "driver_station_y": null,
+   "sources": null,
+   "stations": null,
+   "hidden_parts": null,
+   "rules": null,
+   "blocks": [
+    {
+     "side": null,
+     "id": "rail",
+     "center": [
+      5.0,
+      1.0,
+      0.3
+     ],
+     "size": [
+      0.2,
+      2.0,
+      0.6
+     ],
+     "pitch": 0.0
+    }
+   ],
+   "targets": [
+    {
+     "piece_type": null,
+     "sides": null,
+     "outlets": null,
+     "sensor_ticks": null,
+     "grace_ticks": null,
+     "approach": null,
+     "id": "basket",
+     "side": 0,
+     "center": [
+      7.0,
+      2.5,
+      1.0
+     ],
+     "radius": 0.52,
+     "points": 3,
+     "return_to": null,
+     "return_velocity": null,
+     "delay": 0
+    }
+   ],
+   "phases": [
+    {
+     "id": "practice",
+     "ticks": 1000,
+     "control": "Drive",
+     "active": "Both",
+     "count_entries": false
+    }
+   ],
+   "robots": [
+    {
+     "equipment": null,
+     "allowed_pieces": null,
+     "preload_type": null,
+     "bot": null,
+     "auto_aim": null,
+     "arm": null,
+     "id": "B1",
+     "side": 0,
+     "start": [
+      1.0,
+      2.5,
+      0.0
+     ],
+     "profile": {
+      "drive": "Swerve",
+      "size": [
+       0.75,
+       0.72,
+       0.45
+      ],
+      "mass": 52.0,
+      "speed": 3.5,
+      "accel": 6.0,
+      "yaw_rate": 5.0,
+      "grip": 1.0,
+      "capacity": 4,
+      "intake": 0.28,
+      "pickup_ticks": 15,
+      "outlet": [
+       0.25,
+       0.0,
+       0.37
+      ],
+      "launch": 6.4,
+      "elevation": 0.85,
+      "fire_ticks": 25,
+      "com": null
+     },
+     "preload": 0,
+     "route": []
+    }
+   ],
+   "piece": {
+    "id": "ball",
+    "radius": 0.09,
+    "mass": 0.25,
+    "friction": 0.6,
+    "bounce": 0.3,
+    "spawns": [
+     [
+      2.6,
+      2.5,
+      0.091
+     ]
+    ]
+   },
+   "extra_pieces": null,
+   "coverage": [
+    {
+     "source": "Exercise 1",
+     "status": "Automatic",
+     "impact": "A descending entry scores three points once.",
+     "required": true
+    }
+   ]
+  },
+  "human": null,
+  "seed": 1,
+  "package": null
+ },
+ "report": {
+  "applied": [],
+  "calibration": null,
+  "derived": [],
+  "hash": "aac594613448e3bbc76638b3080eaface12b7e301fac0708ea47cddf4ab33250",
+  "notes": [
+   "Nothing could be applied, so the robot was left unchanged."
+  ],
+  "profile": "synthetic-nothing-applies",
+  "robot": "B1",
+  "skipped": [
+   {
+    "quantity": "placement.time",
+    "reason": "B1 has no placement arm (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "placement.success",
+    "reason": "B1 has no placement arm (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "climb.time",
+    "reason": "B1 has no climber (equipment switched off or no arm), so the engine would never use this value"
+   },
+   {
+    "quantity": "climb.success",
+    "reason": "B1 has no climber (equipment switched off or no arm), so the engine would never use this value"
+   }
+  ],
+  "summary": "Nothing from profile synthetic-nothing-applies applies to B1.",
+  "synthetic": true
+ },
+ "label": "Uncalibrated \u00b7 builder values",
+ "saved": false
+}

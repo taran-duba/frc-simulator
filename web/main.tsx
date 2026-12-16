@@ -28,6 +28,8 @@ import {
 import { Plan, Perspective, pieceColor } from "./Field";
 import { Builder } from "./Builder";
 import { merge } from "./robots";
+import { failures, isFailure } from "./metrics";
+import { driverState, mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
@@ -1163,6 +1165,8 @@ function App() {
             dirty={(d) => {
               dirty.current = d;
             }}
+            command={call}
+            load={(project) => void op("apply", project)}
           />
         )}
         {page === "Autos" && (
@@ -1392,6 +1396,7 @@ function App() {
             <p>
               {body.controller} · {body.inventory.length} held ·{" "}
               {Math.hypot(...body.pose.vel).toFixed(2)} m/s
+              {mechanismState(body, r.equipment?.spinup_ticks).map((x) => " · " + x).join("")}
             </p>
             {pilot && driver && levels.length > 0 && (
               <article>
@@ -1528,7 +1533,12 @@ function App() {
                 <p>
                   Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
                   {body.pickup_remaining} · shot {body.fire_remaining}
+                  {[["spin-up wait", body.spinup_remaining], ["jam", body.jam_remaining], ["arm recovery", body.recovery_remaining]]
+                    .filter(([, v]) => v != null)
+                    .map(([k, v]) => ` · ${k} ${v}`)
+                    .join("")}
                 </p>
+                {body.driver && <p>{driverState(body.driver, f.tick)}</p>}
                 <p>
                   XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m
                 </p>
@@ -1772,6 +1782,11 @@ function App() {
                       {line("Zero-point entries", (r) => r.m["Zero-point entries"])}
                       {line("Placements", (r) => r.m.Placements)}
                       {line("Climbs", (r) => r.m.Climbs)}
+                      {events.some(isFailure) &&
+                        line("Mechanism failures", ({ a }) => {
+                          const n = failures(events, s.robots.indexOf(a));
+                          return <span title={`Intake miss ${n["Intake miss"]} · Feed jam ${n["Feed jam"]} · Placement failed ${n["Placement failed"]} · Climb slip ${n["Climb slip"]}`}>{n.total}</span>;
+                        })}
                       {line("First credit (s)", (r) => (r.m["First credit (s)"] === null ? "–" : fmt(r.m["First credit (s)"])))}
                       {line("Auto path (s)", ({ a, auto }) =>
                         !a.route.length ? "–" : auto.completed !== null ? auto.completed / 100 : auto.timeout ? "timeout" : "running",
@@ -1788,11 +1803,11 @@ function App() {
                 .slice(-50)
                 .reverse()
                 .map((e) => (
-                  <li key={e.id}>
+                  <li key={e.id} className={isFailure(e) ? "failure" : undefined}>
                     <span>{e.tick}</span>
                     <span>{e.robot != null ? s.robots[e.robot]?.id : ""}</span>
                     <span>{e.kind}</span>
-                    <span>{e.delta !== 0 ? (e.delta > 0 ? "+" : "") + e.delta : ""}</span>
+                    <span>{e.delta !== 0 ? (e.delta > 0 ? "+" : "") + e.delta : isFailure(e) ? "failed · 0" : ""}</span>
                   </li>
                 ))}
             </ol>

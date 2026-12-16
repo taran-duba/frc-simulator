@@ -100,6 +100,20 @@ export function unattributed(events: Entry[], slot: number, side: number) {
       !(e.side === side && e.delta > 0 && credit.test(e.kind)),
   );
 }
+/**
+ * Mechanism failures the engine logs with delta 0 when a robot has `reliability`
+ * (src/sim.rs, src/sim/reliability.rs, src/sim/station.rs). They are never credits: every
+ * credit above needs a positive delta, and a climb credit is "Climb <station>" with the
+ * station's points, so "Climb slip" (always 0) is never counted as a climb.
+ */
+export const FAILURES = ["Intake miss", "Feed jam", "Placement failed", "Climb slip"] as const;
+export const isFailure = (e: Pick<Entry, "kind" | "delta">) => e.delta === 0 && (FAILURES as readonly string[]).includes(e.kind);
+/** This robot's mechanism failures by kind, and their total. Zero everywhere for a robot without reliability. */
+export function failures(events: Entry[], slot: number) {
+  const own = events.filter((e) => e.robot === slot && isFailure(e));
+  const by = Object.fromEntries(FAILURES.map((k) => [k, own.filter((e) => e.kind === k).length])) as Record<(typeof FAILURES)[number], number>;
+  return { ...by, total: own.length };
+}
 export const difference = (a: number | null, b: number | null) =>
   a === null || b === null ? null : b - a;
 export const fmt = (n: number | null) =>
