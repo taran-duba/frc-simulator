@@ -17,7 +17,7 @@ the only timings quoted are test-suite wall-clock on a shared cloud container.
 | `desktop/src/experiment/request.rs` (new) | `experiment_start` / `experiment_plan` payload parsing and validation, building the core spec (single-variable, archetype, alliance) or `SweepSpec` from the current project |
 | `desktop/src/experiment/jobs.rs` (new) | Job table and background runner on core `run_with` / `run_sweep_with`, progress, partial summary, cancellation, panic handling, one-job policy |
 | `desktop/src/experiment/store.rs` (new) | Saved experiments: ids, atomic no-clobber writes, sidecar names, list, open (verify), rename, delete, export, import |
-| `desktop/src/experiment/tests.rs` (new) | 19 tests (see "Tests") |
+| `desktop/src/experiment/tests.rs` (new) | 22 tests (see "Tests"); 2 more unit tests sit in `store.rs` |
 | `desktop/src/experiment.rs` | 10 added lines: the four `mod` lines, `mod tests`, and the routing hook at the top of `operation` (below) |
 
 The new modules are children of `desktop/src/experiment.rs` (a `desktop/src/experiment/`
@@ -167,7 +167,7 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
 {"id": "20261216-153012-345-ab12cd34", "name": "B1 Top speed: 3.5 to 2 m/s",
  "format": "fieldlab-experiment" | "fieldlab-sweep" | "comparison-v1",
  "kind": "SingleVariable" | "Archetype" | "Alliance" | "Sensitivity", "legacy": false,
- "question": "...", "created": "2026-12-16T15:30:12Z" | null, "saved": "2026-12-16T15:30:12.345Z",
+ "question": "...", "created": "2026-12-16T15:29:58Z" | null, "saved": "2026-12-16T15:30:12.345Z",
  "status": "Complete" | "Partial" | "Cancelled", "seeds": 10, "covered": 10,
  "primary": "focus.direct_points",
  "verdict": "FavorsBaseline" | "FavorsVariant" | "NoDifference" | "Inconclusive" | null,
@@ -179,6 +179,8 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
   matched seeds). Show "covers k of n seeds" whenever they differ.
 - `verdict` is the core verdict on `primary`; sweeps have none and give `best` (the value with
   the best mean, no significance claim).
+- `created` is when the job started running (the core takes it in `Options` before the trials
+  run); `saved` is when this copy entered the library (from the id).
 - `inputs` is null for version 1 records, which do not record it. Version 1 rows have
   `legacy: true`, `format: "comparison-v1"`, kind SingleVariable, one seed.
 - A record file that cannot be read or verified and has no sidecar is listed as
@@ -202,7 +204,13 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
    the process id. Sorting ids descending is "newest saved first". A record is written to a
    temporary file in the folder, synced, then linked into place with `persist_noclobber`; on the
    (practically impossible) collision a new id is drawn, so an existing record is never
-   replaced. The sidecar is replaced atomically the same way. Tested: 20 imports of one file in
+   replaced. The sidecar is replaced atomically the same way. Where the file system supports
+   neither an exclusive rename nor hard links (FAT and exFAT drives, some network shares;
+   macOS answers `ENOTSUP`), a no-clobber write falls back to creating the file with
+   `create_new` and writing it: still never replacing an existing file, but not atomic (a crash
+   mid-write can leave a partial file, which import then rejects). This matters mostly for
+   export to a USB drive. The fallback path itself is unit-tested on Linux; the FAT/exFAT case
+   was not exercised (no such file system in the test container). Tested: 20 imports of one file in
    a row give 20 distinct ids.
 4. **Paths cannot escape the library.** Every command that names a record checks the id
    against the exact pattern above before building a path (digits, dashes and lowercase hex
@@ -215,7 +223,10 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
    `verify_sweep` on version 2 records and the version 1 checksum and hash checks on old ones.
    `experiment_list` reads only sidecars (cheap for a long list); a row without a usable
    sidecar is rebuilt from the verified record and the sidecar rewritten, which also resets its
-   display name to the record's name.
+   display name to the record's name. A sidecar whose recorded file size differs from the
+   record file's is treated as stale: the row is rebuilt from the verified record (keeping the
+   display name), so a record replaced or edited to a different size lists as damaged instead
+   of with its old verdict.
 6. **Jobs.** `experiment_start` copies the project's season under the project lock, releases it,
    builds and validates the plan, then spawns one named coordinator thread and returns. The
    coordinator calls core `run_with` (or `run_sweep_with`) with `Options {threads, cancel,
@@ -248,13 +259,14 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
     `failures`. A panic anywhere else in the job thread is caught too and reported as `failed`
     with `E_INTERNAL`. Neither reaches the Tauri thread or the live match.
 13. **Record provenance.** `engine.build` is the SHA-256 of the running desktop executable
-    (computed once, when the library is first used) and `created` is the UTC finish time, both
-    passed to the core through `Options`; they enter only the checksum.
+    (computed once, when the library is first used) and `created` is the UTC time the job
+    started running, both passed to the core through `Options`; they enter only the checksum.
 
 ## Tests
 
-`cargo test -p desktop` runs 31 tests: the 12 that existed (unchanged) and 19 new ones in
-`desktop/src/experiment/tests.rs`. Each new test uses its own temporary library folder and job
+`cargo test -p desktop` runs 36 tests: the 12 that existed (unchanged), 22 new ones in
+`desktop/src/experiment/tests.rs` and 2 in `desktop/src/experiment/store.rs` (19 by the
+implementer, 5 added in the adversarial review, marked "review" below). Each new test uses its own temporary library folder and job
 table, so they run in parallel without touching `~/.fieldlab-frc/experiments`. The season is a
 synthetic four-robot, two-alliance arena (6 s match, 18 pieces, bot policies) built in the
 test file from `seasons/range.json`. Failures, panics and "a trial that waits until cancelled"
@@ -281,10 +293,16 @@ are injected through the same per-trial seam the core offers (`run_with`).
 | `worker_threads_never_exceed_the_core_default` | `threads` defaults to and is capped at `default_threads()`, 0 refused, a request of 64 runs with the cap |
 | `lessons_are_refused` | `E_LESSON` during a lesson, accepted after it ends |
 | `record_ids_are_strict` | the id pattern |
+| `trials_running_at_once_never_exceed_the_thread_cap` (review) | an instrumented trial function counts trials running at the same moment: with `threads: 64` the peak is at most `default_threads()`, with `threads: 1` it is exactly 1; status reports the cap |
+| `cancelled_sweep_keeps_whole_seeds_and_verifies` (review) | a sweep cancelled after seed 1: state cancelled, record Cancelled, `covered` 1 of 3, every point holds exactly seed 1, record opens verified |
+| `list_rebuilds_a_stale_row_and_keeps_the_display_name` (review) | a record rewritten compactly (same content, new size) lists with the new size and hash and keeps its display name; a record edited to another size lists as damaged with `E_CHECKSUM` instead of its cached verdict |
+| `store::tests::civil_dates_match_known_utc_times` (review) | the id/`created` date algorithm against six UTC times taken from `date -u` (epoch, 2000-02-29, 2024-02-29, 2100-02-28/03-01 non-leap century) |
+| `store::tests::exclusive_fallback_write_never_replaces` (review) | the `create_new` fallback and the normal no-clobber write both refuse an existing file and keep its bytes; `replace` overwrites; no temporary file is left |
 
 ## Commands run and real results
 
-On the final code, machine: shared 4-core cloud container (Intel Xeon, Linux), other engineers
+Implementer's run, on the code as of commit `a718474` (before the review; the review's own run
+on the final code is at the end of this file), machine: shared 4-core cloud container (Intel Xeon, Linux), other engineers
 compiling on the same cores. Release profile, `-j 3`.
 
 | Command | Result |
@@ -330,11 +348,54 @@ pass; they say nothing about the web frontend.
 - **No queue.** A second start while one runs is refused.
 - **Sweeps have no partial summary** while running, and their running `failures` carry the seed
   but not the value (the record lists both).
-- **`experiment_list` trusts sidecars.** A record edited after saving still lists with its cached
-  row until it is opened, which fails verification with a clear message.
+- **`experiment_list` trusts sidecars whose size matches.** A record edited after saving without
+  changing its byte length still lists with its cached row until it is opened, which fails
+  verification with a clear message. (An edit that changes the size is caught by the list.)
 - **The `experiment_import {comparison: true}` path and the dialogs are not exercised by the
   tests**; the import, export and store functions they call are.
 - **Verification is consistency, not re-simulation** (core design decision 7): `open` runs core
   `verify`, which does not rerun trials. There is no desktop command for core `reproduce` yet.
 - **No measurements on Apple Silicon or with an official full-field season.** The UI to drive
   these commands (`web/`) is another stage.
+
+## Adversarial review (second engineer)
+
+Reviewed commits `bb9263a` and `a718474` against base `06b13ee`: read every new file in full,
+checked the core calls against `src/experiment.rs` and `src/experiment/sweep.rs`, and re-ran the
+checks. No legacy test was changed; `src/`, `web/`, `seasons/`, `kit/`, `tools/`,
+`desktop/src/main.rs` and `desktop/Cargo.toml` remain untouched.
+
+Confirmed sound: arm identification by pointer identity (the core passes `&spec.baseline.season`
+from the same allocation; a wrong arm would leave the partial summary with zero pairs, which the
+cancel test would catch); no lock is held across a trial except the job's own small mutex; no
+`HashMap` iteration, wall-clock or unseeded randomness reaches a record except `created` and
+`engine.build`, which the core excludes from every hash but the checksum; the job's trials and
+summary equal a direct core `run` of the saved spec (existing test); the release profile unwinds
+(no `panic = "abort"`), so the `catch_unwind` guards are effective; `command` runs on Tauri's
+blocking pool, so no new command blocks the main thread.
+
+Fixed:
+
+1. **Export could fail on FAT/exFAT drives** (a no-clobber persist needs an exclusive rename or
+   hard links, which those file systems lack). Added the `create_new` fallback described in
+   design decision 3.
+2. **Docs said `created` is the finish time**; it is taken when the job starts (the core takes it
+   in `Options` before running). Docs and the `Entry` comment corrected.
+3. **A record replaced or edited to a different size kept its cached list row** (verdict
+   included). The list now rebuilds a row whose sidecar size disagrees with the file, keeping the
+   display name.
+4. **Missing coverage** for the actual number of concurrent trials (the original thread test
+   only checked the reported number), for cancelling a sweep, for the date algorithm behind ids
+   and `created`, and for the stale-sidecar path: five tests added (table above).
+
+Review commands and real results (same shared 4-core container, `-j 3`, placeholder
+`dist/index.html` created for the build and removed afterwards):
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | clean (exit 0) |
+| `cargo clippy --release --locked --workspace --all-targets -j 3 -- -D warnings` | clean (exit 0) |
+| `cargo test --release --locked -p desktop -j 3` | 36 passed, 0 failed |
+| `cargo test --release --locked --workspace -j 3` | exit 0: desktop 36; frc-sim lib 13, main 1; arena_baseline 5 + 1 ignored (pre-existing); engine 60; experiment 29; fidelity_contract 6; fidelity_physics 33; stats 9; reefscape and reference 0 (feature-gated) |
+| `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical (exit 0) |
+| the 30 `experiment::` desktop tests, 8 runs in a row, then 12 more runs three processes at a time | 20 of 20 runs passed |

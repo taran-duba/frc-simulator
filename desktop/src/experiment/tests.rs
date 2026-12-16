@@ -1011,3 +1011,124 @@ fn record_ids_are_strict() {
         assert!(!valid_record_id(bad), "{bad}");
     }
 }
+
+/// A trial function that counts how many trials run at once and keeps the highest count.
+fn counting(peak: Arc<std::sync::atomic::AtomicUsize>) -> TrialFn {
+    let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    Arc::new(
+        move |season: &Season, seed, slot, cancel: &AtomicBool, keep| {
+            let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(now, Ordering::SeqCst);
+            // Long enough that every worker the pool started overlaps with the others.
+            thread::sleep(Duration::from_millis(15));
+            let run = xp::simulate(season, seed, slot, cancel, keep);
+            active.fetch_sub(1, Ordering::SeqCst);
+            run
+        },
+    )
+}
+
+#[test]
+fn trials_running_at_once_never_exceed_the_thread_cap() -> Result<()> {
+    let cap = xp::default_threads();
+    for (asked, allowed) in [(json!(64), cap), (json!(1), 1)] {
+        let dir = tempfile::tempdir()?;
+        let peak = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (lab, shared) = (lab_with(dir.path(), counting(peak.clone())), session());
+        let mut request = speed_request(json!([1, 2, 3, 4, 5, 6]));
+        request["threads"] = asked;
+        let job = call(&lab, &shared, "experiment_start", request)?["job"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let done = wait(&lab, &job).pop().unwrap();
+        assert_eq!(done["state"], "complete", "{done}");
+        assert_eq!(done["threads"].as_u64(), Some(allowed as u64));
+        let seen = peak.load(Ordering::SeqCst);
+        assert!(
+            (1..=allowed).contains(&seen),
+            "{seen} trials ran at once with a cap of {allowed}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn cancelled_sweep_keeps_whole_seeds_and_verifies() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab_with(dir.path(), gated(1)), session());
+    let request = json!({"kind":"Sensitivity","slot":0,"seeds":[1,2,3],"parameter":"speed",
+        "values":[3.5,2.0],"threads":1});
+    let job = call(&lab, &shared, "experiment_start", request)?["job"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // Seed-major order: both values of seed 1 finish, then seed 2 waits for the cancel.
+    wait_until(&lab, &job, 2);
+    call(&lab, &shared, "experiment_cancel", json!({ "job": job }))?;
+    let done = wait(&lab, &job).pop().unwrap();
+    assert_eq!(done["state"], "cancelled", "{done}");
+    assert_eq!(done["record_status"], "Cancelled");
+    assert_eq!(done["record"]["format"], "fieldlab-sweep");
+    assert_eq!(
+        (
+            done["record"]["seeds"].as_u64(),
+            done["record"]["covered"].as_u64()
+        ),
+        (Some(3), Some(1))
+    );
+    let open = call(
+        &lab,
+        &shared,
+        "experiment_open",
+        json!({"id":done["record"]["id"]}),
+    )?;
+    assert_eq!(open["record"]["status"], "Cancelled");
+    for point in open["record"]["points"].as_array().unwrap() {
+        let seeds: Vec<u64> = point["trials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["seed"].as_u64().unwrap())
+            .collect();
+        assert_eq!(seeds, [1]);
+    }
+    Ok(())
+}
+
+#[test]
+fn list_rebuilds_a_stale_row_and_keeps_the_display_name() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab(dir.path()), session());
+    let id = finished_id(&lab, &shared, speed_request(json!([1, 2])));
+    call(
+        &lab,
+        &shared,
+        "experiment_rename",
+        json!({"id":id,"name":"Kept name"}),
+    )?;
+    let file = record_file(&lab, &id);
+    let stored = fs::read(&file)?;
+    // Rewritten compactly: the same record, verified, but a different file size.
+    let compact = serde_json::to_vec(&serde_json::from_slice::<Value>(&stored)?)?;
+    assert_ne!(compact.len(), stored.len());
+    fs::write(&file, &compact)?;
+    let row = &call(&lab, &shared, "experiment_list", Value::Null)?[0];
+    assert_eq!(row["name"], "Kept name", "{row}");
+    assert_eq!(row["bytes"].as_u64(), Some(compact.len() as u64));
+    assert_eq!(row["sha256"], hash(&compact).as_str());
+    // An edited record of another size no longer lists with its cached verdict.
+    let mut edited: Value = serde_json::from_slice(&stored)?;
+    edited["summary"]["pairs"] = json!(1);
+    let mut edited = serde_json::to_vec_pretty(&edited)?;
+    edited.push(b'\n');
+    assert!(edited.len() != stored.len() && edited.len() != compact.len());
+    fs::write(&file, &edited)?;
+    let row = &call(&lab, &shared, "experiment_list", Value::Null)?[0];
+    assert_eq!(row["damaged"], true, "{row}");
+    assert!(
+        row["error"].as_str().unwrap().contains("E_CHECKSUM"),
+        "{row}"
+    );
+    Ok(())
+}

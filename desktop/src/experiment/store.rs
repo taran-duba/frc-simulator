@@ -10,7 +10,9 @@
 //! The record's `checksum` covers the whole record, `spec.name` included, so a rename that
 //! edited the record would fail `verify`. The display name therefore lives in the sidecar and
 //! the record keeps the name it was run with. A missing or unreadable sidecar is rebuilt from the
-//! verified record, which resets the display name to the record's own name.
+//! verified record, which resets the display name to the record's own name. A sidecar whose
+//! recorded size differs from the record file's is stale and is rebuilt the same way, keeping
+//! the display name.
 //!
 //! Ids are `YYYYMMDD-HHMMSS-mmm-xxxxxxxx` (UTC save time, then 8 hex digits of a SHA-256 over the
 //! record, the clock and a process counter). A record is linked into place without clobbering,
@@ -48,7 +50,7 @@ pub(crate) struct Entry {
     /// A version 1 single-seed comparison, read through the legacy path.
     pub legacy: bool,
     pub question: String,
-    /// When the run finished, as recorded in the record. Absent on version 1 records.
+    /// When the job started running, as recorded in the record. Absent on version 1 records.
     pub created: Option<String>,
     /// When this copy was saved to the library (UTC, from the id).
     pub saved: String,
@@ -184,12 +186,17 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
     })
 }
 
-/// Civil UTC date and time from the system clock: (year, month, day, hour, minute, second,
-/// millisecond).
+/// Civil UTC date and time from the system clock.
 fn civil_now() -> (i64, u64, u64, u64, u64, u64, u32) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
+    civil(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default(),
+    )
+}
+/// Civil UTC date and time of a time since 1970-01-01T00:00:00Z: (year, month, day, hour,
+/// minute, second, millisecond).
+fn civil(now: Duration) -> (i64, u64, u64, u64, u64, u64, u32) {
     let secs = now.as_secs();
     let (days, rest) = (secs / 86400, secs % 86400);
     // Days since 1970-01-01 to a proleptic Gregorian date (the CLI's `timestamp` algorithm).
@@ -211,7 +218,8 @@ fn civil_now() -> (i64, u64, u64, u64, u64, u64, u32) {
         now.subsec_millis(),
     )
 }
-/// UTC time as RFC 3339 text, recorded as a record's `created`.
+/// UTC time as RFC 3339 text, recorded as a record's `created` (taken when the job starts
+/// running, because the core receives it in `Options` before the trials run).
 pub(crate) fn timestamp() -> String {
     let (y, mo, d, h, mi, s, _) = civil_now();
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
@@ -275,10 +283,35 @@ fn write_file(dest: &Path, bytes: &[u8], replace: bool) -> Result<(), std::io::E
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
     if replace {
-        temp.persist(dest).map(drop).map_err(|e| e.error)
-    } else {
-        temp.persist_noclobber(dest).map(drop).map_err(|e| e.error)
+        return temp.persist(dest).map(drop).map_err(|e| e.error);
     }
+    match temp.persist_noclobber(dest) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => Err(e.error),
+        // FAT and exFAT drives and some network shares support neither an exclusive rename
+        // (macOS answers ENOTSUP) nor hard links, so a no-clobber persist fails there even for
+        // a new name. Fall back to creating the file exclusively: still never replacing an
+        // existing file, though not atomic (a crash can leave a partial file, which fails
+        // verification on import).
+        Err(e) => {
+            drop(e.file);
+            write_new(dest, bytes)
+        }
+    }
+}
+/// Creates `dest`, failing if anything already exists there, and writes `bytes` to it. A
+/// partial file is removed when the write fails.
+fn write_new(dest: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    if written.is_err() {
+        drop(file);
+        let _ = fs::remove_file(dest);
+    }
+    written
 }
 
 #[derive(Clone)]
@@ -376,20 +409,21 @@ impl Store {
         bail!("E_WRITE could not find a free experiment id; try again")
     }
     /// The list row of a stored record, from its sidecar or, failing that, from the verified
-    /// record (and the sidecar is rewritten).
+    /// record (and the sidecar is rewritten). A sidecar whose recorded size differs from the
+    /// file's is stale (the record was replaced or edited), so the row is rebuilt from the
+    /// verified record, keeping the display name.
     fn entry(&self, id: &str, path: &Path) -> Result<Entry> {
         let size = path.symlink_metadata()?.len();
-        if let Some(entry) = self.read_meta(id) {
-            return Ok(Entry {
-                bytes: size,
-                ..entry
-            });
+        let cached = self.read_meta(id);
+        if let Some(entry) = cached.as_ref().filter(|e| e.bytes == size) {
+            return Ok(entry.clone());
         }
         let d = describe(&read(path, MAX_RECORD)?)?;
         let entry = Entry {
             id: id.into(),
             saved: saved_at(id),
             bytes: size,
+            name: cached.map_or(d.entry.name.clone(), |e| e.name),
             ..d.entry
         };
         if let Err(e) = self.write_meta(&entry) {
@@ -535,5 +569,42 @@ impl Store {
             .filter_map(|r| r["id"].as_str().map(String::from))
             .collect();
         Ok((self.save(&bytes)?, duplicates))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn civil_dates_match_known_utc_times() {
+        // Expected values from `date -u -d @<seconds>`, independent of this algorithm.
+        let at = |secs: u64, ms: u32| civil(Duration::new(secs, ms * 1_000_000));
+        assert_eq!(at(0, 0), (1970, 1, 1, 0, 0, 0, 0));
+        assert_eq!(at(951_782_400, 7), (2000, 2, 29, 0, 0, 0, 7));
+        assert_eq!(at(1_709_251_199, 999), (2024, 2, 29, 23, 59, 59, 999));
+        assert_eq!(at(1_798_416_000, 0), (2026, 12, 28, 0, 0, 0, 0));
+        assert_eq!(at(4_107_542_399, 0), (2100, 2, 28, 23, 59, 59, 0));
+        assert_eq!(at(4_107_542_400, 0), (2100, 3, 1, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn exclusive_fallback_write_never_replaces() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("out.json");
+        write_new(&dest, b"first")?;
+        assert_eq!(fs::read(&dest)?, b"first");
+        let e = write_new(&dest, b"second").unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&dest)?, b"first");
+        // The normal path refuses an existing file the same way, and replaces only on request.
+        let e = write_file(&dest, b"third", false).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&dest)?, b"first");
+        write_file(&dest, b"fourth", true)?;
+        assert_eq!(fs::read(&dest)?, b"fourth");
+        // No temporary files are left behind.
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
     }
 }
