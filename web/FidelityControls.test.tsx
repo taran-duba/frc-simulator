@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import presetFile from "../data/driver-presets.json";
 import { Builder } from "./Builder";
-import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel, profileChoices, responseModels } from "./Fidelity";
+import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel, profileChoices, responseModels } from "./FidelityControls";
 import { readDraft, setBot, setField, toForceModel, withPreset, type Draft } from "./fidelity";
 import type { Robot, Season } from "./types";
 

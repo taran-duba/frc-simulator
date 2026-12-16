@@ -93,7 +93,7 @@ the SYNTHETIC profiles and datasets of `tests/fixtures/calibration/` applied to 
 | `web/failures.test.ts` | new | 7 tests (failure kinds from engine source, credit exclusion, counts, snapshot fields) |
 | `web/fixtures/calibration/` | new | `generate.sh`, `README.md`, 8 JSON fixtures (synthetic; `apply-nothing.json` added in review) |
 | `web/Builder.tsx` | edited | optional props `command?: Command`, `load?: (p: Project) => void`; engine label effect; panel mount; `modified` to `Provenance` |
-| `web/Fidelity.tsx` | edited | `Provenance` takes optional `modified`; two notes (reliability group, Driver tab) |
+| `web/FidelityControls.tsx` | edited | `Provenance` takes optional `modified`; two notes (reliability group, Driver tab) |
 | `web/fidelity.ts` | edited | five explain lines; `mechanismState(state, spinupTicks?)`, `driverState(report, tick)` |
 | `web/types.ts` | edited | optional snapshot robot fields, `DriverReport` |
 | `web/metrics.ts` | edited | `FAILURES`, `isFailure`, `failures` (additions only) |
@@ -180,8 +180,8 @@ calibration", calibration-fit check.
   the engine reported them; converting again in the browser would add a second conversion.
 - **File names**: `CalibrationPanel.tsx` next to `calibration.ts` rather than
   `Calibration.tsx`, so the two never resolve to each other on a case-insensitive file system
-  (macOS default). The existing `Fidelity.tsx` / `fidelity.ts` pair has that shape; I did not
-  verify whether it resolves correctly there and did not change it.
+  (macOS default). The existing `Fidelity.tsx` / `fidelity.ts` pair had that shape; the lead
+  renamed the component file to `FidelityControls.tsx` after this stage (see below).
 
 ## 6. Known limitations
 
@@ -259,8 +259,88 @@ Not run: `cargo clippy`, `cargo test` (no Rust, desktop or model file changed in
 
 Open (not fixed here):
 
-- **Case-insensitive module resolution (pre-existing, unverified).** `web/Fidelity.tsx` and
-  `web/fidelity.ts` (and `Fidelity.test.tsx` / `fidelity.test.ts`) are imported as `./Fidelity`
+- **Case-insensitive module resolution: resolved by the lead after this stage.** The component
+  file was `web/Fidelity.tsx` next to `web/fidelity.ts`, imported as `./Fidelity` and
+  `./fidelity`. On a case-insensitive file system (macOS default) the extension probe for
+  `./Fidelity` (`.ts` before `.tsx`) can find `fidelity.ts`. The component and its test were
+  renamed to `FidelityControls.tsx` / `FidelityControls.test.tsx` and the imports updated. Still
+  not built on macOS here.
+- Not exercised in the running desktop app in this session: there is no display here. Checked by
+  type checks, the production build and server-side render tests with real CLI output. The desktop
+  ops themselves are covered by `desktop/src/calibration.rs` tests.
+- `calibration_import` returns no separate warnings list; the panel's warnings are derived from
+  the profile and check report (synthetic flag, unhashed file sources, all Default) and say so.
+- The preview reflects the robot as last applied; with unapplied builder edits Apply is disabled
+  rather than merging the two.
+- Model validation shows SI values as the report gives them (m, s, %), not the builder's
+  imperial/metric choice.
+- The "Mechanism failures" row and event marking read the ledger kinds; a season whose station id
+  is literally `slip` produces `Climb slip` credits with points, which `isFailure` correctly does
+  not treat as failures (delta > 0), but they read alike in the event list (reliability.md 4.1).
+- The driver line in the telemetry details shows abandoned objectives still in force at the
+  current tick only.
+
+## 7. Deviations from the contract
+
+None in data or ops. UI-side: the panel is a collapsible section under the bumper band rather
+than a tab; "warnings" for an imported profile are derived in the browser as listed above.
+
+## 8. Adversarial review (same stage, second engineer)
+
+Reviewed `dc09ec9..251f244` in full against the stage requirements, the desktop ops in
+`desktop/src/calibration.rs`, the Rust types in `src/calibration/{apply,check}.rs`,
+`RobotState` in `src/sim.rs` and `Spinup` in `src/sim/drivetrain.rs`. The worktree was clean.
+Types match the serialized Rust structs; op payloads match section 9 of calibration.md; the
+fixtures regenerate byte-identically (`sh web/fixtures/calibration/generate.sh`, then
+`git status`: no change to the seven committed files). Findings and fixes:
+
+1. **Idle shooter shown as "Spinning up" (fixed).** `spinup_remaining` is "ticks a fire command
+   issued now would wait" (`Spinup::remaining`): an idle shooter reports its whole `spinup_ticks`.
+   The robot line therefore said "Spinning up 0.5 s" permanently for any robot with a spin-up,
+   even when it never fired. `mechanismState(state, spinupTicks?)` now shows "Spinning up" only
+   while `0 < spinup_remaining < equipment.spinup_ticks` (a spin-up actually counting down), and
+   claims nothing without the configured value; main.tsx passes `r.equipment?.spinup_ticks`. The
+   telemetry details label it "spin-up wait". The unused `all` parameter (dead in production)
+   was removed.
+2. **Short timers rounded to "0.0 s" (fixed).** `toFixed(1)` showed a 4-tick jam as "Jammed 0.0 s".
+   Seconds are now exact to the tick ("0.04 s", "0.8 s").
+3. **Edit check failure was silent (fixed).** The builder asks the engine for the label with
+   `calibration_export {slot}`; an error was swallowed, so a robot edited after calibration would
+   show its stored status with no "modified" mark and no hint that the check did not run. The
+   panel now says "· edits since calibration not checked" and shows the error.
+4. **Apply guard untested (fixed).** The confirmation and disabled rules lived inline in the
+   panel. Extracted `applyBlocked`, `accept` (asks, loads only on yes, loads the previewed project
+   unchanged) and `ApplyControls`, each tested; the "nothing applies" case uses a new real-CLI
+   fixture `apply-nothing.json` (B1 has no arm, so all 4 placement and climb quantities are
+   skipped and `calibration` is null). The blocked reason is now shown for "nothing applies" and
+   "match running", not only for unapplied edits. The confirm text said "N quantities change"
+   although applied quantities may equal the current values; it now says "writes N quantities".
+5. **Empty profile mislabeled (fixed).** A valid profile with 0 quantities was warned "Every
+   quantity is Default"; it now says it has no quantities.
+6. **Copy (fixed).** A failed placement "earns nothing" was too broad (the dropped piece keeps
+   ordinary entry handling, reliability.md 3.5): now "the placement earns nothing". The Driver tab
+   note omitted that the profile is not used in a Coast phase (driver-bots.md); added.
+   "the same seed repeats the same match" now says "the same seed and settings".
+
+Tests added: 5 (apply guard ×2, edit-check failure, empty/all-Default warnings, idle spin-up);
+`failures.test.ts` snapshot tests rewritten for the new signature. No pre-existing test file was
+changed. Commands (this worktree, December 16, 2026):
+
+| Command | Result |
+|---|---|
+| `cargo build --release --locked -p frc-sim -j3` | finished (binary already current) |
+| `sh web/fixtures/calibration/generate.sh` | fixtures written; the 7 committed files unchanged, `apply-nothing.json` new |
+| `npm run build` | tsc clean, `vite build` built in 502 ms (only the existing Radix directive warnings) |
+| `npx vitest run web` | 20 files, 400 tests passed, 0 failed, 0 skipped |
+| `cargo fmt --all -- --check` | clean |
+| `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
+
+Not run: `cargo clippy`, `cargo test` (no Rust, desktop or model file changed in this stage).
+
+Open (not fixed here):
+
+- **Case-insensitive module resolution (pre-existing, unverified).** `web/FidelityControls.tsx` and
+  `web/fidelity.ts` (and `FidelityControls.test.tsx` / `fidelity.test.ts`) are imported as `./Fidelity`
   and `./fidelity`. On a case-insensitive file system (macOS default) the extension probe for
   `./Fidelity` may find `fidelity.ts` first. Not reproducible on this Linux host. Renaming would
   require editing pre-existing test files, which this stage may not do; the lead should verify

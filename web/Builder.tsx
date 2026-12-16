@@ -4,7 +4,7 @@ import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
-import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fidelity";
+import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./FidelityControls";
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";

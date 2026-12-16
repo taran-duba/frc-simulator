@@ -7,7 +7,7 @@ plus the bot policy, and shows whether the inspected robot is nominal or uncerta
 numbers came from. Frontend only; no Rust, desktop, kit or season file was touched.
 
 I resumed an interrupted colleague's uncommitted draft that already held most of this stage
-(`web/fidelity.ts`, `web/Fidelity.tsx`, the builder wiring, `web/parameters.ts` additions and
+(`web/fidelity.ts`, `web/FidelityControls.tsx`, the builder wiring, `web/parameters.ts` additions and
 three test files). I read all of it, checked each range and rule against `src/model.rs`,
 `src/sim/bot.rs` and the bot audit (finding O1), kept it, and fixed or added what is listed under
 "Changes in this session".
@@ -70,7 +70,7 @@ three test files). I read all of it, checked each range and rule against `src/mo
 |---|---|---|
 | `web/types.ts` | edited | `Variation`, `Bot`, `Drivetrain`, `Reliability`, `DriverProfile`, `CalibrationStatus`, `CalibrationRef`; new optional fields on `Robot`, `Piece`, `Season` |
 | `web/fidelity.ts` | new | Variation helpers (`variationKind`, `variationNumbers`, `nominal`, `spread`, `ticksOf`, `secondsOf`, `variationProblem`, `reshape`, `withSeconds`, `describeVariation`); field tables (`fields`, `variations`, `fieldOf`, `rowsOf`, `countSet`, `toShown`, `fromShown`, `shownRange`); the draft (`Draft`, `readDraft`, `settled`, `setField`, `setBot`, `fidelityPatch`, `changedPaths`, `touched`); validation (`accepts`, `problems`); `toForceModel`, `discarded`; presets (`driverPresets`, `presetNote`, `presetProvenance`, `roles`, `plainBot`, `EDITED`, `presetState`, `relabel`, `withPreset`); labels (`certainty`, `certaintyText`, `calibrationText`) |
-| `web/Fidelity.tsx` | new | `OptionalRow`, `VariationRow`, `ReliabilityGroup`, `ResponseModel`, `DriverPanel`, `Provenance`, `responseModels`, `profileChoices` |
+| `web/FidelityControls.tsx` | new | `OptionalRow`, `VariationRow`, `ReliabilityGroup`, `ResponseModel`, `DriverPanel`, `Provenance`, `responseModels`, `profileChoices` |
 | `web/parameters.ts` | edited | `FIDELITY_RANGE`, `FIDELITY_TICKS`, `DEFAULT_JAM_TICKS`, `tractionCap`, `curveAt`, `driveAccel`, `standstillAccel`, `timeToSpeed`, `FidelityId`, `FidelityParameter`, `fidelityParameters`, `fidelityParameter`, `settings` (engine and fidelity parameters together), `planFidelity`; new kinds `force` and `spin`; `displayBounds` now accepts any `{bounds, kind, noun}` and no longer returns `-0` |
 | `web/robots.ts` | edited | `applied(r, spec, specChanged, draft)`: what Apply writes for the spec sheet plus the draft; `merge(r, patch)`: applies a patch and drops keys set to `undefined` (top level and inside `equipment`) |
 | `web/units.ts` | edited | `Context.force` (drivetrain and surface grip); Top speed, Acceleration, Traction and Weight explain lines describe the force model when it is on |
@@ -94,7 +94,7 @@ All run in `/home/user/fieldlab-tracks/web` on December 16, 2026.
 | `npx vitest run web` | 15 files, 326 tests passed, 0 failed, 0 skipped |
 
 Per file (verbose run): `fidelity.test.ts` 97, `engine-parity.test.ts` 46,
-`fidelity-parameters.test.ts` 42, `Fidelity.test.tsx` 21; existing files unchanged and passing
+`fidelity-parameters.test.ts` 42, `FidelityControls.test.tsx` 21; existing files unchanged and passing
 (`parameters.test.ts` 49, `builder-rules.test.ts` 23, `Experiment.test.tsx` 10,
 `library.test.ts` 10, `attribution.test.ts` 8, `geometry.test.ts` 7, `controls.test.ts` 5,
 `fieldEdit.test.ts` 5, `Builder.test.tsx` 1, `Select.test.tsx` 1, `metrics.test.ts` 1).
@@ -104,7 +104,7 @@ After the adversarial review fixes (same day, same worktree):
 | Command | Result |
 |---|---|
 | `npm run build` | exit 0 (`tsc --noEmit` clean, vite built in 371 ms; only the Radix "use client" warnings) |
-| `npx vitest run web` | 15 files, 329 tests passed, 0 failed, 0 skipped: `fidelity.test.ts` 99, `Fidelity.test.tsx` 22, `fidelity-parameters.test.ts` 42 (one more assertion block in an existing case), `engine-parity.test.ts` 46 (ran against the same release binary, not skipped); all other files unchanged |
+| `npx vitest run web` | 15 files, 329 tests passed, 0 failed, 0 skipped: `fidelity.test.ts` 99, `FidelityControls.test.tsx` 22, `fidelity-parameters.test.ts` 42 (one more assertion block in an existing case), `engine-parity.test.ts` 46 (ran against the same release binary, not skipped); all other files unchanged |
 
 When I resumed, the draft had one failing test: `displayBounds` returned `-0` for a zero lower
 bound (`Math.ceil(-1e-9)`). Fixed in `displayBounds` and in `shownRange` by adding `0`.
@@ -144,7 +144,7 @@ change to `src/` (commit 567d36f, 22:10 UTC). If that binary is missing or older
   the same decision.
 - **Parameters** (`fidelity-parameters.test.ts`): read, write, bounds, availability and reasons,
   display units (percent, seconds), planning, and the force-model arithmetic.
-- **Render** (`Fidelity.test.tsx`, server-side render as in `Builder.test.tsx`): response model
+- **Render** (`FidelityControls.test.tsx`, server-side render as in `Builder.test.tsx`): response model
   legacy / fresh migration / surface grip / delays / read-only curve; reliability groups
   collapsed, per-tab rows, explain lines, variation text and in-place refusal; Driver tab copy,
   roles, no-bot refusal, presets, custom and edited profiles; band provenance; the full Builder
@@ -161,7 +161,7 @@ change to `src/` (commit 567d36f, 22:10 UTC). If that binary is missing or older
 - The response model and driver profile option lists are exported (`responseModels`,
   `profileChoices`) so their labels can be tested without a DOM; Radix renders options only in
   the browser.
-- Added `web/Fidelity.test.tsx` (21 render tests) and this file.
+- Added `web/FidelityControls.test.tsx` (21 render tests) and this file.
 
 ## Adversarial review (second engineer, same stage)
 

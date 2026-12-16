@@ -13,7 +13,7 @@ import fitCheck from "./fixtures/calibration/validate-calibration.json";
 import failing from "./fixtures/calibration/validate-holdout-failing.json";
 import modified from "./fixtures/calibration/validate-modified.json";
 import { ApplyControls, CalibrationPanel, ImportSummary, PreviewTable, ValidationView, accept, applyBlocked } from "./CalibrationPanel";
-import { DriverPanel, Provenance, ReliabilityGroup } from "./Fidelity";
+import { DriverPanel, Provenance, ReliabilityGroup } from "./FidelityControls";
 import { Builder } from "./Builder";
 import { TEMPLATE_HELP, comparison, describeKind, errorText, importWarnings, modifiedSince, originFor, previewRows, verdictLine, verdictText, type ApplyResult, type Imported, type ValidationReport } from "./calibration";
 import { calibrationText, readDraft, setBot, setField, withPreset } from "./fidelity";
