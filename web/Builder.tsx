@@ -75,13 +75,17 @@ export function Builder({
   // The engine's calibration label for the applied robot: it alone can tell, from the stored
   // fingerprint, whether the robot was edited after its profile was applied.
   const [engineLabel, setEngineLabel] = useState<string | null>(null);
+  // Set when the engine could not be asked: the panel then says the edit check is missing
+  // instead of silently showing the stored status as if the robot were unedited.
+  const [labelError, setLabelError] = useState("");
   useEffect(() => {
     setEngineLabel(null);
+    setLabelError("");
     if (!command || !r.calibration) return;
     let live = true;
     command<{ label: string }>("calibration_export", { slot })
       .then((x) => live && setEngineLabel(x.label))
-      .catch(() => {});
+      .catch((e) => live && setLabelError(String(e)));
     return () => {
       live = false;
     };
@@ -196,7 +200,7 @@ export function Builder({
       ) : (
         <>
           {command && load && (
-            <CalibrationPanel season={season.id} robot={r} slot={slot} label={engineLabel} pending={changed} locked={locked} command={command} load={load} />
+            <CalibrationPanel season={season.id} robot={r} slot={slot} label={engineLabel} labelError={labelError} pending={changed} locked={locked} command={command} load={load} />
           )}
           <div
             className={"steps" + (columns === 4 ? " four" : "")}

@@ -324,7 +324,7 @@ export type Frame = {
       station: string | null;
       // Optional engine fields, present only for robots that use the opt-in fidelity blocks
       // (RobotState in src/sim.rs). Ticks of 0.01 s.
-      /** Ticks a fire command would wait to spin up. Only with equipment.spinup_ticks. */
+      /** Ticks a fire command issued now would wait to spin up: the whole spin-up time while the shooter is idle. Only with equipment.spinup_ticks. */
       spinup_remaining?: number;
       /** Ticks until a jammed feed may release again. Only with reliability.jam_chance. */
       jam_remaining?: number;

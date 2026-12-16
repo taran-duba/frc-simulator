@@ -7,14 +7,15 @@ import type { ReactElement } from "react";
 import importExample from "./fixtures/calibration/import-example.json";
 import applyExample from "./fixtures/calibration/apply-example.json";
 import applyFitted from "./fixtures/calibration/apply-fitted.json";
+import applyNothing from "./fixtures/calibration/apply-nothing.json";
 import holdout from "./fixtures/calibration/validate-holdout.json";
 import fitCheck from "./fixtures/calibration/validate-calibration.json";
 import failing from "./fixtures/calibration/validate-holdout-failing.json";
 import modified from "./fixtures/calibration/validate-modified.json";
-import { CalibrationPanel, ImportSummary, PreviewTable, ValidationView } from "./CalibrationPanel";
+import { ApplyControls, CalibrationPanel, ImportSummary, PreviewTable, ValidationView, accept, applyBlocked } from "./CalibrationPanel";
 import { DriverPanel, Provenance, ReliabilityGroup } from "./Fidelity";
 import { Builder } from "./Builder";
-import { TEMPLATE_HELP, comparison, describeKind, errorText, modifiedSince, originFor, previewRows, verdictLine, verdictText, type ApplyResult, type Imported, type ValidationReport } from "./calibration";
+import { TEMPLATE_HELP, comparison, describeKind, errorText, importWarnings, modifiedSince, originFor, previewRows, verdictLine, verdictText, type ApplyResult, type Imported, type ValidationReport } from "./calibration";
 import { calibrationText, readDraft, setBot, setField, withPreset } from "./fidelity";
 import type { CalibrationRef, Robot, Season } from "./types";
 
@@ -28,6 +29,7 @@ const text = (el: ReactElement) =>
 const imported = importExample as unknown as Imported;
 const example = applyExample as unknown as ApplyResult;
 const fitted = applyFitted as unknown as ApplyResult;
+const nothing = applyNothing as unknown as ApplyResult;
 const report = (x: unknown) => x as ValidationReport;
 const none = () => {};
 
@@ -57,6 +59,14 @@ group("imported profile summary", () => {
     expect(page).toContain("mass 121.25 lb = 54.9981 kg");
     expect(page).toContain("intake.success 85 % = 0.85 1");
     expect(page).toContain(imported.report.summary);
+  });
+  test("an all-Default or empty profile is warned about, each with its own words", () => {
+    const counts = (quantities: number, defaults: number) =>
+      importWarnings({ ...imported, report: { ...imported.report, quantities, measured: 0, fitted: 0, estimated: 0, defaults } });
+    expect(counts(3, 3)).toContain("Every quantity is Default: nothing in this profile was measured, fitted or estimated.");
+    expect(counts(0, 0)).toContain("This profile has no quantities: applying it changes nothing.");
+    expect(counts(0, 0).join(" ")).not.toContain("Every quantity is Default");
+    expect(importWarnings(imported).join(" ")).not.toMatch(/Every quantity is Default|no quantities/);
   });
   test("a file-based source without a hash is warned about", () => {
     const p = JSON.parse(JSON.stringify(imported)) as Imported;
@@ -90,6 +100,38 @@ group("apply preview table", () => {
     expect(page).toContain("drivetrain.reference_mass = 55: the profile's mass");
     expect(page).toContain("accel_curve 8 points (m/s, m/s^2) 8 points (m/s, m/s^2) drivetrain.accel_curve 8 points");
     expect(page).not.toContain("Every quantity in the profile applies.");
+  });
+});
+
+group("applying a preview", () => {
+  const controls = (result: ApplyResult, o: { pending?: boolean; locked?: boolean; busy?: boolean } = {}) =>
+    renderToStaticMarkup(<ApplyControls result={result} robot="B1" pending={!!o.pending} locked={!!o.locked} busy={!!o.busy} load={none} discard={none} />);
+  const applyButton = (html: string) => /<button class="primary"([^>]*)>Apply profile to B1/.exec(html)![1];
+  test("only on confirmation, and then the previewed project goes to `apply` unchanged", () => {
+    const loaded: unknown[] = [];
+    const asked: string[] = [];
+    expect(accept(example, "B1", (q) => (asked.push(q), false), (p) => loaded.push(p))).toBe(false);
+    expect(loaded).toEqual([]);
+    expect(accept(example, "B1", (q) => (asked.push(q), true), (p) => loaded.push(p))).toBe(true);
+    expect(loaded).toEqual([example.project]);
+    expect(asked[1]).toBe(`Apply example-synthetic to B1? It writes ${example.report.applied.length} quantities as previewed and the match restarts.`);
+  });
+  test("blocked with the reason when nothing applies, with unapplied edits, or while the match runs", () => {
+    expect(applyBlocked(example, { pending: false, locked: false })).toBeNull();
+    expect(applyButton(controls(example))).not.toContain("disabled");
+    // The real engine's answer for a profile whose quantities all need an arm B1 lacks.
+    expect(nothing.report.calibration).toBeNull();
+    expect(nothing.report.applied).toEqual([]);
+    expect(nothing.report.skipped).toHaveLength(4);
+    expect(nothing.label).toBe("Uncalibrated · builder values");
+    expect(applyBlocked(nothing, { pending: false, locked: false })).toBe("Nothing in this profile applies to this robot.");
+    expect(text(<PreviewTable result={nothing} />)).toContain("After applying: Nothing applies: the robot would stay as it is");
+    expect(applyBlocked(example, { pending: true, locked: false })).toMatch(/^Apply or discard the builder edits first/);
+    expect(applyBlocked(example, { pending: false, locked: true })).toBe("Pause the match first.");
+    for (const html of [controls(nothing), controls(example, { pending: true }), controls(example, { locked: true }), controls(example, { busy: true })])
+      expect(applyButton(html)).toContain("disabled");
+    expect(controls(example, { busy: true })).not.toContain("apply-blocked");
+    expect(controls(example, { pending: true })).toContain("apply-blocked");
   });
 });
 
@@ -191,6 +233,17 @@ group("the panel", () => {
     // A label never adds "modified" to a robot that has no calibration.
     expect(panel(bare as Robot, report(modified).calibration)).toContain("Calibration and model validation Uncalibrated · builder values A calibration");
   });
+  test("a failed edit check is said, never shown as an unedited robot", () => {
+    const page = text(<CalibrationPanel season="range" robot={robot} slot={0} label={null} labelError="Error: engine busy" pending={false} locked={false} command={() => Promise.reject(new Error("not in a test"))} load={none} />);
+    expect(page).toContain(calibrationText(robot.calibration) + " · edits since calibration not checked");
+    expect(page).toContain("Could not ask the engine whether B1 was edited after its profile was applied: Error: engine busy");
+    // With the label known the error line is not used, and a robot without calibration has nothing to check.
+    expect(panel(robot, example.label)).not.toContain("not checked");
+    const { calibration: _, ...bare } = robot;
+    const uncal = text(<CalibrationPanel season="range" robot={bare as Robot} slot={0} label={null} labelError="Error: x" pending={false} locked={false} command={() => Promise.reject(new Error("x"))} load={none} />);
+    expect(uncal).not.toContain("not checked");
+    expect(uncal).not.toContain("Could not ask");
+  });
   test("export keeps provenance only with the profile the robot was calibrated with", () => {
     expect(originFor(robot.calibration, imported)?.id).toBe("example-synthetic");
     expect(originFor(robot.calibration, { ...imported, report: { ...imported.report, hash: "0".repeat(64) } })).toBeUndefined();
@@ -230,7 +283,7 @@ group("builder copy describes what the engine does now", () => {
   test("the driver profile says when the engine uses it", () => {
     const d = withPreset(setBot(readDraft(robot), true), "experienced");
     const page = text(<DriverPanel id="B1" draft={d} base={d} speed={4} units="metric" set={none} />);
-    expect(page).toContain("The engine uses this profile only while the bot drives B1: never while a person drives it, and in auto only when B1 has no route.");
+    expect(page).toContain("The engine uses this profile only while the bot drives B1: never while a person drives it or in a Coast phase, and in auto only when B1 has no route.");
     expect(text(<DriverPanel id="B1" draft={readDraft(robot)} base={readDraft(robot)} speed={4} units="metric" set={none} />)).not.toContain("The engine uses this profile");
   });
 });

@@ -59,8 +59,10 @@ the SYNTHETIC profiles and datasets of `tests/fixtures/calibration/` applied to 
    `src/sim.rs` (all `skip_serializing_if = None` there); `DriverReport` mirrors
    `src/sim/driver.rs`.
 4. **Match view** (`web/main.tsx`): the Robot line appends "Jammed 0.8 s", "Arm recovering 0.4 s",
-   "Spinning up 0.3 s" while those timers run, nothing when the field is absent or zero. The
-   telemetry details add "spin-up n · jam n · arm recovery n" (ticks, only fields present) and a
+   "Spinning up 0.25 s" while those timers run, nothing when the field is absent or zero
+   ("Spinning up" only while `spinup_remaining` is below the robot's `equipment.spinup_ticks`:
+   an idle shooter reports its whole spin-up time, see section 8). The
+   telemetry details add "spin-up wait n · jam n · arm recovery n" (ticks, only fields present) and a
    driver line ("Driver after Target hub · lining up 0.2 s · aim off by 2.0° · gave up on …")
    when the snapshot has a driver report. The event list marks `Intake miss`, `Feed jam`,
    `Placement failed` and `Climb slip` (delta 0) with class `failure` and "failed · 0" in the
@@ -86,13 +88,13 @@ the SYNTHETIC profiles and datasets of `tests/fixtures/calibration/` applied to 
 | File | Status | Interface |
 |---|---|---|
 | `web/calibration.ts` | new | Types `Profile`, `Source`, `Checked`, `Imported`, `Applied`, `Skipped`, `Derived`, `ApplyReport`, `ApplyResult`, `Exported`, `MetricKind`, `MetricResult`, `Verdict`, `ValidationReport`; `fmt`, `value`, `effective`, `sourceKind`, `previewRows`, `importWarnings`, `previewStatus`, `modifiedSince`, `originFor`, `verdicts`, `verdictText`, `describeKind`, `measure`, `errorText`, `toleranceText`, `comparison`, `verdictLine`, `countsText`, `TEMPLATE_HELP` |
-| `web/CalibrationPanel.tsx` | new | `ImportSummary`, `PreviewTable`, `ValidationView`, `CalibrationPanel`, `type Command` |
+| `web/CalibrationPanel.tsx` | new | `ImportSummary`, `PreviewTable`, `ValidationView`, `ApplyControls`, `applyBlocked`, `accept`, `CalibrationPanel` (optional `labelError`), `type Command` |
 | `web/CalibrationPanel.test.tsx` | new | 19 tests (fixtures, import summary, preview, labels, validation wording, panel, builder mount, copy) |
 | `web/failures.test.ts` | new | 7 tests (failure kinds from engine source, credit exclusion, counts, snapshot fields) |
-| `web/fixtures/calibration/` | new | `generate.sh`, `README.md`, 7 JSON fixtures (synthetic) |
+| `web/fixtures/calibration/` | new | `generate.sh`, `README.md`, 8 JSON fixtures (synthetic; `apply-nothing.json` added in review) |
 | `web/Builder.tsx` | edited | optional props `command?: Command`, `load?: (p: Project) => void`; engine label effect; panel mount; `modified` to `Provenance` |
 | `web/Fidelity.tsx` | edited | `Provenance` takes optional `modified`; two notes (reliability group, Driver tab) |
-| `web/fidelity.ts` | edited | five explain lines; `mechanismState(state, all?)`, `driverState(report, tick)` |
+| `web/fidelity.ts` | edited | five explain lines; `mechanismState(state, spinupTicks?)`, `driverState(report, tick)` |
 | `web/types.ts` | edited | optional snapshot robot fields, `DriverReport` |
 | `web/metrics.ts` | edited | `FAILURES`, `isFailure`, `failures` (additions only) |
 | `web/builder.css` | edited | `.calibration`, `.calib-*`, `.results.calib`, verdict colours, `.events li.failure` |
@@ -152,8 +154,9 @@ calibration", calibration-fit check.
 - **Panel**: only the five existing ops are offered (import, apply via preview, export, template,
   validate); no Apply before a preview; export origin only for the matching hash; the builder
   mounts the panel only with a command channel and keeps the same tab count.
-- **Snapshot fields**: absent → nothing; present → only while running (or all with `all`); driver
-  report text, expired abandonments left out.
+- **Snapshot fields**: absent → nothing; present → only while running; an idle shooter's whole
+  spin-up time is not shown as spinning up; a 4-tick remainder reads 0.04 s; driver report text,
+  expired abandonments left out.
 - **Failure events**: the four kinds are read from `src/sim.rs`, `src/sim/reliability.rs` and
   `src/sim/station.rs` with their `delta` argument 0, and checked against the list in
   `src/sim/driver.rs`; `metrics` and `attribution` give identical results with and without them;
@@ -201,3 +204,65 @@ calibration", calibration-fit check.
 
 None in data or ops. UI-side: the panel is a collapsible section under the bumper band rather
 than a tab; "warnings" for an imported profile are derived in the browser as listed above.
+
+## 8. Adversarial review (same stage, second engineer)
+
+Reviewed `dc09ec9..251f244` in full against the stage requirements, the desktop ops in
+`desktop/src/calibration.rs`, the Rust types in `src/calibration/{apply,check}.rs`,
+`RobotState` in `src/sim.rs` and `Spinup` in `src/sim/drivetrain.rs`. The worktree was clean.
+Types match the serialized Rust structs; op payloads match section 9 of calibration.md; the
+fixtures regenerate byte-identically (`sh web/fixtures/calibration/generate.sh`, then
+`git status`: no change to the seven committed files). Findings and fixes:
+
+1. **Idle shooter shown as "Spinning up" (fixed).** `spinup_remaining` is "ticks a fire command
+   issued now would wait" (`Spinup::remaining`): an idle shooter reports its whole `spinup_ticks`.
+   The robot line therefore said "Spinning up 0.5 s" permanently for any robot with a spin-up,
+   even when it never fired. `mechanismState(state, spinupTicks?)` now shows "Spinning up" only
+   while `0 < spinup_remaining < equipment.spinup_ticks` (a spin-up actually counting down), and
+   claims nothing without the configured value; main.tsx passes `r.equipment?.spinup_ticks`. The
+   telemetry details label it "spin-up wait". The unused `all` parameter (dead in production)
+   was removed.
+2. **Short timers rounded to "0.0 s" (fixed).** `toFixed(1)` showed a 4-tick jam as "Jammed 0.0 s".
+   Seconds are now exact to the tick ("0.04 s", "0.8 s").
+3. **Edit check failure was silent (fixed).** The builder asks the engine for the label with
+   `calibration_export {slot}`; an error was swallowed, so a robot edited after calibration would
+   show its stored status with no "modified" mark and no hint that the check did not run. The
+   panel now says "· edits since calibration not checked" and shows the error.
+4. **Apply guard untested (fixed).** The confirmation and disabled rules lived inline in the
+   panel. Extracted `applyBlocked`, `accept` (asks, loads only on yes, loads the previewed project
+   unchanged) and `ApplyControls`, each tested; the "nothing applies" case uses a new real-CLI
+   fixture `apply-nothing.json` (B1 has no arm, so all 4 placement and climb quantities are
+   skipped and `calibration` is null). The blocked reason is now shown for "nothing applies" and
+   "match running", not only for unapplied edits. The confirm text said "N quantities change"
+   although applied quantities may equal the current values; it now says "writes N quantities".
+5. **Empty profile mislabeled (fixed).** A valid profile with 0 quantities was warned "Every
+   quantity is Default"; it now says it has no quantities.
+6. **Copy (fixed).** A failed placement "earns nothing" was too broad (the dropped piece keeps
+   ordinary entry handling, reliability.md 3.5): now "the placement earns nothing". The Driver tab
+   note omitted that the profile is not used in a Coast phase (driver-bots.md); added.
+   "the same seed repeats the same match" now says "the same seed and settings".
+
+Tests added: 5 (apply guard ×2, edit-check failure, empty/all-Default warnings, idle spin-up);
+`failures.test.ts` snapshot tests rewritten for the new signature. No pre-existing test file was
+changed. Commands (this worktree, December 16, 2026):
+
+| Command | Result |
+|---|---|
+| `cargo build --release --locked -p frc-sim -j3` | finished (binary already current) |
+| `sh web/fixtures/calibration/generate.sh` | fixtures written; the 7 committed files unchanged, `apply-nothing.json` new |
+| `npm run build` | tsc clean, `vite build` built in 502 ms (only the existing Radix directive warnings) |
+| `npx vitest run web` | 20 files, 400 tests passed, 0 failed, 0 skipped |
+| `cargo fmt --all -- --check` | clean |
+| `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
+
+Not run: `cargo clippy`, `cargo test` (no Rust, desktop or model file changed in this stage).
+
+Open (not fixed here):
+
+- **Case-insensitive module resolution (pre-existing, unverified).** `web/Fidelity.tsx` and
+  `web/fidelity.ts` (and `Fidelity.test.tsx` / `fidelity.test.ts`) are imported as `./Fidelity`
+  and `./fidelity`. On a case-insensitive file system (macOS default) the extension probe for
+  `./Fidelity` may find `fidelity.ts` first. Not reproducible on this Linux host. Renaming would
+  require editing pre-existing test files, which this stage may not do; the lead should verify
+  `npm run build` on macOS.
+- Not exercised in the running desktop app (no display here).

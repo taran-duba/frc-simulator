@@ -453,7 +453,7 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
       </p>
       {bot && draft.driver && (
         <p className="note">
-          The engine uses this profile only while the bot drives {id}: never while a person drives it, and in auto only when {id} has no route. A profile with only a label changes nothing. Its random draws are seeded per robot, so the same seed repeats the same match.
+          The engine uses this profile only while the bot drives {id}: never while a person drives it or in a Coast phase, and in auto only when {id} has no route. A profile with only a label changes nothing. Its random draws are seeded per robot, so the same seed and settings repeat the same match.
         </p>
       )}
       {bot &&

@@ -13,6 +13,7 @@ import {
   fmt,
   importWarnings,
   measure,
+  modifiedSince,
   originFor,
   previewRows,
   previewStatus,
@@ -174,8 +175,8 @@ export function PreviewTable({ result }: { result: ApplyResult }) {
           </ul>
         </>
       )}
-      {r.notes.map((n) => (
-        <p className="note" key={n}>
+      {r.notes.map((n, i) => (
+        <p className="note" key={i}>
           {n}
         </p>
       ))}
@@ -255,18 +256,64 @@ export function ValidationView({ report: r }: { report: ValidationReport }) {
   );
 }
 
+/** Why the previewed profile cannot be applied now, or null when it can. */
+export function applyBlocked(result: ApplyResult, state: { pending: boolean; locked: boolean }): string | null {
+  if (!result.report.calibration) return "Nothing in this profile applies to this robot.";
+  if (state.pending) return "Apply or discard the builder edits first: this preview was computed for the robot as last applied.";
+  if (state.locked) return "Pause the match first.";
+  return null;
+}
+/** Loads the previewed project through `apply` only when the person confirms. True when it was loaded. */
+export function accept(result: ApplyResult, robot: string, ask: (question: string) => boolean, load: (project: Project) => void): boolean {
+  const n = result.report.applied.length;
+  if (!ask(`Apply ${result.report.profile} to ${robot}? It writes ${n} ${n === 1 ? "quantity" : "quantities"} as previewed and the match restarts.`)) return false;
+  load(result.project);
+  return true;
+}
+/** The Apply and Discard buttons under a preview. Apply asks for confirmation first. */
+export function ApplyControls({ result, robot, pending, locked, busy, load, discard }: {
+  result: ApplyResult;
+  robot: string;
+  pending: boolean;
+  locked: boolean;
+  busy: boolean;
+  load: (project: Project) => void;
+  discard: () => void;
+}) {
+  const blocked = applyBlocked(result, { pending, locked });
+  return (
+    <>
+      {blocked && (
+        <p className="review" data-testid="apply-blocked">
+          {blocked}
+        </p>
+      )}
+      <div className="calib-actions">
+        <button className="primary" disabled={!!blocked || busy} title="Applying restarts the match" onClick={() => accept(result, robot, (q) => confirm(q), load)}>
+          Apply profile to {robot}
+        </button>
+        <button className="quiet" onClick={discard}>
+          Discard preview
+        </button>
+      </div>
+    </>
+  );
+}
+
 // The imported profile per robot survives the builder remounting after an apply, so it can
 // still be passed as the export origin and the validation profile. Session memory only.
 const kept = new Map<string, Imported>();
 const quiet = (e: unknown) => /cancelled/i.test(String(e));
 
 /** The collapsed calibration panel under the bumper band. */
-export function CalibrationPanel({ season, robot, slot, label, pending, locked, command, load }: {
+export function CalibrationPanel({ season, robot, slot, label, labelError = "", pending, locked, command, load }: {
   season: string;
   robot: Robot;
   slot: number;
   /** The engine's calibration label for the applied robot, when known. */
   label: string | null;
+  /** Why the engine could not be asked for that label, if it could not. */
+  labelError?: string;
   /** The builder holds edits that are not applied yet. */
   pending: boolean;
   locked: boolean;
@@ -296,7 +343,9 @@ export function CalibrationPanel({ season, robot, slot, label, pending, locked, 
       setBusy(false);
     }
   }
-  const status = calibrationText(robot.calibration) + (robot.calibration && label?.includes("modified since calibration") ? " · modified since calibration" : "");
+  const status =
+    calibrationText(robot.calibration) +
+    (!robot.calibration ? "" : modifiedSince(label) ? " · modified since calibration" : labelError ? " · edits since calibration not checked" : "");
   const useProfile = !!imported && withProfile;
   return (
     <details className="fidelity calibration" data-testid="calibration-panel">
@@ -304,6 +353,11 @@ export function CalibrationPanel({ season, robot, slot, label, pending, locked, 
         Calibration and model validation <i className="m">{status}</i>
       </summary>
       <p className="note">A calibration status says where {robot.id}'s numbers came from, not how accurate the simulation is.</p>
+      {robot.calibration && labelError && (
+        <p className="review" role="alert">
+          Could not ask the engine whether {robot.id} was edited after its profile was applied: {labelError}
+        </p>
+      )}
       <div className="calib-actions">
         <button
           disabled={busy}
@@ -353,22 +407,7 @@ export function CalibrationPanel({ season, robot, slot, label, pending, locked, 
       {preview && (
         <>
           <PreviewTable result={preview} />
-          {pending && <p className="review">Apply or discard the builder edits first: this preview was computed for {robot.id} as last applied.</p>}
-          <div className="calib-actions">
-            <button
-              className="primary"
-              disabled={busy || locked || pending || !preview.report.calibration}
-              title="Applying restarts the match"
-              onClick={() => {
-                if (confirm(`Apply ${preview.report.profile} to ${robot.id}? ${preview.report.applied.length} quantities change and the match restarts.`)) load(preview.project);
-              }}
-            >
-              Apply profile to {robot.id}
-            </button>
-            <button className="quiet" onClick={() => setPreview(null)}>
-              Discard preview
-            </button>
-          </div>
+          <ApplyControls result={preview} robot={robot.id} pending={pending} locked={locked} busy={busy} load={load} discard={() => setPreview(null)} />
         </>
       )}
       <h4>Model validation</h4>

@@ -71,13 +71,23 @@ group("snapshot fields", () => {
   const legacy = { transfer_remaining: 0, fire_remaining: 0, pickup_remaining: 0 } as State;
   test("absent fields show nothing", () => {
     expect(mechanismState(legacy)).toEqual([]);
-    expect(mechanismState(legacy, true)).toEqual([]);
+    expect(mechanismState(legacy, 50)).toEqual([]);
     expect(driverState(legacy.driver, 100)).toBeNull();
   });
-  test("present fields show only while they hold the robot back, or always when asked", () => {
+  test("present timers show only while they hold the robot back, exact to the tick", () => {
     expect(mechanismState({ jam_remaining: 80, recovery_remaining: 40 })).toEqual(["Jammed 0.8 s", "Arm recovering 0.4 s"]);
-    expect(mechanismState({ jam_remaining: 0, recovery_remaining: 0, spinup_remaining: 25 })).toEqual(["Spinning up 0.3 s"]);
-    expect(mechanismState({ jam_remaining: 0, recovery_remaining: 0 }, true)).toEqual(["feed clear", "arm ready"]);
+    expect(mechanismState({ jam_remaining: 0, recovery_remaining: 0 })).toEqual([]);
+    // A 4-tick remainder is not rounded away to "0.0 s" while the feed is still blocked.
+    expect(mechanismState({ jam_remaining: 4 })).toEqual(["Jammed 0.04 s"]);
+  });
+  test("an idle shooter's whole spin-up time is not shown as spinning up", () => {
+    // src/sim/drivetrain.rs Spinup::remaining: an idle shooter reports its whole spin-up time,
+    // a running spin-up counts down from it, a spun-up wheel reports 0.
+    expect(mechanismState({ spinup_remaining: 50 }, 50)).toEqual([]);
+    expect(mechanismState({ spinup_remaining: 25 }, 50)).toEqual(["Spinning up 0.25 s"]);
+    expect(mechanismState({ spinup_remaining: 0 }, 50)).toEqual([]);
+    // Without the configured spin-up the two cases cannot be told apart, so nothing is claimed.
+    expect(mechanismState({ spinup_remaining: 25 })).toEqual([]);
   });
   test("the driver report", () => {
     const d = { decided: 90, next: 100, objective: "Target hub", dwell_remaining: 20, hesitation_remaining: 0, abandoned: [["Station peg", 150], ["Piece 3", 50]] as [string, number][], aim_offset: 0.0349 };

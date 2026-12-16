@@ -1396,7 +1396,7 @@ function App() {
             <p>
               {body.controller} · {body.inventory.length} held ·{" "}
               {Math.hypot(...body.pose.vel).toFixed(2)} m/s
-              {mechanismState(body).map((x) => " · " + x).join("")}
+              {mechanismState(body, r.equipment?.spinup_ticks).map((x) => " · " + x).join("")}
             </p>
             {pilot && driver && levels.length > 0 && (
               <article>
@@ -1533,7 +1533,7 @@ function App() {
                 <p>
                   Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
                   {body.pickup_remaining} · shot {body.fire_remaining}
-                  {[["spin-up", body.spinup_remaining], ["jam", body.jam_remaining], ["arm recovery", body.recovery_remaining]]
+                  {[["spin-up wait", body.spinup_remaining], ["jam", body.jam_remaining], ["arm recovery", body.recovery_remaining]]
                     .filter(([, v]) => v != null)
                     .map(([k, v]) => ` · ${k} ${v}`)
                     .join("")}

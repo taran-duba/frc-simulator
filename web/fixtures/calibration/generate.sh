@@ -46,6 +46,18 @@ PY
 }
 apply example "$C/example-profile.json"   # every quantity applied, unit conversions, notes
 apply fitted "$C/fitted-profile.json"     # skipped quantities and derived fields
+# Nothing applies: only the fitted profile's placement and climb quantities, on a robot with no
+# arm. The engine returns calibration null and the robot unchanged.
+python3 - "$C/fitted-profile.json" "$W/nothing-profile.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+del p["drivetrain"]
+p["mechanisms"] = {k: v for k, v in p["mechanisms"].items() if k in ("placement", "climb")}
+p["id"] = "synthetic-nothing-applies"
+p["name"] = "SYNTHETIC fitted profile with only arm quantities"
+json.dump(p, open(sys.argv[2], "w"), indent=1)
+PY
+apply nothing "$W/nothing-profile.json"
 
 # model_validate: the Report exactly as the CLI prints it.
 "$B" model validate --definition "$S" --slot 0 --profile "$C/fitted-profile.json" \

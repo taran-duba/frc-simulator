@@ -216,7 +216,8 @@ export function importWarnings(x: Imported): string[] {
   const unsourced = x.profile.sources.filter((s) => ["Telemetry", "EventLog", "Video"].includes(s.kind) && !s.file_sha256);
   if (unsourced.length)
     out.push(`No file hash for ${unsourced.map((s) => s.id).join(", ")}: a model validation with this profile cannot prove its dataset is independent.`);
-  if (x.report.defaults === x.report.quantities) out.push("Every quantity is Default: nothing in this profile was measured, fitted or estimated.");
+  if (!x.report.quantities) out.push("This profile has no quantities: applying it changes nothing.");
+  else if (x.report.defaults === x.report.quantities) out.push("Every quantity is Default: nothing in this profile was measured, fitted or estimated.");
   return out;
 }
 

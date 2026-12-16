@@ -11,6 +11,7 @@ measured on a robot, and no result here is evidence that the simulation is accur
 | `import-example.json` | `calibration_import` → `{profile, report}` | the example profile (lb, ft/s, deg/s, ms, %, Sd, Range) and its check report |
 | `apply-example.json` | `calibration_apply` → `{project, report, label, saved}` | every quantity applied, unit conversions, tick rounding, a Range midpoint note |
 | `apply-fitted.json` | `calibration_apply` | five skipped quantities with reasons, two derived fields, a fitted curve |
+| `apply-nothing.json` | `calibration_apply` | only placement and climb quantities on B1, which has no arm: all 4 skipped, `calibration` null, robot unchanged |
 | `validate-holdout.json` | `model_validate` → `Report` | fitted profile on the holdout dataset: `holdout` and `validated` true |
 | `validate-calibration.json` | `model_validate` | the same profile on its own calibration dataset: a calibration-fit check, not a holdout |
 | `validate-holdout-failing.json` | `model_validate` | the fitted profile without top speed and curve on the holdout dataset: independent, 3 outside, 1 not simulated, NOT validated |
