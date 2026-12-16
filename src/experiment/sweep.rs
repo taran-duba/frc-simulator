@@ -7,8 +7,8 @@
 //!
 //! All statistics use matched seeds only: the seeds for which every value produced the metric.
 //! New sweeps refuse a metric a finished match can lack ([`metrics::Metric::optional`]), so for
-//! them matched seeds are the seeds every value finished. `best` is named only when its mean is
-//! strictly better than every other value's.
+//! them matched seeds are the seeds every value finished. On a tie for the best mean `best`
+//! names the first tied value by convention; [`unique_best`] is what views show.
 //! Intervals are per value against the reference and are not adjusted for comparing several
 //! values at once.
 use super::metrics::{self, Metric, TrialMetrics};
@@ -87,7 +87,9 @@ pub struct Analysis {
     /// Seeds for which every value produced the metric.
     pub matched: usize,
     pub gains: Vec<Gain>,
-    /// Effective value with the best mean metric. Absent without matched seeds.
+    /// Effective value with the best mean metric: the first in ascending order when several
+    /// share it, a convention only (read it through [`unique_best`]). Absent without matched
+    /// seeds.
     pub best: Option<f64>,
     /// See [`analyze`].
     pub diminishing_returns: bool,
@@ -361,15 +363,10 @@ pub fn analyze(
             "Some values differ from the reference beyond their 95% interval while others do not, so the conclusion depends on the value chosen.".into(),
         );
     }
-    // Named only when its mean is strictly better than every other value's: on a tie for the
-    // best mean no value is best (experiment-7).
-    let best = first_best(&order, higher_is_better).filter(|top| {
-        let mean = order.iter().find(|(v, _)| v == top).map(|(_, m)| *m);
-        order
-            .iter()
-            .filter(|(v, _)| v != top)
-            .all(|(_, m)| mean.is_some_and(|best| (best - m) * sign > 0.))
-    });
+    // On a tie for the best mean this names the first tied value by convention only: the rule
+    // is kept so stored records verify, and the record's limitations and [`unique_best`] say
+    // that no value is best (experiment-7).
+    let best = first_best(&order, higher_is_better);
     let analysis = Analysis {
         metric: metric.into(),
         higher_is_better,
@@ -383,9 +380,9 @@ pub fn analyze(
     (points, analysis)
 }
 
-/// The value with the best mean by the rule records were written with before ties were
-/// recognised: walking the values in ascending order, the first with the best mean. `order` is
-/// (effective value, mean), ascending by value. A stored `best` by this rule still verifies.
+/// The value with the best mean, as the record's `best` field holds it: walking the values in
+/// ascending order, the first with the best mean. `order` is (effective value, mean), ascending
+/// by value. On a tie this is a convention, not a finding; see [`unique_best`].
 fn first_best(order: &[(f64, f64)], higher_is_better: bool) -> Option<f64> {
     let sign = if higher_is_better { 1. } else { -1. };
     order
@@ -403,9 +400,9 @@ fn means(points: &[SweepPoint]) -> Vec<(f64, f64)> {
     order.sort_by(|a, b| a.0.total_cmp(&b.0));
     order
 }
-/// The record's best value when it is strictly better than every other value's mean. A record
-/// written before ties were recognised may name the first of several equal means; this returns
-/// `None` for it, as a record written now would.
+/// The record's best value when its mean is strictly better than every other value's mean, and
+/// `None` on a tie for the best mean, where the record's `best` names the first tied value by
+/// convention only. Every view of a sweep shows this, not the raw field (experiment-7).
 pub fn unique_best(record: &SweepRecord) -> Option<f64> {
     let best = record.analysis.best?;
     let sign = if record.analysis.higher_is_better {
@@ -557,6 +554,23 @@ pub fn assemble(
     }
     if let Some(text) = super::incomplete(done, spec.seeds.len()) {
         limitations.insert(0, text);
+    }
+    // A tie for the best mean: the `best` field names the first tied value by convention only.
+    if let Some(best) = analysis.best {
+        let order = means(&points);
+        let top = order.iter().find(|(v, _)| *v == best).map(|(_, m)| *m);
+        let tied: Vec<String> = order
+            .iter()
+            .filter(|(_, m)| Some(*m) == top)
+            .map(|(v, _)| v.to_string())
+            .collect();
+        if tied.len() > 1 {
+            limitations.push(format!(
+                "Values {} {unit} share the best mean, so no value is best. The record's best field names the first of them by convention only.",
+                tied.join(", "),
+                unit = p.kind.unit()
+            ));
+        }
     }
     // A driver parameter on a bot without a behavioural profile: a value equal to what the
     // robot runs now leaves it unprofiled while the others switch the profiled behaviour on
@@ -766,21 +780,14 @@ pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
             }
         }
     }
-    let mut expected = assemble(
+    let expected = assemble(
         spec,
         record.status,
         record.points.iter().map(|p| p.trials.clone()).collect(),
         record.engine.clone(),
         record.created.clone(),
     )?;
-    // Records written before ties were recognised name the first of several equal best means
-    // (experiment-7). That value still follows from the trials by the rule of its day.
-    if record.analysis.best != expected.analysis.best
-        && record.analysis.best
-            == first_best(&means(&expected.points), expected.analysis.higher_is_better)
-    {
-        expected.analysis.best = record.analysis.best;
-    }
+
     let failed = !expected.failures.is_empty();
     ensure!(
         match record.status {

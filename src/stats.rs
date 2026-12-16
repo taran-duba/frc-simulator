@@ -344,7 +344,7 @@ pub fn limitations(c: Caveats) -> Vec<String> {
     out.push(if c.uncertain {
         "Uncertain inputs: at least one robot has reliability or driver variability. Those values are only as good as their source; uncalibrated values are illustrative.".into()
     } else {
-        "Nominal inputs: mechanisms never fail and drivers do not vary. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.".to_string()
+        "Nominal inputs: no robot has mechanism reliability or a driver profile, so mechanisms never fail. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.".to_string()
     });
     if c.uncalibrated > 0 {
         out.push(format!(

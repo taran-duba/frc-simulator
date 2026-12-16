@@ -2506,7 +2506,18 @@ fn version_1_records_of_every_shared_form_setting_read_as_entered() {
     let three = season(&v);
     let stack = season(&serde_json::from_str(include_str!("../seasons/stack.json")).unwrap());
     // (season, form id, changes, core id, label, unit, key, A, B)
-    let cases: Vec<(&Season, &str, Value, &str, &str, &str, &str, f64, f64)> = vec![
+    type Case<'a> = (
+        &'a Season,
+        &'a str,
+        Value,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        f64,
+        f64,
+    );
+    let cases: Vec<Case> = vec![
         (
             &s,
             "capacity",
@@ -3448,29 +3459,11 @@ fn sweeps_refuse_optional_metrics_and_explain_missing_ones() {
         .any(|l| l.starts_with("Incomplete")));
 }
 
-/// experiment-7: no value is named best when the best mean is shared. A record written before
-/// ties were recognised, naming the first of the tied values, still verifies.
+/// experiment-7: no value is best when the best mean is shared. The record's `best` field keeps
+/// its rule (the first tied value) so stored records verify and the desktop list keeps its row;
+/// a limitation and `unique_best`, which every view reads, say that no value is best.
 #[test]
 fn a_tie_for_the_best_mean_names_no_best_value() {
-    let flat = vec![vec![3., 3., 4., 5., 6.]; 3];
-    let (_, analysis) = analyze("focus.direct_points", true, &[1., 2., 3.], &flat);
-    assert_eq!(analysis.best, None);
-    let (_, analysis) = analyze(
-        "focus.direct_points",
-        true,
-        &[1., 2., 3.],
-        &[flat[0].clone(), flat[0].clone(), vec![9.; 5]],
-    );
-    assert_eq!(analysis.best, Some(3.));
-    // Two values tie for the best mean, a third is worse.
-    let worse: Vec<f64> = flat[0].iter().map(|v| v - 1.).collect();
-    let (_, analysis) = analyze(
-        "focus.direct_points",
-        true,
-        &[1., 2., 3.],
-        &[flat[0].clone(), worse, flat[0].clone()],
-    );
-    assert_eq!(analysis.best, None);
     // SYNTHETIC: every value gives the same trials, as a parameter the metric ignores would.
     let spec = sweep_on(arena(), "speed", &[3.5, 2., 3.], 2, "focus.direct_points");
     let cancel = AtomicBool::new(false);
@@ -3482,21 +3475,20 @@ fn a_tie_for_the_best_mean_names_no_best_value() {
         simulate(&same, seed, slot, cancel, keep)
     })
     .unwrap();
-    assert_eq!(record.analysis.best, None);
+    verify_sweep(&record).unwrap();
+    assert_eq!(record.analysis.best, Some(2.));
     assert_eq!(sweep::unique_best(&record), None);
-    // The earlier rule named the lowest of the tied values.
-    let mut old = record.clone();
-    old.analysis.best = Some(2.);
-    old.checksum = String::new();
-    old.checksum = hash(&serde_json::to_vec(&old).unwrap());
-    verify_sweep(&old).unwrap();
-    assert_eq!(sweep::unique_best(&old), None);
-    // Any other value is still an edit.
-    let mut edited = record.clone();
-    edited.analysis.best = Some(3.);
-    edited.checksum = String::new();
-    edited.checksum = hash(&serde_json::to_vec(&edited).unwrap());
-    assert!(error(verify_sweep(&edited)).contains("E_DERIVED"));
+    assert!(
+        record.limitations.iter().any(|l| l.starts_with(
+            "Values 2, 3, 3.5 m/s share the best mean, so no value is best"
+        )),
+        "{:?}",
+        record.limitations
+    );
+    // A strictly better mean is the best value, and nothing is said about ties.
+    let mut clear = record.clone();
+    clear.points[1].stats.as_mut().unwrap().mean += 1.;
+    assert_eq!(sweep::unique_best(&clear), Some(2.));
 }
 
 /// web-1 and docs-2: a calibrated robot edited after its profile was applied is recorded as

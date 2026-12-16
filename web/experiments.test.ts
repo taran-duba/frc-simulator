@@ -16,6 +16,7 @@ import {
   exportRecord,
   headline,
   importInto,
+  inputsLabel,
   interval,
   loadList,
   metricLabels,
@@ -25,12 +26,15 @@ import {
   newestFirst,
   num,
   primaryOf,
+  rebuild,
   requestPlan,
   seedDifferences,
   signed,
   unitText,
   valuesSource,
+  bestOf,
   type ExperimentRecord,
+  type SweepRecord,
   type Form,
   type Plan,
   type Row,
@@ -320,5 +324,61 @@ describe("engine plan preview", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("final-review fixes (docs/fidelity/final-review-fixes.md, fix-experiments)", () => {
+  it("an inconclusive interval is not called equivalence; it says what the interval allows (experiment-4)", () => {
+    const m = primaryOf(records.Inconclusive.summary)!;
+    const five = head(records.Inconclusive);
+    // −12.6 to +2.97 direct points, higher is better: B anywhere from 12.6 worse to 2.97 better.
+    expect(five.body[1]).toContain("This does not show that A and B are alike: the data are consistent with B anywhere from 12.6 points worse to 2.97 points better than A per match.");
+    const thirty = headline({ ...m, paired: { ...m.paired!, n: 30, ci95: [-36.8, 30.2] } }, "Inconclusive", { status: "Complete", requested: 30, pairs: 30 });
+    expect(thirty.body.join(" ")).toContain("anywhere from 36.8 points worse to 30.2 points better");
+    expect(thirty.next).not.toMatch(/equivalent/i);
+    expect(thirty.next).toContain("Only if a difference as large as 36.8 points either way would not matter to the team");
+    // Lower-is-better metrics read the other way round.
+    const lower = headline({ label: "Time to first credit", unit: "s", higher_is_better: false, paired: { ...m.paired!, n: 10, ci95: [-1.5, 2] } }, "Inconclusive", { status: "Complete", requested: 10, pairs: 10 });
+    expect(lower.body.join(" ")).toContain("anywhere from 2 s worse to 1.5 s better");
+  });
+  it("nominal inputs do not claim that bot drivers never vary (web-5)", () => {
+    expect(inputsLabel.Nominal).not.toContain("drivers do not vary");
+    expect(inputsLabel.Nominal).toContain("no mechanism reliability or driver profile");
+    expect(inputsLabel.Nominal).toContain("bot steering noise");
+  });
+  it("a robot edited since calibration says so, so A and B differ (web-1)", () => {
+    const b2 = alliance.provenance.baseline[1];
+    expect(valuesSource({ ...b2, modified: true })).toBe("Partial calibration synthetic-b2 (synthetic data), modified since calibration: 2 measured, 1 fitted, 1 estimated, 3 default");
+    expect(valuesSource({ ...b2, modified: false })).toBe(valuesSource(b2));
+  });
+  it("a rebuilt robot names the blocks it keeps from the slot (web-2)", () => {
+    const robots = structuredClone(arena.robots);
+    robots[0] = {
+      ...robots[0],
+      drivetrain: { max_force: 150 },
+      reliability: { intake_success: 0.85, jam_chance: 0.04 },
+      driver: { label: "Rookie", aim_error: 0.02 },
+      calibration: { id: "example-synthetic", hash: "a".repeat(64), status: "Partial", measured: 1, fitted: 8, estimated: 4, defaults: 1, synthetic: true, fingerprint: "b".repeat(64) },
+    };
+    const built = rebuild(robots, [], 0, "library:254-2026")!;
+    const notices = built.notices.join(" ");
+    expect(notices).toContain("keeps its force-limited drivetrain");
+    expect(notices).toContain("not by the build's acceleration");
+    expect(notices).toContain("keeps its mechanism reliability");
+    expect(notices).toContain("keeps its driver profile Rookie");
+    expect(notices).toContain("keeps its calibration reference example-synthetic");
+    // The same robot without fidelity blocks keeps nothing worth a notice.
+    const plain = rebuild(arena.robots, [], 0, "library:254-2026")!;
+    expect(plain.notices.join(" ")).not.toMatch(/keeps its/);
+    expect(check({ ...emptyForm(0), question: "Q?", kind: "Archetype", source: "library:254-2026" }, robots, "metric").notes.join(" ")).toContain("keeps its force-limited drivetrain");
+  });
+  it("a tie for the best mean names no best value (experiment-7)", () => {
+    const point = (effective: number, mean: number) => ({ entered: effective, effective, config: "", trials: [], stats: { n: 5, mean, median: mean, min: mean, max: mean, sd: 0 }, paired: null });
+    const sweep = (best: number | null, means: number[]) =>
+      ({ analysis: { metric: "focus.direct_points", higher_is_better: true, matched: 5, gains: [], best, diminishing_returns: false, reversal: false, notes: [] }, points: means.map((m, i) => point(i + 1, m)) }) as unknown as SweepRecord;
+    expect(bestOf(sweep(1, [3, 3, 3]))).toBeNull();
+    expect(bestOf(sweep(2, [3, 3, 2]))).toBeNull();
+    expect(bestOf(sweep(3, [1, 2, 3]))).toBe(3);
+    expect(bestOf(sweep(null, [1, 2, 3]))).toBeNull();
   });
 });

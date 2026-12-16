@@ -47,6 +47,7 @@ import {
   loadList,
   metricLabels,
   metricNotes,
+  bestOf,
   metricUnits,
   num,
   parameterText,
@@ -445,6 +446,8 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
     mu = unitText(metricUnits[a.metric] ?? ""),
     per = mu ? ` (${mu})` : "",
     ref = r.points[0],
+    // No value is best when another shares its mean, also in records written before ties were recognised.
+    best = bestOf(r),
     v = (x: number) => parameterText(r.parameter.id, x, r.parameter.unit, units);
   const diminishing = a.notes.filter((n) => n.startsWith("Diminishing returns")),
     reversal = a.notes.filter((n) => n.startsWith("The mean difference from the reference") || n.startsWith("Some values differ from the reference")),
@@ -496,7 +499,7 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
       </table>
       <p className="note">
         Each value is compared with the reference ({ref ? v(ref.effective) : "the first value"}) on the same seeds. {SIMULATED_NOTE}
-        {a.best !== null && ` The value with the best mean is ${v(a.best)}; that is not a significance claim, read it with the verdicts.`}
+        {best !== null && ` The value with the best mean is ${v(best)}; that is not a significance claim, read it with the verdicts.`}
       </p>
       {a.reversal && (
         <section className="verdict" data-verdict="Reversal" aria-label="Reversal">
@@ -721,7 +724,7 @@ export function SavedList({
               <p className="m facts">
                 {kindLabel[r.kind]}
                 {r.legacy ? " · legacy" : ""} · {r.seeds === r.covered ? `${r.seeds} ${r.seeds === 1 ? "seed" : "seeds"}` : `covers ${r.covered} of ${r.seeds} seeds`} ·{" "}
-                {statusLabel[r.status]} · {r.verdict ? verdictLabel[r.verdict] : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
+                {statusLabel[r.status]} · {r.verdict ? verdictLabel[r.verdict] : r.best_shared ? "no single best mean" : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
                 {r.inputs ? ` · ${inputsShort(r.inputs)}` : ""} · saved {r.saved.slice(0, 16).replace("T", " ")} UTC
               </p>
               <p>{r.question}</p>
@@ -947,7 +950,10 @@ export function NewExperiment({
               {group(options)}
             </Select>
           </label>
-          <p className="note">{r.id} keeps its id, alliance, start, route and bot policy; mechanisms and their numbers come from the build. Library robots use library estimates, never team figures.</p>
+          <p className="note">
+            {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
+            come from the build. Library robots use library estimates, never team figures.
+          </p>
           {built && (
             <p className="m explain">
               Builder fields that differ:{" "}

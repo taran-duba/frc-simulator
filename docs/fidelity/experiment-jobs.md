@@ -352,7 +352,9 @@ pass; they say nothing about the web frontend.
   changing its byte length still lists with its cached row until it is opened, which fails
   verification with a clear message. (An edit that changes the size is caught by the list.)
 - **The `experiment_import {comparison: true}` path and the dialogs are not exercised by the
-  tests**; the import, export and store functions they call are.
+  tests**; the import, export and store functions they call are. Since fix-experiments a desktop
+  test writes a comparison of each of the 12 settings the version 1 form offers with the real
+  `compare()` and reads it through the core reader the import uses.
 - **Verification is consistency, not re-simulation** (core design decision 7): `open` runs core
   `verify`, which does not rerun trials. There is no desktop command for core `reproduce` yet.
 - **No measurements on Apple Silicon or with an official full-field season.** The UI to drive

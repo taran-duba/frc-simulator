@@ -63,8 +63,14 @@ pub(crate) struct Entry {
     pub primary: String,
     /// Verdict on `primary`. Sweeps have none; see `best`.
     pub verdict: Option<Verdict>,
-    /// Sweeps only: the value with the best mean on the metric (no significance claim).
+    /// Sweeps only: the value with the best mean on the metric (no significance claim), as the
+    /// record's `best` field holds it.
     pub best: Option<f64>,
+    /// Sweeps only: another value shares the best mean, so no value is best and `best` names
+    /// the first of them by convention (`sweep::unique_best`). Absent when false, and in rows
+    /// cached before it was recorded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub best_shared: bool,
     /// Nominal or Uncertain inputs. Absent on version 1 records, which do not say.
     pub inputs: Option<Inputs>,
     /// SHA-256 of the record file.
@@ -109,6 +115,7 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
         primary: String::new(),
         verdict: None,
         best: None,
+        best_shared: false,
         inputs: None,
         sha256: sha256.clone(),
         bytes: bytes.len() as u64,
@@ -145,6 +152,8 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
                 covered: r.analysis.matched,
                 primary: r.spec.metric.clone(),
                 best: r.analysis.best,
+                best_shared: r.analysis.best.is_some()
+                    && frc_sim::experiment::sweep::unique_best(&r).is_none(),
                 inputs: Some(r.inputs),
                 ..row(
                     r.spec.name.clone(),

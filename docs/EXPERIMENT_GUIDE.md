@@ -45,7 +45,9 @@ Each summarized metric gets one of four verdicts. The rule is fixed and document
 seeds, the difference is not distinguishable from seed-to-seed variation. Possible next steps:
 
 - run more seeds (10, then 30);
-- accept that the change does not matter much for this match setup;
+- read the interval: it is not evidence that A and B are alike. The result page says how much
+  worse or better B could be; only if a difference that large would not matter to the team can
+  the change be treated as unimportant for this match setup;
 - check the change list: if the setting cannot matter (for example a shooter change on a robot
   that rarely shoots), no number of seeds will help.
 
@@ -79,7 +81,8 @@ stress, wear and field differences the model does not have.
 
 New experiments are **nominal** unless a robot has reliability or driver settings:
 
-- **Nominal**: mechanisms never fail and drivers do not vary. Seeds differ only through the
+- **Nominal**: no robot has mechanism reliability or a driver profile, so mechanisms never fail.
+  Bot drivers still steer with their policy's steering noise. Seeds differ only through the
   engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice,
   recovery direction and tie-breaks). The spread therefore understates real variability, and
   intervals look tighter than they would on a real field.
@@ -89,7 +92,10 @@ New experiments are **nominal** unless a robot has reliability or driver setting
 
 Each record lists, per robot, whether its inputs are nominal or uncertain and its calibration
 status (`Uncalibrated`, `Estimated`, `Partial`, `Calibrated`, plus `synthetic` when the profile
-came from synthetic data). Treat a conclusion as no stronger than its weakest robot.
+came from synthetic data). A calibrated robot whose calibrated fields were edited after its
+profile was applied (including B's robot in a change to a calibrated field) is marked
+`modified since calibration` (`"modified": true` in the record; records written before this
+release do not say). Treat a conclusion as no stronger than its weakest robot.
 
 ## 5. Sensitivity sweeps
 
@@ -104,7 +110,16 @@ reference; every other value is compared against it.
   values, or when one value's interval excludes zero and another's does not. The note says when
   this may be seed-to-seed noise. A reference in the middle of the range usually triggers the
   sign rule.
-- **Best** is the value with the best mean. It carries no significance claim on its own.
+- **Best** is the value with the best mean. It carries no significance claim on its own. When
+  several values share the best mean no value is best: the views say "no single best mean" and
+  the record's limitations say so (its `best` field then names the first of them by convention).
+- The metric of a new sweep must be one every finished match has. Time to first credit and
+  route time are absent in a match where the robot never scored or never finished its route,
+  and a sweep over them would compare only the seeds where every value produced them, leaving
+  out the matches where they mattered most. Read them in a one-setting comparison instead.
+- A driver parameter on a bot without a driver profile: a value equal to what the robot runs
+  now leaves it unprofiled, while every other value also switches on the profiled behaviour.
+  The record says so; apply a driver preset first to sweep the setting alone.
 
 ## 6. Incomplete runs
 
@@ -116,9 +131,12 @@ an incomplete record as a preview.
 
 ## 7. Older records
 
-Version 1 comparison records (one seed, one parameter key) still open. They are labeled legacy.
-In version 1 the shot rate was entered per lane; the viewer shows the true total rate from the
-stored configuration.
+Version 1 comparison records (one seed) still open. They are labeled legacy. Records written
+before the form shared the builder's settings name one parameter key; in them the shot rate was
+entered per lane, and the viewer shows the true total rate from the stored configuration.
+Records the lesson's comparison form writes now name the setting that changed (any of the
+twelve it offers, such as turn rate, traction, shooter lanes or arm travel time) and were
+entered with the builder's units, so they carry no per-lane note.
 
 ## 8. A worked checklist
 
