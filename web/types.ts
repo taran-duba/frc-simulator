@@ -103,6 +103,8 @@ export type Robot = {
   allowed_pieces?: string[] | null;
   preload_type?: string | null;
   auto_aim?: boolean | null;
+  /** Absent or true: holding place steers a placing arm onto the open slot. */
+  auto_align?: boolean | null;
   arm?: { reach: number; height: number; lift: number; ticks: number } | null;
   profile: {
     size: XYZ;

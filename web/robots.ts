@@ -49,6 +49,16 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
  */
 export const aimOff = (r: Robot) => r.auto_aim === false && can.fire(r);
 /**
+ * The two driver assists as the engine reads them. Each is on unless the robot switches it off,
+ * and exists only with its mechanism: auto aim with a shooter, auto align with a placing arm.
+ */
+export const assists = {
+  canAim: (r: Robot) => can.fire(r),
+  aim: (r: Robot) => can.fire(r) && r.auto_aim !== false,
+  canAlign: (r: Robot) => !!r.arm && (r.equipment?.place ?? true),
+  align: (r: Robot) => !!r.arm && (r.equipment?.place ?? true) && r.auto_align !== false,
+};
+/**
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
  * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter, except that
  * an explicit `auto_aim: false` on a robot that keeps its shooter stays off.
@@ -66,6 +76,8 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
     },
     preload: Math.min(r.preload, q.capacity),
     auto_aim: q.shooter && !aimOff(r),
+    // The engine rejects auto align switched on without a placing arm; off or absent is kept.
+    auto_align: q.arm && q.place ? r.auto_align : r.auto_align === true ? undefined : r.auto_align,
     equipment: {
       ...r.equipment,
       intake: q.intake,
