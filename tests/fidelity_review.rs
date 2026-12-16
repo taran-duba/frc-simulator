@@ -372,3 +372,149 @@ fn heading_loop_does_not_overshoot_at_low_yaw_acceleration() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Added by the adversarial review of the fix-sim stage.
+
+/// Drives the robot onto the synthetic 0.2 rad ramp (foot at x = 4) and stops it there, then
+/// commands `down` (a planar command toward the foot, -X) for `push` ticks and a zero command
+/// for `ticks` more. Returns the along-slope downhill speed (m/s) at the end of the push and
+/// after each further tick, and the chassis height when the zero command starts.
+fn downhill(brake: f32, push: usize, ticks: usize) -> (Vec<f32>, f32) {
+    let slope = 0.2_f32;
+    let mut s = arena();
+    ramp(&mut s, slope, 4.);
+    s.robots[0].profile.grip = 1.2;
+    s.robots[0].preload = 0;
+    s.robots[0].drivetrain = model(json!({"max_force": 400.0, "brake_decel": brake}));
+    s.validate().unwrap();
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, 50, Input::default());
+    run(
+        &mut g,
+        220,
+        Input {
+            x: 0.6,
+            ..Default::default()
+        },
+    );
+    run(&mut g, 150, Input::default());
+    run(
+        &mut g,
+        push,
+        Input {
+            x: -0.3,
+            ..Default::default()
+        },
+    );
+    let along = |g: &Game| {
+        let v = g.snapshot().robots[0].pose.vel;
+        // Downhill unit vector of the ramp surface: -X and down.
+        -(v[0] * slope.cos() + v[2] * slope.sin())
+    };
+    let z = g.snapshot().robots[0].pose.pos[2];
+    let mut speeds = vec![along(&g)];
+    for _ in 0..ticks {
+        step(&mut g, Input::default());
+        speeds.push(along(&g));
+    }
+    (speeds, z)
+}
+
+// sim-2 (review): the slope hold shares the brake limit while the robot still moves. A robot
+// sliding downhill whose brake_decel b is below g sin θ cannot stop on the slope: its tyres give
+// at most b, gravity pulls g sin θ, so it speeds up downhill at about g sin θ − b. The stage
+// notes first said it "keeps sliding until it stops"; this pins the physical answer. A brake
+// well above g sin θ stops it at about b − g sin θ and it then holds.
+#[test]
+fn a_force_model_robot_sliding_downhill_needs_a_brake_above_g_sin_theta_to_stop() {
+    let slope = 0.2_f32;
+    let needed = G * slope.sin();
+    // Weak brake: half of what the slope needs.
+    let weak = 0.5 * needed;
+    let (v, z) = downhill(weak, 40, 60);
+    assert!(z > 0.4, "not on the ramp, z {z}");
+    assert!(v[0] > 0.05, "the push did not start a slide: {}", v[0]);
+    // Window from 10 ticks after the zero command (after any transient) to the end.
+    let a = (v[60] - v[10]) / (50. * DT);
+    let expected = needed - weak;
+    println!(
+        "weak brake {weak}: push speed {:.4}, downhill acceleration {a:.4}",
+        v[0]
+    );
+    assert!(
+        a > 0.85 * expected && a < 1.15 * expected,
+        "weak brake: downhill acceleration {a} m/s², expected about {expected}"
+    );
+    // Strong brake: 8 m/s², far above the 1.95 m/s² the slope needs. It stops from the push
+    // speed within v²/(2 (b − g sin θ)) and then stays stopped.
+    let strong = 8.;
+    let (v, _) = downhill(strong, 40, 600);
+    let stop = v[0] / (strong - needed) / DT;
+    let stopped = v.iter().position(|s| s.abs() < 1e-3).unwrap();
+    println!(
+        "strong brake: push speed {:.4}, stopped after {stopped} ticks (about {stop:.1})",
+        v[0]
+    );
+    assert!(
+        (stopped as f32) <= stop * 1.2 + 3.,
+        "strong brake: stopped after {stopped} ticks, expected about {stop}"
+    );
+    assert!(
+        v[stopped..].iter().all(|s| s.abs() < 2e-3),
+        "strong brake: moved again after stopping"
+    );
+}
+
+// sim-5 (review): legacy robots (alpha None) keep the exact legacy turn arithmetic, bit for bit,
+// and with a limit the commanded rate never exceeds what the robot can brake from in the
+// remaining error, sqrt(2 α (|e| − DT ω)), nor the legacy proportional command.
+#[test]
+fn turn_is_bitwise_legacy_without_a_limit_and_never_exceeds_the_braking_rate_with_one() {
+    let mut n = 0;
+    for e in [
+        -3.1, -1.5, -0.7, -0.04, 0., 1e-4, 0.02, 0.3, 0.96, 1.2, 2.5, 3.,
+    ] {
+        for k in [0.5_f32, 2., 4., 5.] {
+            for yaw_rate in [1., 5., 12.] {
+                for omega in [-6., -1., 0., 0.5, 4.] {
+                    let legacy = (e * k / yaw_rate).clamp(-1., 1.);
+                    let t = driver::turn(e, k, yaw_rate, None, omega);
+                    assert_eq!(t.to_bits(), legacy.to_bits(), "{e} {k} {yaw_rate} {omega}");
+                    for alpha in [0.5_f32, 2., 12., 100.] {
+                        let t = driver::turn(e, k, yaw_rate, Some(alpha), omega);
+                        let rate = t * yaw_rate;
+                        let remaining = (e.abs() - DT * omega * e.signum()).max(0.);
+                        let brake = (2. * alpha * remaining).sqrt();
+                        assert!(rate.abs() <= brake * 1.0001 + 1e-6, "{e} {alpha} {omega}");
+                        assert!(rate.abs() <= (e * k).abs() * 1.0001 + 1e-6);
+                        assert!(t.abs() <= 1.);
+                        // Never commands a turn away from the target.
+                        assert!(rate * e >= 0.);
+                        // Where neither bound binds it is the legacy command.
+                        if (e * k).abs() <= brake && (e * k / yaw_rate).abs() <= 1. {
+                            assert_eq!(t.to_bits(), legacy.to_bits());
+                        }
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(n, 12 * 4 * 3 * 5 * 4);
+}
+
+// sim-5 (review): non-regression at the default yaw_accel 12 rad/s². The range robot (yaw_rate
+// 5 rad/s) needs 5² / (2 × 12) = 1.04 rad to stop from full rate. The rate cap, and its one-tick
+// look-ahead near the target, now act on every force-model heading loop, so a large authored
+// turn at the default must still settle on the heading without passing it. (It did not
+// overshoot before the fix either: this guards the cap, it is not a reproduction.)
+#[test]
+fn a_large_turn_at_the_default_yaw_acceleration_does_not_overshoot() {
+    for turn in [2.5_f32, 3.] {
+        let (peak, end) = authored_turn(turn, json!({"max_force": 312.0}), 600);
+        println!("default yaw_accel, turn {turn}: peak {peak:.4}, end {end:.4}");
+        assert!(peak <= turn + 0.01, "turn {turn}: peak {peak}");
+        assert!((end - turn).abs() < 0.01, "turn {turn}: ended at {end}");
+    }
+}
