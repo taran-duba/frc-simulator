@@ -216,7 +216,10 @@ needs at least 20 attempts; it refuses a value above 0.5 (the engine's limit).
 
 The time a jam blocks the shooter is not fitted. Measure it by hand (stopwatch or video, from
 the jam until the next shot is possible) and enter it as `shooter.jam_time` (section 6). Without
-a jam time, apply skips the jam chance.
+a jam time, apply skips the jam chance. The engine adds `recovery.time` after every failed
+attempt, jams included, so it blocks the shooter for jam time plus recovery time. If your profile
+also lists `recovery.time`, enter `shooter.jam_time` as the time you measured minus the recovery
+time; the apply report notes the total block on both quantities.
 
 ### 3.7 Placement and climb timing and success
 
@@ -273,7 +276,8 @@ each self-consistent.
 
 Other rules: UTF-8 (a byte-order mark is fine), quoted cells allowed, no empty or repeated column
 names, the same number of cells in every row, at most 64 MiB, 1,000,000 rows and 1024 columns,
-at least 10 usable rows in a drive log. Lines starting with `#` are comments.
+at least 10 usable rows in a drive log. Lines starting with `#` are comments; any of them can
+carry the `SYNTHETIC` mark, and the first 64 are kept (each cut to 256 bytes).
 
 ### 4.3 Column maps
 
@@ -512,12 +516,18 @@ contain the value). How apply uses it:
 
 - For `shooter.jam_time`, `transfer.delay` and `placement.time` (and `climb.time`, which shares
   the arm time) the engine field is a per-attempt distribution, so the spread becomes the draw:
-  `Range` gives a uniform draw between low and high; `Sd` gives a normal draw truncated at two
+  `Range` gives a uniform draw between low and high; `Sd` gives a normal draw clamped at two
   standard deviations. `transfer.delay_sd` and `placement.time_sd`, when given, are used as the
   `Sd` spread in place of the time's own uncertainty.
 - A `Range` makes the engine's mean the midpoint of the range. If that differs from your value by
   more than half a tick, the apply report says so (for example "its mean time is the range
   midpoint 0.55 s, not the stated value 0.5 s").
+- An `Sd` large next to the time is clamped unevenly: a time cannot go below 0 (1 tick for a jam),
+  so the lower bound is raised and every draw below it counts as the bound. The engine's mean is
+  then above your value. The report's `effective_si` is the engine's mean and the note says so
+  (for example `transfer.delay` 0.1 s with sd 0.1 s is drawn between 0 and 30 ticks around 10, an
+  engine mean of 0.1076 s). Decimal durations are rounded to the nearest tick, a half tick
+  upward: 145 ms is 15 ticks.
 - Everywhere else the uncertainty is recorded and reported ("recorded only: this engine field
   holds a single value"); the engine uses the value alone.
 
@@ -571,11 +581,22 @@ Things to read carefully:
   With a curve and no `max_force`, apply derives `max_force` as standstill acceleration × mass
   and `reference_mass` from the profile's mass (both under `derived`).
 - **Idempotent.** Applying the same profile to its own output changes nothing.
+- **A second profile.** A profile writes only the quantities it lists; the robot's other values
+  stay as an earlier profile left them. Applying profile B to a robot already calibrated with
+  profile A therefore keeps A in the record: the new reference is named B, but its counts add
+  A's and it keeps A's synthetic mark, so the status covers every provenance either profile had.
+  A Measured mass on top of a synthetic fit stays "Partial · … · synthetic data", not
+  "Calibrated". The `notes` and `summary` say so, and the report lists A under `earlier`. To
+  calibrate from B alone, apply it to a robot with builder values (for example the robot from
+  the original season file). Such a robot is also not a holdout check of B (section 8.3).
 
 `frc-sim calibration export --definition SEASON.json --slot 0 [--origin PROFILE.json]` reads a
 robot back as a profile. Every value is `Default` unless `--origin` is the profile the robot was
 calibrated with and the robot has not been edited since; then the quantities that profile wrote
-keep their provenance.
+keep their provenance. `Default` means builder values only for a robot with no calibration. If
+the robot carries a calibration that `--origin` does not account for, the notes say the values
+may come from it, and a source `robot-calibration` describes it and carries its synthetic mark,
+so an export of a synthetic-calibrated robot stays synthetic wherever it is applied.
 
 ### 7.2 In the desktop app
 
@@ -675,10 +696,10 @@ fixture lists. `frc-sim calibration fit` writes the same kind of hash into a pro
 | `AccelTime {speed}` | Seconds from the full-speed command step at rest until speed first reaches `speed` | `measure_drive.py` below |
 | `Traversal {distance}` | Seconds from the command step until the robot is `distance` from its start | `measure_drive.py` |
 | `StoppingDistance {speed}` | Metres from the stop command, at steady `speed`, until speed is below max(0.1 m/s, 5% of `speed`) | `measure_drive.py` (it also prints the speed at the stop command) |
-| `ShotInterval` | Mean spacing of distinct shot times at most 1 s apart, no jam between | 1 ÷ `shooter.rate` from a fit of the holdout event log. Single-lane shooters only (see below) |
+| `ShotInterval` | Mean spacing of distinct shot times at most 1 s apart, no jam between (the engine scenario leaves out spacings with a `Feed jam` between the releases the same way) | 1 ÷ `shooter.rate` from a fit of the holdout event log. Single-lane shooters only (see below) |
 | `IntakeAcquire` | Mean `intake_attempt` to `intake_acquired` over successes | `intake.acquire_time` from a fit of the holdout event log |
 | `IntakeSuccess` | Successes ÷ attempts | `intake.success` from a fit of the holdout event log |
-| `Spinup` | First fire command to first release | by hand (log or video) |
+| `Spinup` | First fire command to first release, in attempts with no jam first | by hand (log or video) |
 | `PlacementTime`, `ClimbTime`, `CycleTime`, `AutoCompletion`, `ScoringSuccess`, `RuleOutcome` | Your measurement | by hand; reported `NotSimulated` (8.4) |
 
 Leave `ShotInterval` out for a multi-lane shooter in this version. The engine streams the lanes
@@ -809,7 +830,12 @@ The independence rule. `holdout` is true only when all of these hold:
 2. a profile was given (`--profile`);
 3. the dataset lists at least one source, and every dataset source has a `file_sha256`;
 4. every `Telemetry`, `EventLog` and `Video` source of the profile has a `file_sha256`;
-5. no dataset hash is a hash of a profile source.
+5. no dataset hash is a hash of a profile source;
+6. the profile applied at least one quantity to the robot;
+7. the robot carries no calibration from another profile (and its reference to this profile does
+   not also count an earlier one). The rule can check only the given profile's sources: values a
+   robot kept from an earlier profile may have been fitted on the holdout files. Validate a robot
+   with builder values, with `--profile` set to the profile you want to test.
 
 Otherwise the result is a "Calibration-fit check, not a holdout validation" and `independence`
 says why: for example, that a dataset source is also a source of the profile ("the holdout
@@ -871,7 +897,9 @@ Two cautions:
   each) and the difference has a standard deviation of about 0.11, so even with a true rate that
   did not change between sessions the verdict is `Outside` roughly 4 times in 10 (normal
   approximation, our arithmetic, not a measurement). More attempts on the robot shrink only the
-  measured parts. In this version, treat an `IntakeSuccess` verdict as weak evidence either way,
+  measured parts. The metric's `detail` gives the attempt count and that standard error (at the
+  robot's own `intake_success` when it has one, so a run with no miss still shows its spread).
+  In this version, treat an `IntakeSuccess` verdict as weak evidence either way,
   say so when you report it, and also compare the calibration and holdout rates directly with
   their standard errors (their difference divided by √(se₁² + se₂²); beyond about 2 is worth
   investigating).
@@ -1117,7 +1145,10 @@ frc-sim model validate --definition seasons/range.json --slot 0 --profile work/f
 ```
 
 The failing metric: `intake-success`, measured 0.8, simulated 0.9375 ("15 pickups and 1 'Intake
-miss' events over 5 runs"), error +13.75 points against a 10-point tolerance. Nothing is broken:
+miss' events in 16 attempts over 5 runs: simulated rate 0.938, standard error of a rate over 16
+attempts 0.069 at the robot's reliability.intake_success 0.916667"; re-run after the
+final-review fixes, which changed only this wording), error +13.75 points against a 10-point
+tolerance. Nothing is broken:
 the generator's true rate is 0.85, the calibration session happened to show 0.917 (60 attempts),
 the holdout session 0.80 (60 attempts), and the engine's estimate rests on 16 attempts. This is
 the sample-size problem of sections 2 and 8.4 in action. The direct comparison of the two

@@ -10,7 +10,9 @@
 //! - **event log**: `timestamp_s,event[,value]` with the event names in [`EVENTS`].
 //!
 //! Lines starting with `#` are comments. A comment containing `SYNTHETIC` marks the file as
-//! generated test data, and everything fitted from it is labeled synthetic.
+//! generated test data, and everything fitted from it is labeled synthetic. Every comment line
+//! is scanned for that mark; only the first [`MAX_COMMENTS`] are kept, each cut to
+//! [`MAX_COMMENT_BYTES`].
 //!
 //! Input checks: size and row limits, a header with a timestamp, no repeated columns,
 //! strictly increasing timestamps. Rows with a missing or non-numeric value in a used column
@@ -32,6 +34,10 @@ pub const MAX_BYTES: u64 = 64 << 20;
 pub const MAX_ROWS: usize = 1_000_000;
 /// Most columns in one file.
 pub const MAX_COLUMNS: usize = 1024;
+/// Comment lines kept per file (all of them are scanned for `SYNTHETIC`).
+pub const MAX_COMMENTS: usize = 64;
+/// Longest comment kept, bytes; a longer one is cut at a character boundary.
+pub const MAX_COMMENT_BYTES: usize = 256;
 /// The time column every drive and event log needs.
 pub const TIME: &str = "timestamp_s";
 /// Neutral drive-log columns. Field frame, SI units, angles counter-clockwise.
@@ -132,31 +138,55 @@ impl ColumnMap {
 }
 
 /// A CSV with its header parsed. Data rows stay as borrowed lines and are split one at a time
-/// when read, so memory is the file plus one row, not one `String` per cell of a wide export.
+/// when read, and a split stops at the header width (at [`MAX_COLUMNS`] for the header), so
+/// memory is the file, one row of at most that many cells and at most [`MAX_COMMENTS`] short
+/// comments, whatever the file holds.
 struct Table<'a> {
     header: Vec<String>,
     /// (1-based line number, line) of every data row.
     rows: Vec<(usize, &'a str)>,
     synthetic: bool,
     comments: Vec<String>,
+    /// Comment lines scanned but not kept.
+    comments_omitted: usize,
 }
 impl Table<'_> {
     /// The cells of one data row, checked against the header width.
     fn cells(&self, (n, line): (usize, &str)) -> Result<Vec<String>> {
-        let cells = split(line)?;
+        let width = self.header.len();
+        let cells = split(line, width).map_err(|e| match e {
+            Split::Wide => {
+                anyhow::anyhow!("E_TEL_CSV line {n}: more than {width} cells for {width} columns")
+            }
+            Split::Quote => anyhow::anyhow!("E_TEL_CSV line {n}: unterminated quote"),
+        })?;
         ensure!(
-            cells.len() == self.header.len(),
-            "E_TEL_CSV line {n}: {} cells for {} columns",
+            cells.len() == width,
+            "E_TEL_CSV line {n}: {} cells for {width} columns",
             cells.len(),
-            self.header.len()
         );
         Ok(cells)
     }
 }
 
-/// Splits one CSV line. Fields may be quoted with `"`; a doubled `""` inside quotes is a
-/// literal quote. Quoted fields cannot span lines.
-fn split(line: &str) -> Result<Vec<String>> {
+/// Why a line could not be split.
+enum Split {
+    /// More than the allowed number of cells; the rest of the line was not read.
+    Wide,
+    Quote,
+}
+/// A field with surrounding whitespace removed in place (no second copy of a long cell).
+fn trimmed(mut field: String) -> String {
+    let end = field.trim_end().len();
+    field.truncate(end);
+    let start = field.len() - field.trim_start().len();
+    field.drain(..start);
+    field
+}
+/// Splits one CSV line into at most `max` cells and stops as soon as there would be more.
+/// Fields may be quoted with `"`; a doubled `""` inside quotes is a literal quote. Quoted
+/// fields cannot span lines.
+fn split(line: &str, max: usize) -> Result<Vec<String>, Split> {
     let mut out = Vec::new();
     let mut field = String::new();
     let mut chars = line.chars().peekable();
@@ -175,7 +205,11 @@ fn split(line: &str) -> Result<Vec<String>> {
                 started = true;
             }
             (false, ',') => {
-                out.push(std::mem::take(&mut field).trim().to_string());
+                // This comma starts cell number out.len() + 2.
+                if out.len() + 1 >= max {
+                    return Err(Split::Wide);
+                }
+                out.push(trimmed(std::mem::take(&mut field)));
                 started = false;
             }
             (false, c) => {
@@ -186,8 +220,10 @@ fn split(line: &str) -> Result<Vec<String>> {
             }
         }
     }
-    ensure!(!quoted, "E_TEL_CSV unterminated quote");
-    out.push(field.trim().to_string());
+    if quoted {
+        return Err(Split::Quote);
+    }
+    out.push(trimmed(field));
     Ok(out)
 }
 
@@ -200,6 +236,21 @@ fn table(bytes: &[u8]) -> Result<Table<'_>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.lines().enumerate();
     let mut comments = Vec::new();
+    let mut comments_omitted = 0;
+    let mut synthetic = false;
+    let mut comment = |c: &str| {
+        let c = c.trim();
+        synthetic |= c.contains("SYNTHETIC");
+        if comments.len() < MAX_COMMENTS {
+            let mut end = c.len().min(MAX_COMMENT_BYTES);
+            while !c.is_char_boundary(end) {
+                end -= 1;
+            }
+            comments.push(c[..end].to_string());
+        } else {
+            comments_omitted += 1;
+        }
+    };
     let header = loop {
         let Some((_, line)) = lines.next() else {
             bail!("E_TEL_HEADER no header row");
@@ -209,15 +260,14 @@ fn table(bytes: &[u8]) -> Result<Table<'_>> {
             continue;
         }
         if let Some(c) = line.strip_prefix('#') {
-            comments.push(c.trim().to_string());
+            comment(c);
             continue;
         }
-        break split(line)?;
+        break split(line, MAX_COLUMNS).map_err(|e| match e {
+            Split::Wide => anyhow::anyhow!("E_TEL_HEADER at most {MAX_COLUMNS} columns"),
+            Split::Quote => anyhow::anyhow!("E_TEL_CSV unterminated quote in the header"),
+        })?;
     };
-    ensure!(
-        header.len() <= MAX_COLUMNS,
-        "E_TEL_HEADER at most {MAX_COLUMNS} columns"
-    );
     let mut seen = std::collections::HashSet::new();
     for h in &header {
         ensure!(
@@ -232,7 +282,7 @@ fn table(bytes: &[u8]) -> Result<Table<'_>> {
             continue;
         }
         if let Some(c) = trimmed.strip_prefix('#') {
-            comments.push(c.trim().to_string());
+            comment(c);
             continue;
         }
         ensure!(
@@ -241,12 +291,12 @@ fn table(bytes: &[u8]) -> Result<Table<'_>> {
         );
         rows.push((n + 1, line));
     }
-    let synthetic = comments.iter().any(|c| c.contains("SYNTHETIC"));
     Ok(Table {
         header,
         rows,
         synthetic,
         comments,
+        comments_omitted,
     })
 }
 
@@ -278,7 +328,10 @@ pub struct DriveLog {
     pub sha256: String,
     /// Marked SYNTHETIC in a comment line.
     pub synthetic: bool,
+    /// The first [`MAX_COMMENTS`] comment lines, each at most [`MAX_COMMENT_BYTES`].
     pub comments: Vec<String>,
+    /// Comment lines past [`MAX_COMMENTS`], scanned for SYNTHETIC but not kept.
+    pub comments_omitted: usize,
     pub t: Vec<f64>,
     /// Neutral column name to values, one per kept row.
     pub columns: BTreeMap<String, Vec<f64>>,
@@ -300,7 +353,7 @@ fn number(cell: &str) -> Option<f64> {
 
 /// Reads a drive log. Without a map the file must use the neutral column names.
 pub fn read_drive(bytes: &[u8], map: Option<&ColumnMap>) -> Result<DriveLog> {
-    let t = table(bytes)?;
+    let mut t = table(bytes)?;
     let Some(time) = locate(&t, map, TIME)? else {
         bail!(
             "E_TEL_HEADER missing the {TIME} column{}",
@@ -335,7 +388,8 @@ pub fn read_drive(bytes: &[u8], map: Option<&ColumnMap>) -> Result<DriveLog> {
     let mut log = DriveLog {
         sha256: crate::package::hash(bytes),
         synthetic: t.synthetic,
-        comments: t.comments.clone(),
+        comments: std::mem::take(&mut t.comments),
+        comments_omitted: t.comments_omitted,
         t: vec![],
         columns: at.iter().map(|(n, _)| (n.to_string(), vec![])).collect(),
         dropped: 0,
@@ -389,7 +443,10 @@ pub struct Event {
 pub struct EventLog {
     pub sha256: String,
     pub synthetic: bool,
+    /// The first [`MAX_COMMENTS`] comment lines, each at most [`MAX_COMMENT_BYTES`].
     pub comments: Vec<String>,
+    /// Comment lines past [`MAX_COMMENTS`], scanned for SYNTHETIC but not kept.
+    pub comments_omitted: usize,
     pub events: Vec<Event>,
     /// Rows dropped for a missing or non-numeric timestamp or an empty event name.
     pub dropped: usize,
@@ -404,7 +461,7 @@ impl EventLog {
 
 /// Reads an event log. Timestamps must not decrease (several events may share one time).
 pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
-    let t = table(bytes)?;
+    let mut t = table(bytes)?;
     let Some(time) = locate(&t, map, TIME)? else {
         bail!("E_TEL_HEADER missing the {TIME} column");
     };
@@ -426,7 +483,8 @@ pub fn read_events(bytes: &[u8], map: Option<&ColumnMap>) -> Result<EventLog> {
     let mut log = EventLog {
         sha256: crate::package::hash(bytes),
         synthetic: t.synthetic,
-        comments: t.comments.clone(),
+        comments: std::mem::take(&mut t.comments),
+        comments_omitted: t.comments_omitted,
         events: vec![],
         dropped: 0,
         unknown: BTreeMap::new(),

@@ -333,7 +333,7 @@
     "quantized": false,
     "si": 0.12,
     "si_unit": "s",
-    "uncertainty": "sd used as a normal per-attempt draw truncated at two standard deviations",
+    "uncertainty": "sd used as a normal per-attempt draw clamped at two standard deviations",
     "unit": "s"
    },
    {

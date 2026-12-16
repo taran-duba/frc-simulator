@@ -8,8 +8,11 @@
 //!
 //! A report is a holdout comparison only when the dataset's role is holdout, a profile was
 //! given, every dataset source carries a file hash, every file-based source of the profile
-//! (telemetry, event log, video) carries one too, and no dataset hash is a source of the
-//! profile. Anything else is a calibration-fit check. It says "validated against holdout" only
+//! (telemetry, event log, video) carries one too, no dataset hash is a source of the profile,
+//! the profile applied at least one quantity, and the simulated robot carries no calibration
+//! but that profile's own (an earlier profile's sources are not available to check, and its
+//! values stay wherever the given profile does not write). Anything else is a calibration-fit
+//! check. It says "validated against holdout" only
 //! for a holdout comparison in which at least one metric was simulated and none fell outside
 //! its outer limit. Tolerances are the
 //! prospective targets of docs/FIDELITY_SPEC.md section 5; meeting them on a synthetic
@@ -55,10 +58,11 @@ pub enum Kind {
         distance: f64,
     },
     /// Mean seconds between consecutive distinct release times while firing continuously
-    /// (pieces released in the same tick count once, gaps over one second are excluded, as in
-    /// the event fit).
+    /// (pieces released in the same tick count once; gaps over one second and gaps with a feed
+    /// jam between the two releases are excluded, as in the event fit).
     ShotInterval,
-    /// Seconds from the first fire command to the first release.
+    /// Seconds from the first fire command to the first release, in runs where no feed jam
+    /// came first.
     Spinup,
     /// Seconds the intake is busy per piece: on the robot, intake_attempt to intake_acquired;
     /// in the engine, the interval between pickups with pieces waiting at the intake.
@@ -313,7 +317,8 @@ pub struct Counts {
 pub struct Report {
     pub dataset: String,
     pub role: Role,
-    /// The dataset, any of its sources or the profile is synthetic test data.
+    /// The dataset, any of its sources, the profile or the simulated robot's calibration
+    /// reference is synthetic test data.
     pub synthetic: bool,
     pub profile: Option<String>,
     pub profile_hash: Option<String>,
@@ -413,6 +418,36 @@ pub fn independence(dataset: &Dataset, profile: Option<&Profile>) -> (bool, Stri
     )
 }
 
+/// Why the simulated robot is not the given profile on builder values, or None when it is:
+/// the profile applied nothing, or the robot's calibration reference also counts an earlier
+/// calibration whose sources cannot be checked against the dataset.
+fn foreign(base: &Robot, p: &Profile, a: &apply::ApplyReport) -> Option<String> {
+    if a.calibration.is_none() {
+        return Some(format!(
+            "profile {} applied nothing to robot {} (every quantity it lists was skipped), so the \
+             comparison says nothing about it; the robot runs with the values it already has",
+            p.id, base.id
+        ));
+    }
+    let e = a.earlier.as_ref()?;
+    Some(if e.hash == a.hash {
+        format!(
+            "robot {} carries a reference to profile {} that also counts an earlier calibration; \
+             that calibration's sources are not available here, so its values may have been \
+             fitted on this dataset. Validate a robot with builder values calibrated with {} \
+             alone",
+            base.id, p.id, p.id
+        )
+    } else {
+        format!(
+            "robot {} already carries calibration from profile {} (sha256 {}), whose sources are \
+             not available here: the values profile {} does not overwrite may have been fitted \
+             on this dataset. Validate a robot with builder values calibrated with {} alone",
+            base.id, e.id, e.hash, p.id, p.id
+        )
+    })
+}
+
 /// Runs every metric of a dataset with the robot in `slot` of `season`, after applying
 /// `profile` to it when one is given.
 pub fn validate(
@@ -426,17 +461,25 @@ pub fn validate(
         .robots
         .get(slot)
         .ok_or_else(|| anyhow::anyhow!("E_SLOT robot {slot} does not exist"))?;
-    let (robot, profile_hash) = match profile {
+    let (robot, applied) = match profile {
         Some(p) => {
             let (r, report) = apply::apply(p, base)?;
-            (r, Some(report.hash))
+            (r, Some(report))
         }
         None => (base.clone(), None),
     };
-    let (holdout, independence) = independence(dataset, profile);
+    let profile_hash = applied.as_ref().map(|a| a.hash.clone());
+    let (mut holdout, mut independence) = independence(dataset, profile);
+    if let (true, Some(p), Some(a)) = (holdout, profile, &applied) {
+        if let Some(why) = foreign(base, p, a) {
+            holdout = false;
+            independence = why;
+        }
+    }
     let synthetic = dataset.synthetic
         || dataset.sources.iter().any(|s| s.synthetic)
-        || profile.is_some_and(Profile::synthetic);
+        || profile.is_some_and(Profile::synthetic)
+        || robot.calibration.as_ref().is_some_and(|c| c.synthetic);
     let mut counts = Counts::default();
     let mut metrics = vec![];
     for m in &dataset.metrics {
@@ -762,6 +805,7 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
     }
     let mut gaps = vec![];
     let mut firsts = vec![];
+    let mut spanned = 0usize;
     for seed in SEEDS {
         let mut s = arena(season, robot, 3000 + SETTLE, vec![]).map_err(|e| format!("{e:#}"))?;
         s.robots[0].start = [3., 10., 0.];
@@ -782,36 +826,64 @@ fn shots(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Strin
                 break;
             }
         }
-        let releases: Vec<u32> = g
-            .ledger
-            .iter()
-            .filter(|e| e.kind == "Release" && e.robot == Some(0))
-            .map(|e| e.tick)
-            .collect();
+        let mine = |kind: &str| -> Vec<u32> {
+            g.ledger
+                .iter()
+                .filter(|e| e.kind == kind && e.robot == Some(0))
+                .map(|e| e.tick)
+                .collect()
+        };
+        let (releases, jams) = (mine("Release"), mine("Feed jam"));
         if let Some(first) = releases.first() {
-            firsts.push(f64::from(first - from) * TICK);
+            // A jam before the first release is a jam, not spin-up.
+            if !jams.iter().any(|j| j < first) {
+                firsts.push(f64::from(first - from) * TICK);
+            }
         }
-        gaps.extend(
-            releases
-                .windows(2)
-                .map(|w| f64::from(w[1] - w[0]) * TICK)
-                // Same definition as `telemetry::fit::shot_gaps`: pieces released in the same
-                // tick (several lanes when fire_ticks < lanes) are one release time.
-                .filter(|g| *g > 0. && *g <= BURST_GAP),
-        );
+        // Same definition as `telemetry::fit::shot_gaps`: pieces released in the same tick
+        // (several lanes when fire_ticks < lanes) are one release time, and a spacing with a
+        // jam between the two releases is not a shot spacing (the event fit starts afresh
+        // after a `jam`).
+        for w in releases.windows(2) {
+            let gap = f64::from(w[1] - w[0]) * TICK;
+            if gap <= 0. || gap > BURST_GAP {
+                continue;
+            }
+            if jams.iter().any(|j| *j >= w[0] && *j <= w[1]) {
+                spanned += 1;
+            } else {
+                gaps.push(gap);
+            }
+        }
     }
     match kind {
         Kind::Spinup if !firsts.is_empty() => Ok((
             mean(&firsts),
             firsts.len() as u32,
-            "time from the first fire command to the first release, averaged over seeds".into(),
+            format!(
+                "time from the first fire command to the first release, averaged over {} seed(s){}",
+                firsts.len(),
+                if firsts.len() < SEEDS.len() {
+                    format!(
+                        "; {} run(s) with a feed jam before the first release left out",
+                        SEEDS.len() - firsts.len()
+                    )
+                } else {
+                    String::new()
+                }
+            ),
         )),
         Kind::ShotInterval if !gaps.is_empty() => Ok((
             mean(&gaps),
             SEEDS.len() as u32,
             format!(
-                "{preload} preloaded pieces fired continuously; mean of {} release spacings at most {BURST_GAP} s",
-                gaps.len()
+                "{preload} preloaded pieces fired continuously; mean of {} release spacings at most {BURST_GAP} s{}",
+                gaps.len(),
+                if spanned > 0 {
+                    format!("; {spanned} spacing(s) with a feed jam between the releases left out")
+                } else {
+                    String::new()
+                }
             ),
         )),
         _ => Err("the robot released fewer pieces than needed within 30 s".into()),
@@ -909,21 +981,28 @@ fn intake(season: &Season, robot: &Robot, kind: &Kind) -> Result<(f64, u32, Stri
                 gaps.len()
             ),
         )),
-        Kind::IntakeSuccess if picked + missed > 0 => Ok((
-            picked as f64 / (picked + missed) as f64,
-            SEEDS.len() as u32,
-            format!(
-                "{picked} pickups and {missed} 'Intake miss' events over {} runs{}",
-                SEEDS.len(),
-                match robot.reliability.as_ref().and_then(|x| x.intake_success) {
-                    Some(p) if p < 1. && missed == 0 => format!(
-                        "; no miss occurred although reliability.intake_success is {p}: if this \
-                         engine build does not model intake misses, this value is not evidence"
-                    ),
-                    _ => String::new(),
-                }
-            ),
-        )),
+        Kind::IntakeSuccess if picked + missed > 0 => {
+            let n = picked + missed;
+            let rate = picked as f64 / n as f64;
+            // The spread of a rate over n attempts: at the robot's configured success chance
+            // when it has one (a run with no miss still varies), else at the simulated rate.
+            let set = robot.reliability.as_ref().and_then(|x| x.intake_success);
+            let q = set.map_or(rate, f64::from);
+            Ok((
+                rate,
+                SEEDS.len() as u32,
+                format!(
+                    "{picked} pickups and {missed} 'Intake miss' events in {n} attempts over {} \
+                     runs: simulated rate {rate:.3}, standard error of a rate over {n} attempts \
+                     {:.3}{}",
+                    SEEDS.len(),
+                    (q * (1. - q) / n as f64).sqrt(),
+                    set.map_or(String::new(), |p| format!(
+                        " at the robot's reliability.intake_success {p}"
+                    ))
+                ),
+            ))
+        }
         _ => Err("no two pickups happened in the scenario".into()),
     }
 }

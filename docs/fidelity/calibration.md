@@ -79,8 +79,10 @@ pub fn template() -> Profile
 pub fn apply(&Profile, &Robot) -> Result<(Robot, ApplyReport)>
 pub fn export(&Robot, origin: Option<&Profile>) -> Result<Profile>
 pub fn fingerprint(&Robot) -> String;  pub fn modified(&Robot) -> Option<bool>;  pub fn label(&Robot) -> String
+pub fn engine_mean(&Variation) -> f64   // mean engine draw in ticks (clamped normal), final review
 pub struct ApplyReport { profile, hash, robot, synthetic, applied: Vec<Applied>, skipped: Vec<Skipped>,
-                         derived: Vec<Derived>, notes, calibration: Option<CalibrationRef>, summary }
+                         derived: Vec<Derived>, notes, calibration: Option<CalibrationRef>,
+                         earlier?: Option<CalibrationRef> /* final review */, summary }
 pub struct Applied { quantity, entered, unit, si, si_unit, field, effective, effective_si, quantized,
                      provenance, source?, uncertainty?, note? }
 
@@ -102,9 +104,10 @@ pub enum Verdict { WithinTarget, WithinLimit, Outside, NotSimulated }
 
 // frc_sim::telemetry
 pub const TIME = "timestamp_s"; pub const COLUMNS: [&str; 9]; pub const EVENTS: [&str; 12];
+pub const MAX_COMMENTS: usize = 64; pub const MAX_COMMENT_BYTES: usize = 256;   // final review
 pub struct ColumnMap { format: "fieldlab-column-map", version: 1, description?, columns: BTreeMap<String, Mapping{from, scale=1, offset=0}> }
-pub fn read_drive(bytes, Option<&ColumnMap>) -> Result<DriveLog>   // DriveLog { sha256, synthetic, comments, t, columns, dropped, ignored }
-pub fn read_events(bytes, Option<&ColumnMap>) -> Result<EventLog>  // EventLog { sha256, synthetic, comments, events, dropped, unknown }
+pub fn read_drive(bytes, Option<&ColumnMap>) -> Result<DriveLog>   // DriveLog { sha256, synthetic, comments, comments_omitted, t, columns, dropped, ignored }
+pub fn read_events(bytes, Option<&ColumnMap>) -> Result<EventLog>  // EventLog { sha256, synthetic, comments, comments_omitted, events, dropped, unknown }
 // frc_sim::telemetry::fit
 pub fn drive(&DriveLog) -> Fit;  pub fn events(&EventLog) -> Fit     // Fit { estimates, curve, refused, notes }
 pub fn profile(id, name, &[Input], mass: Option<f64>) -> Result<(Profile, Vec<Refusal>)>
@@ -176,6 +179,10 @@ Rules:
 - **Uncertainty.** `Sd` and `Range` are read as spread between individual attempts. Where the engine
   field is a `Variation` the spread becomes the distribution, in ticks:
   - `jam_time`: `Range` → `Uniform{low, high}`; `Sd` → `Normal{mean, sd, max(1, mean − 2sd), mean + 2sd}`.
+  - The engine clamps a `Normal` draw (it does not truncate it). When the floor (0 or 1 tick)
+    raises the lower bound the clamp is uneven and the engine mean is above the stated mean:
+    `effective_si` is then `apply::engine_mean` (the clamped mean integrated over the engine's
+    six-uniform normal), and the note says so beyond 0.05 tick (final review, calibration-8).
   - transfer and placement times (a fixed tick field plus a per-attempt extra): `Range` → fixed
     `low`, extra `Uniform{0, high − low}`; `Sd` → fixed `max(floor, round(mean − 2sd))`, extra
     `Normal{rest, sd, max(0, rest − 2sd), rest + 2sd}` with `rest = mean − fixed`.
@@ -194,13 +201,19 @@ Rules:
   listed separately.
 - **CalibrationRef.** Counts are over applied quantities (the curve counts as one). Status by the
   spec rule (`calibration::status`), so `CalibrationRef::valid` holds. `synthetic` is set when any
-  source of the profile is synthetic. `fingerprint` = SHA-256 of canonical JSON of every field any
+  source of the profile is synthetic. On a robot that already carries a reference the new one
+  keeps the earlier counts and synthetic mark (final review, calibration-4): same profile hash →
+  the larger of each count; another profile → the sum, capped at 64 per category. The report
+  then lists the earlier reference under `earlier` and says so in `notes` and `summary`. `fingerprint` = SHA-256 of canonical JSON of every field any
   quantity can write plus `profile.lanes`. If nothing applies, the robot is returned unchanged with
   no reference.
 - **Idempotent.** Applying a profile to its own output gives the same robot (tested for two
   profiles on two robots).
 - **Export.** Every value is Default unless `origin` is the profile the robot was calibrated with
-  (same hash) and the fingerprint still matches. Then `origin` is applied again to the robot (it
+  (same hash) and the fingerprint still matches. On a robot with a calibration reference the
+  origin does not account for, the notes do not call the values builder values and a
+  `robot-calibration` source (kind Other) describes the reference and carries its synthetic mark
+  (final review, calibration-5). Then `origin` is applied again to the robot (it
   is unedited and apply is idempotent, so this reproduces it) and only the quantities that
   application wrote keep the origin's provenance, source, samples and notes, with the engine's
   value in SI. A quantity the origin listed but that was skipped (a top speed below a route
@@ -275,10 +288,10 @@ robot alone and human-driven through the normal input path, 50 ticks of settling
 | `AccelTime{speed}` | full stick from rest, time to the speed (interpolated between ticks) | 10% / 10% |
 | `Traversal{distance}` | full stick from rest, time to the distance | 10% / 10% |
 | `StoppingDistance{speed}` | steady at the speed, stick released, distance until below max(0.1, 5% of speed); a speed within 2% above top speed is taken as top speed | 10% / 15% |
-| `ShotInterval` | preload min(capacity, 6), fire held, mean spacing between distinct release ticks ≤ 1 s (pieces released in the same tick count once, as in the event fit), 5 seeds. The engine streams lanes across `fire_ticks` (25 over 2 lanes: 12, 13) | 10% / 15% |
-| `Spinup` | first fire command to first release, 5 seeds | 10% / 15% |
+| `ShotInterval` | preload min(capacity, 6), fire held, mean spacing between distinct release ticks ≤ 1 s (pieces released in the same tick count once, and a spacing with a `Feed jam` between its releases is left out, as in the event fit), 5 seeds. The engine streams lanes across `fire_ticks` (25 over 2 lanes: 12, 13) | 10% / 15% |
+| `Spinup` | first fire command to first release, 5 seeds, leaving out runs where a `Feed jam` came first | 10% / 15% |
 | `IntakeAcquire` | pieces side by side at the intake, intake held, mean pickup interval with no miss between, 5 seeds | 10% / 15% |
-| `IntakeSuccess` | pickups / (pickups + `Intake miss` events), 5 seeds. When no miss occurs although the robot's `intake_success` is below 1, `detail` says the value is not evidence if the engine build does not model misses | 10 points absolute |
+| `IntakeSuccess` | pickups / (pickups + `Intake miss` events), 5 seeds. `detail` gives the attempt count and the binomial standard error of a rate over that many attempts (at the robot's `intake_success` when set) | 10 points absolute |
 | `PlacementTime`, `ClimbTime`, `CycleTime`, `AutoCompletion`, `ScoringSuccess`, `RuleOutcome` | not simulated in this version (reported `NotSimulated` with the reason) | 10/15%, 10/15%, 15/20%, 10/15%, 10 points, exact |
 
 Measured definitions match: the log measurements in `telemetry::fit` (`accel_time`, `traversal`,
@@ -291,15 +304,17 @@ needs 36 m; before the review it was reported as 20.4 m). Times use exactly 0.01
 
 **Holdout rule.** `holdout` is true only when the dataset role is `holdout`, a profile was given,
 every dataset source has a `file_sha256`, every file-based source of the profile (kind
-`Telemetry`, `EventLog` or `Video`) has one too, and none of the dataset hashes is a `file_sha256`
-of the profile's sources. Otherwise the conclusion reads "Calibration-fit check against dataset …,
+`Telemetry`, `EventLog` or `Video`) has one too, none of the dataset hashes is a `file_sha256`
+of the profile's sources, the profile applied at least one quantity, and the apply report lists
+no `earlier` reference (the robot carried no calibration but this profile's own; final review,
+calibration-1). Otherwise the conclusion reads "Calibration-fit check against dataset …,
 not a holdout validation" with the reason in `independence`. `holdout` says only that the data is
 independent. `validated` is `holdout` and at least one simulated metric and no metric `Outside`;
 only then does the conclusion say "Validated against holdout dataset … on the simulated metrics".
 An independent comparison with failures reads "Holdout comparison with dataset …: NOT validated
 (n metric(s) outside the outer limit)" or "(no metric could be simulated)". Metrics that were not
-simulated are counted and listed, never passed. Any synthetic dataset, dataset source or profile
-makes the conclusion start with "SYNTHETIC data."
+simulated are counted and listed, never passed. Any synthetic dataset, dataset source, profile or
+simulated robot calibration reference makes the conclusion start with "SYNTHETIC data."
 
 ## 7. Fixtures (all SYNTHETIC, generated by `frc_sim::telemetry::synthetic`)
 
@@ -430,10 +445,11 @@ Sections 1–7 of the spec were not edited.
 
 ## 11. Known limitations
 
-1. **Reliability is not in the engine on this branch.** `apply` writes `reliability.*` fields per
-   the contract, but `src/sim*` here does not read them yet (another stage implements mechanism
-   variability). Until that lands, those fields do not change a run, and `IntakeSuccess` simulates
-   as 1.0.
+1. **Reliability (updated in the final review, calibration-11).** When this stage was written the
+   engine did not read `reliability.*`; the merged engine does (`Intake miss`, `Feed jam`,
+   failed placements and climbs in src/sim.rs), so `IntakeSuccess` is simulated from real misses.
+   With 5 seeds of up to 4 pieces a run often shows no miss at a high success chance; `detail`
+   reports the attempts and standard error instead of suggesting a missing engine feature.
 2. Placement time, climb time, cycle time, autonomous completion, scoring success and rule outcomes
    are not simulated by `model validate` (they need a season scenario); they are reported
    `NotSimulated`, never as passed.
@@ -455,7 +471,11 @@ Sections 1–7 of the spec were not edited.
 9. `telemetry::fit::traversal` scans forward from each standing start to the distance; on a long
    log with very many standing starts this is quadratic. It is only used to build validation
    datasets, not by `calibration fit`.
-10. All fixtures are synthetic; no measured data exists yet. The synthetic truth uses the engine's
+10. A `CalibrationRef` holds counts only, not which fields they cover, so after a second profile
+   the merged counts may overstate (an earlier value may since have been overwritten); they never
+   understate, and the status and synthetic mark never lose an earlier provenance. The label
+   names only the last profile; the report's `earlier` and notes name the one before.
+11. All fixtures are synthetic; no measured data exists yet. The synthetic truth uses the engine's
    own force model, so the holdout result in section 8 is a consistency check of the pipeline, not
    evidence of accuracy.
 
@@ -496,8 +516,11 @@ Findings and fixes:
    `a_range_reports_that_the_engine_mean_is_its_midpoint`.
 8. **Abandoned placement/climb attempts ignored (fixed)**, unlike the intake rule. Test
    `an_abandoned_placement_counts_as_a_failure`.
-9. **Telemetry memory (fixed).** Every cell of the file was kept as a `String` before use; a
-   64 MiB export with many columns could expand past 1 GB. Rows are now split one at a time.
+9. **Telemetry memory (fixed, completed in the final review).** Every cell of the file was kept as
+   a `String` before use; a 64 MiB export with many columns could expand past 1 GB. Rows are now
+   split one at a time. The final review (calibration-7, files-2) found this incomplete: one wide
+   line and an unbounded comment list still cost 1.5 to 2.5 GB; see
+   docs/fidelity/final-review-fixes.md.
    Test `file_size_and_row_limits_are_enforced` (size, row count, ragged row line number).
 10. **Event value column ignored the map's scale and offset (fixed).** Test
     `the_event_value_column_follows_the_map`.

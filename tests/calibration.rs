@@ -1352,3 +1352,348 @@ fn a_scenario_that_runs_out_of_arena_is_not_simulated() {
     // A short traversal fits and is simulated.
     assert!(r.metrics[2].simulated.is_some());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Final-review fixes (docs/fidelity/final-review-fixes.md, section fix-calibration). Every
+// profile and dataset here is SYNTHETIC test data built from the synthetic fixtures; the
+// "real-mass" profile below only stands in for a profile whose source is not synthetic.
+
+/// A profile with one Measured mass from a scale reading (no file, not marked synthetic).
+fn real_mass() -> Profile {
+    let mut p = profile(json!({
+        "sources":[{"id":"scale","kind":"Measurement","description":"stand-in scale reading"}],
+        "drivetrain":{"mass":{"value":55,"unit":"kg","provenance":"Measured","source":"scale"}}}));
+    p.id = "real-mass".into();
+    p
+}
+/// The fitted fixture as if it had been fitted on the holdout dataset's own files.
+fn fitted_on_holdout() -> Profile {
+    let d = dataset("validation-holdout.json");
+    let mut p = fitted();
+    p.id = "fit-on-holdout".into();
+    for s in &mut p.sources {
+        let from = match s.kind {
+            calibration::SourceKind::Telemetry => "drive",
+            calibration::SourceKind::EventLog => "events",
+            _ => continue,
+        };
+        s.file_sha256 = d
+            .sources
+            .iter()
+            .find(|x| x.id == from)
+            .unwrap()
+            .file_sha256
+            .clone();
+    }
+    calibration::check(&p).unwrap();
+    p
+}
+fn with_robot(r: Robot) -> Season {
+    let mut s = range();
+    s.robots[0] = r;
+    s.validate().unwrap();
+    s
+}
+
+/// calibration-1: the holdout rule looks at the robot as simulated, not only at the profile.
+#[test]
+fn holdout_needs_a_robot_calibrated_only_by_the_given_profile() {
+    let d = dataset("validation-holdout.json");
+    let (on_holdout, _) = apply::apply(&fitted_on_holdout(), &range().robots[0]).unwrap();
+    let s = with_robot(on_holdout.clone());
+    // The given profile alone is independent of the holdout files...
+    assert!(check::independence(&d, Some(&real_mass())).0);
+    // ...but the robot it is applied to was fitted on them.
+    let r = check::validate(&s, 0, Some(&real_mass()), &d).unwrap();
+    assert!(!r.holdout && !r.validated, "{}", r.independence);
+    assert!(
+        r.independence.contains("fit-on-holdout"),
+        "{}",
+        r.independence
+    );
+    assert!(
+        r.conclusion.contains("not a holdout validation"),
+        "{}",
+        r.conclusion
+    );
+    assert!(!r.conclusion.contains("Validated against"));
+    // A reference with the given profile's hash that also carries an earlier calibration.
+    let (merged, _) = apply::apply(&fitted(), &on_holdout).unwrap();
+    let r = check::validate(&with_robot(merged), 0, Some(&fitted()), &d).unwrap();
+    assert!(!r.holdout, "{}", r.independence);
+    assert!(
+        r.independence.contains("earlier calibration"),
+        "{}",
+        r.independence
+    );
+    // A robot calibrated only with the given profile is still a holdout comparison.
+    let (pure, _) = apply::apply(&fitted(), &range().robots[0]).unwrap();
+    let r = check::validate(&with_robot(pure), 0, Some(&fitted()), &d).unwrap();
+    assert!(r.holdout && r.validated, "{}", r.independence);
+    // A profile that applies nothing says nothing about the robot it leaves unchanged.
+    let arm_only = profile(json!({"sources":[{"id":"s","kind":"Measurement"}],
+        "mechanisms":{"placement":{"time":{"value":0.8,"unit":"s","provenance":"Measured","source":"s"}}}}));
+    let r = check::validate(&range(), 0, Some(&arm_only), &d).unwrap();
+    assert!(!r.holdout && !r.validated, "{}", r.independence);
+    assert!(
+        r.independence.contains("applied nothing"),
+        "{}",
+        r.independence
+    );
+}
+
+/// calibration-2: a spacing with a feed jam between the two releases is not a shot spacing,
+/// in the engine scenario as in `telemetry::fit::shot_gaps`.
+#[test]
+fn shot_spacing_leaves_out_spacings_that_span_a_feed_jam() {
+    let mut s = range();
+    s.robots[0].profile.fire_ticks = 20;
+    s.robots[0].reliability = Some(
+        serde_json::from_value(json!({"jam_chance":0.3,"jam_ticks":{"Fixed":{"value":40.0}}}))
+            .unwrap(),
+    );
+    s.validate().unwrap();
+    let d: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"calibration","synthetic":true,
+        "sources":[],"metrics":[
+            {"id":"shots","kind":"ShotInterval","measured":0.2,"unit":"s"},
+            {"id":"spin","kind":"Spinup","measured":0.01,"unit":"s"}]}))
+    .unwrap();
+    let r = check::validate(&s, 0, None, &d).unwrap();
+    let m = &r.metrics[0];
+    assert!((m.simulated.unwrap() - 0.2).abs() < 1e-12, "{m:?}");
+    assert_eq!(m.verdict, check::Verdict::WithinTarget);
+    assert!(
+        m.detail.contains("feed jam") && !m.detail.contains("; 0 spacing"),
+        "{}",
+        m.detail
+    );
+    // A jam before the first release is not spin-up: the range robot has none.
+    let spin = &r.metrics[1];
+    assert_eq!(spin.simulated, Some(0.0), "{spin:?}");
+}
+
+/// calibration-4: a second profile does not erase the first one's status or synthetic flag;
+/// model validation reads the robot's own synthetic flag.
+#[test]
+fn a_second_profile_keeps_the_earlier_calibration_in_status_and_synthetic_flag() {
+    let (step1, _) = apply::apply(&fitted(), &range().robots[0]).unwrap();
+    let first = step1.calibration.clone().unwrap();
+    assert!(first.synthetic && first.status == CalibrationStatus::Partial);
+    let (step2, report) = apply::apply(&real_mass(), &step1).unwrap();
+    let c = step2.calibration.clone().unwrap();
+    assert!(c.valid());
+    assert_eq!(c.id, "real-mass");
+    assert!(
+        c.synthetic,
+        "the earlier synthetic values are still in the robot"
+    );
+    assert_eq!(c.status, CalibrationStatus::Partial);
+    assert_eq!(
+        [c.measured, c.fitted, c.estimated, c.defaults],
+        [
+            first.measured + 1,
+            first.fitted,
+            first.estimated,
+            first.defaults
+        ]
+    );
+    let label = apply::label(&step2);
+    assert!(label.contains("synthetic data"), "{label}");
+    assert!(
+        report.summary.contains("synthetic-fitted") && report.summary.contains("SYNTHETIC"),
+        "{}",
+        report.summary
+    );
+    // Applying the same profile again changes nothing.
+    let (again, _) = apply::apply(&real_mass(), &step2).unwrap();
+    assert_eq!(json!(again), json!(step2));
+    // On a robot with builder values the same profile is Calibrated and not synthetic.
+    let (alone, _) = apply::apply(&real_mass(), &range().robots[0]).unwrap();
+    let alone = alone.calibration.unwrap();
+    assert!(!alone.synthetic && alone.status == CalibrationStatus::Calibrated);
+    // Validation of the synthetic-calibrated robot against data not marked synthetic.
+    let mut d = dataset("validation-holdout.json");
+    d.synthetic = false;
+    for s in &mut d.sources {
+        s.synthetic = false;
+    }
+    let s = with_robot(step1);
+    for p in [None, Some(real_mass())] {
+        let r = check::validate(&s, 0, p.as_ref(), &d).unwrap();
+        assert!(r.synthetic, "{}", r.conclusion);
+        assert!(r.conclusion.starts_with("SYNTHETIC"), "{}", r.conclusion);
+    }
+}
+
+/// calibration-5: exporting a calibrated robot without its origin does not call its values
+/// builder values and keeps the synthetic mark.
+#[test]
+fn export_without_its_origin_keeps_the_synthetic_label() {
+    let (step1, _) = apply::apply(&fitted(), &range().robots[0]).unwrap();
+    for origin in [None, Some(example())] {
+        let e = apply::export(&step1, origin.as_ref()).unwrap();
+        let notes = e.notes.clone().unwrap();
+        assert!(!notes.contains("builder value"), "{notes}");
+        assert!(notes.contains("synthetic-fitted"), "{notes}");
+        assert!(e.synthetic());
+        let c = calibration::check(&e).unwrap();
+        assert!(
+            c.synthetic && c.summary.starts_with("SYNTHETIC"),
+            "{}",
+            c.summary
+        );
+        let (laundered, _) = apply::apply(&e, &range().robots[0]).unwrap();
+        assert!(laundered.calibration.as_ref().unwrap().synthetic);
+        assert!(apply::label(&laundered).contains("synthetic"));
+    }
+    // A robot with builder values still exports as builder values with no sources.
+    let e = apply::export(&range().robots[0], None).unwrap();
+    assert!(e.sources.is_empty() && e.notes.unwrap().contains("builder value"));
+    // Two profiles applied in turn, exported with the last one as origin: its quantity keeps
+    // its provenance, the rest are not called builder values and the synthetic mark stays.
+    let (step2, _) = apply::apply(&real_mass(), &step1).unwrap();
+    let e = apply::export(&step2, Some(&real_mass())).unwrap();
+    assert_eq!(e.get("mass").unwrap().provenance, Provenance::Measured);
+    assert!(e.synthetic());
+    assert!(!e.notes.unwrap().contains("builder value"));
+}
+
+/// calibration-8: a normal spread clamped unevenly (at 0 ticks) reports the engine's mean.
+#[test]
+fn an_sd_clamped_unevenly_reports_the_engine_mean() {
+    use frc_sim::sim::random;
+    let engine_mean = |v: &Variation, stream: u32| {
+        let n = 200_000u32;
+        (0..n)
+            .map(|k| f64::from(random::ticks(v, 3, stream, 0, k)))
+            .sum::<f64>()
+            / f64::from(n)
+    };
+    let p = profile(
+        json!({"mechanisms":{"transfer":{"delay":{"value":0.1,"unit":"s",
+        "provenance":"Estimated","uncertainty":{"Sd":{"sd":0.1}}}}}}),
+    );
+    let (after, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    let v = after.reliability.unwrap().transfer_delay.unwrap();
+    assert_eq!(
+        v,
+        Variation::Normal {
+            mean: 10.,
+            sd: 10.,
+            min: 0.,
+            max: 30.
+        }
+    );
+    let a = &report.applied[0];
+    let effective = a.effective_si.as_f64().unwrap() * 100.;
+    let drawn = engine_mean(&v, random::TRANSFER);
+    assert!((effective - drawn).abs() < 0.05, "{effective} vs {drawn}");
+    assert!(effective > 10.5, "{effective}");
+    assert!(a.quantized);
+    assert!(a.note.as_deref().unwrap().contains("clamp"), "{:?}", a.note);
+    // jam_time 0.3 s with sd 0.2 s: Normal{30, 20, 1, 70}.
+    let p = profile(
+        json!({"mechanisms":{"shooter":{"jam_time":{"value":0.3,"unit":"s",
+        "provenance":"Estimated","uncertainty":{"Sd":{"sd":0.2}}}}}}),
+    );
+    let (after, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    let v = after.reliability.unwrap().jam_ticks.unwrap();
+    let effective = report.applied[0].effective_si.as_f64().unwrap() * 100.;
+    let drawn = engine_mean(&v, random::JAM);
+    assert!((effective - drawn).abs() < 0.05, "{effective} vs {drawn}");
+    // Bounds symmetric about the mean: the stated mean, no note.
+    let p = profile(
+        json!({"mechanisms":{"transfer":{"delay":{"value":0.12,"unit":"s",
+        "provenance":"Estimated","uncertainty":{"Sd":{"sd":0.02}}}}}}),
+    );
+    let (_, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    let a = &report.applied[0];
+    assert!((a.effective_si.as_f64().unwrap() - 0.12).abs() < 1e-12);
+    assert!(!a.note.as_deref().unwrap_or_default().contains("clamp"));
+}
+
+/// calibration-9: a decimal half tick rounds away from zero.
+#[test]
+fn a_decimal_half_tick_rounds_up() {
+    for (ms, ticks) in [(145., 15), (285., 29), (15., 2), (5., 1), (144.9, 14)] {
+        let p = profile(
+            json!({"mechanisms":{"intake":{"acquire_time":{"value":ms,"unit":"ms",
+            "provenance":"Estimated"}}}}),
+        );
+        let (after, _) = apply::apply(&p, &range().robots[0]).unwrap();
+        assert_eq!(after.profile.pickup_ticks, ticks, "{ms} ms");
+    }
+    let p = profile(
+        json!({"mechanisms":{"intake":{"acquire_time":{"value":0.145,"unit":"s",
+        "provenance":"Estimated"}}}}),
+    );
+    let (after, _) = apply::apply(&p, &range().robots[0]).unwrap();
+    assert_eq!(after.profile.pickup_ticks, 15);
+}
+
+/// calibration-10: the engine adds recovery.time to every jam, and apply says so.
+#[test]
+fn a_jam_time_with_a_recovery_time_is_noted() {
+    let p = profile(json!({"mechanisms":{
+        "shooter":{"jam_time":{"value":0.5,"unit":"s","provenance":"Estimated"},
+                   "jam_chance":{"value":0.1,"unit":"1","provenance":"Estimated"}},
+        "recovery":{"time":{"value":0.5,"unit":"s","provenance":"Estimated"}}}}));
+    let (after, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    assert_eq!(after.reliability.as_ref().unwrap().recovery_ticks, Some(50));
+    let note = |name: &str| {
+        report
+            .applied
+            .iter()
+            .find(|a| a.quantity == name)
+            .and_then(|a| a.note.clone())
+            .unwrap_or_default()
+    };
+    assert!(
+        note("shooter.jam_time").contains("recovery.time")
+            && note("shooter.jam_time").contains("1 s"),
+        "{}",
+        note("shooter.jam_time")
+    );
+    assert!(
+        note("recovery.time").contains("jam"),
+        "{}",
+        note("recovery.time")
+    );
+    // A recovery time the robot already holds counts too.
+    let mut r = equipped().robots[0].clone();
+    r.reliability = Some(serde_json::from_value(json!({"recovery_ticks":20})).unwrap());
+    let p = profile(
+        json!({"mechanisms":{"shooter":{"jam_time":{"value":0.5,"unit":"s",
+        "provenance":"Estimated"}}}}),
+    );
+    let (_, report) = apply::apply(&p, &r).unwrap();
+    let n = report.applied[0].note.clone().unwrap_or_default();
+    assert!(n.contains("recovery") && n.contains("0.7 s"), "{n}");
+    // Without a recovery time there is no such note.
+    let (_, report) = apply::apply(&p, &equipped().robots[0]).unwrap();
+    assert!(report.applied[0].note.is_none());
+}
+
+/// calibration-11: no miss in a run reports the attempts and the simulated standard error,
+/// not a hint that the engine might not model misses.
+#[test]
+fn intake_success_reports_attempts_and_standard_error() {
+    let p = profile(
+        json!({"mechanisms":{"intake":{"success":{"value":0.95,"unit":"1",
+        "provenance":"Estimated"}}}}),
+    );
+    let d: check::Dataset = serde_json::from_value(json!({
+        "format":"fieldlab-validation","version":1,"id":"t","role":"calibration","synthetic":true,
+        "sources":[],"metrics":[{"id":"ok","kind":"IntakeSuccess","measured":0.95,"unit":"1"}]}))
+    .unwrap();
+    let r = check::validate(&range(), 0, Some(&p), &d).unwrap();
+    let m = &r.metrics[0];
+    assert!(m.simulated.is_some(), "{m:?}");
+    assert!(!m.detail.contains("does not model"), "{}", m.detail);
+    assert!(
+        m.detail.contains("attempts") && m.detail.contains("standard error"),
+        "{}",
+        m.detail
+    );
+}

@@ -64,6 +64,11 @@ pub struct ApplyReport {
     /// The reference written to the robot. None when nothing could be applied, in which case
     /// the robot is returned unchanged.
     pub calibration: Option<CalibrationRef>,
+    /// The robot's earlier calibration reference when the new one keeps its counts and
+    /// synthetic mark (see [`apply`]). None when the robot had none, or had a reference to this
+    /// same profile alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<CalibrationRef>,
     pub summary: String,
 }
 
@@ -121,7 +126,9 @@ pub fn label(r: &Robot) -> String {
 ///   fixed field);
 /// - `Range`: the fixed part is the low end, the distribution `Uniform` over the rest;
 /// - `Sd`: the fixed part is `max(floor, mean − 2 sd)`, the distribution `Normal` with the
-///   remaining mean and the stated sd, truncated at two standard deviations (and at 0).
+///   remaining mean and the stated sd, clamped at two standard deviations (and at 0). When the
+///   floor or 0 raises the lower bound the clamp is uneven and the engine's mean is above the
+///   stated one; [`engine_mean`] gives it and the report says so.
 fn split(
     mean: f64,
     spread: Option<&Uncertainty>,
@@ -185,7 +192,7 @@ fn spread_text(u: &Uncertainty) -> String {
             "range used as a uniform per-attempt draw between low and high".into()
         }
         Uncertainty::Sd { .. } => {
-            "sd used as a normal per-attempt draw truncated at two standard deviations".into()
+            "sd used as a normal per-attempt draw clamped at two standard deviations".into()
         }
     }
 }
@@ -456,6 +463,7 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
             (json!(n), hz(n))
         },
     );
+    jam_recovery(&mut c);
 
     // Order the report as the profile lists its quantities.
     let order: Vec<&str> = profile
@@ -485,6 +493,8 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
         tally[a.provenance as usize] += 1;
     }
     let [measured, fitted, estimated, defaults] = tally;
+    let own = [measured, fitted, estimated, defaults];
+    let mut earlier = None;
     let calibration = if c.applied.is_empty() {
         c.r = robot.clone();
         c.derived.clear();
@@ -493,6 +503,12 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
         None
     } else {
         c.r.calibration = None;
+        let (counts, synthetic) = merge(robot.calibration.as_ref(), &checked.hash, own);
+        let synthetic = synthetic || checked.synthetic;
+        if counts != own || synthetic != checked.synthetic {
+            earlier = robot.calibration.clone();
+        }
+        let [measured, fitted, estimated, defaults] = counts;
         let reference = CalibrationRef {
             id: profile.id.clone(),
             hash: checked.hash.clone(),
@@ -501,19 +517,37 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
             fitted,
             estimated,
             defaults,
-            synthetic: checked.synthetic,
+            synthetic,
             fingerprint: fingerprint(&c.r),
         };
         debug_assert!(reference.valid());
         c.r.calibration = Some(reference.clone());
+        if let Some(e) = &earlier {
+            c.notes.push(format!(
+                "{} already carried calibration reference {} ({}). Values this profile does not \
+                 write may still come from it, so the new reference also counts its quantities \
+                 and keeps its synthetic mark: the robot is {:?}{}. To calibrate from this \
+                 profile alone, apply it to a robot with builder values.",
+                robot.id,
+                e.id,
+                label(robot),
+                reference.status,
+                if reference.synthetic {
+                    " · synthetic data"
+                } else {
+                    ""
+                }
+            ));
+        }
         Some(reference)
     };
-    let summary = match &calibration {
-        None => format!(
+    let synthetic_text = "; SYNTHETIC test data, not a real robot";
+    let summary = match (&calibration, &earlier) {
+        (None, _) => format!(
             "Nothing from profile {} applies to {}.",
             profile.id, robot.id
         ),
-        Some(cal) => format!(
+        (Some(cal), None) => format!(
             "{} of {} quantities applied to {} ({:?}: {measured} measured, {fitted} fitted, \
              {estimated} estimated, {defaults} default){}. A calibration status describes where \
              the numbers came from, not how accurate the simulation is.",
@@ -521,11 +555,28 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
             c.applied.len() + c.skipped.len(),
             robot.id,
             cal.status,
-            if cal.synthetic {
-                "; SYNTHETIC test data, not a real robot"
+            if cal.synthetic { synthetic_text } else { "" }
+        ),
+        (Some(cal), Some(e)) => format!(
+            "{} of {} quantities applied to {} ({measured} measured, {fitted} fitted, \
+             {estimated} estimated, {defaults} default); with {} still counted for its other \
+             values the robot is {:?} ({} measured, {} fitted, {} estimated, {} default){}. A \
+             calibration status describes where the numbers came from, not how accurate the \
+             simulation is.",
+            c.applied.len(),
+            c.applied.len() + c.skipped.len(),
+            robot.id,
+            if e.hash == checked.hash {
+                "the earlier calibration already counted in its reference".to_string()
             } else {
-                ""
-            }
+                format!("the earlier calibration {}", e.id)
+            },
+            cal.status,
+            cal.measured,
+            cal.fitted,
+            cal.estimated,
+            cal.defaults,
+            if cal.synthetic { synthetic_text } else { "" }
         ),
     };
     let report = ApplyReport {
@@ -538,9 +589,85 @@ pub fn apply(profile: &Profile, robot: &Robot) -> Result<(Robot, ApplyReport)> {
         derived: c.derived,
         notes: c.notes,
         calibration,
+        earlier,
         summary,
     };
     Ok((c.r, report))
+}
+
+/// Counts and synthetic mark of the reference written over `prior`, from this profile's own
+/// counts.
+///
+/// A robot's values that a profile does not write keep whatever an earlier calibration put
+/// there, and a `CalibrationRef` lists counts only, not which fields they cover. So:
+/// - no earlier reference: this profile's counts;
+/// - a reference to this same profile (same hash): the larger of each count, so applying a
+///   profile again changes nothing and an earlier calibration already counted stays counted;
+/// - a reference to another profile: the sum of each count.
+///
+/// Each count is capped at 64, so four categories stay within the 256 `CalibrationRef::valid`
+/// allows (one profile has at most 35 quantities, so the cap never hides a category).
+///
+/// The synthetic mark is kept in both cases. The status computed from these counts has every
+/// provenance either reference had, so a later Measured value never hides earlier synthetic,
+/// Estimated or Default ones. Counts may overstate (an earlier value may since have been
+/// overwritten); they never understate.
+fn merge(prior: Option<&CalibrationRef>, hash: &str, own: [u32; 4]) -> ([u32; 4], bool) {
+    let Some(p) = prior else {
+        return (own, false);
+    };
+    let before = [p.measured, p.fitted, p.estimated, p.defaults];
+    let same = p.hash == hash;
+    let counts = std::array::from_fn(|k| {
+        if same {
+            own[k].max(before[k])
+        } else {
+            own[k].saturating_add(before[k])
+        }
+        .min(64)
+    });
+    (counts, p.synthetic)
+}
+
+/// The engine blocks the shooter for the jam time plus `recovery.time` after every feed jam
+/// (`sim::reliability`), so a jam time timed until the next shot was possible would count the
+/// recovery twice. Says so on whichever of the two this profile wrote.
+fn jam_recovery(c: &mut Ctx) {
+    let Some(x) = c.r.reliability.as_ref() else {
+        return;
+    };
+    let (Some(jam), Some(n)) = (x.jam_ticks.as_ref(), x.recovery_ticks.filter(|n| *n > 0)) else {
+        return;
+    };
+    let total = (engine_mean(jam) + f64::from(n)) / HZ;
+    let recovery = f64::from(n) / HZ;
+    let add = |a: &mut Applied, text: String| {
+        a.note = Some(match a.note.take() {
+            Some(before) => format!("{before}; {text}"),
+            None => text,
+        });
+    };
+    for a in &mut c.applied {
+        match a.quantity.as_str() {
+            "shooter.jam_time" => add(
+                a,
+                format!(
+                    "the engine adds recovery.time ({recovery} s) after every jam, so a jam blocks \
+                     the shooter about {total} s in all; if this jam time was timed until the \
+                     next shot was possible, it already includes the recovery: subtract \
+                     recovery.time from it"
+                ),
+            ),
+            "recovery.time" => add(
+                a,
+                format!(
+                    "also added after every feed jam, on top of the jam time: a jam blocks the \
+                     shooter about {total} s in all"
+                ),
+            ),
+            _ => {}
+        }
+    }
 }
 
 fn set_reliability(r: &mut Robot, edit: impl FnOnce(&mut Reliability), si: f64) -> (Value, f64) {
@@ -722,7 +849,7 @@ fn transfer(c: &mut Ctx) {
         c.skip("transfer.delay_sd", reason);
         return;
     }
-    let nominal = base + variation.as_ref().map_or(0., |v| f64::from(v.nominal()));
+    let effective = base + variation.as_ref().map_or(0., engine_mean);
     let mut fields = vec![];
     if let Some(e) = c.r.equipment.as_mut() {
         e.transfer_ticks = base as u32;
@@ -758,7 +885,8 @@ fn transfer(c: &mut Ctx) {
         } else {
             ""
         },
-        midpoint(si.value, nominal, spread.as_ref()).map_or(String::new(), |m| format!("; {m}"))
+        mean_note(si.value, effective, spread.as_ref(), variation.as_ref())
+            .map_or(String::new(), |m| format!("; {m}"))
     ));
     c.applied(
         "transfer.delay",
@@ -766,7 +894,7 @@ fn transfer(c: &mut Ctx) {
         si.value,
         &fields.join(" + "),
         json!({"transfer_ticks": with_base.then_some(base), "transfer_delay": variation}),
-        nominal / HZ,
+        effective / HZ,
         how,
         note,
     );
@@ -874,9 +1002,9 @@ fn shooter(c: &mut Ctx) {
                 si.value,
                 "reliability.jam_ticks",
                 json!(v),
-                f64::from(v.nominal()) / HZ,
+                engine_mean(&v) / HZ,
                 how,
-                midpoint(si.value, f64::from(v.nominal()), si.uncertainty.as_ref()),
+                mean_note(si.value, engine_mean(&v), si.uncertainty.as_ref(), Some(&v)),
             );
         } else {
             c.skip(
@@ -922,9 +1050,13 @@ fn arm_write(c: &mut Ctx, base: f64, variation: &Option<Variation>) -> (String, 
     }
     (field, cleared)
 }
-/// Nominal arm time in ticks: the fixed part plus the mean of the extra.
+/// Nominal arm time in ticks: the fixed part plus the stated mean of the extra.
 fn arm_nominal(base: f64, variation: &Option<Variation>) -> f64 {
     base + variation.as_ref().map_or(0., |v| f64::from(v.nominal()))
+}
+/// The engine's mean arm time in ticks: the fixed part plus [`engine_mean`] of the extra.
+fn arm_effective(base: f64, variation: &Option<Variation>) -> f64 {
+    base + variation.as_ref().map_or(0., engine_mean)
 }
 const ARM_RANGE: &str = "the arm time and its spread do not fit the engine's ranges (arm 1 to \
                          6000 ticks, per-attempt extra 0 to 600 ticks)";
@@ -951,14 +1083,14 @@ fn arm(c: &mut Ctx) {
                 c.skip("placement.time_sd", ARM_RANGE);
             } else {
                 let (field, cleared) = arm_write(c, base, &variation);
-                let nominal = arm_nominal(base, &variation);
+                let effective = arm_effective(base, &variation);
                 let how = spread.as_ref().map(spread_text);
                 let note = [
                     Some("the engine has one arm time for placing and climbing".to_string()),
                     cleared.then(|| {
                         "the robot's earlier per-attempt extra arm delay was removed".to_string()
                     }),
-                    midpoint(si.value, nominal, spread.as_ref()),
+                    mean_note(si.value, effective, spread.as_ref(), variation.as_ref()),
                 ];
                 c.applied(
                     "placement.time",
@@ -966,7 +1098,7 @@ fn arm(c: &mut Ctx) {
                     si.value,
                     &field,
                     json!({"arm_ticks": base, "arm_delay": variation}),
-                    nominal / HZ,
+                    effective / HZ,
                     how,
                     Some(note.into_iter().flatten().collect::<Vec<_>>().join("; ")),
                 );
@@ -1017,7 +1149,7 @@ fn arm(c: &mut Ctx) {
                 si.value,
                 "arm.ticks + reliability.arm_delay (already written by placement.time)",
                 json!({"arm_ticks": base, "arm_delay": variation}),
-                nominal / HZ,
+                arm_effective(base, &variation) / HZ,
                 None,
                 Some(
                     "the engine has one arm time for placing and climbing; placement.time already \
@@ -1033,7 +1165,7 @@ fn arm(c: &mut Ctx) {
                 return c.skip("climb.time", ARM_RANGE);
             }
             let (field, cleared) = arm_write(c, base, &variation);
-            let nominal = arm_nominal(base, &variation);
+            let effective = arm_effective(base, &variation);
             let note = [
                 Some(
                     "the engine has one arm time for placing and climbing, so this also sets the \
@@ -1043,7 +1175,7 @@ fn arm(c: &mut Ctx) {
                 cleared.then(|| {
                     "the robot's earlier per-attempt extra arm delay was removed".to_string()
                 }),
-                midpoint(si.value, nominal, spread.as_ref()),
+                mean_note(si.value, effective, spread.as_ref(), variation.as_ref()),
             ];
             c.applied(
                 "climb.time",
@@ -1051,7 +1183,7 @@ fn arm(c: &mut Ctx) {
                 si.value,
                 &field,
                 json!({"arm_ticks": base, "arm_delay": variation}),
-                nominal / HZ,
+                effective / HZ,
                 spread.as_ref().map(spread_text),
                 Some(note.into_iter().flatten().collect::<Vec<_>>().join("; ")),
             );
@@ -1059,19 +1191,75 @@ fn arm(c: &mut Ctx) {
     }
 }
 
-/// A note when a `Range` makes the engine's mean (the midpoint of the range) differ from the
-/// stated value by more than half a tick.
-fn midpoint(stated: f64, nominal_ticks: f64, spread: Option<&Uncertainty>) -> Option<String> {
-    matches!(spread, Some(Uncertainty::Range { .. }))
-        .then_some(())
-        .filter(|_| (nominal_ticks - stated * HZ).abs() > 0.5)
-        .map(|_| {
-            format!(
-                "the engine draws uniformly over the range, so its mean time is the range midpoint \
-                 {} s, not the stated value {stated} s",
-                nominal_ticks / HZ
-            )
+/// Mean of the engine's per-attempt draw from `v`, in ticks, before each draw is rounded to a
+/// whole tick: the value of a `Fixed`, the midpoint of a `Uniform`, and for a `Normal` the mean
+/// of the clamped draw. The engine clamps (it does not truncate) a normal at `min` and `max`,
+/// so bounds that are not symmetric about the mean move the mean toward the farther bound. The
+/// engine's normal is the sum of six uniforms (`sim::random::normal`), so that mean is
+/// integrated over the same (Irwin-Hall) density. Symmetric bounds give the stated mean exactly.
+pub fn engine_mean(v: &Variation) -> f64 {
+    let Variation::Normal { mean, sd, min, max } = *v else {
+        return f64::from(v.nominal());
+    };
+    let (m, s, lo, hi) = (
+        f64::from(mean),
+        f64::from(sd),
+        f64::from(min),
+        f64::from(max),
+    );
+    if s == 0. || ((m - lo) - (hi - m)).abs() <= 1e-4 * s.max(1.) {
+        return m;
+    }
+    // Irwin-Hall density of the sum of six uniforms on [0, 6].
+    const C6: [f64; 7] = [1., 6., 15., 20., 15., 6., 1.];
+    let density = |x: f64| -> f64 {
+        (0..=(x.floor() as usize).min(6))
+            .map(|k| {
+                let sign = if k % 2 == 0 { 1. } else { -1. };
+                sign * C6[k] * (x - k as f64).powi(5)
+            })
+            .sum::<f64>()
+            / 120.
+    };
+    let n = 60_000;
+    let h = 6. / f64::from(n);
+    (0..n)
+        .map(|i| {
+            let x = (f64::from(i) + 0.5) * h;
+            density(x) * (m + s * std::f64::consts::SQRT_2 * (x - 3.)).clamp(lo, hi)
         })
+        .sum::<f64>()
+        * h
+}
+
+/// A note when the engine's mean time differs from the stated value: a `Range` draws
+/// uniformly, so its mean is the range midpoint (noted beyond half a tick); an `Sd` clamped
+/// unevenly has the mean of [`engine_mean`] (noted beyond 0.05 tick).
+fn mean_note(
+    stated: f64,
+    effective_ticks: f64,
+    spread: Option<&Uncertainty>,
+    v: Option<&Variation>,
+) -> Option<String> {
+    let off = (effective_ticks - stated * HZ).abs();
+    match (spread, v) {
+        (Some(Uncertainty::Range { .. }), _) if off > 0.5 => Some(format!(
+            "the engine draws uniformly over the range, so its mean time is the range midpoint \
+             {} s, not the stated value {stated} s",
+            effective_ticks / HZ
+        )),
+        (Some(Uncertainty::Sd { .. }), Some(Variation::Normal { mean, min, max, .. }))
+            if off > 0.05 =>
+        {
+            Some(format!(
+                "the engine clamps each draw to {min} to {max} ticks, which is not symmetric about \
+                 the mean of {mean} ticks (a time cannot go below {min}), so the engine's mean \
+                 time is {:.4} s, not the stated value {stated} s",
+                effective_ticks / HZ
+            ))
+        }
+        _ => None,
+    }
 }
 
 fn quantity(value: f64, unit: &str, provenance: Provenance) -> Quantity {
@@ -1097,10 +1285,17 @@ fn spread_of(v: &Variation, base: f64) -> Option<Uncertainty> {
     }
 }
 
-/// The robot's current engine values as a profile. Every value is labeled Default (builder
-/// values) unless `origin` is the profile the robot was calibrated with and the robot has not
-/// been edited since: then each quantity that profile listed keeps its provenance, source,
-/// samples and notes, with the value as the engine now holds it (after rounding to ticks).
+/// The robot's current engine values as a profile. Every value is labeled Default unless
+/// `origin` is the profile the robot was calibrated with and the robot has not been edited
+/// since: then each quantity that profile wrote keeps its provenance, source, samples and
+/// notes, with the value as the engine now holds it (after rounding to ticks).
+///
+/// Default values are builder values only on a robot with no calibration reference. When the
+/// robot carries one that the origin does not fully account for (no origin, another profile, an
+/// edited robot, or a reference that also counts an earlier calibration), the notes say the
+/// values may come from that calibration, and a source `robot-calibration` describes the
+/// reference and carries its synthetic mark, so values fitted on synthetic data stay labeled
+/// synthetic wherever the export is applied.
 ///
 /// Quantities with no engine field on this robot (a shooter rate on a robot with no shooter,
 /// force-model fields on a legacy drivetrain) are left out. `profile.accel` is not a profile
@@ -1111,6 +1306,9 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
     // robot and its report lists exactly those quantities. A quantity the origin listed but that
     // was skipped (a top speed below a route speed, a conflicting climb time, a missing
     // mechanism) is exported as the builder value it is: Default.
+    // `earlier` is true when the origin's reapply reports a reference that also counts an
+    // earlier calibration: the values it did not write are then not builder values either.
+    let mut earlier = false;
     let origin = match origin {
         Some(o) => {
             let reference = robot.calibration.as_ref();
@@ -1118,6 +1316,7 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
                 && modified(robot) == Some(false);
             match same.then(|| apply(o, robot)) {
                 Some(Ok((again, report))) if json!(again) == json!(robot) => {
+                    earlier = report.earlier.is_some();
                     let wrote: HashSet<String> =
                         report.applied.into_iter().map(|a| a.quantity).collect();
                     Some((o, wrote))
@@ -1127,7 +1326,47 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
         }
         None => None,
     };
+    // The robot's reference, when the origin does not account for every value it describes.
+    let unexplained = robot
+        .calibration
+        .as_ref()
+        .filter(|_| origin.is_none() || earlier);
     let id: String = format!("{}-export", robot.id).chars().take(64).collect();
+    let marked = |c: &CalibrationRef| {
+        if c.synthetic {
+            " The export is marked synthetic (source robot-calibration) because that reference is."
+        } else {
+            ""
+        }
+    };
+    let notes = match (&origin, unexplained) {
+        (Some((o, _)), None) => format!(
+            "Exported from the robot's engine values. Quantities profile {} wrote keep its \
+             provenance; the rest are builder values (Default).",
+            o.id
+        ),
+        (Some((o, _)), Some(c)) => format!(
+            "Exported from the robot's engine values. Quantities profile {} wrote keep its \
+             provenance. The robot's calibration reference also counts an earlier calibration, \
+             so the other values may come from it rather than from the builder; their \
+             provenance is not known here, so they are labeled Default.{}",
+            o.id,
+            marked(c)
+        ),
+        (None, Some(c)) => format!(
+            "Exported from the robot's engine values. The robot carries calibration reference {} \
+             ({}); without that profile as an unedited origin it is not known which values it \
+             wrote, so every value is labeled Default. They are the robot's current engine \
+             values, which may come from that calibration: not builder defaults, and not \
+             measurements.{}",
+            c.id,
+            label(robot),
+            marked(c)
+        ),
+        (None, None) => "Exported from the robot's engine values. Every value is a builder value \
+                         (provenance Default), not a measurement."
+            .into(),
+    };
     let mut p = Profile {
         format: FORMAT.into(),
         version: VERSION,
@@ -1135,16 +1374,7 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
         name: format!("Engine values of {}", robot.id),
         robot: Some(robot.id.clone()),
         created: None,
-        notes: Some(match &origin {
-            Some((o, _)) => format!(
-                "Exported from the robot's engine values. Quantities profile {} wrote keep its \
-                 provenance; the rest are builder values (Default).",
-                o.id
-            ),
-            None => "Exported from the robot's engine values. Every value is a builder value \
-                     (provenance Default), not a measurement."
-                .into(),
-        }),
+        notes: Some(notes),
         sources: vec![],
         drivetrain: None,
         mechanisms: None,
@@ -1326,6 +1556,45 @@ pub fn export(robot: &Robot, origin: Option<&Profile>) -> Result<Profile> {
             .filter(|s| used.contains(&s.id))
             .cloned()
             .collect();
+    }
+    // The reference the origin does not account for, or a synthetic mark the kept sources lost.
+    let lost = robot
+        .calibration
+        .as_ref()
+        .filter(|c| c.synthetic && !p.synthetic());
+    if let Some(c) = unexplained.or(lost) {
+        let mut id = "robot-calibration".to_string();
+        while p.sources.iter().any(|s| s.id == id) {
+            id.push('_');
+        }
+        p.sources.push(Source {
+            id,
+            kind: SourceKind::Other,
+            description: Some(format!(
+                "Calibration reference {} on robot {} (profile sha256 {}): {:?}, {} measured, \
+                 {} fitted, {} estimated, {} default{}{}. Exported values the origin profile \
+                 does not vouch for may come from it.",
+                c.id,
+                robot.id,
+                c.hash,
+                c.status,
+                c.measured,
+                c.fitted,
+                c.estimated,
+                c.defaults,
+                if c.synthetic { ", synthetic data" } else { "" },
+                if modified(robot) == Some(true) {
+                    ", modified since calibration"
+                } else {
+                    ""
+                }
+            )),
+            conditions: None,
+            date: None,
+            file_sha256: None,
+            samples: None,
+            synthetic: c.synthetic,
+        });
     }
     check(&p)?;
     Ok(p)
