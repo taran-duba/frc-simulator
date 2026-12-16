@@ -2,8 +2,10 @@ import { describe as group, expect, test } from "vitest";
 import presetFile from "../data/driver-presets.json";
 // The Rust validators themselves, so a range edited there fails here instead of drifting.
 import model from "../src/model.rs?raw";
+import driverSource from "../src/sim/driver.rs?raw";
 import {
   EDITED,
+  REAIM_TICKS,
   accepts,
   armTabCarries,
   calibrationText,
@@ -168,6 +170,30 @@ group("drivetrain response model", () => {
     );
     // Where traction does not bind, the surface changes nothing.
     expect(migrationEffect(5, 54, 1, 0.8, "metric")).toBe(", which reproduces today's standstill acceleration setting");
+  });
+  test("rounding peak force to 0.01 N is not blamed on the season's surface grip (final review web-3)", () => {
+    // 120 lb = 54.43 kg: 6 × 54.43… = 326.5866… N is stored as 326.59 N, so F ÷ m differs from
+    // the setting by about 6e-5 m/s². That is rounding, not the surface, which is neutral here.
+    const reproduces = ", which reproduces today's standstill acceleration setting";
+    expect(migrationEffect(6, 120 / 2.20462, 1.1, 1, "imperial")).toBe(reproduces);
+    expect(migrationEffect(8.637, 54.998074, 1.1, 1, "imperial")).toBe(reproduces);
+    expect(migrationEffect(6, 120 / 2.20462, 1.1, 1, "metric")).toBe(reproduces);
+    // An odd mass with traction binding in both models on a neutral surface: still the same.
+    expect(migrationEffect(12, 54.987, 1, 1, "metric")).toBe(reproduces);
+    // A real surface change on the same odd mass is still named, with two different numbers.
+    expect(migrationEffect(12, 120 / 2.20462, 1, 0.8, "metric")).toBe(
+      ", but this season's surface grip (×0.80) moves the traction limit, so standstill acceleration becomes 7.8 m/s² instead of today's 9.8 m/s²",
+    );
+    // Rounding on a held force is not reported as a change either.
+    expect(migrationEffect(0.1, 54.987, 1, 1, "metric")).toBe(", held to the 10 N limit, so standstill acceleration becomes 0.18 m/s² instead of today's 0.10 m/s²");
+    // The note never prints the same number twice as a change, whatever the mass and surface.
+    for (const mass of [20.003, 54.43108, 61.2345, 77.77777])
+      for (const accel of [0.7, 3.3333, 6, 8.637, 11.1])
+        for (const surface of [1, 0.9999, 1.0001, 0.8])
+          for (const u of ["metric", "imperial"] as const) {
+            const m = /becomes (.+) instead of today's (.+)$/.exec(migrationEffect(accel, mass, 1.1, surface, u));
+            if (m) expect(m[1], `${accel} ${mass} ${surface} ${u}`).not.toBe(m[2]);
+          }
   });
   test("switching back removes the drivetrain key and restores the stored robot exactly", () => {
     const forced = merge(robot, applied(robot, toSpec(robot), false, { ...readDraft(robot), drivetrain: toForceModel(7, 54).drivetrain }));
@@ -402,6 +428,19 @@ group("bot policy and driver presets", () => {
       // The preset object itself is never shared with the draft.
       expect(d.driver).not.toBe(driverPresets.find((p) => p.id === filed.id)!.driver);
     }
+  });
+  test("aim error is labelled a standard deviation, not a bound (final review web-4)", () => {
+    // The engine draws offset = aim_error × N(0, 1) (src/sim/driver.rs `aim`), so about a third
+    // of attempts land beyond ±aim_error.
+    const aim = fields.find((f) => f.block === "driver" && f.key === "aim_error")!;
+    expect(aim.hint).toBe("per attempt, standard deviation");
+    const shown = aim.explain((5 * Math.PI) / 180, "imperial");
+    expect(shown).not.toMatch(/within about/);
+    // The redraw time is the engine's own constant.
+    expect(driverSource).toContain(`pub const REAIM: u32 = ${REAIM_TICKS};`);
+    expect(shown).toBe(
+      "heading error is typically within ±5 deg (one standard deviation); about 1 attempt in 3 is off by more and about 1 in 25 by more than ±10 deg. Each attempt holds its error, redrawn if the attempt runs past 3 s",
+    );
   });
   test("a preset keeps the robot's role", () => {
     const defender = { ...readDraft(robot), bot: { ...robot.bot!, role: "Defender" as const } };

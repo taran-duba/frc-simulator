@@ -90,6 +90,8 @@ export type FieldDef = {
 };
 const pct = (v: number) => `${num(v * 100)}%`;
 const secs = (t: number) => `${num(t * TICK)} s`;
+/** Ticks after which an unfinished aim attempt redraws its offset: `REAIM` in src/sim/driver.rs. */
+export const REAIM_TICKS = 300;
 const field = (block: Block, key: string, area: Area, label: string, hint: string, kind: Kind, step: number, off: string, start: number, explain: FieldDef["explain"]): FieldDef => ({
   block, key, area, label, hint, kind, step, off, start, explain,
 });
@@ -126,8 +128,10 @@ export const fields: FieldDef[] = [
     `each decision waits up to ${secs(v)} longer than the reaction time`),
   field("driver", "throttle_variation", "driver", "Throttle variation", "per decision", "percent", 0.1, "Not set", 0, (v) =>
     `each decision drives at between ${pct(1 - v)} and 100% of the speed scale`),
-  field("driver", "aim_error", "driver", "Aim error", "heading error per attempt", "angle", 0.01, "Not set", 0, (v, u) =>
-    `lines up to within about ${show(v, "angle", u)} and holds that error until the attempt ends`),
+  // The engine draws aim_error × N(0, 1) per attempt (src/sim/driver.rs `aim`): a standard
+  // deviation, not a bound. The tail shares are those of random::normal (about 33% and 4%).
+  field("driver", "aim_error", "driver", "Aim error", "per attempt, standard deviation", "angle", 0.01, "Not set", 0, (v, u) =>
+    `heading error is typically within ±${show(v, "angle", u)} (one standard deviation); about 1 attempt in 3 is off by more and about 1 in 25 by more than ±${show(2 * v, "angle", u)}. Each attempt holds its error, redrawn if the attempt runs past ${secs(REAIM_TICKS)}`),
   field("driver", "execution", "driver", "Execution", "chance a ready action is triggered", "percent", 0.1, "Not set", 1, (v) =>
     `${pct(v)} of decisions with a mechanism ready actually trigger it`),
   field("driver", "reconsider_ticks", "driver", "Commitment", "minimum time on one objective", "time", 0.01, "Not set", 0, (v) =>
@@ -402,15 +406,23 @@ export function toForceModel(accel: number, mass: number): { drivetrain: Drivetr
  * Today's value is the legacy cap min(accel, grip × 9.81); the new one is min(F ÷ m, grip ×
  * surface grip × 9.81). They differ when peak force had to be held to its range, or when the
  * season's surface grip moves the traction limit below or above the setting.
+ *
+ * Peak force is stored to 0.01 N, so F ÷ m can differ from the setting by up to 0.005 N ÷ m
+ * without any real change. Differences within 0.01 N ÷ m are therefore the same acceleration; on
+ * a neutral surface an unheld force never differs by more, so a remaining difference is the
+ * surface's. A difference too small to show is reported as kept, never as two equal numbers.
  */
 export function migrationEffect(accel: number, mass: number, grip: number, surface: number, u: UnitSystem): string {
   const { drivetrain, held } = toForceModel(accel, mass),
     before = Math.min(accel, grip * G),
     after = standstillAccel(drivetrain, mass, grip, surface),
-    same = Math.abs(after - before) < 1e-6,
-    change = `standstill acceleration becomes ${show(after, "accel", u)} instead of today's ${show(before, "accel", u)}`;
-  if (held) return `, held to the ${num(drivetrain.max_force)} N limit, so ` + (same ? `standstill acceleration stays ${show(before, "accel", u)}` : change);
+    was = show(before, "accel", u),
+    now = show(after, "accel", u),
+    same = Math.abs(after - before) <= 0.01 / mass,
+    change = `standstill acceleration becomes ${now} instead of today's ${was}`;
+  if (held) return `, held to the ${num(drivetrain.max_force)} N limit, so ` + (same || now === was ? `standstill acceleration stays ${was}` : change);
   if (same) return ", which reproduces today's standstill acceleration setting";
+  if (now === was) return `, which keeps today's standstill acceleration setting to the precision shown (this season's surface grip ×${num(surface)} moves the traction limit very slightly)`;
   return `, but this season's surface grip (×${num(surface)}) moves the traction limit, so ${change}`;
 }
 /** What switching back to the simple cap throws away, named for the confirmation. */

@@ -200,6 +200,22 @@ spec sheet re-quantizes the profile). This predates the stage. The builder only 
 when it differs from the stored one (`specChanged`), which is what the round-trip test exercises,
 and an unchanged spec therefore writes nothing.
 
+## Final review fixes (stage fix-builder)
+
+- **web-3.** `toForceModel` stores peak force to 0.01 N, so on a mass that is not a round number
+  (any imperial weight, any calibrated mass) F ÷ m differs from the setting by up to 0.005 N ÷ m.
+  `migrationEffect` compared with 1e-6 m/s² and blamed the season's surface grip "(×1)", printing
+  the same number twice. It now treats differences within 0.01 N ÷ m as the same acceleration
+  (on a neutral surface an unheld force never differs by more, so any larger difference really is
+  the surface's), and a difference too small to show is reported as kept, not as a change.
+  Test: `rounding peak force to 0.01 N is not blamed on the season's surface grip (final review web-3)`.
+- **web-4.** Aim error is a standard deviation (the engine draws `aim_error × N(0, 1)` per
+  attempt), but the row read "lines up to within about X". The hint is now "per attempt, standard
+  deviation" and the explanation says "typically within ±X (one standard deviation); about 1
+  attempt in 3 is off by more and about 1 in 25 by more than ±2X", plus the 3 s re-aim
+  (`REAIM_TICKS`, pinned to `driver::REAIM`). Test: `aim error is labelled a standard deviation,
+  not a bound (final review web-4)`.
+
 ## Design decisions
 
 - **One draft beside the spec sheet.** The builder keeps the spec (existing) and a `Draft` of
@@ -221,15 +237,17 @@ and an unchanged spec therefore writes nothing.
 
 ## Known limitations
 
-- The engine behavior of these fields (force-limited drive, failures, driver profile) is being
-  implemented by other engineers. The explanations describe the contract in
-  docs/FIDELITY_SPEC.md; I have not observed them in a running match on this branch.
+- The engine behavior of these fields is merged on this branch: force-limited drive
+  (docs/fidelity/drivetrain-physics.md), failures (docs/fidelity/reliability.md) and the driver
+  profile (docs/fidelity/driver-bots.md). The explanations were written against the contract in
+  docs/FIDELITY_SPEC.md and checked against that engine code where named (aim error, re-aim time);
+  the builder's own tests do not run a match, so they do not observe the behavior directly.
 - Validation parity is exact for the ranges the builder can produce. The client check is
   stricter in one corner the UI cannot reach: a typed value a hair outside a limit that rounds to
   the limit as an `f32` is accepted by Rust and refused here.
-- The calibration line shows the stored status only. The fingerprint check ("modified since
-  calibration") needs `src/calibration.rs`, which is still a stub, so a calibrated robot edited
-  in the builder keeps showing its stored status until that lands.
+- The calibration line shows the stored status; "MODIFIED SINCE CALIBRATION" comes from the
+  engine's own fingerprint check (`modifiedSince` in `web/calibration.ts`, wired in
+  `web/Builder.tsx` by the calibration stage), never from the builder.
 - Time to top speed is a numeric integral of the contract's model on open floor; it is not a
   measurement and not checked against the engine yet.
 - `window.confirm` is used for the two destructive switches, as elsewhere in the app.
