@@ -786,6 +786,20 @@ fn speed(s: &Season, seed: u32, runs: usize) -> (u32, f64, f64, f64) {
     rates.sort_by(f64::total_cmp);
     (ticks, rates[runs / 2], rates[0], rates[runs - 1])
 }
+/// Mean number of free (dynamic) pieces over a match, sampled every 50 ticks in a separate,
+/// untimed run: the main workload driver of the physics step.
+fn mean_free(s: &Season, seed: u32) -> f64 {
+    let mut g = Game::new(s.clone(), seed, None).unwrap();
+    let (mut sum, mut n) = (0usize, 0usize);
+    while !g.done() {
+        if g.tick % 50 == 0 {
+            sum += g.snapshot().free;
+            n += 1;
+        }
+        g.step(Input::default());
+    }
+    sum as f64 / n as f64
+}
 
 // Benchmark, run on demand by tools/bench_fidelity.sh:
 // `cargo test --release --locked -p frc-sim --test fidelity_polish -- --ignored --nocapture bench_`
@@ -819,6 +833,21 @@ fn bench_simulation_speed() {
     };
     let mut rows: Vec<(String, Season)> = bundled.into_iter().collect();
     rows.push(("arena (legacy)".into(), arena()));
+    // Every reliability field at its cannot-fail value: the hooks and draws run, the match is
+    // the legacy one (checked here), so this row isolates their cost.
+    let mut certain = arena();
+    for r in &mut certain.robots {
+        r.reliability = rel(json!({
+            "intake_success": 1.0, "intake_retry_ticks": 0,
+            "transfer_delay": {"Fixed": {"value": 0.0}},
+            "jam_chance": 0.0, "jam_ticks": {"Fixed": {"value": 1.0}},
+            "shot_speed_sd": 0.0, "shot_yaw_sd": 0.0,
+            "place_success": 1.0, "arm_delay": {"Fixed": {"value": 0.0}},
+            "climb_success": 1.0, "recovery_ticks": 0
+        }));
+    }
+    assert_eq!(play(certain.clone(), 42).ledger, play(arena(), 42).ledger);
+    rows.push(("arena + certain reliability (legacy match)".into(), certain));
     rows.push((
         "arena + drivetrain".into(),
         arena_variant(Features {
@@ -841,13 +870,14 @@ fn bench_simulation_speed() {
         }),
     ));
     rows.push(("arena full fidelity".into(), full_fidelity()));
-    println!("| Season, seed 42 | Ticks | Median ticks/s | Min | Max | Simulated s per wall s |");
-    println!("|---|---|---|---|---|---|");
+    println!("| Season, seed 42 | Ticks | Median ticks/s | Min | Max | Simulated s per wall s | Mean free pieces |");
+    println!("|---|---|---|---|---|---|---|");
     for (name, s) in rows {
         let (ticks, median, lo, hi) = speed(&s, 42, runs);
         println!(
-            "| {name} | {ticks} | {median:.0} | {lo:.0} | {hi:.0} | {:.1} |",
-            median * frc_sim::DT as f64
+            "| {name} | {ticks} | {median:.0} | {lo:.0} | {hi:.0} | {:.1} | {:.1} |",
+            median * frc_sim::DT as f64,
+            mean_free(&s, 42)
         );
     }
 }
