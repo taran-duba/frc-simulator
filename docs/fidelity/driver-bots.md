@@ -11,7 +11,8 @@ below is a simulation measurement on synthetic data.
 The worktree was clean at the start (no draft from an earlier engineer).
 
 Commits: 70f3a41 (engine and tests), 8435d36 (kit and docs), fc11464 (two more tests and unit
-tests), plus the commit that adds these notes.
+tests), 63a8d61 (these notes), then the adversarial review: f27e923 (fixes and four regression
+tests) and the commit that updates these notes. Section 10 lists what the review changed.
 
 ## 1. Activation
 
@@ -66,11 +67,16 @@ Details:
   `candidates()` test `station()` uses) withholds them, so a station cannot start mid-hold before
   the dwell or the draw. Once a station task is running nothing is withheld or drawn (audit X2
   hazard 4: dropping the flag would cancel it).
-- **Progress** for `abandon_ticks`: the distance to the objective's goal point (the stand-off,
-  the socket approach point or the piece) improving by 5 cm on its best, the trigger being ready
-  (a dwell counts), a station task running, or the number of held pieces changing. A Recover
-  back-out keeps the objective and its clock (otherwise the legacy stall wiggle would reset it
-  forever). Covered: targets (including "nearest target unreachable", audit O3), stations
+- **Progress** for `abandon_ticks`: what is left of the objective improving by 5 cm on its
+  best, the trigger being ready (a dwell counts), a station task running, a recovery pause, or the
+  number of held pieces changing. What is left is the distance to the piece, or for a target or
+  station the distance to the line-up pose plus 0.5 m per radian of heading error to the line-up
+  heading (`driver::remaining`), so turning into line at the stand-off is progress. Progress is
+  observed at decisions only; an objective is abandoned when more than `abandon_ticks` have
+  passed since the last progress and the two previous decisions saw none (`STALE`), so a hold
+  near or above `abandon_ticks` does not abandon an objective the bot is still closing on. A
+  Recover back-out keeps the objective and its clock (otherwise the legacy stall wiggle would
+  reset it forever). Covered: targets (including "nearest target unreachable", audit O3), stations
   (audit O2, no stall detection before), pieces (audit O5: a 16-entry blacklist instead of one
   slot). Defend, Stage and Hold have no objective and are not abandoned.
 - **What counts as a failure** for `recovery_ticks`: ledger events of this robot `Intake miss`,
@@ -78,7 +84,8 @@ Details:
   a piece this robot released that, more than 20 ticks later and within 800, is a free body
   resting low (centre below two piece extents + 5 cm, speed below 0.3 m/s) with no `Entry`
   for it. Followed only when `recovery_ticks` is set. An entry with zero points (inactive or
-  closed goal) is not a miss.
+  closed goal) is not a miss. Events logged while the profile was not driving the robot (a human,
+  an authored route, a Coast phase) are skipped, and pieces released then are not followed.
 - **Traffic.** `driver::traffic`: every other robot within the radius of the objective that is
   closer to it than this robot (ties go to the lower index) adds `1 − d/radius`. Radius 1.5 m
   for pieces and stations, stand-off range + 1.5 m for targets. Cost per unit: c × 3 m for
@@ -133,12 +140,12 @@ acceleration limit and saturation). The lag is:
 
 - `yaw_response_ticks × DT` (heading) and `response_ticks × DT` (position) from the drivetrain;
 - plus half the decision hold (the sample-and-hold lag) on a bot decision, when the robot has a
-  drivetrain delay or its profile has `reaction_jitter`. Pure hold alone gives `K h ≤ 1`, the
+  drivetrain delay or a driver profile is driving it. Pure hold alone gives `K h ≤ 1`, the
   deadbeat bound of a sampled integrator.
 
-A robot with neither a delay (absent or 0) nor jitter gets lag 0 and the legacy gains exactly.
-Small delays are unchanged too: the heading gain 4 is first limited above 12.5 ticks, the
-position gain above 25 ticks.
+A robot with no delay (absent or 0) that no profile drives gets lag 0 and the legacy gains
+exactly. Small lags are unchanged too: the heading gain 4 is first limited above 12.5 ticks of
+lag (a hold above 25 ticks), the position gain above 25 ticks of lag (a hold above 50).
 
 Measured on an authored 1.5 rad turn in place (`turn_trace` in the test, both delays equal):
 
@@ -204,7 +211,7 @@ not edited. `kit/season.schema.json` is unchanged.
 | `src/sim/driver.rs` (new) | Activation, per-robot `State`, draws, `decide`, `settle`, `separate`, `gain`, `tolerance`, `traffic`, `DriverReport` |
 | `src/sim/bot.rs` | `control()` draws hold and cap, calls `decide`/`settle`, early wake; `collect()` blacklist, traffic and commitment; `climb_fallback` |
 | `src/sim.rs` | `pub mod driver`; `Driver.drive`; `RobotState.driver`; `plan()` hooks (station, aim, shuttle, stall, recover, O6 fallback), lag-limited gains in `plan()`; `step()` uses `separate` for profiled robots |
-| `tests/fidelity_driver.rs` (new) | 20 integration tests, synthetic fixtures |
+| `tests/fidelity_driver.rs` (new) | 24 integration tests (4 added in review), synthetic fixtures |
 | `kit/MECHANICS.md`, `kit/AGENT_PROMPT.md`, `README.md`, `docs/READINESS.md` | Part 4 |
 
 No change to `src/model.rs` (the contract's validation of `driver` was already complete), so
@@ -240,7 +247,7 @@ The web types were not changed (not this stage's files); a UI can read `driver` 
 
 ## 7. Tests
 
-`tests/fidelity_driver.rs`, 20 tests; every fixture synthetic and labeled so. Every tick of
+`tests/fidelity_driver.rs`, 24 tests (20 by the implementer, 19–22 added in review); every fixture synthetic and labeled so. Every tick of
 every match checks `Game::conserved()`, and every match ends with an audit: no fault, the score
 of each side is the sum of its ledger deltas, and every non-zero delta comes from an `Entry`,
 `Place`, `Climb` or `Rule` event.
@@ -267,6 +274,10 @@ of each side is the sum of its ledger deltas, and every non-zero delta comes fro
 | 16 | driver streams independent of reliability streams | `driver_and_reliability_streams_are_independent` |
 | 17 | a human on a profiled robot (with and without assist) is unaffected | `a_human_on_a_profiled_robot_drives_exactly_as_before` |
 | 18 | driver counters continue across phases | `driver_draws_continue_across_phases` |
+| 19 | a recovery pause longer than abandon_ticks abandons nothing; same match as without abandon | `a_recovery_pause_never_counts_as_a_stalled_objective` |
+| 20 | a hold as long as abandon_ticks does not abandon reachable objectives; same match as without abandon | `a_hold_longer_than_abandon_ticks_does_not_abandon_reachable_objectives` |
+| 21 | `reaction_jitter: 0` is the same match as no jitter (also the gains); 10 differs | `zero_reaction_jitter_is_the_same_as_none` |
+| 22 | failures while a human drives do not start a pause when the profile takes over; its own do | `failures_before_the_profile_drives_do_not_start_a_pause` |
 
 Plus 2 unit tests in `sim::driver` (gain bound, traffic). Scores change only through credit
 events: the audit in every match test, and no driver path logs an event.
@@ -280,7 +291,7 @@ cargo test --release --locked -p frc-sim -j 3
   unittests src/lib.rs           18 passed (16 before + 2 new)
   tests/engine.rs                60 passed (unmodified)
   tests/fidelity_contract.rs      6 passed (unmodified; legacy ledger pins)
-  tests/fidelity_driver.rs       20 passed (new)
+  tests/fidelity_driver.rs       24 passed (new; 20 + 4 from review)
   tests/fidelity_physics.rs      33 passed (unmodified)
   tests/fidelity_reliability.rs  25 passed (unmodified)
   reefscape.rs, reference.rs      0 tests (feature-gated, assets absent)
@@ -309,7 +320,8 @@ Measured values printed by the tests (seeded, so they repeat exactly):
 - Presets on robot 0 of the six-robot synthetic match (robot 0 entries, alliance score):
   seed 42 legacy 5 [36, 36], Developing 2 [27, 39], Experienced 3 [36, 36], Elite 5 [36, 36];
   seed 43 legacy 5 [39, 30], Developing 3 [39, 33], Experienced 3 [33, 39], Elite 5 [42, 30];
-  seed 44 legacy 5 [36, 36], Developing 2 [36, 36], Experienced 3 [33, 36], Elite 5 [36, 33].
+  seed 44 legacy 5 [36, 36], Developing 2 [36, 36], Experienced 4 [36, 36], Elite 5 [36, 33]
+  (after the review fixes; before them Experienced was 3 [33, 36] on seed 44, the rest equal).
   Observation on this synthetic fixture only: robot 0's entries were ordered Developing ≤
   Experienced ≤ Elite = legacy on all three seeds; the alliance scores do not follow that order.
   This is not a claim about real drivers.
@@ -331,10 +343,16 @@ Measured values printed by the tests (seeded, so they repeat exactly):
    station's tolerance would hold the attempt forever.
 4. **Snapshot addition.** `RobotState.driver` (optional, skipped when None) is new; it is present
    only for robots with a behavioural profile, so legacy snapshots are unchanged.
-5. **Loop lag includes the hold** for bots with a drivetrain delay or reaction jitter (section 4);
-   the task asked for delay-based scaling and this extends it to the sample-and-hold, which with
-   the Developing preset (hold up to 55 ticks) would otherwise make the 4/s heading loop overshoot
-   by more than its error each decision (K h = 2.2).
+5. **Loop lag includes the hold** for bots with a drivetrain delay and for every profiled bot
+   (section 4). The task asked for delay-based scaling and to leave robots without delay fields
+   untouched; this extends the limit to the sample-and-hold of profiled bots, so a profiled bot
+   without a delay whose hold exceeds 25 ticks turns with a lower heading gain than the same
+   legacy bot. Reason, measured in review on the one-robot synthetic cycle (8 balls, seed 42,
+   4000 ticks): with the limit applied only to delayed robots, a bot with reaction 50 and
+   `reaction_jitter` 50 (hold up to 100 ticks, K h up to 4) never lined up and released 0 balls;
+   with the limit it released 8. The implementer first keyed the limit on `reaction_jitter` being
+   present, which made `reaction_jitter: 0` change the gains; keying it on the profile makes 0
+   the same as absent (test 21).
 6. `throttle_variation` multiplies the existing cap (`speed_scale` is a cap on translation, audit
    P2), so commands already below the cap are unchanged.
 
@@ -360,8 +378,62 @@ Measured values printed by the tests (seeded, so they repeat exactly):
   cycle is slower (3 of 4 balls in 40 s in the test).
 - `abandon_ticks` validates from 50; a profile with a shorter abandon than its own dwell is not
   a problem (a dwell counts as progress), but a long travel that improves by less than 5 cm per
-  `abandon_ticks` would be abandoned.
+  decision for two decisions in a row would be abandoned. Short `abandon_ticks` with a long hold
+  still abandons more than a human would: a held command overshoots, and two decisions without a
+  5 cm improvement end the objective. With `abandon_ticks` 50 and reaction 50 the review saw the
+  remaining abandonments only where the bot was genuinely stuck (pinned against the field edge).
+- `climb_fallback` picks the best other climb site of the phase without checking teammates'
+  climb assignments, so two teammates can head for one site after an abandonment.
+- The review's "kept socket taken by a teammate is not kept" rule (section 10) has no dedicated
+  test; it reuses the legacy reservation test (`occupied`) that the station priority already
+  used.
 - Presets are illustrative and uncalibrated (data/driver-presets.json says so); the ordering
   above is one synthetic observation.
 - The official REBUILT and REEFSCAPE suites (`--features reference,reefscape`) were not run here
   (assets absent).
+
+## 10. Adversarial review
+
+An independent review re-read every change from 369777d to 63a8d61, re-ran the verification
+commands and probed the behaviour with throw-away tests (deleted afterwards). Confirmed sound: the
+legacy path (every hook is skipped for robots no behavioural profile drives; the pinned ledgers,
+engine and earlier fidelity tests pass unmodified), the per-robot per-stream counters on
+`driver::State`, no HashMap or wall-clock use, bounded state (16 bans, an 800-tick flight list),
+the gain bound derivation, and the kit and README wording against `src/rules.rs` and
+`src/sim/navigation.rs` (32 entries, `E_LIMIT /bot_avoid`, `E_AVOID /bot_avoid/I`, growth of half
+the diagonal plus `CELL / 2` = 0.12 m, `lo[2] < height`, `Rule ID EFFECT` ledger kind).
+
+Problems found and fixed in f27e923 (each new test fails on 63a8d61 and passes after the fix):
+
+1. **Abandonment between decisions.** Progress was observed only at decisions but the abandon
+   test compared ticks, so a hold near or above `abandon_ticks` (allowed: hold up to 100, abandon
+   from 50) abandoned objectives the bot was still closing on, and turning into line at the
+   stand-off never counted as progress. Fixed with the `STALE` rule and the heading term of
+   `driver::remaining` (section 2). Test 20.
+2. **A recovery pause counted as a stall.** With `recovery_ticks` above `abandon_ticks`, every
+   pause abandoned and blacklisted the current objective (16 abandonments in one 40 s probe
+   match on an open floor). A pause is now progress. Test 19.
+3. **Failures from before the profile drove the robot** (human, route or Coast phase) were read
+   at the first profiled decision and started a pause (299 ticks in the probe). Events are now
+   skipped while the profile is not driving. Test 22.
+4. **`reaction_jitter: 0` changed the controller gains** (the hold limit was keyed on the field
+   being present). It is now keyed on the profile; deviation 5 is rewritten. Test 21.
+5. **A kept socket was kept after a teammate started heading for it.** The requirement lists
+   "station occupied" as making an objective unavailable; a kept socket now has to be free of
+   teammates' reservations (the same test the legacy priority uses for its 8-point penalty).
+
+Verification after the review fixes (this machine, release build):
+
+```
+cargo fmt --all -- --check                                              → clean
+cargo clippy --release --locked -p frc-sim --all-targets -j 3 -- -D warnings → no warnings
+cargo test --release --locked -p frc-sim -j 3
+  unittests 18, engine 60, fidelity_contract 6, fidelity_driver 24, fidelity_physics 33,
+  fidelity_reliability 25 passed; reefscape and reference 0 (feature-gated, assets absent)
+target/release/frc-sim schema | cmp - kit/season.schema.json            → identical
+```
+
+Not re-run in review: the workspace-wide clippy and tests (desktop untouched; the web build
+output `dist/` is absent in this worktree), the web build and vitest (web untouched), the
+feature-gated official suites (assets absent), and the bot_avoid CLI procedure on a synthetic
+definition (the implementer's run is described in section 5; its files were not committed).
