@@ -114,7 +114,9 @@ lesson, where it is the one way to compare: the desktop refuses experiment jobs 
 (`E_LESSON`, by design in the jobs stage) and the lesson's step 8 completes on it. Outside a
 lesson the Compare page is the workspace. Version 1 records open read-only through the library,
 labelled "Legacy record (version 1)", with the core's notes, including the per-lane note for
-three-lane shooters.
+three-lane shooters written before the form shared parameters. Records the form writes now
+(any of its 12 settings) read as the setting that changed, with no per-lane or seconds note
+(fix-experiments).
 
 ## Public interfaces (TypeScript)
 

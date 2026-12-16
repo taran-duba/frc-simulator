@@ -212,8 +212,14 @@ frc-sim experiment parameters --definition .. --slot <i>
   built. A comma list is explicit seeds; one explicit seed is `42,`.
 - `--out` is never overwritten (`E_EXISTS`): checked before the run (anything at the path counts,
   including a dangling link), and the finished file is linked into place without clobbering, so
-  a file that appears while the experiment runs is not replaced either. Any other failure to
-  write is `E_WRITE`.
+  a file that appears while the experiment runs is not replaced either. Before the run the folder
+  must exist and take a new file (a probe file is created and removed), so a mistyped folder is
+  refused before any trial runs. Any failure to write, before or after the run, is `E_WRITE`.
+  Where the no-clobber link is not supported (FAT and exFAT volumes on macOS answer ENOTSUP)
+  the file is created exclusively instead, as the desktop library does (fix-experiments).
+- The record's build hash is taken from the resolved path of the executable, so a CLI started
+  through a symbolic link still hashes itself; if the hash cannot be taken the record has no
+  build hash and a note on stderr says why (fix-experiments, files-5).
 - A Partial or Cancelled run still writes the record and prints the JSON, then exits non-zero
   (`E_INCOMPLETE`), the same pattern `smoke --expect` uses.
 - `verify` accepts a version 1 comparison and prints its converted summary with `legacy: true`.
@@ -286,7 +292,13 @@ frc-sim experiment parameters --definition .. --slot <i>
     another excludes it. The sign rule is applied as specified even when no difference is beyond
     its interval; the note then says it may be seed-to-seed noise. A reference in the middle of
     the swept range usually triggers the sign rule; the note says so. `best` is the value with
-    the best mean and carries no significance claim; read it with the paired verdicts.
+    the best mean and carries no significance claim; read it with the paired verdicts. When
+    several values share the best mean the field names the first of them by convention only;
+    since fix-experiments the record's limitations say so, and every view reads
+    `sweep::unique_best`, which is absent on a tie. A new sweep refuses a metric a finished match
+    can lack
+    (`focus.first_credit_s`, `focus.auto_completed_s`), since matching on it drops the seeds
+    where it mattered most.
 12. **Polarity.** Each metric states `higher_is_better`. Where that is a convention it is
     documented in `metrics.rs`: more pickups and releases count as better, fewer pieces left in
     the robot count as better.
@@ -501,8 +513,10 @@ under `desktop/`. Reading them:
 - **Records are not tamper-proof.** The checksum is an unkeyed SHA-256. It catches damage and
   casual edits; `verify` additionally catches numbers that contradict each other. Anyone who
   recomputes hashes can change wording or forge consistent trials; only a rerun shows that.
-- **"Modified since calibration" is not detected.** Provenance copies `robot.calibration` and its
-  status; comparing the fingerprint needs `src/calibration.rs`, which is another track's stub.
+- **"Modified since calibration"** is recorded as `provenance.*.modified` (from
+  `calibration::apply::modified`, fix-experiments) and checked by `verify` when present. Records
+  written before that have no flag and are not checked for it. `calibration_label` keeps its
+  earlier wording.
 - **`transfer_time` needs an `equipment` block.** A hand-written robot without one (for example
   seasons/range.json) reports the parameter as unavailable with that reason. Robots saved by the
   builder always have the block.

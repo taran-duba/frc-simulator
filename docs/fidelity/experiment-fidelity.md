@@ -75,13 +75,17 @@ Rules both sides follow:
 - **Two levels of availability in the core.** `Parameter::available` (what the UI, `list`,
   `set` and new sweeps use) = where the value is stored **and** `useful`. `Parameter::get`, and
   so `ExperimentSpec::validate` and `verify`, only checks where it is stored (`stored_in`). The
-  only `useful` rule on an existing parameter is peak force on a fitted-curve robot; keeping it
-  out of `get` means a record made before this rule still verifies.
+  only `useful` rules on existing parameters are peak force on a fitted-curve robot and (since
+  fix-experiments) arm travel time on a robot whose arm neither places nor climbs; keeping them
+  out of `get` means a record made before these rules still verifies. A new hand-written
+  single-variable spec is checked against `available` by `run`/`run_with`; `reproduce` is not.
 - **Caveat.** On a bot whose driver profile has no behavioural field (none, or only a label),
   any driver field also switches on the profiled behaviour of docs/fidelity/driver-bots.md
   section 3. Both sides return a caveat; the form shows it, the core lists it (`ParameterInfo.caveat`),
-  and a sweep notes that a value equal to A's leaves the robot unprofiled while the others are
-  profiled. The rule is not made stricter because `tests/experiment.rs` pins `aim_error` on an
+  and the sweep form notes that a value equal to A's leaves the robot unprofiled while the others
+  are profiled. Since fix-experiments the records say so too: a one-setting record's limitations
+  start with the caveat, and a sweep whose values mix unprofiled and profiled runs names them in
+  its limitations and analysis notes. The rule is not made stricter because `tests/experiment.rs` pins `aim_error` on an
   unprofiled bot.
 - **Lanes in the workspace** use `engineLanes`: the volley interval is held, as the core does.
   The builder's `lanes` (keeps total rate) is unchanged; before this stage the workspace preview

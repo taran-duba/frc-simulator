@@ -633,9 +633,10 @@ calibration"`.
 
 The label appears in the `label` field of `calibration apply`, the `calibration` field of a
 `model validate` report, the desktop `calibration_export` result and, in the desktop app, the
-builder's status line ("· MODIFIED SINCE CALIBRATION"). Experiment records show the status and
-counts but not the "modified" flag, so after editing a calibrated robot check the builder or run
-`model validate` (without `--profile`). If the edit
+builder's status line ("· MODIFIED SINCE CALIBRATION"). Experiment and sweep records written
+since fix-experiments carry it per robot as `"modified": true` in their provenance, and the
+experiment workspace adds "modified since calibration" to that robot's values; their
+`calibration_label` text keeps its earlier wording, and older records do not say. If the edit
 was intended, the robot no longer matches its profile: measure again rather than trusting the old
 status. (Re-applying the profile would undo the edit for every field the profile lists.)
 

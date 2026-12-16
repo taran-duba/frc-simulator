@@ -201,6 +201,13 @@ describe("saved list", () => {
     expect(text).toContain("Checksum mismatch");
     expect(text).toContain("Importing always adds a new entry; nothing saved is replaced.");
   });
+  it("a sweep whose best mean is shared names no best value (experiment-7)", () => {
+    const rows: ListEntry[] = [row("t", "2026-12-16T10:00:00.000Z", { kind: "Sensitivity", format: "fieldlab-sweep", verdict: null, best: 2, best_shared: true })];
+    const noop = () => {};
+    const text = page(<SavedList rows={rows} busy={false} open={noop} rename={noop} remove={noop} exportOne={noop} importFile={noop} />);
+    expect(text).toContain("Sensitivity sweep · 10 seeds · Complete · no single best mean · Nominal");
+    expect(text).not.toContain("best mean at");
+  });
 });
 
 describe("new experiment form", () => {

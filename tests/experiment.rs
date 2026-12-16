@@ -886,6 +886,46 @@ fn metrics_separate_debits_opponent_awards_and_failures_on_synthetic_events() {
     .contains("do not match the final score"));
 }
 
+/// Finding legacy-3. A scoreless entry into the OPPONENT's target counts in the stored
+/// `zero_point_entries`, which web/metrics.ts reports as an own-goal entry instead. The stored
+/// count is hashed into every version 2 record and recomputed from retained events by `verify`,
+/// so its meaning is kept. The label is kept too (records store it and the web checks its own
+/// labels against them); the experiment views add a note that says which entries it counts
+/// (web/experiments.ts `metricNotes`, tested in web/experiments.test.ts).
+#[test]
+fn zero_point_entries_count_either_alliance_target() {
+    let s = arena();
+    let line = |tick, kind: &'static str, side, delta| Line {
+        tick,
+        phase: 0,
+        kind,
+        robot: Some(0),
+        side,
+        delta,
+    };
+    // B1 (blue, side 0): one scoreless entry into each alliance's basket.
+    let events = [
+        line(100, "Entry blue-basket", 0, 0),
+        line(200, "Entry red-basket", 1, 0),
+    ];
+    let still = FinalRobot {
+        inventory: 0,
+        completed: None,
+        timeout: false,
+        stalled: false,
+        missed: 0,
+    };
+    let end = Final {
+        tick: 1200,
+        score: [0, 0],
+        entries: [0, 0],
+        ranking: [0, 0],
+        robots: vec![still.clone(), still.clone(), still.clone(), still],
+    };
+    let m = measure(&s, 0, events.iter().copied(), &end, "synthetic".into()).unwrap();
+    assert_eq!(m.robots[0].zero_point_entries, 2);
+}
+
 #[test]
 fn cancellation_keeps_only_complete_pairs() {
     let spec = compare(&arena(), "speed", 2., 8);
@@ -2402,6 +2442,266 @@ fn version_1_records_of_every_key_read_even_when_the_robot_lacks_the_mechanism()
     assert!(read_record(&serde_json::to_vec_pretty(&v).unwrap()).is_err());
 }
 
+/// SYNTHETIC version 1 records in the layout the version 1 form writes since it shared the
+/// builder's parameters (desktop/src/experiment.rs `altered` and `compare`): `key`, `changes`
+/// with every engine field the setting moved, and the form's `parameter` id when given.
+fn v1_shared(base: &Season, slot: usize, parameter: Option<&str>, changes: Value) -> Vec<u8> {
+    let trial = |s: &Season| {
+        let mut game = Game::new(s.clone(), 7, None).unwrap();
+        while !game.done() {
+            game.step(Input::default());
+        }
+        json!({"project":{"season":s,"seed":7},
+            "config":hash(&serde_json::to_vec(s).unwrap()),
+            "snapshot":game.snapshot(),"events":game.ledger,
+            "ledger":hash(&serde_json::to_vec(&game.ledger).unwrap())})
+    };
+    let mut b = base.clone();
+    let robot = &mut b.robots[slot];
+    let mut profile = serde_json::to_value(&robot.profile).unwrap();
+    let map = changes.as_object().unwrap();
+    for (key, value) in map {
+        match key.as_str() {
+            "transfer_ticks" => {
+                robot.equipment.as_mut().unwrap().transfer_ticks =
+                    serde_json::from_value(value.clone()).unwrap()
+            }
+            "arm_ticks" => {
+                robot.arm.as_mut().unwrap().ticks = serde_json::from_value(value.clone()).unwrap()
+            }
+            _ => profile[key.as_str()] = value.clone(),
+        }
+    }
+    robot.profile = serde_json::from_value(profile).unwrap();
+    b.validate().unwrap();
+    let key = ["capacity", "speed", "accel", "fire_ticks", "pickup_ticks"]
+        .into_iter()
+        .find(|k| map.contains_key(*k))
+        .or(map.keys().next().map(String::as_str))
+        .unwrap()
+        .to_string();
+    let mut record = json!({"version":1,"mode":"timed bots","slot":slot,"key":key,
+        "changes":changes,"build":"0".repeat(64),"baseline":trial(base),"variant":trial(&b)});
+    if let Some(id) = parameter {
+        record["parameter"] = json!(id);
+    }
+    record["checksum"] = json!(hash(&serde_json::to_vec(&record).unwrap()));
+    serde_json::to_vec_pretty(&record).unwrap()
+}
+
+/// Findings legacy-1, legacy-2, experiment-1 and files-1: every setting the version 1 form
+/// offers since it shared the builder's parameters reads back, described by the setting that
+/// was changed and with the units it was entered in.
+#[test]
+fn version_1_records_of_every_shared_form_setting_read_as_entered() {
+    let read = |bytes: &[u8]| match read_record(bytes) {
+        Ok(Record::Legacy(r)) => *r,
+        Ok(_) => panic!("not read as a legacy record"),
+        Err(e) => panic!("{e:#}"),
+    };
+    let s = arena();
+    let mut v = arena_json();
+    v["robots"][0]["profile"]["lanes"] = json!(3);
+    v["robots"][0]["profile"]["fire_ticks"] = json!(12);
+    let three = season(&v);
+    let stack = season(&serde_json::from_str(include_str!("../seasons/stack.json")).unwrap());
+    // (season, form id, changes, core id, label, unit, key, A, B)
+    type Case<'a> = (
+        &'a Season,
+        &'a str,
+        Value,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        f64,
+        f64,
+    );
+    let cases: Vec<Case> = vec![
+        (
+            &s,
+            "capacity",
+            json!({"capacity":6}),
+            "capacity",
+            "Capacity",
+            "count",
+            "capacity",
+            4.,
+            6.,
+        ),
+        (
+            &s,
+            "speed",
+            json!({"speed":2.5}),
+            "speed",
+            "Top speed",
+            "m/s",
+            "speed",
+            3.5,
+            2.5,
+        ),
+        (
+            &s,
+            "accel",
+            json!({"accel":3.0}),
+            "accel",
+            "Acceleration",
+            "m/s^2",
+            "accel",
+            6.,
+            3.,
+        ),
+        (
+            &s,
+            "yaw_rate",
+            json!({"yaw_rate":3.0}),
+            "yaw_rate",
+            "Turn rate",
+            "rad/s",
+            "yaw_rate",
+            5.,
+            3.,
+        ),
+        (
+            &s,
+            "grip",
+            json!({"grip":0.8}),
+            "grip",
+            "Traction",
+            "1",
+            "grip",
+            1.,
+            0.8,
+        ),
+        (
+            &s,
+            "mass",
+            json!({"mass":40.0}),
+            "mass",
+            "Mass",
+            "kg",
+            "mass",
+            52.,
+            40.,
+        ),
+        // Entered as the total rate: 25 -> 75 pieces/s on three lanes.
+        (
+            &three,
+            "shot_rate",
+            json!({"fire_ticks":4}),
+            "shot_rate",
+            "Shot rate",
+            "pieces/s",
+            "fire_ticks",
+            25.,
+            75.,
+        ),
+        (
+            &three,
+            "lanes",
+            json!({"lanes":6,"fire_ticks":24}),
+            "lanes",
+            "Shooter lanes",
+            "count",
+            "lanes",
+            3.,
+            6.,
+        ),
+        (
+            &s,
+            "intake_rate",
+            json!({"pickup_ticks":10}),
+            "intake_rate",
+            "Intake rate",
+            "pieces/s",
+            "pickup_ticks",
+            100. / 15.,
+            10.,
+        ),
+        (
+            &s,
+            "pickup_batch",
+            json!({"pickup_batch":3}),
+            "pickup_batch",
+            "Intake batch",
+            "count",
+            "pickup_batch",
+            1.,
+            3.,
+        ),
+        (
+            &s,
+            "handoff",
+            json!({"transfer_ticks":50}),
+            "transfer_time",
+            "Handoff time",
+            "s",
+            "transfer_ticks",
+            0.1,
+            0.5,
+        ),
+        (
+            &stack,
+            "arm_time",
+            json!({"arm_ticks":150}),
+            "arm_time",
+            "Arm travel time",
+            "s",
+            "arm_ticks",
+            0.4,
+            1.5,
+        ),
+    ];
+    for (base, form, changes, id, label, unit, key, from, to) in cases {
+        for named in [Some(form), None] {
+            let r = read(&v1_shared(base, 0, named, changes.clone()));
+            let p = &r.parameter;
+            assert_eq!(
+                (
+                    p.id.as_str(),
+                    p.label.as_str(),
+                    p.unit.as_str(),
+                    p.key.as_str()
+                ),
+                (id, label, unit, key),
+                "{form} {named:?}"
+            );
+            assert!(
+                (p.baseline - from).abs() < 1e-9 && (p.variant - to).abs() < 1e-9,
+                "{form}: {p:?}"
+            );
+            assert!(r.legacy && r.seed == 7 && r.trials.len() == 2);
+            assert_eq!(
+                r.changes.len(),
+                changes.as_object().unwrap().len(),
+                "{form}"
+            );
+            // The original form's unit notes are not true of these records.
+            for wrong in ["per lane", "seconds", "changed the setting anyway"] {
+                assert!(
+                    !r.notes.iter().any(|n| n.contains(wrong)),
+                    "{form}: {:?}",
+                    r.notes
+                );
+            }
+        }
+    }
+    // The lane count is named as the change, and the kept total rate is stated.
+    let r = read(&v1_shared(
+        &three,
+        0,
+        Some("lanes"),
+        json!({"lanes":6,"fire_ticks":24}),
+    ));
+    let note = r.notes.iter().find(|n| n.contains("lane count")).unwrap();
+    assert!(note.contains("total of 25 and 25 pieces/s"), "{note}");
+    // A parameter that does not own a changed field, or an unknown one, is refused.
+    let bad = v1_shared(&s, 0, Some("lanes"), json!({"capacity":6}));
+    assert!(error(read_record(&bad)).contains("does not write capacity"));
+    let bad = v1_shared(&s, 0, Some("launch"), json!({"capacity":6}));
+    assert!(error(read_record(&bad)).contains("Unknown version 1 parameter launch"));
+}
+
 /// SYNTHETIC numbers for two analysis edge cases.
 #[test]
 fn sweep_analysis_names_a_peak_and_never_emits_non_finite_gains() {
@@ -2983,4 +3283,292 @@ fn a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field() {
         plain.contains("E_NOCHANGE risk") && !plain.contains("profiled"),
         "{plain}"
     );
+}
+
+// ---- Final-review fixes (docs/fidelity/final-review-fixes.md, section fix-experiments) ----
+
+fn sweep_on(season: Season, parameter: &str, values: &[f64], n: u32, metric: &str) -> SweepSpec {
+    SweepSpec {
+        version: VERSION,
+        name: "Review sweep".into(),
+        question: "How does the metric respond?".into(),
+        season,
+        slot: 0,
+        parameter: parameter.into(),
+        values: values.to_vec(),
+        seeds: seeds(n),
+        metric: metric.into(),
+    }
+}
+
+/// experiment-5: the count says that it counts each arm's robots separately, and gives each
+/// arm's share. (The total keeps the per-arm count earlier records and tests state.)
+#[test]
+fn uncalibrated_robots_are_counted_per_arm_and_say_so() {
+    let record = go(&compare(&season(&range()), "speed", 2., 2), 2);
+    let expected = "Counting the robots of A and B separately, 2 of 2 robots use uncalibrated builder values rather than measurements (1 of 1 in A, 1 of 1 in B).";
+    assert!(
+        record.summary.limitations.iter().any(|l| l == expected),
+        "{:?}",
+        record.summary.limitations
+    );
+}
+
+/// experiment-6: an arm that neither places nor climbs makes its travel time unusable for a
+/// new experiment, whether built by `single_variable` or written by hand.
+#[test]
+fn arm_time_is_refused_when_the_arm_neither_places_nor_climbs() {
+    let mut v: Value = serde_json::from_str(include_str!("../seasons/stack.json")).unwrap();
+    v["robots"][0]["equipment"] = json!({"intake":true,"shooter":false,"place":true,"climb":false,
+        "intake_edge":"Front","intake_width":null,"transfer_ticks":10,"elevation_spread":0.0});
+    let placing = season(&v);
+    let spec = compare(&placing, "arm_time", 1.5, 2);
+    v["robots"][0]["equipment"]["place"] = json!(false);
+    let idle = season(&v);
+    let row = parameters::list_all(&idle.robots[0])
+        .into_iter()
+        .find(|p| p.id == "arm_time")
+        .unwrap();
+    assert!(!row.available, "{row:?}");
+    assert!(
+        row.reason
+            .as_deref()
+            .unwrap()
+            .contains("switched off for both placing and climbing"),
+        "{row:?}"
+    );
+    let refused = error(single_variable(
+        &idle,
+        0,
+        "arm_time",
+        1.5,
+        seeds(2),
+        None,
+        None,
+    ));
+    assert!(refused.contains("E_UNAVAILABLE arm_time"), "{refused}");
+    // A hand-written spec with the same change is refused before anything runs.
+    let mut by_hand = spec.clone();
+    by_hand.baseline.season = idle.clone();
+    by_hand.variant.season.robots[0].equipment = idle.robots[0].equipment.clone();
+    by_hand.validate().unwrap();
+    let cancel = AtomicBool::new(false);
+    let refused = error(run(&by_hand, &Options::new(&cancel)));
+    assert!(refused.contains("E_UNAVAILABLE arm_time"), "{refused}");
+    // Climbing uses the arm too.
+    v["robots"][0]["equipment"]["climb"] = json!(true);
+    let climbing = season(&v);
+    assert!(parameter("arm_time")
+        .unwrap()
+        .available(&climbing.robots[0])
+        .is_ok());
+}
+
+/// experiment-2: a driver parameter on a bot without a driver profile names the profiled
+/// behaviour it also switches on, in a one-setting record and in a sweep whose values mix
+/// unprofiled and profiled runs.
+#[test]
+fn records_name_the_profiled_behaviour_a_first_driver_field_switches_on() {
+    let s = arena();
+    assert!(s.robots[0].driver.is_none() && s.robots[0].bot.is_some());
+    let record = go(&compare(&s, "risk", 0.9, 2), 2);
+    assert!(
+        record.summary.limitations[0].contains("no driver profile yet"),
+        "{:?}",
+        record.summary.limitations
+    );
+    // 0.5 is what B1 runs without a profile, so that value stays unprofiled.
+    let spec = sweep_on(s.clone(), "risk", &[0.5, 0.9], 2, "focus.direct_points");
+    let record = sweep_with(&spec, 2);
+    let first = &record.limitations[0];
+    assert!(
+        first.contains("0.5 equals what it runs now and leaves it without one")
+            && first.contains("0.9 also switches on the profiled bot behaviour"),
+        "{first}"
+    );
+    assert!(record.analysis.notes.iter().any(|n| n == first));
+    verify_sweep(&record).unwrap();
+    // Every value profiled: nothing mixed, nothing to say.
+    let spec = sweep_on(s, "risk", &[0.9, 0.2], 2, "focus.direct_points");
+    let record = sweep_with(&spec, 2);
+    assert!(!record
+        .limitations
+        .iter()
+        .any(|l| l.contains("behavioural driver profile")));
+}
+
+/// experiment-3: a new sweep refuses a metric a finished match can lack. A stored sweep over one
+/// (as older builds wrote them) says why seeds are missing instead of claiming none finished.
+#[test]
+fn sweeps_refuse_optional_metrics_and_explain_missing_ones() {
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.threads = Some(2);
+    for key in ["focus.first_credit_s", "focus.auto_completed_s"] {
+        let spec = sweep_on(arena(), "speed", &[3.5, 2.], 2, key);
+        let refused = error(run_sweep(&spec, &options));
+        assert!(refused.starts_with(&format!("E_METRIC {key}")), "{refused}");
+    }
+    assert_eq!(
+        METRICS
+            .iter()
+            .filter(|m| m.optional())
+            .map(|m| m.key)
+            .collect::<Vec<_>>(),
+        ["focus.first_credit_s", "focus.auto_completed_s"]
+    );
+    // SYNTHETIC: the trials of a direct-points sweep, with the first credit removed at the
+    // slower value as if the robot had never scored there.
+    let direct = sweep_on(arena(), "speed", &[3.5, 2.], 3, "focus.direct_points");
+    let record = sweep::run_sweep_with(&direct, &options, |season, seed, slot, cancel, keep| {
+        let mut run = simulate(season, seed, slot, cancel, keep)?;
+        if season.robots[0].profile.speed == 2. {
+            run.metrics.robots[0].first_credit_s = None;
+        }
+        Ok(run)
+    })
+    .unwrap();
+    let mut old = direct.clone();
+    old.metric = "focus.first_credit_s".into();
+    let stored = sweep::assemble(
+        &old,
+        record.status,
+        record.points.iter().map(|p| p.trials.clone()).collect(),
+        record.engine.clone(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        (stored.status, stored.analysis.matched),
+        (Status::Complete, 0)
+    );
+    let first = &stored.limitations[0];
+    assert!(
+        first.contains("Time to first credit is absent in finished trials")
+            && first.contains("3 seeds at 2 m/s")
+            && first.contains("only the 0 seeds where every value produced it, of 3 that finished"),
+        "{first}"
+    );
+    assert!(!stored
+        .limitations
+        .iter()
+        .any(|l| l.contains("No seed finished")));
+    assert!(!stored
+        .limitations
+        .iter()
+        .any(|l| l.starts_with("Incomplete")));
+}
+
+/// experiment-7: no value is best when the best mean is shared. The record's `best` field keeps
+/// its rule (the first tied value) so stored records verify and the desktop list keeps its row;
+/// a limitation and `unique_best`, which every view reads, say that no value is best.
+#[test]
+fn a_tie_for_the_best_mean_names_no_best_value() {
+    // SYNTHETIC: every value gives the same trials, as a parameter the metric ignores would.
+    let spec = sweep_on(arena(), "speed", &[3.5, 2., 3.], 2, "focus.direct_points");
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.threads = Some(2);
+    let record = sweep::run_sweep_with(&spec, &options, |season, seed, slot, cancel, keep| {
+        let mut same = season.clone();
+        same.robots[0].profile.speed = 3.5;
+        simulate(&same, seed, slot, cancel, keep)
+    })
+    .unwrap();
+    verify_sweep(&record).unwrap();
+    assert_eq!(record.analysis.best, Some(2.));
+    assert_eq!(sweep::unique_best(&record), None);
+    assert!(
+        record.limitations.iter().any(|l| l.starts_with(
+            "Values 2, 3, 3.5 m/s share the best mean, so no value is best"
+        )),
+        "{:?}",
+        record.limitations
+    );
+    // A strictly better mean is the best value, and nothing is said about ties.
+    let mut clear = record.clone();
+    clear.points[1].stats.as_mut().unwrap().mean += 1.;
+    assert_eq!(sweep::unique_best(&clear), Some(2.));
+}
+
+/// web-1 and docs-2: a calibrated robot edited after its profile was applied is recorded as
+/// modified since calibration, so the two arms of a change to a calibrated field differ.
+#[test]
+fn provenance_says_modified_since_calibration() {
+    use frc_sim::calibration::{self, apply};
+    let profile = calibration::load(include_bytes!("fixtures/calibration/example-profile.json"))
+        .unwrap()
+        .0;
+    let mut s = season(&range());
+    s.robots[0] = apply::apply(&profile, &s.robots[0]).unwrap().0;
+    s.validate().unwrap();
+    let record = go(&compare(&s, "speed", 2., 2), 2);
+    let (a, b) = (
+        &record.provenance.baseline[0],
+        &record.provenance.variant[0],
+    );
+    assert_eq!((a.modified, b.modified), (Some(false), Some(true)));
+    verify(&record).unwrap();
+    // A stored flag that does not follow from the season is an edit.
+    let mut edited = record.clone();
+    edited.provenance.variant[0].modified = Some(false);
+    resign(&mut edited);
+    assert!(error(verify(&edited)).contains("E_DERIVED"));
+    // A record written before the flag existed has none, and still verifies.
+    let mut older = record.clone();
+    older.provenance.variant[0].modified = None;
+    resign(&mut older);
+    verify(&older).unwrap();
+    // An uncalibrated robot has no flag, and the record's bytes do not mention it.
+    let plain = go(&compare(&season(&range()), "speed", 2., 1), 1);
+    assert_eq!(plain.provenance.baseline[0].modified, None);
+    assert!(!serde_json::to_string(&plain)
+        .unwrap()
+        .contains("\"modified\""));
+}
+
+// ---- Adversarial review of fix-experiments ----
+
+/// experiment-3: `Metric::optional` is a list of keys; it must name exactly the metrics a
+/// finished match can lack, judged from the metric functions themselves, so a metric added
+/// later that can be absent is caught here rather than silently matched away in a sweep.
+#[test]
+fn optional_metrics_are_exactly_those_a_finished_match_can_lack() {
+    let cancel = AtomicBool::new(false);
+    let Ok(run) = simulate(&arena(), 1, 0, &cancel, false) else {
+        panic!("the arena match did not finish")
+    };
+    let mut lacking = run.metrics.clone();
+    // What a match gives where the focus robot never scores and never finishes its route.
+    lacking.robots[0].first_credit_s = None;
+    lacking.robots[0].auto.completed_tick = None;
+    for m in METRICS {
+        assert_eq!(
+            m.value(&lacking, 0).is_none(),
+            m.optional(),
+            "{}: absent without a credit or a finished route, but optional() says {}",
+            m.key,
+            m.optional()
+        );
+    }
+}
+
+/// experiment-2: a driver block with only a label has no behavioural field, so a sweep of a
+/// driver parameter still mixes unprofiled and profiled runs and says so.
+#[test]
+fn a_label_only_driver_block_counts_as_unprofiled_in_a_sweep() {
+    let mut v = arena_json();
+    v["robots"][0]["driver"] = json!({"label":"Named only"});
+    let s = season(&v);
+    let record = sweep_with(
+        &sweep_on(s, "risk", &[0.5, 0.9], 2, "focus.direct_points"),
+        2,
+    );
+    let first = &record.limitations[0];
+    assert!(
+        first.contains("has no behavioural driver profile")
+            && first.contains("0.5 equals what it runs now"),
+        "{first}"
+    );
+    verify_sweep(&record).unwrap();
 }

@@ -120,6 +120,8 @@ export type RobotProvenance = {
   inputs: Inputs;
   calibration: CalibrationRef | null;
   calibration_label: string;
+  /** True when the robot's calibrated fields were edited after its profile was applied. Absent without calibration and in records written before it was recorded. */
+  modified?: boolean;
   driver: string | null;
   role: string | null;
   control: string;
@@ -220,6 +222,8 @@ export type Row = {
   primary: string;
   verdict: Verdict | null;
   best: number | null;
+  /** Another value shares the best mean, so no value is best (desktop/src/experiment/store.rs). Absent when false. */
+  best_shared?: boolean;
   inputs: Inputs | null;
   sha256: string;
   bytes: number;
@@ -299,7 +303,9 @@ export const MAX_QUESTION = 500;
 
 export const statusLabel: Record<RecordStatus, string> = { Complete: "Complete", Partial: "Partial", Cancelled: "Cancelled" };
 export const inputsLabel: Record<Inputs, string> = {
-  Nominal: "Nominal: mechanisms never fail and drivers do not vary",
+  // Nominal only means no reliability block and no driver profile (src/experiment.rs
+  // robot_provenance); a bot's steering noise and the shot spread still differ per seed (web-5).
+  Nominal: "Nominal: no mechanism reliability or driver profile is set, so mechanisms never fail; bot steering noise and shot spread still vary from seed to seed",
   // The core labels a robot Uncertain when it carries reliability or driver settings
   // (src/experiment.rs robot_provenance), and the engine simulates them
   // (docs/fidelity/reliability.md, docs/fidelity/driver-bots.md).
@@ -391,6 +397,17 @@ export const metricLabels: Record<string, string> = {
   "match.margin": "Score margin",
 };
 /**
+ * What a metric counts where its label alone could mislead. Shown with the metric in the
+ * experiment views; the record's own label is kept as written.
+ */
+export const metricNotes: Record<string, string> = {
+  // src/experiment/metrics.rs keeps the definition stored records were made with (legacy-3).
+  "focus.zero_point_entries":
+    "Scoreless entries into either alliance's target. Match Results counts only this alliance's targets as zero-point entries and lists entries into the opponent's target as own-goal entries.",
+  "focus.first_credit_s": "Absent in a match where the robot never scored, so the mean covers only the seeds where it scored in both A and B.",
+  "focus.auto_completed_s": "Absent in a match where the route did not finish, so the mean covers only the seeds where it finished in both A and B.",
+};
+/**
  * Units of the summarized metrics, as src/experiment/metrics.rs gives them. Sweep records carry
  * only the metric key, so the sweep table reads the unit here. A test checks every entry
  * against the units the core wrote into the fixture records.
@@ -426,6 +443,20 @@ export const sweepMetrics: { key: string; label: string }[] = [
   { key: "alliance.ranking_points", label: "Alliance ranking points" },
   { key: "match.margin", label: "Score margin" },
 ];
+/**
+ * The sweep's best value when its mean is strictly better than every other value's, as
+ * src/experiment/sweep.rs `unique_best` reads it: null on a tie for the best mean (experiment-7).
+ */
+export function bestOf(r: Pick<SweepRecord, "analysis" | "points">): number | null {
+  // The record's field names the first of several tied values by convention (the core keeps
+  // that rule so stored records verify); a tie names no value here.
+  const best = r.analysis.best;
+  if (best === null) return null;
+  const sign = r.analysis.higher_is_better ? 1 : -1,
+    means = r.points.flatMap((p) => (p.stats ? [{ v: p.effective, m: p.stats.mean }] : [])),
+    top = means.find((x) => x.v === best);
+  return top && means.every((x) => x.v === best || (top.m - x.m) * sign > 0) ? best : null;
+}
 export type SeedDifference = { seed: number; a: number; b: number; d: number };
 /** Variant minus baseline for each seed where both arms produced the metric. */
 export function seedDifferences(trials: Trial[], slot: number, key: string): SeedDifference[] {
@@ -500,14 +531,21 @@ export function headline(m: Pick<MetricSummary, "label" | "unit" | "higher_is_be
         body.push(diff, `Fewer than ${MIN_DIRECTION} seeds never give a direction, whatever the interval.`);
         next = "Run 10 or 30 seeds.";
       } else {
+        // An interval that includes zero does not show that the arms are alike: it allows every
+        // difference inside it. Say how large, in the metric's direction (experiment-4).
+        const [low, high] = p.ci95,
+          worse = m.higher_is_better ? -low : high,
+          better = m.higher_is_better ? high : -low,
+          size = (v: number) => withUnit(num(Math.max(0, v)), m.unit),
+          allows = `anywhere from ${size(worse)} worse to ${size(better)} better`;
         body.push(
           diff,
-          `The interval includes zero, so these ${n} seeds cannot tell A and B apart on ${what}. That is a valid answer: inside this model the difference is smaller than the seed-to-seed noise.`,
+          `The interval includes zero, so these ${n} seeds cannot tell A and B apart on ${what}. That is a valid answer: inside this model the difference is smaller than the seed-to-seed noise. This does not show that A and B are alike: the data are consistent with B ${allows} than A per match.`,
         );
         next =
           n < 30
             ? "Run 30 seeds to narrow the interval."
-            : "Even with 30 seeds the difference is smaller than the noise. Treat A and B as equivalent on this metric, or test a larger change.";
+            : `Even with 30 seeds the difference is smaller than the noise, but B could still be ${allows}. Only if a difference as large as ${size(Math.max(worse, better))} either way would not matter to the team can A and B be treated as alike on this metric; otherwise test a larger change.`;
       }
   }
   return { verdict, conclusive: verdict === "FavorsBaseline" || verdict === "FavorsVariant", title, body: body.filter(Boolean), next };
@@ -538,7 +576,7 @@ export function valuesSource(p: RobotProvenance): string {
   const c = p.calibration;
   if (!c) return "Default: uncalibrated builder values";
   const parts = [`${c.measured} measured`, `${c.fitted} fitted`, `${c.estimated} estimated`, `${c.defaults} default`];
-  return `${c.status} calibration ${c.id}${c.synthetic ? " (synthetic data)" : ""}: ${parts.join(", ")}`;
+  return `${c.status} calibration ${c.id}${c.synthetic ? " (synthetic data)" : ""}${p.modified ? ", modified since calibration" : ""}: ${parts.join(", ")}`;
 }
 export const inputsShort = (i: Inputs) => (i === "Nominal" ? "Nominal" : "Uncertain");
 
@@ -688,8 +726,27 @@ export function sources(robots: Robot[], saved: Archetype[], slot: number): Sour
   ];
 }
 /**
+ * What a rebuilt robot keeps from the slot that the build does not describe: its force-limited
+ * drivetrain, reliability, driver profile, calibration reference and shooter spin-up. Each is
+ * named, since B then runs the build's mechanisms with A's settings for these (web-2).
+ */
+export function keptBlocks(r: Robot, built: Robot, u: UnitSystem = "metric"): string[] {
+  const notes: string[] = [];
+  const d = r.drivetrain;
+  if (d)
+    notes.push(
+      `${r.id} keeps its force-limited drivetrain (${d.accel_curve ? "a fitted acceleration curve" : `peak force ${num(d.max_force)} N`} with ${r.id}'s settings), so B accelerates by that model, not by the build's acceleration of ${text({ kind: "accel" }, Number(built.profile.accel), u)}.`,
+    );
+  if (r.reliability) notes.push(`${r.id} keeps its mechanism reliability settings, which were not set for the build's mechanisms.`);
+  if (r.driver) notes.push(`${r.id} keeps its driver profile${r.driver.label ? " " + r.driver.label : ""}.`);
+  if (r.calibration)
+    notes.push(`${r.id} keeps its calibration reference ${r.calibration.id}, which describes ${r.id} as calibrated, not this build; the record lists B as modified since calibration if the build changes a calibrated field.`);
+  if (r.equipment?.spinup_ticks != null) notes.push(`${r.id} keeps its shooter spin-up time.`);
+  return notes;
+}
+/**
  * The robot in `slot` rebuilt as a source. Its id, alliance, start, route, bot policy and any
- * fidelity blocks stay; mechanisms and their numbers come from the source.
+ * fidelity blocks stay (see [`keptBlocks`]); mechanisms and their numbers come from the source.
  */
 export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: string, units: UnitSystem = "metric"): { robot: Robot; blocks: string[]; notices: string[] } | null {
   const r = robots[slot];
@@ -708,7 +765,8 @@ export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: 
           : null;
   if (!spec) return null;
   const { blocks, notices } = review(r, spec, units);
-  return { robot: { ...r, ...fromSpec(r, spec) }, blocks, notices };
+  const robot = { ...r, ...fromSpec(r, spec) };
+  return { robot, blocks, notices: [...notices, ...keptBlocks(r, robot, units)] };
 }
 
 // --- The new-experiment form -------------------------------------------------------------

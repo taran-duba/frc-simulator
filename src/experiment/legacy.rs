@@ -2,14 +2,22 @@
 //! format (one seed, one profile key, full event lists) written before this extension.
 //!
 //! A version 1 record is converted to a displayable summary, never rewritten. Its metrics are
-//! recomputed from the stored events with the same code version 2 uses. Version 1 entered shot
-//! rate per lane, so for a multi-lane robot the summary reports the true total rate from the
-//! stored configuration and says so.
+//! recomputed from the stored events with the same code version 2 uses.
+//!
+//! Version 1 records come in two layouts. Those written before the form shared the builder's
+//! parameters name one profile key (`key`) and were entered in the original units: shot rate
+//! per lane and pickup time in seconds, so for a multi-lane robot the summary reports the true
+//! total rate from the stored configuration and says so. Those written since carry `changes`
+//! (every engine field the setting moved) and usually `parameter` (the form's id); they were
+//! entered with the shared conversions and are described by the setting that changed, which
+//! may move two fields together (shooter lanes and cycle, intake batch and interval).
 use super::metrics::{self, Final, LedgerEvent, Line, TrialMetrics};
 use super::sweep::{self, SweepRecord};
 use super::{
-    diff, digest, parameters, provenance, summarize, ArmId, Change, ExperimentRecord,
-    ExperimentSpec, Kind, ParameterChange, Summary, Trial, VERSION,
+    diff, digest,
+    parameters::{self, UnitKind},
+    provenance, summarize, ArmId, Change, ExperimentRecord, ExperimentSpec, Kind, ParameterChange,
+    Summary, Trial, VERSION,
 };
 use crate::model::Season;
 use crate::package::hash;
@@ -26,16 +34,18 @@ pub enum Record {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LegacyParameter {
-    /// The profile key the version 1 record changed.
+    /// The engine field the version 1 record changed: its `key`, or for a record with `changes`
+    /// the setting's main field (`lanes` for a lane change that also moved `fire_ticks`).
     pub key: String,
-    /// The matching parameter of the current vocabulary.
+    /// The matching parameter of the current vocabulary, or the form's id when the vocabulary
+    /// has none (`pickup_batch`, a count).
     pub id: String,
     pub label: String,
     pub unit: String,
     /// Values the stored configurations simulate, in physical units.
     pub baseline: f64,
     pub variant: f64,
-    /// Raw stored field values.
+    /// Raw stored values of `key`.
     pub baseline_raw: f64,
     pub variant_raw: f64,
 }
@@ -171,21 +181,165 @@ fn legacy_trial(v: &Value, slot: usize, name: &str) -> Result<LegacyTrial> {
         metrics,
     })
 }
-fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
-    let stored = v["checksum"]
-        .as_str()
-        .context("Missing comparison checksum")?;
-    ensure!(
-        without_checksum(bytes).is_some_and(|body| hash(&body) == stored),
-        "E_CHECKSUM the comparison changed or is damaged"
-    );
-    let slot = v["slot"].as_u64().context("Missing slot")? as usize;
-    let key = v["key"].as_str().context("Missing key")?;
-    let (a, b) = (
-        legacy_trial(&v["baseline"], slot, "baseline")?,
-        legacy_trial(&v["variant"], slot, "variant")?,
-    );
-    ensure!(a.seed == b.seed, "The two runs used different seeds");
+/// A setting of the version 1 comparison form since it shared the builder's parameters
+/// (web/parameters.ts). Records written by that form carry `changes`, every engine field the
+/// setting moved, and usually `parameter`, the form's id. Their values were entered with the
+/// shared conversions: shot rate as the total across lanes and intake as pieces per second.
+struct FormSetting {
+    /// The form's parameter id.
+    form: &'static str,
+    /// Engine fields the setting may write. The first is the one shown as the raw value.
+    fields: &'static [&'static str],
+    /// The current parameter that reads the setting's value, or `None` when the vocabulary has
+    /// none (the intake batch, read as a count).
+    core: Option<&'static str>,
+}
+const FORM_SETTINGS: &[FormSetting] = &[
+    FormSetting {
+        form: "capacity",
+        fields: &["capacity"],
+        core: Some("capacity"),
+    },
+    FormSetting {
+        form: "speed",
+        fields: &["speed"],
+        core: Some("speed"),
+    },
+    FormSetting {
+        form: "accel",
+        fields: &["accel"],
+        core: Some("accel"),
+    },
+    FormSetting {
+        form: "yaw_rate",
+        fields: &["yaw_rate"],
+        core: Some("yaw_rate"),
+    },
+    FormSetting {
+        form: "grip",
+        fields: &["grip"],
+        core: Some("grip"),
+    },
+    FormSetting {
+        form: "mass",
+        fields: &["mass"],
+        core: Some("mass"),
+    },
+    FormSetting {
+        form: "shot_rate",
+        fields: &["fire_ticks"],
+        core: Some("shot_rate"),
+    },
+    // The form keeps the total shot rate when the lane count changes, so it moves the cycle too.
+    FormSetting {
+        form: "lanes",
+        fields: &["lanes", "fire_ticks"],
+        core: Some("lanes"),
+    },
+    FormSetting {
+        form: "intake_rate",
+        fields: &["pickup_ticks", "pickup_batch"],
+        core: Some("intake_rate"),
+    },
+    FormSetting {
+        form: "pickup_batch",
+        fields: &["pickup_batch"],
+        core: None,
+    },
+    FormSetting {
+        form: "handoff",
+        fields: &["transfer_ticks"],
+        core: Some("transfer_time"),
+    },
+    FormSetting {
+        form: "arm_time",
+        fields: &["arm_ticks"],
+        core: Some("arm_time"),
+    },
+];
+/// The form setting a record with `changes` was written by: its `parameter` when present, else
+/// the setting whose fields the changed keys name (the lane count before the cycle, the intake
+/// interval before the batch).
+fn form_setting(parameter: Option<&str>, changed: &[&str]) -> Result<&'static FormSetting> {
+    for key in changed {
+        ensure!(
+            FORM_SETTINGS.iter().any(|f| f.fields.contains(key)),
+            "Unknown version 1 setting {key}"
+        );
+    }
+    let setting = match parameter {
+        Some(id) => FORM_SETTINGS
+            .iter()
+            .find(|f| f.form == id)
+            .with_context(|| format!("Unknown version 1 parameter {id}"))?,
+        None => {
+            let has = |k: &str| changed.contains(&k);
+            let id = if has("lanes") {
+                "lanes"
+            } else if has("pickup_ticks") {
+                "intake_rate"
+            } else if has("pickup_batch") {
+                "pickup_batch"
+            } else if has("fire_ticks") {
+                "shot_rate"
+            } else if has("transfer_ticks") {
+                "handoff"
+            } else if has("arm_ticks") {
+                "arm_time"
+            } else {
+                changed
+                    .first()
+                    .copied()
+                    .context("The comparison changes nothing")?
+            };
+            FORM_SETTINGS
+                .iter()
+                .find(|f| f.form == id)
+                .context("Unknown version 1 setting")?
+        }
+    };
+    for key in changed {
+        ensure!(
+            setting.fields.contains(key),
+            "The version 1 parameter {} does not write {key}",
+            setting.form
+        );
+    }
+    Ok(setting)
+}
+/// A field the version 1 form writes, as stored on `robot`. An absent lane or batch count runs
+/// as one.
+fn form_field(robot: &crate::model::Robot, field: &str) -> Result<f64> {
+    Ok(match field {
+        "transfer_ticks" => robot
+            .equipment
+            .as_ref()
+            .map(|e| f64::from(e.transfer_ticks))
+            .context("Missing equipment")?,
+        "arm_ticks" => robot
+            .arm
+            .as_ref()
+            .map(|a| f64::from(a.ticks))
+            .context("Missing arm")?,
+        "lanes" => f64::from(robot.profile.lanes.unwrap_or(1)),
+        "pickup_batch" => f64::from(robot.profile.pickup_batch.unwrap_or(1)),
+        _ => serde_json::to_value(&robot.profile)?[field]
+            .as_f64()
+            .context("Missing profile value")?,
+    })
+}
+/// The parameter a version 1 record describes and what the reader must know about it.
+struct Described {
+    parameter: LegacyParameter,
+    notes: Vec<String>,
+}
+/// A record written before shared parameters: one profile key, entered in the original units.
+/// Version 1 entered shot rate per lane and pickup time in seconds.
+fn describe_original(
+    key: &str,
+    ra: &crate::model::Robot,
+    rb: &crate::model::Robot,
+) -> Result<Described> {
     let id = match key {
         "capacity" | "speed" | "accel" => key,
         "fire_ticks" => "shot_rate",
@@ -193,9 +347,8 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
         _ => bail!("Unknown version 1 setting {key}"),
     };
     let p = parameters::parameter(id)?;
-    let (ra, rb) = (&a.season.robots[slot], &b.season.robots[slot]);
-    let raw = |season: &Season| -> Result<f64> {
-        serde_json::to_value(&season.robots[slot].profile)?[key]
+    let raw = |r: &crate::model::Robot| -> Result<f64> {
+        serde_json::to_value(&r.profile)?[key]
             .as_f64()
             .context("Missing profile value")
     };
@@ -208,13 +361,10 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
         // so the stored value is read without the availability check.
         baseline: p.stored(ra),
         variant: p.stored(rb),
-        baseline_raw: raw(&a.season)?,
-        variant_raw: raw(&b.season)?,
+        baseline_raw: raw(ra)?,
+        variant_raw: raw(rb)?,
     };
-    let mut notes = vec![
-        "Legacy version 1 record: one seed and one simulated match per setting. It has no interval and cannot show a reliable difference.".to_string(),
-        "Metrics were recomputed from the stored event lists.".to_string(),
-    ];
+    let mut notes = vec![];
     if let Err(reason) = p.available(ra) {
         notes.push(format!(
             "{reason}. Version 1 changed the setting anyway; it cannot have affected the result."
@@ -235,6 +385,95 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
             "Version 1 entered pickup time in seconds. It is shown here as the intake rate the stored configuration gives.".into(),
         );
     }
+    Ok(Described { parameter, notes })
+}
+/// A record written by the form with shared parameters (it has `changes`): described by the
+/// setting it names, with the shared conversions it was entered with.
+fn describe_shared(
+    v: &Value,
+    ra: &crate::model::Robot,
+    rb: &crate::model::Robot,
+) -> Result<Described> {
+    let changes = v["changes"].as_object().context("Unreadable changes")?;
+    let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+    let parameter = match &v["parameter"] {
+        Value::Null => None,
+        p => Some(p.as_str().context("Unreadable parameter")?),
+    };
+    let setting = form_setting(parameter, &changed)?;
+    let key = setting.fields[0];
+    let mut notes = vec![];
+    let (id, label, unit, baseline, variant) = match setting.core {
+        Some(id) => {
+            let p = parameters::parameter(id)?;
+            if let Err(reason) = p.stored_in(ra) {
+                notes.push(format!(
+                    "{reason}. The comparison changed the setting anyway; it cannot have affected the result."
+                ));
+            }
+            (id, p.label, p.kind.unit(), p.stored(ra), p.stored(rb))
+        }
+        None => (
+            setting.form,
+            "Intake batch",
+            UnitKind::Count.unit(),
+            form_field(ra, key)?,
+            form_field(rb, key)?,
+        ),
+    };
+    if setting.form == "lanes" {
+        let rate = parameters::parameter("shot_rate")?;
+        notes.push(format!(
+            "Changing the lane count, the form also changes the cycle to keep the total shot rate, as far as whole ticks and the allowed cycle range permit: the stored configurations fire a total of {} and {} pieces/s.",
+            rate.stored(ra),
+            rate.stored(rb)
+        ));
+    }
+    Ok(Described {
+        parameter: LegacyParameter {
+            key: key.into(),
+            id: id.into(),
+            label: label.into(),
+            unit: unit.into(),
+            baseline,
+            variant,
+            baseline_raw: form_field(ra, key)?,
+            variant_raw: form_field(rb, key)?,
+        },
+        notes,
+    })
+}
+fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
+    let stored = v["checksum"]
+        .as_str()
+        .context("Missing comparison checksum")?;
+    ensure!(
+        without_checksum(bytes).is_some_and(|body| hash(&body) == stored),
+        "E_CHECKSUM the comparison changed or is damaged"
+    );
+    let slot = v["slot"].as_u64().context("Missing slot")? as usize;
+    let (a, b) = (
+        legacy_trial(&v["baseline"], slot, "baseline")?,
+        legacy_trial(&v["variant"], slot, "variant")?,
+    );
+    ensure!(a.seed == b.seed, "The two runs used different seeds");
+    let (ra, rb) = (&a.season.robots[slot], &b.season.robots[slot]);
+    // `changes` marks a record of the form with shared parameters; older records name one
+    // profile key in the original units.
+    let Described {
+        parameter,
+        notes: described,
+    } = if v.get("changes").is_some() {
+        describe_shared(v, ra, rb)?
+    } else {
+        describe_original(v["key"].as_str().context("Missing key")?, ra, rb)?
+    };
+    let id = parameter.id.clone();
+    let mut notes = vec![
+        "Legacy version 1 record: one seed and one simulated match per setting. It has no interval and cannot show a reliable difference.".to_string(),
+        "Metrics were recomputed from the stored event lists.".to_string(),
+    ];
+    notes.extend(described);
     let trials: Vec<Trial> = [(ArmId::Baseline, &a), (ArmId::Variant, &b)]
         .into_iter()
         .map(|(arm, t)| Trial {
@@ -249,7 +488,7 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
     let spec = ExperimentSpec {
         version: VERSION,
         kind: Kind::SingleVariable,
-        name: format!("Legacy comparison: {}", p.label),
+        name: format!("Legacy comparison: {}", parameter.label),
         question: "Legacy version 1 comparison".into(),
         slot,
         baseline: super::Arm {
@@ -262,7 +501,7 @@ fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
         },
         seeds: vec![a.seed],
         parameter: Some(ParameterChange {
-            id: id.into(),
+            id,
             entered: parameter.variant,
             baseline_effective: parameter.baseline,
             variant_effective: parameter.variant,

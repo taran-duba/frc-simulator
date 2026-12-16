@@ -315,7 +315,8 @@ pub struct Caveats {
     /// Robots without a calibration reference, and robots in total.
     pub uncalibrated: usize,
     pub robots: usize,
-    /// Every pair gave the same difference on the primary metric.
+    /// Every pair gave the same difference on the primary metric (only on that metric: the
+    /// seeds may still differ on others).
     pub no_spread: bool,
 }
 
@@ -334,7 +335,7 @@ pub fn limitations(c: Caveats) -> Vec<String> {
     }
     if c.no_spread && c.pairs > 1 {
         out.push(
-            "Every seed gave the same difference. With these inputs the seeds carry no variability, so more seeds add no information and the interval has zero width.".into(),
+            "Every seed gave the same difference on this metric. With these inputs its difference does not vary from seed to seed, so more seeds add no information about it and its interval has zero width. Other metrics can still vary.".into(),
         );
     }
     out.push(
@@ -343,7 +344,7 @@ pub fn limitations(c: Caveats) -> Vec<String> {
     out.push(if c.uncertain {
         "Uncertain inputs: at least one robot has reliability or driver variability. Those values are only as good as their source; uncalibrated values are illustrative.".into()
     } else {
-        "Nominal inputs: mechanisms never fail and drivers do not vary. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.".to_string()
+        "Nominal inputs: no robot has mechanism reliability or a driver profile, so mechanisms never fail. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.".to_string()
     });
     if c.uncalibrated > 0 {
         out.push(format!(

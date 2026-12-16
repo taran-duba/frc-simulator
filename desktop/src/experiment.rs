@@ -472,6 +472,97 @@ fn original_request_still_works_and_older_records_still_verify() -> Result<()> {
     Ok(())
 }
 
+/// Findings legacy-1, legacy-2, experiment-1 and files-1: a comparison of every setting the
+/// lesson's version 1 form offers, written by this build, imports through the core reader and
+/// is described by the setting that changed.
+#[test]
+fn every_offered_setting_writes_a_comparison_the_library_reads() -> Result<()> {
+    use frc_sim::experiment::legacy::{read_record, Record};
+    // SYNTHETIC: the range robot with an intake, a three-lane shooter and a climbing arm.
+    let mut p = equipped(true, true);
+    let robot = &mut p.season.robots[0];
+    robot.profile.lanes = Some(3);
+    robot.profile.fire_ticks = 12;
+    robot.equipment.as_mut().unwrap().climb = true;
+    robot.arm = Some(serde_json::from_value(
+        json!({"reach":0.6,"height":1.0,"lift":0.4,"ticks":150}),
+    )?);
+    p.season.validate()?;
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("comparison.json");
+    for (parameter, changes, id, label) in [
+        ("capacity", json!({"capacity":6}), "capacity", "Capacity"),
+        ("speed", json!({"speed":2.5}), "speed", "Top speed"),
+        ("accel", json!({"accel":3}), "accel", "Acceleration"),
+        ("yaw_rate", json!({"yaw_rate":3}), "yaw_rate", "Turn rate"),
+        ("grip", json!({"grip":0.8}), "grip", "Traction"),
+        ("mass", json!({"mass":40}), "mass", "Mass"),
+        (
+            "shot_rate",
+            json!({"fire_ticks":4}),
+            "shot_rate",
+            "Shot rate",
+        ),
+        (
+            "lanes",
+            json!({"lanes":6,"fire_ticks":24}),
+            "lanes",
+            "Shooter lanes",
+        ),
+        (
+            "intake_rate",
+            json!({"pickup_batch":3,"pickup_ticks":10}),
+            "intake_rate",
+            "Intake rate",
+        ),
+        (
+            "pickup_batch",
+            json!({"pickup_batch":2}),
+            "pickup_batch",
+            "Intake batch",
+        ),
+        (
+            "handoff",
+            json!({"transfer_ticks":30}),
+            "transfer_time",
+            "Handoff time",
+        ),
+        (
+            "arm_time",
+            json!({"arm_ticks":100}),
+            "arm_time",
+            "Arm travel time",
+        ),
+    ] {
+        let mut record = compare(
+            p.clone(),
+            &json!({"slot":0,"parameter":parameter,"changes":changes}),
+        )?;
+        record["checksum"] = json!(hash(&serde_json::to_vec(&record)?));
+        save(&file, &record)?;
+        assert_eq!(verified(&file)?, record);
+        let read = match read_record(&fs::read(&file)?) {
+            Ok(Record::Legacy(r)) => r,
+            Ok(_) => panic!("{parameter}: not a legacy record"),
+            Err(e) => panic!("{parameter}: {e:#}"),
+        };
+        assert_eq!(
+            (read.parameter.id.as_str(), read.parameter.label.as_str()),
+            (id, label),
+            "{parameter}"
+        );
+        assert!(
+            !read
+                .notes
+                .iter()
+                .any(|n| n.contains("per lane") || n.contains("seconds")),
+            "{parameter}: {:?}",
+            read.notes
+        );
+    }
+    Ok(())
+}
+
 #[cfg(all(test, feature = "reference"))]
 #[test]
 fn imported_pair_changes_only_speed() -> Result<()> {

@@ -300,28 +300,84 @@ fn seed_list(text: &str) -> Result<Vec<u32>> {
     );
     Ok(experiment::first_seeds(count))
 }
+/// The folder a new `--out` file is written into.
+fn folder_of(out: &std::path::Path) -> &std::path::Path {
+    out.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."))
+}
 /// Writes a new record file and never replaces an existing one, even one created while the
 /// experiment was running: the finished temporary file is linked into place without clobbering.
+/// Every failure to write is `E_WRITE`, an existing file `E_EXISTS`.
 fn save_new(out: &std::path::Path, record: &impl serde::Serialize) -> Result<()> {
-    use std::io::Write;
-    let folder = out
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(std::path::Path::new("."));
-    let mut file = tempfile::NamedTempFile::new_in(folder)?;
-    file.write_all(&serde_json::to_vec_pretty(record)?)?;
-    file.as_file().sync_all()?;
-    file.persist_noclobber(out).map_err(|e| {
-        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
-            anyhow::anyhow!(
-                "E_EXISTS {} appeared while the experiment ran and was not replaced. Choose another --out and run again",
-                out.display()
-            )
-        } else {
-            anyhow::anyhow!("E_WRITE {}: {}", out.display(), e.error)
+    write_new(out, &serde_json::to_vec_pretty(record)?, |file, out| {
+        file.persist_noclobber(out).map(drop)
+    })
+}
+/// [`save_new`] with the no-clobber link supplied by the caller, so tests can make it fail as
+/// FAT and exFAT volumes do.
+///
+/// FAT and exFAT drives and some network shares support neither an exclusive rename (macOS
+/// answers ENOTSUP) nor hard links, so a no-clobber link fails there even for a new name. The
+/// file is then created exclusively instead: still never replacing an existing file, though not
+/// atomic (a crash can leave a partial file, which fails verification). The desktop library does
+/// the same (desktop/src/experiment/store.rs `write_file`).
+fn write_new(
+    out: &std::path::Path,
+    bytes: &[u8],
+    link: impl FnOnce(tempfile::NamedTempFile, &std::path::Path) -> Result<(), tempfile::PersistError>,
+) -> Result<()> {
+    use std::io::{ErrorKind, Write};
+    let exists = || {
+        anyhow::anyhow!(
+            "E_EXISTS {} appeared while the experiment ran and was not replaced. Choose another --out and run again",
+            out.display()
+        )
+    };
+    let failed = |e: std::io::Error| anyhow::anyhow!("E_WRITE {}: {e}", out.display());
+    let mut file = tempfile::NamedTempFile::new_in(folder_of(out)).map_err(failed)?;
+    file.write_all(bytes).map_err(failed)?;
+    file.as_file().sync_all().map_err(failed)?;
+    match link(file, out) {
+        Ok(()) => Ok(()),
+        Err(e) if e.error.kind() == ErrorKind::AlreadyExists => Err(exists()),
+        Err(e) => {
+            drop(e.file);
+            let mut created = match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(out)
+            {
+                Ok(f) => f,
+                Err(again) if again.kind() == ErrorKind::AlreadyExists => return Err(exists()),
+                Err(again) => return Err(failed(again)),
+            };
+            let written = created.write_all(bytes).and_then(|()| created.sync_all());
+            if let Err(error) = written {
+                drop(created);
+                let _ = std::fs::remove_file(out);
+                return Err(failed(error));
+            }
+            Ok(())
         }
-    })?;
-    Ok(())
+    }
+}
+/// SHA-256 of this executable, for the record's build field. The path is resolved first:
+/// macOS reports the path the program was started by, which may be a symbolic link, and the
+/// file reader refuses links. When the hash cannot be taken the record has no build hash, as
+/// the desktop's do in that case, and a note says why; the command still runs.
+fn build_hash(exe: std::io::Result<PathBuf>) -> Option<String> {
+    let taken = exe
+        .and_then(std::fs::canonicalize)
+        .map_err(anyhow::Error::from)
+        .and_then(|path| read(&path, 512 << 20));
+    match taken {
+        Ok(bytes) => Some(hash(&bytes)),
+        Err(e) => {
+            eprintln!("note: the record has no build hash: {e:#}");
+            None
+        }
+    }
 }
 /// UTC time as RFC 3339 text, from the system clock.
 fn timestamp() -> String {
@@ -354,19 +410,11 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
             cancel: &cancel,
             progress: Some(&progress),
             keep_events,
-            build: Some(hash(&read(&std::env::current_exe()?, 512 << 20)?)),
+            build: build_hash(std::env::current_exe()),
             created: Some(timestamp()),
         })
     };
-    // Anything at the path counts, including a dangling link.
-    let fresh = |out: &PathBuf| {
-        ensure!(
-            out.symlink_metadata().is_err(),
-            "E_EXISTS {} already exists. Choose another --out",
-            out.display()
-        );
-        Ok(())
-    };
+    let fresh = |out: &PathBuf| new_path(out);
     let run = |spec: experiment::ExperimentSpec, out: PathBuf, options: Options| {
         fresh(&out)?;
         let start = Instant::now();
@@ -527,13 +575,29 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
         }
     }
 }
-/// Refuses an --out path that already exists (anything at the path, a dangling link too).
+/// Refuses an --out path that already exists (anything at the path, a dangling link too), or
+/// whose folder is missing or cannot take a new file. Checked before anything runs, so a long
+/// experiment is never lost to a mistyped folder after its last trial.
 fn new_path(out: &std::path::Path) -> Result<()> {
     ensure!(
         out.symlink_metadata().is_err(),
         "E_EXISTS {} already exists. Choose another --out",
         out.display()
     );
+    let folder = folder_of(out);
+    ensure!(
+        folder.is_dir(),
+        "E_WRITE {}: the folder {} does not exist",
+        out.display(),
+        folder.display()
+    );
+    tempfile::NamedTempFile::new_in(folder).map_err(|e| {
+        anyhow::anyhow!(
+            "E_WRITE {}: cannot create a file in {}: {e}",
+            out.display(),
+            folder.display()
+        )
+    })?;
     Ok(())
 }
 fn calibration_command(cmd: CalibrationCmd) -> Result<serde_json::Value> {
@@ -850,5 +914,69 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+    /// files-3: a missing or unusable folder is refused before anything runs, with E_WRITE.
+    #[test]
+    fn new_paths_need_a_folder_that_takes_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        new_path(&dir.path().join("record.json")).unwrap();
+        // The probe leaves nothing behind.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        let error = new_path(&dir.path().join("missing/record.json"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("E_WRITE") && error.contains("does not exist"),
+            "{error}"
+        );
+        std::fs::write(dir.path().join("file"), b"x").unwrap();
+        let error = new_path(&dir.path().join("file/record.json"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("E_WRITE"), "{error}");
+        let error = new_path(&dir.path().join("file")).unwrap_err().to_string();
+        assert!(error.starts_with("E_EXISTS"), "{error}");
+        // A write that fails after the run is E_WRITE too.
+        let error = save_new(&dir.path().join("missing/record.json"), &json!(1))
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("E_WRITE"), "{error}");
+    }
+    /// files-4: when the no-clobber link is not supported (FAT and exFAT answer ENOTSUP on
+    /// macOS), the file is created exclusively instead, and an existing file is still kept.
+    #[test]
+    fn an_unsupported_no_clobber_link_falls_back_to_an_exclusive_create() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("record.json");
+        let unsupported = |file: tempfile::NamedTempFile, _: &std::path::Path| {
+            Err(tempfile::PersistError {
+                error: std::io::Error::from(std::io::ErrorKind::Unsupported),
+                file,
+            })
+        };
+        write_new(&out, b"{\"n\":1}", unsupported).unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"{\"n\":1}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        let error = write_new(&out, b"{\"n\":2}", unsupported)
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("E_EXISTS"), "{error}");
+        assert_eq!(std::fs::read(&out).unwrap(), b"{\"n\":1}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+    /// files-5: a build hash is taken through a symbolic link to the executable.
+    #[cfg(unix)]
+    #[test]
+    fn the_build_hash_follows_a_link_to_the_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("frc-sim");
+        std::fs::write(&exe, b"synthetic executable bytes").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&exe, &link).unwrap();
+        assert_eq!(
+            build_hash(Ok(link)),
+            Some(hash(b"synthetic executable bytes"))
+        );
+        assert_eq!(build_hash(Ok(dir.path().join("missing"))), None);
     }
 }
