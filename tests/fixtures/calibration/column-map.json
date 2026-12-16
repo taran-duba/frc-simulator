@@ -1,0 +1,44 @@
+{
+  "columns": {
+    "cmd_omega_radps": {
+      "from": "/RealOutputs/Drive/SetpointSpeeds/omega_degps",
+      "scale": 0.017453292519943295
+    },
+    "cmd_vx_mps": {
+      "from": "/RealOutputs/Drive/SetpointSpeeds/vx_ftps",
+      "scale": 0.3048
+    },
+    "cmd_vy_mps": {
+      "from": "/RealOutputs/Drive/SetpointSpeeds/vy_ftps",
+      "scale": 0.3048
+    },
+    "heading_rad": {
+      "from": "/RealOutputs/Odometry/Robot/rotation_deg",
+      "scale": 0.017453292519943295
+    },
+    "omega_radps": {
+      "from": "/RealOutputs/Drive/MeasuredSpeeds/omega_degps",
+      "scale": 0.017453292519943295
+    },
+    "timestamp_s": {
+      "from": "Timestamp"
+    },
+    "vx_mps": {
+      "from": "/RealOutputs/Drive/MeasuredSpeeds/vx_ftps",
+      "scale": 0.3048
+    },
+    "vy_mps": {
+      "from": "/RealOutputs/Drive/MeasuredSpeeds/vy_ftps",
+      "scale": 0.3048
+    },
+    "x_m": {
+      "from": "/RealOutputs/Odometry/Robot/x"
+    },
+    "y_m": {
+      "from": "/RealOutputs/Odometry/Robot/y"
+    }
+  },
+  "description": "SYNTHETIC EXAMPLE. Maps the example export layout of export-style-drive.csv to the neutral columns. If your AdvantageScope CSV export uses other column names or units, change 'from', 'scale' and 'offset' to match: neutral = raw × scale + offset. These names imitate AdvantageKit log keys but were not checked against a real AdvantageScope export.",
+  "format": "fieldlab-column-map",
+  "version": 1
+}
