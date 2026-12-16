@@ -589,7 +589,7 @@ pub fn assemble(
         if !plain.is_empty() && !profiled.is_empty() {
             let list = |v: &[f64]| v.iter().map(f64::to_string).collect::<Vec<_>>().join(", ");
             let text = format!(
-                "Robot {} has no driver profile. {} {} what it runs now and {} it without one, while {} also {} on the profiled bot behaviour (objective choice, abandoning and traffic handling, docs/fidelity/driver-bots.md section 3). Differences between these values credit {} with that switch as well. Apply a driver preset to the season first to sweep this setting alone.",
+                "Robot {} has no behavioural driver profile. {} {} what it runs now and {} it without one, while {} also {} on the profiled bot behaviour (objective choice, abandoning and traffic handling, docs/fidelity/driver-bots.md section 3). Differences between these values credit {} with that switch as well. Apply a driver preset to the season first to sweep this setting alone.",
                 robot.id,
                 list(&plain),
                 if plain.len() == 1 { "equals" } else { "equal" },

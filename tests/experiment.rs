@@ -3394,7 +3394,7 @@ fn records_name_the_profiled_behaviour_a_first_driver_field_switches_on() {
     assert!(!record
         .limitations
         .iter()
-        .any(|l| l.contains("no driver profile")));
+        .any(|l| l.contains("behavioural driver profile")));
 }
 
 /// experiment-3: a new sweep refuses a metric a finished match can lack. A stored sweep over one
@@ -3525,4 +3525,50 @@ fn provenance_says_modified_since_calibration() {
     assert!(!serde_json::to_string(&plain)
         .unwrap()
         .contains("\"modified\""));
+}
+
+// ---- Adversarial review of fix-experiments ----
+
+/// experiment-3: `Metric::optional` is a list of keys; it must name exactly the metrics a
+/// finished match can lack, judged from the metric functions themselves, so a metric added
+/// later that can be absent is caught here rather than silently matched away in a sweep.
+#[test]
+fn optional_metrics_are_exactly_those_a_finished_match_can_lack() {
+    let cancel = AtomicBool::new(false);
+    let Ok(run) = simulate(&arena(), 1, 0, &cancel, false) else {
+        panic!("the arena match did not finish")
+    };
+    let mut lacking = run.metrics.clone();
+    // What a match gives where the focus robot never scores and never finishes its route.
+    lacking.robots[0].first_credit_s = None;
+    lacking.robots[0].auto.completed_tick = None;
+    for m in METRICS {
+        assert_eq!(
+            m.value(&lacking, 0).is_none(),
+            m.optional(),
+            "{}: absent without a credit or a finished route, but optional() says {}",
+            m.key,
+            m.optional()
+        );
+    }
+}
+
+/// experiment-2: a driver block with only a label has no behavioural field, so a sweep of a
+/// driver parameter still mixes unprofiled and profiled runs and says so.
+#[test]
+fn a_label_only_driver_block_counts_as_unprofiled_in_a_sweep() {
+    let mut v = arena_json();
+    v["robots"][0]["driver"] = json!({"label":"Named only"});
+    let s = season(&v);
+    let record = sweep_with(
+        &sweep_on(s, "risk", &[0.5, 0.9], 2, "focus.direct_points"),
+        2,
+    );
+    let first = &record.limitations[0];
+    assert!(
+        first.contains("has no behavioural driver profile")
+            && first.contains("0.5 equals what it runs now"),
+        "{first}"
+    );
+    verify_sweep(&record).unwrap();
 }

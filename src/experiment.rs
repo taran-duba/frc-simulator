@@ -964,8 +964,9 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
         }
         t
     };
-    // Each robot slot once: uncalibrated when either arm runs it on builder values. Both arms
-    // used to be counted as if they were different robots (experiment-5).
+    // The shared caveat is given each robot slot once (uncalibrated when either arm runs it on
+    // builder values); its sentence is then replaced below by one that counts each arm's robots
+    // and says so, the total earlier records and tests state (experiment-5).
     let robots = provenance.baseline.len().max(provenance.variant.len());
     let uncalibrated = (0..robots)
         .filter(|&i| {

@@ -137,3 +137,57 @@ labelled so in the tests.
   hashes through a symbolic link on Linux.
 - The CLI `--out` probe creates and removes a temporary file in the target folder before the
   run.
+
+## Adversarial review (second engineer)
+
+The implementer's commits bd2ceb4..7bd09e5 were read in full and the checks re-run in this
+worktree. Every finding is addressed as the table in final-review-fixes.md says; the
+deviations above (legacy-3 by disclosure, experiment-7 keeping the record's `best` rule,
+experiment-5 keeping the per-arm total, the unchanged `calibration_label` text, experiment-4
+keeping the two sentences existing tests pin) were checked against the code and tests that
+force them (`verify` recomputes metrics from retained events and recomputes `best`; the desktop
+test `sensitivity_job_saves_a_verified_sweep`; `provenance_states_calibration_inputs_driver_and_role`
+pins "6 of 8 robots use uncalibrated" and a label for a mismatched fingerprint;
+web/experiments.test.ts pins the two inconclusive sentences). No existing test was changed.
+
+Corrections made in review:
+
+- The lane-change note on version 1 records said the form kept the total shot rate "as close as
+  whole ticks allow". The form also clamps the cycle to its allowed range, so the note now says
+  "as far as whole ticks and the allowed cycle range permit"; it still states the stored totals.
+- The sweep's driver-profile note said "Robot X has no driver profile" also for a driver block
+  with only a label, which the caveat rule (no behavioural field) covers. It now says "has no
+  behavioural driver profile". New test `a_label_only_driver_block_counts_as_unprofiled_in_a_sweep`.
+- `Metric::optional` is a hard-coded key list. New test
+  `optional_metrics_are_exactly_those_a_finished_match_can_lack` derives the answer from the
+  metric functions (a real arena match with the first credit and route completion removed), so
+  a metric added later that can be absent fails the test instead of being silently matched away.
+- A misleading comment in `summarize` (it said both arms are no longer counted, while the
+  sentence deliberately counts each arm) was corrected.
+- docs/CALIBRATION_GUIDE.md section 7.3 still said experiment records do not carry the
+  "modified" flag, contradicting the fix for docs-2. One sentence was corrected. This file is
+  outside this stage's ownership list; the change is the smallest that removes the contradiction.
+
+Review commands (this worktree, after the corrections):
+
+- `cargo fmt --all -- --check`: clean.
+- `cargo clippy --release --locked --workspace --all-targets -j 3 -- -D warnings`: clean.
+- `cargo test --release --locked --workspace -j 3`: all pass; desktop 42, lib 19, bin 4,
+  arena_baseline 5 (1 ignored, pre-existing), calibration 23, engine 60, experiment 45,
+  fidelity_contract 6, fidelity_driver 24, fidelity_physics 33, fidelity_polish 11 (2 ignored,
+  pre-existing), fidelity_reliability 25, stats 10, telemetry 11.
+- `target/release/frc-sim schema | cmp - kit/season.schema.json`: identical.
+- `npm run build`: built; `npx vitest run web`: 24 files, 495 tests passed (run before the
+  review corrections, which touched no web file).
+- CLI: `experiment compare ... --out <scratch>/missing/rec.json` exits with `E_WRITE ... the
+  folder ... does not exist` before any trial; `experiment sweep ... --metric
+  focus.first_credit_s` exits with `E_METRIC`.
+
+Remaining limitations found in review (not fixed):
+
+- A version 1 record written in the short development window between commits 7807250 (web form
+  switched to total-rate entry) and 8701f9e (desktop started writing `changes`) would have no
+  `changes` and would be read with the original per-lane semantics. No release was made in that
+  window, so no such record is expected.
+- The desktop's own version 1 `compare()` still hashes `current_exe()` without resolving a
+  symbolic link (files-5 was about the CLI); the macOS app bundle does not start through one.

@@ -19,3 +19,10 @@ tests/experiment.rs unless another file is given.
 | files-3 | A missing `--out` folder was found only after every trial, with a raw error. | `new_path` requires the folder to exist and take a new file before the run; every write failure is `E_WRITE`. | src/main.rs `new_paths_need_a_folder_that_takes_a_new_file` |
 | files-4 | The CLI had no fallback when a no-clobber link is unsupported (FAT/exFAT on macOS). | `write_new` falls back to an exclusive create, as the desktop library does. Not exercised on a real FAT volume. | src/main.rs `an_unsupported_no_clobber_link_falls_back_to_an_exclusive_create` |
 | files-5 | Experiment commands failed when the binary was started through a symbolic link on macOS. | The executable path is canonicalized; if hashing still fails the record has no build hash and stderr says why. Not exercised on macOS. | src/main.rs `the_build_hash_follows_a_link_to_the_executable` |
+
+Review corrections (second engineer): the lane-change note no longer claims the total rate is
+always kept (the cycle range can clamp it); the sweep's driver note says "no behavioural driver
+profile" (a label-only block counts), tested by `a_label_only_driver_block_counts_as_unprofiled_in_a_sweep`;
+`optional_metrics_are_exactly_those_a_finished_match_can_lack` checks `Metric::optional` against
+the metric functions; docs/CALIBRATION_GUIDE.md 7.3 no longer says experiment records omit the
+modified flag (docs-2; outside the ownership list, one sentence).

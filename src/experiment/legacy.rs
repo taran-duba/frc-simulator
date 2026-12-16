@@ -424,7 +424,7 @@ fn describe_shared(
     if setting.form == "lanes" {
         let rate = parameters::parameter("shot_rate")?;
         notes.push(format!(
-            "Changing the lane count, the form kept the total shot rate as close as whole ticks allow: the stored configurations fire a total of {} and {} pieces/s.",
+            "Changing the lane count, the form also changes the cycle to keep the total shot rate, as far as whole ticks and the allowed cycle range permit: the stored configurations fire a total of {} and {} pieces/s.",
             rate.stored(ra),
             rate.stored(rb)
         ));
