@@ -25,8 +25,13 @@ pub const REAIM: u32 = 300;
 /// Radius around an objective in which another robot counts as traffic (m). Targets add their
 /// stand-off range to it.
 pub const TRAFFIC: f32 = 1.5;
-/// A goal point counts as progress when it is this much closer than the best so far (m).
+/// A goal counts as progress when `remaining` is this much below the best so far (m).
 const STEP: f32 = 0.05;
+/// Weight of the line-up heading error in `remaining` (m per rad): turning 0.1 rad toward the
+/// line-up heading counts as much progress as 5 cm of travel.
+const ALIGN: f32 = 0.5;
+/// Decisions in a row without progress before an objective can be abandoned.
+const STALE: u32 = 2;
 /// At most this many objectives are blacklisted at once; the oldest is dropped first.
 const BANS: usize = 16;
 /// A released piece is followed for at most this long to see whether it scored (ticks).
@@ -94,6 +99,8 @@ pub(super) struct State {
     chosen: u32,
     best: f32,
     progress: u32,
+    /// Decisions in a row, up to the previous one, that saw no progress.
+    stale: u32,
     held: Option<usize>,
     banned: Vec<(Goal, u32)>,
     aim: Option<(Attempt, u32, f32)>,
@@ -114,6 +121,12 @@ impl State {
         let n = self.attempts[stream as usize];
         self.attempts[stream as usize] = n.wrapping_add(1);
         n
+    }
+    /// The robot is not driven by its profile: events up to `seen` and pieces released so far
+    /// are not this driver's misses or failures.
+    pub fn forget(&mut self, seen: usize) {
+        self.seen = seen;
+        self.flight.clear();
     }
     pub fn banned(&self, goal: Goal, tick: u32) -> bool {
         self.banned
@@ -165,6 +178,13 @@ impl State {
             aim_offset: self.aim.map(|(_, _, o)| o),
         }
     }
+}
+
+/// What is left of an aim or station objective for the progress test of `abandon_ticks`: the
+/// distance to the line-up pose plus the heading error to it, weighted by `ALIGN`. Turning into
+/// line at the stand-off is progress, not a stall.
+pub(super) fn remaining(travel: Vector<f32>, heading_error: f32) -> f32 {
+    travel.norm() + ALIGN * heading_error.abs()
 }
 
 /// A profile with at least one field that changes behaviour. `label` alone does not.
@@ -249,8 +269,9 @@ impl Game {
             .collect()
     }
     /// Heading and translation loop lag of robot `i` (s): the drivetrain response delays plus,
-    /// on a bot decision that counts it, half the hold (the sample-and-hold lag). Zero for a
-    /// robot without delays and without reaction jitter, which keeps the legacy gains.
+    /// on a decision of a profiled bot or of a bot with a delay, half the hold (the
+    /// sample-and-hold lag). Zero for a robot without delays that no profile drives, which
+    /// keeps the legacy gains.
     pub(super) fn lags(&self, i: usize) -> (f32, f32) {
         let (yaw, move_) = self.season.robots[i]
             .drivetrain
@@ -338,8 +359,17 @@ impl Game {
             d.held = Some(held);
             d.progress = tick;
         }
+        // Progress is observed at decisions only. An objective is abandoned once more than
+        // `abandon_ticks` have passed since the last progress and at least `STALE` decisions in
+        // a row have seen none, so a hold near or above `abandon_ticks` (and the overshoot of a
+        // held command) does not abandon an objective the driver is still closing on.
+        d.stale = if d.progress < d.decided {
+            d.stale.saturating_add(1)
+        } else {
+            0
+        };
         if let (Some(n), Some(goal)) = (p.abandon_ticks, d.goal) {
-            if tick.saturating_sub(d.progress) > n {
+            if tick.saturating_sub(d.progress) > n && d.stale >= STALE {
                 d.banned.retain(|&(_, until)| tick < until);
                 if d.banned.len() >= BANS {
                     d.banned.remove(0);
@@ -400,6 +430,8 @@ impl Game {
         if tick < d.hesitate && !busy {
             *cmd = Input::default();
             d.ready = false;
+            // A pause is the driver's own hesitation, not a stalled objective.
+            d.progress = tick;
             return Some(d.hesitate);
         }
         let gated = p.align_delay.is_some() || p.execution.is_some();

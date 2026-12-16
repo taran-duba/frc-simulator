@@ -1143,3 +1143,136 @@ fn driver_draws_continue_across_phases() {
     }
     assert!(decisions.len() > boundary + 40);
 }
+
+// Reviewer additions (adversarial review of the driver-bots stage).
+
+/// Every objective robot 0's driver abandoned during the match, with the tick it was seen.
+fn abandon_log(g: &mut Game) -> Vec<(u32, String)> {
+    let mut log = vec![];
+    let mut last: Vec<(String, u32)> = vec![];
+    while !g.done() {
+        step(g);
+        let now = report(g, 0).abandoned;
+        for a in &now {
+            if !last.contains(a) {
+                log.push((g.tick, a.0.clone()));
+            }
+        }
+        last = now;
+    }
+    audit(g);
+    log
+}
+
+// (19) A pause after a failure is the driver's own hesitation, not a stalled objective: with
+// recovery_ticks longer than abandon_ticks and a 50% intake on an open floor, nothing is ever
+// abandoned and the match is exactly the one without abandon_ticks.
+#[test]
+fn a_recovery_pause_never_counts_as_a_stalled_objective() {
+    let mk = |extra: Option<u32>| {
+        let mut s = cycle(12);
+        s.robots[0].reliability =
+            Some(serde_json::from_value(json!({"intake_success": 0.5})).unwrap());
+        let mut v = json!({"recovery_ticks": 300});
+        if let Some(n) = extra {
+            v["abandon_ticks"] = json!(n);
+        }
+        s.robots[0].driver = profile(v);
+        Game::new(s, 42, None).unwrap()
+    };
+    let mut plain = mk(None);
+    assert!(abandon_log(&mut plain).is_empty());
+    let mut both = mk(Some(100));
+    assert_eq!(abandon_log(&mut both), vec![]);
+    assert!(
+        count(&both, "Intake miss") >= 2,
+        "the pause must actually happen"
+    );
+    assert_eq!(ledger(&plain), ledger(&both));
+}
+
+// (20) Progress is only observed at decisions. A hold as long as abandon_ticks (reaction 50
+// plus up to 50 of jitter against abandon_ticks 50) must not abandon objectives the bot is
+// closing on: the match is the one without the field. (Before the review fix the bot dropped
+// its goal between two decisions while it was still driving to it.)
+// The only abandonment is a real stall: near the end the bot overshoots past the goal to a
+// stand-off at the field edge, where it is pinned against the wall and cannot turn.
+#[test]
+fn a_hold_longer_than_abandon_ticks_does_not_abandon_reachable_objectives() {
+    let mk = |abandon: bool| {
+        let mut s = cycle(8);
+        s.phases[0].ticks = 2500;
+        s.robots[0].bot = policy(50);
+        let mut v = json!({"reaction_jitter": 50});
+        if abandon {
+            v["abandon_ticks"] = json!(50);
+        }
+        s.robots[0].driver = profile(v);
+        Game::new(s, 42, None).unwrap()
+    };
+    let mut plain = mk(false);
+    abandon_log(&mut plain);
+    let mut short = mk(true);
+    let log = abandon_log(&mut short);
+    assert!(
+        log.len() <= 1 && log.iter().all(|(t, _)| *t > 2400),
+        "{log:?}"
+    );
+    assert!(count(&short, "Entry basket") >= 3);
+    assert_eq!(ledger(&plain), ledger(&short));
+}
+
+// (21) reaction_jitter 0 adds nothing to the hold, so it is the same as an absent jitter, also
+// for the controller gains (which a profiled bot limits by its hold, section 4 of the notes).
+// With reaction 35 the hold lag does limit the heading gain, so this is not vacuous.
+#[test]
+fn zero_reaction_jitter_is_the_same_as_none() {
+    let run_with = |v: Value| {
+        let mut s = cycle(8);
+        s.robots[0].bot = policy(35);
+        s.robots[0].driver = profile(v);
+        let g = play(s, 42);
+        (ledger(&g), count(&g, "Entry basket"))
+    };
+    let base = run_with(json!({"risk": 0.5}));
+    assert_eq!(base, run_with(json!({"risk": 0.5, "reaction_jitter": 0})));
+    assert_ne!(
+        base.0,
+        run_with(json!({"risk": 0.5, "reaction_jitter": 10})).0
+    );
+    assert!(base.1 >= 4, "{base:?}");
+}
+
+// (22) Failures that happen while a human (or a route, or a Coast phase) drives the robot are
+// not the driver's: when the profile takes over it does not start with a hesitation.
+#[test]
+fn failures_before_the_profile_drives_do_not_start_a_pause() {
+    let mut s = cycle(4);
+    s.robots[0].reliability = Some(serde_json::from_value(json!({"intake_success": 0.0})).unwrap());
+    s.robots[0].driver = profile(json!({"recovery_ticks": 300}));
+    s.robots[0].start = [1.2, 1.0, 0.];
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    // The human drives over the first ball with the intake on: every attempt misses.
+    for _ in 0..120 {
+        g.step(Input {
+            x: 0.5,
+            intake: true,
+            ..Default::default()
+        });
+        assert!(g.conserved());
+    }
+    assert!(count(&g, "Intake miss") > 0, "{:?}", g.ledger);
+    let misses = count(&g, "Intake miss");
+    g.human = None;
+    // The first decision of the bot: no pause carried over from the human's misses.
+    step(&mut g);
+    let r = report(&g, 0);
+    assert_eq!(r.decided, g.tick - 1);
+    assert_eq!(r.hesitation_remaining, 0, "{r:?}");
+    // Its own misses do pause it.
+    while count(&g, "Intake miss") == misses && g.tick < 1500 {
+        step(&mut g);
+    }
+    run(&mut g, 15);
+    assert!(report(&g, 0).hesitation_remaining > 0);
+}

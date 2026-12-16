@@ -22,9 +22,12 @@ impl Game {
             Control::Auto => self.human != Some(i) && r.route.is_empty(),
         });
         let Some(policy) = policy else {
+            let seen = self.ledger.len();
             let drive = &mut self.drivers[i].drive;
             drive.active = false;
             drive.hold = 0;
+            // What happens while a human, a route or a Coast phase drives is not the driver's.
+            drive.forget(seen);
             return self.plan(i, input);
         };
         // A profile without a behavioural field is the legacy bot.
@@ -42,13 +45,9 @@ impl Game {
             None => (policy.reaction_ticks, policy.speed_scale),
         };
         // The sample-and-hold of a decision is loop lag for the heading and translation
-        // controllers when the robot also has a command delay or a jittered hold (section 4 of
+        // controllers of a profiled bot and of a bot with a command delay (section 4 of
         // docs/fidelity/driver-bots.md). Otherwise the legacy gains apply.
-        self.drivers[i].drive.hold = if delayed
-            || profile
-                .as_ref()
-                .is_some_and(|p| p.reaction_jitter.is_some())
-        {
+        self.drivers[i].drive.hold = if delayed || profile.is_some() {
             hold
         } else {
             0

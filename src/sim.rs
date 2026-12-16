@@ -1168,14 +1168,22 @@ impl Game {
                         }
                 })
                 .collect();
+            // A socket whose approach point a teammate is heading for.
+            let occupied = |t: &Station| {
+                t.socket.as_ref().is_some_and(|socket| {
+                    let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                    let goal = flat(t.center) + out * 0.92;
+                    reserved
+                        .iter()
+                        .flatten()
+                        .any(|other| (goal - other).norm() < p.size[1] + 0.2)
+                })
+            };
             let priority = |t: &Station| {
                 let value = if let Some(socket) = &t.socket {
                     let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
                     let goal = flat(t.center) + out * 0.92;
-                    let occupied = reserved
-                        .iter()
-                        .flatten()
-                        .any(|other| (goal - other).norm() < p.size[1] + 0.2);
+                    let occupied = occupied(t);
                     t.value(&phase.id) as f32
                         - 0.45 * (goal - pos).norm()
                         - if occupied { 8. } else { 0. }
@@ -1192,13 +1200,15 @@ impl Game {
                     None => value,
                 }
             };
-            // A committed station that is still available is kept for reconsider_ticks.
+            // A committed station that is still available (eligible and not taken by a
+            // teammate) is kept for reconsider_ticks.
             let kept = profile
                 .as_ref()
                 .and_then(|p| match d.drive.kept(p, self.tick) {
-                    Some(driver::Goal::Station(k)) => {
-                        options.iter().find(|(j, _)| *j == k).copied()
-                    }
+                    Some(driver::Goal::Station(k)) => options
+                        .iter()
+                        .find(|(j, t)| *j == k && !occupied(t))
+                        .copied(),
                     _ => None,
                 });
             if let Some((j, t)) = kept.or_else(|| {
@@ -1223,7 +1233,9 @@ impl Game {
                     let travel = delta + out * (arm.reach * 0.85).min(0.92);
                     d.memory.approach = Some(pos + travel);
                     if profile.is_some() {
-                        d.drive.propose(driver::Goal::Station(j), travel.norm());
+                        let error = angle(heading(socket.yaw + std::f32::consts::PI) - yaw);
+                        d.drive
+                            .propose(driver::Goal::Station(j), driver::remaining(travel, error));
                     }
                     let mut cmd = steer(
                         d.grid.steer(self.tick, pos, travel),
@@ -1237,7 +1249,9 @@ impl Game {
                 let travel =
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
                 if profile.is_some() {
-                    d.drive.propose(driver::Goal::Station(j), travel.norm());
+                    let error = angle(heading(delta.y.atan2(delta.x)) - yaw);
+                    d.drive
+                        .propose(driver::Goal::Station(j), driver::remaining(travel, error));
                 }
                 let mut cmd = steer(
                     d.grid.steer(self.tick, pos, travel),
@@ -1451,7 +1465,9 @@ impl Game {
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
                 };
                 if profile.is_some() {
-                    d.drive.propose(driver::Goal::Target(j), travel.norm());
+                    let error = angle(heading - yaw);
+                    d.drive
+                        .propose(driver::Goal::Target(j), driver::remaining(travel, error));
                 }
                 let nav = d.grid.steer(self.tick, pos, travel);
                 let mut cmd = steer(
