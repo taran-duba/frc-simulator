@@ -128,6 +128,9 @@ pub(crate) struct Lab {
     trial: TrialFn,
     build: Option<String>,
     jobs: Mutex<(u64, Vec<Arc<Job>>)>,
+    /// The destination an export of this record id refused because a file was there. A
+    /// confirmed `replace` writes to it without asking for the destination again.
+    pending_export: Mutex<Option<(String, std::path::PathBuf)>>,
 }
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     payload
@@ -143,6 +146,28 @@ impl Lab {
             trial,
             build,
             jobs: Mutex::new((0, vec![])),
+            pending_export: Mutex::new(None),
+        }
+    }
+    /// Remembers (or with `None` forgets) the destination a refused export chose.
+    pub(crate) fn hold_export(&self, pending: Option<(String, std::path::PathBuf)>) {
+        *self
+            .pending_export
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = pending;
+    }
+    /// The destination a refused export of `id` chose, once.
+    pub(crate) fn take_export(&self, id: &str) -> Option<std::path::PathBuf> {
+        let mut held = self
+            .pending_export
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match held.take() {
+            Some((held_id, path)) if held_id == id => Some(path),
+            other => {
+                *held = other;
+                None
+            }
         }
     }
     fn table(&self) -> std::sync::MutexGuard<'_, (u64, Vec<Arc<Job>>)> {
