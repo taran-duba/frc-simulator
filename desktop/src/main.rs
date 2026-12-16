@@ -1,3 +1,4 @@
+mod calibration;
 mod diagnostics;
 mod experiment;
 mod library;
@@ -243,6 +244,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     }
     if op.starts_with("experiment_") {
         return experiment::operation(shared, op, data);
+    }
+    if op.starts_with("calibration_") || op == "model_validate" {
+        return calibration::operation(shared, op, data);
     }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
