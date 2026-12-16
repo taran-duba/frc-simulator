@@ -233,8 +233,10 @@ Observations on synthetic data (not claims about real robots):
   0.75, 22 of 30 seeds gave identical direct points in A and B.
 - B1 with the Experienced preset scored about 32 to 35 direct points per match against about
   111 without a driver profile (different arms of different runs, so not a paired comparison).
-  Switching on a profile changes far more than one setting, which is why the form warns when a
-  driver field would do it.
+  The preset changes 15 fields (bot speed scale and reaction time among them), so this gap is
+  not evidence about switching on a profile alone. The review measured that separately (see
+  "Adversarial review"): a profile holding only `risk: 0.5` changed B1's direct points in 4 of
+  10 seeds, Inconclusive.
 
 ## Design decisions
 
@@ -255,7 +257,10 @@ Observations on synthetic data (not claims about real robots):
 ## Deviations from the brief and contract
 
 1. `frc-sim experiment parameters` (src/main.rs, not owned) still lists the original 19; the
-   35-row listing is `parameters::list_all`. `compare`/`sweep`/`run` accept all 35 ids.
+   35-row listing is `parameters::list_all`. `compare`/`sweep`/`run` accept all 35 ids. Its
+   help text still says "every experiment parameter". Its rows gain the optional `min`, `max`
+   and `caveat` fields (omitted when absent), and `max_force` on a fitted-curve robot now lists
+   as unavailable; no test pins the old row shape.
 2. `max_force` availability in the core now also requires "no fitted curve" (web rule), applied
    at creation only; stored records verify as before.
 3. Fixture expectations were written by hand in a scratch generator (the file says "do not edit
@@ -278,3 +283,81 @@ Observations on synthetic data (not claims about real robots):
 - Float parity is to `f32` precision: the web previews the double it will send, the core stores
   the nearest `f32` (both shown alike at display precision).
 - No measurement on Apple Silicon or on an official season.
+
+## Adversarial review
+
+Reviewed after commit `8fc96f0` (base `dc09ec9`). I read every changed file and re-ran every
+check. The implementer's results reproduced. The 10-seed intake run on the synthetic Arena
+season gave +0.2 (−6.25 to +6.65), Inconclusive, the same as reported. It took 12.6 s
+wall-clock on the shared container, against the 10.6 s reported; the difference is machine
+load. No legacy test was edited, re-pinned or skipped.
+
+### Findings and fixes
+
+1. **Documented baselines were not checked against the engine.** Both test suites compared the
+   vocabulary with typed expectations, so nothing showed that an absent field actually runs as
+   the documented value. Fixed with a new test,
+   `documented_baselines_of_absent_fields_are_what_the_engine_runs` (tests/experiment.rs). It
+   covers 15 parameters on the synthetic `full` fixture robot, which has a driver profile. For
+   each one, it writes the documented value explicitly (for example yaw_accel 12, risk 0.5,
+   response delay 0 and the other zero delays) and requires identical metrics and event lists
+   for seeds 1 and 2. It also checks that the vocabulary reports that value. `brake_decel` is
+   left out on purpose: its absent value uses the loaded mass (see Known limitations). A
+   mutation check (risk 0.7 written in place of 0.5) made the engine comparison fail.
+2. **A misleading no-change refusal.** Writing the absent value of a driver field (for example
+   risk 0.5) on a bot with no driver profile is refused with `E_NOCHANGE`, because both arms
+   would read 0.5. In fact the write would still switch on the profiled behaviour. The refusal
+   itself is kept, since otherwise the record would claim 0.5 → 0.5. The core message
+   (`Parameter::set`) and the workspace message (`planFor`) now say that the write would only
+   switch on the profiled behaviour and point to an Archetype experiment.
+   `a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field` checks this on the
+   synthetic seasons/arena.json, where seed 1 differs. On the range-derived test arena, seeds
+   1 to 3 did not differ (observed while writing the test), so the caveat means "may change the
+   match", not "will".
+3. **The desktop sweep availability check was untested.** Added
+   `fidelity_parameters_plan_and_unusable_ones_are_refused_with_the_reason`
+   (desktop/src/experiment/tests.rs). It checks that an intake-success sweep plans, and that an
+   intake-retry sweep or single setting on a robot that never misses is refused with the reason
+   by both `experiment_plan` and `experiment_start`, with no job started.
+4. **Dead code.** `DRIVER_KEYS` in web/parameters.ts was unused, and the web `behavioural`
+   counted any non-label key. It now uses that list, matching `src/sim/driver.rs`
+   `behavioural`. Tests were added for an unknown key and for `align_delay`.
+5. **A misplaced doc comment.** The `LegacyResult` doc comment had ended up above
+   `SweepFailures` in web/Experiments.tsx. It is back above `LegacyResult`.
+6. **An overclaim in these notes.** The Experienced-preset paragraph implied that switching on
+   a profile explained a drop from about 111 to about 33 points. Reworded (see above).
+
+### Measurement (synthetic data, observation only)
+
+A profile holding only `risk: 0.5` on B1 of seasons/arena.json, run as an Archetype spec with
+A = no driver block and B = `driver: {"risk": 0.5}` over seeds 1 to 10:
+
+```sh
+target/release/frc-sim experiment run --spec $E/profile-only.json --threads 3 --out $E/profile-only.out.json
+```
+
+The run took 10.5 s wall-clock on the shared 4-core container (not Apple Silicon). B1's direct
+points went from 111.8 to 110.2, a difference of −1.6 (95% interval −7.15 to +3.95),
+Inconclusive. 6 of 10 seeds were equal, and seeds 1, 2, 4 and 10 differed. The record verified
+with `experiment verify --record` and was not committed.
+
+### Commands after the fixes (real output)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | clean |
+| `cargo clippy --release --locked --workspace --all-targets -j 3 -- -D warnings` | clean |
+| `cargo test --release --locked --workspace -j 3` | all passed: desktop 41, lib 19, main 1, arena_baseline 5 (1 ignored, pre-existing), calibration 23, engine 60, experiment 35, fidelity_contract 6, fidelity_driver 24, fidelity_physics 33, fidelity_reliability 25, stats 9, telemetry 11 |
+| `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
+| `npm run build` | passed (tsc clean) |
+| `npx vitest run web` | 21 files, 456 passed (the new assertions extend existing tests) |
+
+### Left open
+
+- The workspace hooks (the polling timer, picking up a running job, following a job on
+  `E_BUSY`) are still checked only through pure functions and static renders. No display is
+  available here.
+- `groupOf` puts shooter spin-up under "Mechanism reliability". This only affects how the
+  picker is grouped.
+- docs/fidelity/experiment-workspace.md (not owned) still lists the items this stage fixed as
+  open.
