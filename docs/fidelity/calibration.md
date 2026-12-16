@@ -25,7 +25,8 @@ good the simulation is.
    checks, and estimators for drivetrain and mechanism quantities that refuse thin data.
 4. **Model validation** (`fieldlab-validation` v1): runs the real engine (`Game::step`) with the
    calibrated robot in controlled synthetic scenarios and compares with measured outcomes against
-   the prospective tolerances. "Validated against holdout" only under the holdout rule (section 6).
+   the prospective tolerances. "Validated against holdout" only for an independent holdout
+   dataset (section 6) with at least one simulated metric and none outside its limit.
 5. **CLI**: `frc-sim calibration template|validate|apply|export|fit`, `frc-sim model validate`.
 6. **Desktop ops**: `calibration_import`, `calibration_apply`, `calibration_export`,
    `calibration_template`, `model_validate`.
@@ -93,7 +94,9 @@ impl Dataset { parse(bytes), check() }
 pub fn independence(&Dataset, Option<&Profile>) -> (bool, String)
 pub fn validate(&Season, slot, Option<&Profile>, &Dataset) -> Result<Report>
 pub struct Report { dataset, role, synthetic, profile?, profile_hash?, robot, calibration, engine, holdout,
-                    independence, conclusion, counts, metrics: Vec<MetricResult>, scenario }
+                    validated, independence, conclusion, counts, metrics: Vec<MetricResult>, scenario }
+// holdout: the dataset is independent of the profile (rule in section 6), nothing about errors.
+// validated: holdout && at least one metric simulated && no metric Outside.
 pub struct MetricResult { id, kind, measured, unit, simulated?, error?, relative?, tolerance, verdict, trials, detail }
 pub enum Verdict { WithinTarget, WithinLimit, Outside, NotSimulated }
 
@@ -106,7 +109,7 @@ pub fn read_events(bytes, Option<&ColumnMap>) -> Result<EventLog>  // EventLog {
 pub fn drive(&DriveLog) -> Fit;  pub fn events(&EventLog) -> Fit     // Fit { estimates, curve, refused, notes }
 pub fn profile(id, name, &[Input], mass: Option<f64>) -> Result<(Profile, Vec<Refusal>)>
 pub fn accel_time(&DriveLog, speed), traversal(&DriveLog, distance), stopping_distance(&DriveLog),
-       shot_interval(&EventLog), acquire_time(&EventLog), shot_gaps(&EventLog)
+       shot_interval(&EventLog), acquire_time(&EventLog), shot_gaps(&EventLog), per_volley(&EventLog)
 ```
 
 ## 4. Profile contract as implemented
@@ -161,7 +164,7 @@ another crate in the build switches serde_json to insertion-ordered maps.
 | `shooter.elevation_spread`, `shooter.spinup` | `equipment.*` | need an equipment block |
 | `placement.time` (+ `placement.time_sd`) | `arm.ticks` + `reliability.arm_delay` | split |
 | `placement.success`, `climb.success`, `recovery.time` | `reliability.*` | |
-| `climb.time` | `arm.ticks` | one arm time: skipped if `placement.time` set a different value |
+| `climb.time` | `arm.ticks` + `reliability.arm_delay` | one arm time, and `arm_delay` applies to climbs too. After `placement.time`: applied without writing when it equals the placement's nominal time (fixed + mean extra, within half a tick), else skipped. Without `placement.time`: written with the same split |
 
 Rules:
 
@@ -177,6 +180,9 @@ Rules:
     `low`, extra `Uniform{0, high − low}`; `Sd` → fixed `max(floor, round(mean − 2sd))`, extra
     `Normal{rest, sd, max(0, rest − 2sd), rest + 2sd}` with `rest = mean − fixed`.
   - Everywhere else the uncertainty is reported as "recorded only".
+  - A `Range` makes the engine's mean the midpoint of the range. When that differs from the stated
+    value by more than half a tick the applied entry's `note` says so (for example jam time 0.5 s
+    in [0.3, 0.8] s has an engine mean of 0.55 s).
   - Without spread the whole time goes into the fixed field and an earlier per-attempt extra is
     removed (reported), because the profile states the whole time. A robot with no equipment block
     gets the transfer time as `reliability.transfer_delay` (the engine's transfer is then
@@ -194,9 +200,17 @@ Rules:
 - **Idempotent.** Applying a profile to its own output gives the same robot (tested for two
   profiles on two robots).
 - **Export.** Every value is Default unless `origin` is the profile the robot was calibrated with
-  (same hash) and the fingerprint still matches; then each quantity the origin listed keeps its
-  provenance, source, samples and notes, with the engine's value in SI. Applying an export of a
-  robot changes no engine field (tested).
+  (same hash) and the fingerprint still matches. Then `origin` is applied again to the robot (it
+  is unedited and apply is idempotent, so this reproduces it) and only the quantities that
+  application wrote keep the origin's provenance, source, samples and notes, with the engine's
+  value in SI. A quantity the origin listed but that was skipped (a top speed below a route
+  speed, a conflicting climb time) is exported as the builder value it is, provenance Default.
+  `climb.time` is exported like `placement.time`, with the extra arm delay included. Applying an
+  export of a robot that apply produced changes no engine field (tested). A hand-written split
+  (for example arm 50 ticks plus `Normal{10, 4, 2, 18}`) comes back as apply's own split
+  (52 plus `Normal{8, 4, 0, 16}`): the same total distribution, written differently (tested).
+- **Batch intakes.** With `profile.pickup_batch` > 1 the applied `intake.acquire_time` notes that
+  the engine's busy time is per batch, not per piece.
 
 ## 6. Telemetry, fitting and model validation
 
@@ -239,10 +253,10 @@ per bin, rest threshold max(0.1 m/s, 5% of top speed), top level 0.97 × the 99t
 | `max_yaw_rate`, `yaw_accel`, `yaw_response_delay` | same as above on the yaw rate magnitude (omega, else differentiated heading); line between 20% and 80% | turns in place at the top rate; constant yaw acceleration | no turn held at ≥ 0.5 rad/s for 25 samples and 0.3 s, no rise with 5 samples |
 | `intake.acquire_time` | mean attempt→acquired over successes | attempt marks the start of work on a piece | fewer than 3 successes |
 | `intake.success` | successes / attempts (miss or a new attempt = failure) | | fewer than 5 attempts |
-| `shooter.rate` | 1 / mean spacing of shots ≤ 1 s apart with no jam between | gaps ≤ 1 s are feed-limited | fewer than 5 spacings |
+| `shooter.rate` | (shot events per distinct shot timestamp) / mean spacing of consecutive distinct shot times ≤ 1 s apart with no jam between | gaps ≤ 1 s are feed-limited; one shot event per piece; shots sharing a timestamp left together | fewer than 5 spacings |
 | `shooter.jam_chance` | jams / (shots + jams) | each jam is one attempt that released nothing | fewer than 20 attempts, or above 0.5 |
 | `placement.time`, `climb.time` | mean start→done or failed | the arm moves either way | fewer than 3 finished attempts |
-| `placement.success`, `climb.success` | done / (done + failed) | | fewer than 5 |
+| `placement.success`, `climb.success` | done / (done + failed + abandoned); a start followed by another start is an abandoned attempt (a failure with no duration, as for the intake) | | fewer than 5 |
 
 Fitted quantities carry provenance Fitted, the source id of the file (with its SHA-256),
 `samples`, an `Sd` uncertainty (the spread between observations; for success rates the standard
@@ -261,20 +275,31 @@ robot alone and human-driven through the normal input path, 50 ticks of settling
 | `AccelTime{speed}` | full stick from rest, time to the speed (interpolated between ticks) | 10% / 10% |
 | `Traversal{distance}` | full stick from rest, time to the distance | 10% / 10% |
 | `StoppingDistance{speed}` | steady at the speed, stick released, distance until below max(0.1, 5% of speed); a speed within 2% above top speed is taken as top speed | 10% / 15% |
-| `ShotInterval` | preload min(capacity, 6), fire held, mean release spacing ≤ 1 s, 5 seeds | 10% / 15% |
+| `ShotInterval` | preload min(capacity, 6), fire held, mean spacing between distinct release ticks ≤ 1 s (pieces released in the same tick count once, as in the event fit), 5 seeds. The engine streams lanes across `fire_ticks` (25 over 2 lanes: 12, 13) | 10% / 15% |
 | `Spinup` | first fire command to first release, 5 seeds | 10% / 15% |
 | `IntakeAcquire` | pieces side by side at the intake, intake held, mean pickup interval with no miss between, 5 seeds | 10% / 15% |
-| `IntakeSuccess` | pickups / (pickups + `Intake miss` events), 5 seeds | 10 points absolute |
+| `IntakeSuccess` | pickups / (pickups + `Intake miss` events), 5 seeds. When no miss occurs although the robot's `intake_success` is below 1, `detail` says the value is not evidence if the engine build does not model misses | 10 points absolute |
 | `PlacementTime`, `ClimbTime`, `CycleTime`, `AutoCompletion`, `ScoringSuccess`, `RuleOutcome` | not simulated in this version (reported `NotSimulated` with the reason) | 10/15%, 10/15%, 15/20%, 10/15%, 10 points, exact |
 
 Measured definitions match: the log measurements in `telemetry::fit` (`accel_time`, `traversal`,
 `stopping_distance`) time from the command step, as the engine scenario does.
 
+Arena edge: the robot starts at x = 3 m and drives +x. If its centre would pass x = 46 m
+(2.5 m clear of the far wall for the largest chassis) before the scenario finishes, the metric is
+`NotSimulated` with that reason, never a value bent by the wall (a stop from 6 m/s at 0.5 m/s²
+needs 36 m; before the review it was reported as 20.4 m). Times use exactly 0.01 s per tick.
+
 **Holdout rule.** `holdout` is true only when the dataset role is `holdout`, a profile was given,
-every dataset source has a `file_sha256`, and none of those hashes is a `file_sha256` of the
-profile's sources. Otherwise the conclusion reads "Calibration-fit check against dataset …, not a
-holdout validation" with the reason in `independence`. Any synthetic dataset, dataset source or
-profile makes the conclusion start with "SYNTHETIC data."
+every dataset source has a `file_sha256`, every file-based source of the profile (kind
+`Telemetry`, `EventLog` or `Video`) has one too, and none of the dataset hashes is a `file_sha256`
+of the profile's sources. Otherwise the conclusion reads "Calibration-fit check against dataset …,
+not a holdout validation" with the reason in `independence`. `holdout` says only that the data is
+independent. `validated` is `holdout` and at least one simulated metric and no metric `Outside`;
+only then does the conclusion say "Validated against holdout dataset … on the simulated metrics".
+An independent comparison with failures reads "Holdout comparison with dataset …: NOT validated
+(n metric(s) outside the outer limit)" or "(no metric could be simulated)". Metrics that were not
+simulated are counted and listed, never passed. Any synthetic dataset, dataset source or profile
+makes the conclusion start with "SYNTHETIC data."
 
 ## 7. Fixtures (all SYNTHETIC, generated by `frc_sim::telemetry::synthetic`)
 
@@ -366,7 +391,7 @@ All through the existing `command(op, data)`.
 | `calibration_import` | `{profile: {...}}` or `{}` (opens a file dialog) | `{profile, report: Checked}`; an invalid profile is an error whose text starts with its `E_CAL_` code |
 | `calibration_apply` | `{slot, profile: {...}}` (profile required, import it first) | `{project, report: ApplyReport, label, saved: false}`. The session is **not** changed; to accept, send `apply` with `project` |
 | `calibration_export` | `{slot, origin?: {...profile}, save?: true}` | `{profile, report, label, saved}` |
-| `model_validate` | `{slot, dataset?: {...}, profile?: {...}}` (no dataset → file dialog) | `Report` (section 3) |
+| `model_validate` | `{slot, dataset?: {...}, profile?: {...}}` (no dataset → file dialog) | `Report` (section 3). Show `validated` as the verdict and `holdout` only as "independent data"; never show "validated" from `holdout` alone |
 
 `label` is `apply::label(robot)`: "Uncalibrated · builder values", or
 "Partial · profile synthetic-fitted · synthetic data", with "· modified since calibration" when the
@@ -397,6 +422,11 @@ Sections 1–7 of the spec were not edited.
     not exist in the repository).
 11. `frc-sim calibration fit` takes `--mass` (recorded Estimated) and `--synthetic` (marks the
     sources synthetic); a `# … SYNTHETIC …` comment in a log does the same.
+12. (review) The report has a `validated` field next to `holdout`; the holdout rule also needs
+    hashes on the profile's file-based sources. Both are stricter than the stage brief, never
+    looser.
+13. (review) `climb.time` without `placement.time` owns the arm time like `placement.time` (it
+    removes an older extra arm delay when it states no spread).
 
 ## 11. Known limitations
 
@@ -418,6 +448,82 @@ Sections 1–7 of the spec were not edited.
 6. `com_*` is applied to the collider's centre of mass, which affects tipping and contact response
    only; no stage validates it against measurements.
 7. The AdvantageScope column names in the example map are unverified (section 6).
-8. All fixtures are synthetic; no measured data exists yet. The synthetic truth uses the engine's
+8. A multi-lane robot that logs pieces of one release in the same log cycle gives one distinct
+   shot time per cycle; the engine streams lanes across the interval instead. The fitted piece
+   rate is right either way, but `ShotInterval` then compares a log-cycle spacing with an engine
+   stream spacing. Single-lane logs are unaffected.
+9. `telemetry::fit::traversal` scans forward from each standing start to the distance; on a long
+   log with very many standing starts this is quadratic. It is only used to build validation
+   datasets, not by `calibration fit`.
+10. All fixtures are synthetic; no measured data exists yet. The synthetic truth uses the engine's
    own force model, so the holdout result in section 8 is a consistency check of the pipeline, not
    evidence of accuracy.
+
+## 12. Adversarial review (same stage, second engineer)
+
+Reviewed commits d46a95a and eb77956 against the stage brief, re-ran every command, and fixed what
+was found in commit db2e780 and the follow-up notes commit. No existing test was modified, skipped
+or re-pinned; `tests/fixtures/calibration/fitted-profile.json` changed only in the shooter-rate
+method note (regenerated with `FIELDLAB_REGENERATE=1`, every fitted value identical).
+
+Findings and fixes:
+
+1. **Export mislabeled provenance (fixed).** `export(robot, Some(origin))` copied the origin's
+   provenance to every quantity the origin listed, including ones apply had skipped. Reproduced:
+   a Measured `max_speed` of 2.5 m/s skipped because a waypoint drives at 3 m/s was exported as
+   `{value: 3.5 (the builder speed), provenance: Measured}`. Now only quantities the origin wrote
+   keep its provenance. Test `export_keeps_origin_provenance_only_for_quantities_it_wrote`.
+2. **"Validated against holdout" with failing metrics (fixed).** The conclusion said "Validated
+   against holdout dataset" whenever the data was independent, even with 3 of 6 metrics outside
+   their limits (reproduced with the fitted profile minus its top speed and curve). Added
+   `validated`; test `a_holdout_comparison_with_failures_is_not_called_validated`.
+3. **Holdout independence with unhashed profile logs (fixed).** A profile whose telemetry source
+   has no hash could have been fitted on the very file the dataset was measured from. Test
+   `a_profile_log_without_a_hash_cannot_prove_independence`.
+4. **Arena wall bent results (fixed).** See section 6; test
+   `a_scenario_that_runs_out_of_arena_is_not_simulated`.
+5. **Shot spacing definitions differed (fixed).** The engine scenario averaged zero gaps of pieces
+   released in one tick; the event fit excludes them. Both now use distinct release times, and
+   the fitted rate counts shots sharing a timestamp as pieces. Tests
+   `shot_spacing_is_measured_between_distinct_release_times` (engine split 25 over 2 lanes: mean
+   37/3 ticks; 1 tick over 2 lanes: 1 tick) and `multi_lane_volleys_count_every_piece_in_the_rate`
+   (2 shots per 0.4 s = 5 pieces/s, hand computed).
+6. **Arm time misreported (fixed).** `reliability.arm_delay` applies to climbs too, but the
+   climb time was reported as `arm.ticks` alone, and a climb time equal to the placement's nominal
+   time was skipped as "conflicting". Test `placement_and_climb_share_one_arm_time`.
+7. **Range midpoint silent (fixed).** A `Range` makes the engine mean the midpoint; the report now
+   says so when it differs from the stated value. Test
+   `a_range_reports_that_the_engine_mean_is_its_midpoint`.
+8. **Abandoned placement/climb attempts ignored (fixed)**, unlike the intake rule. Test
+   `an_abandoned_placement_counts_as_a_failure`.
+9. **Telemetry memory (fixed).** Every cell of the file was kept as a `String` before use; a
+   64 MiB export with many columns could expand past 1 GB. Rows are now split one at a time.
+   Test `file_size_and_row_limits_are_enforced` (size, row count, ragged row line number).
+10. **Event value column ignored the map's scale and offset (fixed).** Test
+    `the_event_value_column_follows_the_map`.
+11. **Tick length (fixed).** Simulated times used `DT as f64` = 0.00999999977 s; now exactly
+    0.01 s.
+
+Checked and found sound: status rule and counts over applied quantities, `CalibrationRef::valid`,
+idempotence, unit factors (exact), validation error classes, canonical hash, deterministic seeds
+and no HashMap iteration in outputs, synthetic labeling of every fixture, no change to legacy
+behavior (no existing file outside the stage's ownership was touched besides the four
+desktop/src/main.rs lines listed in section 2).
+
+Commands run by the reviewer (real results):
+
+- `cargo test --release --locked --workspace -j3` at eb77956 before any change → exit 0, all
+  suites pass (calibration 16, telemetry 7, desktop 15, engine 60, fidelity_contract 6, ...).
+- `cargo fmt --all -- --check` → clean.
+- `cargo clippy --release --locked --workspace --all-targets -j3 -- -D warnings` → clean.
+- `cargo test --release --locked --workspace -j3` after the fixes → exit 0: desktop 15, lib 14,
+  main 1, arena_baseline 5 (+1 pre-existing ignored), calibration 23, engine 60, experiment 29,
+  fidelity_contract 6, fidelity_physics 33, stats 9, telemetry 11.
+- `target/release/frc-sim schema | cmp - kit/season.schema.json` → identical.
+- `frc-sim model validate --definition seasons/range.json --slot 0 --profile
+  tests/fixtures/calibration/fitted-profile.json --dataset
+  tests/fixtures/calibration/validation-holdout.json` → holdout true, validated true, 7 of 7
+  within target: +0.92%, −1.0%, −0.56%, −0.38%, −0.96%, −0.89%, −0.79%. Without the profile →
+  holdout false, validated false, 1 within target, 5 outside, 1 not simulated. These reproduce
+  section 8 and remain a pipeline-consistency check on SYNTHETIC data whose truth uses the
+  engine's own force model, not evidence of accuracy.
