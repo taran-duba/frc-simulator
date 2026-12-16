@@ -8,7 +8,7 @@
 //   - every range is the one in FIDELITY_RANGE (parameters.ts), copied from src/model.rs
 //   - preset numbers are read from data/driver-presets.json at run time, never copied here
 import presetFile from "../data/driver-presets.json";
-import { DEFAULT_JAM_TICKS, FIDELITY_RANGE, FIDELITY_TICKS, LEGACY_YAW_ACCEL, TICK, num, show, unit, type Kind, type UnitSystem } from "./parameters";
+import { DEFAULT_JAM_TICKS, FIDELITY_RANGE, FIDELITY_TICKS, G, LEGACY_YAW_ACCEL, TICK, num, show, standstillAccel, unit, type Kind, type UnitSystem } from "./parameters";
 import type { Bot, CalibrationRef, Drivetrain, DriverProfile, Reliability, Robot, Variation } from "./types";
 
 // --- Variation ---------------------------------------------------------------------------
@@ -287,13 +287,19 @@ const groups: Record<Area, string[]> = {
   endgame: ["climb_success"],
 };
 /**
- * The reliability rows a mechanism tab owns, in order. In a climb-only season the Arm tab is
- * hidden and the Endgame tab carries the arm's rows, so it also gets the extra arm time.
+ * The reliability rows a mechanism tab owns, in order. When the Arm tab shows no placing arm (a
+ * climb-only season hides it; a robot whose arm only climbs shows it as None) the Endgame tab
+ * carries the arm's rows, so it also gets the extra arm time. `placing` is false then.
  */
 export function rowsOf(area: Area, placing: boolean): (FieldDef | VariationDef)[] {
   const keys = area === "endgame" && !placing ? [...groups.endgame, "arm_delay"] : groups[area];
   return keys.map((k) => [...fields, ...variations].find((f) => f.key === k && (f.block === "reliability" || f.block === "equipment"))!);
 }
+/**
+ * Whether the Arm tab carries the arm's reliability rows: only in a season with placement
+ * stations and for a robot whose arm places. Otherwise they go on the Endgame tab.
+ */
+export const armTabCarries = (placingSeason: boolean, s: { arm: boolean; place: boolean }) => placingSeason && s.arm && s.place;
 /** How many of a tab's reliability rows are set, for the group heading. */
 export const countSet = (d: Draft, area: Area, placing: boolean) =>
   rowsOf(area, placing).filter((f) => (f.block === "equipment" ? d.spinup_ticks : (d.reliability as Record<string, unknown> | undefined)?.[f.key]) !== undefined).length;
@@ -390,6 +396,22 @@ export function toForceModel(accel: number, mass: number): { drivetrain: Drivetr
   const exact = Number((accel * mass).toFixed(2)),
     max_force = Math.min(forceHi, Math.max(forceLo, exact));
   return { drivetrain: { max_force }, held: max_force !== exact };
+}
+/**
+ * How the migration changes standstill acceleration, for the note under the response model.
+ * Today's value is the legacy cap min(accel, grip × 9.81); the new one is min(F ÷ m, grip ×
+ * surface grip × 9.81). They differ when peak force had to be held to its range, or when the
+ * season's surface grip moves the traction limit below or above the setting.
+ */
+export function migrationEffect(accel: number, mass: number, grip: number, surface: number, u: UnitSystem): string {
+  const { drivetrain, held } = toForceModel(accel, mass),
+    before = Math.min(accel, grip * G),
+    after = standstillAccel(drivetrain, mass, grip, surface),
+    same = Math.abs(after - before) < 1e-6,
+    change = `standstill acceleration becomes ${show(after, "accel", u)} instead of today's ${show(before, "accel", u)}`;
+  if (held) return `, held to the ${num(drivetrain.max_force)} N limit, so ` + (same ? `standstill acceleration stays ${show(before, "accel", u)}` : change);
+  if (same) return ", which reproduces today's standstill acceleration setting";
+  return `, but this season's surface grip (×${num(surface)}) moves the traction limit, so ${change}`;
 }
 /** What switching back to the simple cap throws away, named for the confirmation. */
 export function discarded(d: Drivetrain, u: UnitSystem): string[] {

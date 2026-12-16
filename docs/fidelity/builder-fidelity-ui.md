@@ -20,9 +20,11 @@ three test files). I read all of it, checked each range and rule against `src/mo
    All new fields are optional and are omitted, never written as `null` or as an
    undefined-valued key.
 2. **Drive tab: response model.** "Simple cap (legacy)" or "Force limited (mass aware)".
-   Choosing force limited prefills `max_force = accel × mass` (held to 10–5000 N, with a note when
-   it had to be held) and says that this reproduces today's standstill acceleration setting and
-   that from then on weight changes acceleration. Rows: peak force (explain line gives
+   Choosing force limited prefills `max_force = accel × mass` (held to 10–5000 N) and says that
+   this reproduces today's standstill acceleration setting and that from then on weight changes
+   acceleration. When it does not reproduce it (peak force held at either end of its range, or a
+   season `surface_grip` that moves the traction limit) the note says so and gives both values
+   (`migrationEffect` in `web/fidelity.ts`). Rows: peak force (explain line gives
    `min(F/m, grip × surface_grip × 9.81)` and time to top speed on open floor), optional free
    speed, braking, yaw acceleration, response delay and turn response delay (seconds in the box,
    whole ticks stored). The Acceleration row is shown disabled with "not used: the force-limited
@@ -33,8 +35,9 @@ three test files). I read all of it, checked each range and rule against `src/mo
    that tab's fields: Intake (pickup success, retry delay), Storage (extra handoff time as a
    Variation, recovery time, set once here and pointed to from the other tabs), Shooter
    (spin-up time, jam chance, jam duration as a Variation, exit speed scatter, direction scatter),
-   Arm (placement success, extra arm time as a Variation), Endgame (climb success; in climb-only
-   seasons, where the Arm tab is hidden, also the extra arm time). An untouched group writes
+   Arm (placement success, extra arm time as a Variation), Endgame (climb success; also the extra
+   arm time whenever the Arm tab shows no placing arm: in climb-only seasons, where the Arm tab is
+   hidden, and for a robot whose arm only climbs; `armTabCarries`). An untouched group writes
    nothing; clearing every field removes `robot.reliability`.
 4. **Variation editor.** Distribution picker (not set / Fixed / Uniform / Normal), each named
    number in seconds stored as whole ticks, the nominal value stated, and the `Variation::within`
@@ -96,6 +99,13 @@ Per file (verbose run): `fidelity.test.ts` 97, `engine-parity.test.ts` 46,
 `library.test.ts` 10, `attribution.test.ts` 8, `geometry.test.ts` 7, `controls.test.ts` 5,
 `fieldEdit.test.ts` 5, `Builder.test.tsx` 1, `Select.test.tsx` 1, `metrics.test.ts` 1).
 
+After the adversarial review fixes (same day, same worktree):
+
+| Command | Result |
+|---|---|
+| `npm run build` | exit 0 (`tsc --noEmit` clean, vite built in 371 ms; only the Radix "use client" warnings) |
+| `npx vitest run web` | 15 files, 329 tests passed, 0 failed, 0 skipped: `fidelity.test.ts` 99, `Fidelity.test.tsx` 22, `fidelity-parameters.test.ts` 42 (one more assertion block in an existing case), `engine-parity.test.ts` 46 (ran against the same release binary, not skipped); all other files unchanged |
+
 When I resumed, the draft had one failing test: `displayBounds` returned `-0` for a zero lower
 bound (`Math.ceil(-1e-9)`). Fixed in `displayBounds` and in `shownRange` by adding `0`.
 
@@ -153,6 +163,43 @@ change to `src/` (commit 567d36f, 22:10 UTC). If that binary is missing or older
   the browser.
 - Added `web/Fidelity.test.tsx` (21 render tests) and this file.
 
+## Adversarial review (second engineer, same stage)
+
+I re-read every change in `c7f8c80..b066fdf` against `src/model.rs`, `src/sim/bot.rs`,
+`src/sim.rs`, audit O1 and docs/FIDELITY_SPEC.md, re-ran the commands, and probed the helpers
+with throwaway tests. Problems found and fixed:
+
+- **Wrong direction in the migration note.** A held peak force always said "standstill
+  acceleration is lower than before". Acceleration 0.5 m/s² × 10 kg = 5 N is held *up* to 10 N,
+  which doubles standstill acceleration. The note also claimed the migration reproduces today's
+  acceleration on a season whose `surface_grip` moves the traction limit, where it does not
+  (legacy cap: `min(accel, grip × 9.81)`; force model: `min(F ÷ m, grip × surface × 9.81)`).
+  Now computed by `migrationEffect`, which states both values whenever they differ. Tests: seven
+  analytical cases in `fidelity.test.ts` and a render test for the 10 N floor.
+- **Extra arm time unreachable for a climb-only arm in a placing season.** The Arm tab shows
+  "None" when the arm does not place (`present.arm = arm && place`), so its group, the only
+  place `arm_delay` was offered, was hidden, while the endgame tab offered it only in climb-only
+  seasons. `arm_delay` is per placement *or climb* attempt. The Endgame tab now carries it
+  whenever the Arm tab shows no placing arm (`armTabCarries`), and edits mark that tab.
+- **Shared driver parameters could write an engine-invalid robot.** `write` for a driver field on
+  a robot without a bot policy created `robot.driver`, which `validate()` rejects (E_DRIVER).
+  `planFidelity` checked availability first, but `write` is public for sweeps. It now leaves such
+  a robot unchanged, like the bot fields. Test added.
+- **Game-specific word in copy.** The bot-on explanation said the bot "climbs only the rung it is
+  assigned"; it is a station (`climb == Some(j)` in `plan`). Changed.
+
+Checked and found sound: every range and the whole-tick set against the Rust validators (the
+tests read them out of `src/model.rs`), `Variation::within` parity, key order of written blocks
+(engine struct order), preset numbers read from the JSON only, the role and bot explanations
+against `shadow()`, `control()` and O1, the force-model arithmetic (tests compare with closed
+forms: `v ÷ a`, `v ÷ (grip × 9.81)`, `(vf ÷ a0) ln(vf ÷ (vf − v))`), the round trip of all five
+bundled seasons, and that no existing test file was modified.
+
+Noted, not changed: `fromSpec(r, toSpec(r))` is not byte-identical for the bundled robots (the
+spec sheet re-quantizes the profile). This predates the stage. The builder only writes the spec
+when it differs from the stored one (`specChanged`), which is what the round-trip test exercises,
+and an unchanged spec therefore writes nothing.
+
 ## Design decisions
 
 - **One draft beside the spec sheet.** The builder keeps the spec (existing) and a `Draft` of
@@ -186,6 +233,13 @@ change to `src/` (commit 567d36f, 22:10 UTC). If that binary is missing or older
 - Time to top speed is a numeric integral of the contract's model on open floor; it is not a
   measurement and not checked against the engine yet.
 - `window.confirm` is used for the two destructive switches, as elsewhere in the app.
+- Re-picking the same preset after editing it does nothing (the picker only reports a change of
+  choice). To restore a preset's values, pick "No driver profile" and then the preset again.
+- The bumper-band lines describe the robot as edited in the builder (the draft), so an
+  unapplied change already shows there; the CHANGES tag says it is not applied yet.
+- `risk` has no stated absent value in the contract, so the shared `risk` parameter reads `NaN`
+  on a robot without it. The comparison form is not wired to the fidelity parameters yet; when it
+  is, it must show that as "not set" rather than print the number.
 - Not checked visually in the desktop app in this session; checked by type checks, the
   production build and server-side render tests only.
 

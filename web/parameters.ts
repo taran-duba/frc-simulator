@@ -916,6 +916,8 @@ function defineFidelity(d: FidelityDefinition): FidelityParameter {
     // Reliability and driver blocks are created on first use. A drivetrain, bot policy or
     // equipment block cannot be invented from one number, so without one the robot is unchanged.
     if (!block(r, d.block) && d.block !== "reliability" && d.block !== "driver") return r;
+    // A driver profile on a robot without a bot policy is rejected by the engine (E_DRIVER).
+    if (d.block === "driver" && !r.bot) return r;
     const next: Record<string, unknown> = { ...block(r, d.block), [d.key]: hold(x) };
     // The engine rejects a jam chance above zero without a duration (Reliability::valid).
     if (d.id === "jam_chance" && hold(x) > 0 && next.jam_ticks === undefined) next.jam_ticks = { Fixed: { value: DEFAULT_JAM_TICKS } };

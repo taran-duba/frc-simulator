@@ -5,7 +5,7 @@ import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { fit, owns, partById, systems, type Spec, type System } from "./library";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fidelity";
-import { changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
+import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
 import { aimOff, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
@@ -104,10 +104,13 @@ export function Builder({
   const edge = intakeEdge(size, spec.intake_edge);
   const rungs = spec.climb ? latching(r, spec, season.stations ?? [], units) : [];
   const current = system ? partById(fitted[system] ?? "") : undefined;
+  // The extra arm time sits on the Arm tab only when that tab shows a placing arm. In climb-only
+  // seasons, and for a robot whose arm only climbs, the Endgame tab carries it instead.
+  const armRows = armTabCarries(placing, spec);
   const marked = (id: Area) =>
-    edited.has(id) ||
-    // In a climb-only season the Endgame tab carries the arm's rows.
-    (id === "endgame" && !placing && edited.has("arm")) ||
+    (edited.has(id) && (id !== "arm" || armRows)) ||
+    // When the Endgame tab carries the arm's rows, their edits mark it.
+    (id === "endgame" && !armRows && edited.has("arm")) ||
     (id !== "driver" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
   const subtitle = (id: Area) =>
     id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
@@ -325,7 +328,7 @@ export function Builder({
                   {t.id} · {t.lacks.length ? "cannot latch: " + t.lacks.join("; ") : "within this climber's lift, hook height and reach"}
                 </p>
               ))}
-            {present[system](spec) && <ReliabilityGroup area={system} placing={placing} draft={draft} base={baseDraft} units={units} set={setDraft} />}
+            {present[system](spec) && <ReliabilityGroup area={system} placing={armRows} draft={draft} base={baseDraft} units={units} set={setDraft} />}
           </fieldset>
           )}
         </>

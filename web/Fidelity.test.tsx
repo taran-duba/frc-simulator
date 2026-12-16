@@ -59,6 +59,11 @@ group("drive tab response model", () => {
     expect(page).toContain("12 rad/s², as the simple model");
     expect(page).toContain("No delay");
   });
+  test("a peak force held up to its 10 N floor says acceleration rises, not falls", () => {
+    const page = text(<ResponseModel id="B1" draft={{ drivetrain: toForceModel(0.5, 10).drivetrain }} base={{}} accel={0.5} mass={10} grip={1} speed={4} surface={1} units="metric" set={none} />);
+    expect(page).toContain("0.50 m/s² × 10 kg = 5 N, held to the 10 N limit, so standstill acceleration becomes 1 m/s² instead of today's 0.50 m/s².");
+    expect(page).not.toContain("lower than before");
+  });
   test("traction, including the season's surface grip, caps the standstill acceleration it reports", () => {
     const page = model({ ...readDraft(robot), drivetrain: { max_force: 1000 } }, readDraft(robot), 0.5);
     expect(page).toContain("standstill acceleration 4.9 m/s², the lower of force ÷ weight (18.5 m/s²) and traction × 9.81 (4.9 m/s²)");

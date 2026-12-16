@@ -5,6 +5,7 @@ import model from "../src/model.rs?raw";
 import {
   EDITED,
   accepts,
+  armTabCarries,
   calibrationText,
   certainty,
   certaintyText,
@@ -16,6 +17,7 @@ import {
   fidelityPatch,
   fields,
   fromShown,
+  migrationEffect,
   nominal,
   plainBot,
   presetState,
@@ -146,6 +148,25 @@ group("drivetrain response model", () => {
     expect(toForceModel(0.1, 1)).toEqual({ drivetrain: { max_force: 10 }, held: true });
     expect(toForceModel(6.2, 52.3).drivetrain.max_force).toBe(324.26);
   });
+  test("the migration note states how standstill acceleration changes, in either direction", () => {
+    // Legacy standstill acceleration is min(accel, grip × 9.81); the force model gives
+    // min(F ÷ m, grip × surface grip × 9.81) with F = accel × m (docs/FIDELITY_SPEC.md 2.1).
+    expect(migrationEffect(7, 54, 1, 1, "metric")).toBe(", which reproduces today's standstill acceleration setting");
+    // Traction binds in both models on a neutral surface: still the same.
+    expect(migrationEffect(12, 54, 1, 1, "metric")).toBe(", which reproduces today's standstill acceleration setting");
+    // 30 × 200 = 6000 N is held to 5000 N: 25 m/s² where the setting gave 30, with grip 4 so traction does not bind.
+    expect(migrationEffect(30, 200, 4, 1, "metric")).toBe(", held to the 5000 N limit, so standstill acceleration becomes 25 m/s² instead of today's 30 m/s²");
+    // 0.5 × 10 = 5 N is held up to 10 N: the robot gets faster, not slower.
+    expect(migrationEffect(0.5, 10, 1, 1, "metric")).toBe(", held to the 10 N limit, so standstill acceleration becomes 1 m/s² instead of today's 0.50 m/s²");
+    // Held, but traction binds either way.
+    expect(migrationEffect(30, 200, 1, 1, "metric")).toBe(", held to the 5000 N limit, so standstill acceleration stays 9.8 m/s²");
+    // A season surface grip below 1 lowers the traction limit the force model uses.
+    expect(migrationEffect(12, 54, 1, 0.8, "metric")).toBe(
+      ", but this season's surface grip (×0.80) moves the traction limit, so standstill acceleration becomes 7.8 m/s² instead of today's 9.8 m/s²",
+    );
+    // Where traction does not bind, the surface changes nothing.
+    expect(migrationEffect(5, 54, 1, 0.8, "metric")).toBe(", which reproduces today's standstill acceleration setting");
+  });
   test("switching back removes the drivetrain key and restores the stored robot exactly", () => {
     const forced = merge(robot, applied(robot, toSpec(robot), false, { ...readDraft(robot), drivetrain: toForceModel(7, 54).drivetrain }));
     expect(forced.drivetrain).toEqual({ max_force: 378 });
@@ -202,6 +223,13 @@ group("reliability groups", () => {
     expect(all.filter((k) => k === "recovery_ticks")).toHaveLength(1);
     // Every reliability field of the contract is owned by some tab.
     expect([...all].filter((k) => k !== "spinup_ticks").sort()).toEqual(Object.keys(FIDELITY_RANGE.reliability).sort());
+  });
+  test("the extra arm time goes on the Arm tab only for a placing arm in a placing season", () => {
+    expect(armTabCarries(true, { arm: true, place: true })).toBe(true);
+    // An arm that only climbs, in a season that has placement stations: the Arm tab shows None.
+    expect(armTabCarries(true, { arm: true, place: false })).toBe(false);
+    expect(armTabCarries(false, { arm: true, place: true })).toBe(false);
+    expect(rowsOf("endgame", armTabCarries(true, { arm: true, place: false })).map((f) => f.key)).toContain("arm_delay");
   });
   test("an untouched group writes nothing", () => {
     for (const area of Object.keys(owned)) {

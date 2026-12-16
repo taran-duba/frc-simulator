@@ -246,6 +246,9 @@ group("capability", () => {
     expect(Object.keys(off(unpiloted as Robot)).sort()).toEqual([...ids].sort());
     expect(off(unpiloted as Robot).aim_error).toBe("B1 has no bot policy, and driver settings only act on a bot-controlled robot");
     expect(the("speed_scale").write(unpiloted as Robot, 0.5)).toBe(unpiloted);
+    // Nor does a driver field start a profile the engine would reject (E_DRIVER).
+    for (const id of ["aim_error", "execution", "reconsider_time", "congestion_awareness", "risk", "throttle_variation", "reaction_jitter"] as const)
+      expect(the(id).write(unpiloted as Robot, the(id).bounds(full).max), id).toBe(unpiloted);
   });
   test("a first jam chance brings the stated default duration, and never replaces one that is set", () => {
     const first = planFidelity(the("jam_chance"), full, 5, "metric");

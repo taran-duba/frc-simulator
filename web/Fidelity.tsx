@@ -15,6 +15,7 @@ import {
   fieldOf,
   fields,
   fromShown,
+  migrationEffect,
   presetNote,
   presetProvenance,
   presetState,
@@ -180,7 +181,7 @@ export function VariationRow({ v, value, was, set }: { v: VariationDef; value: V
 /** The collapsed reliability group of one mechanism tab. It lists only the fields that mechanism owns. */
 export function ReliabilityGroup({ area, placing, draft, base, units, locked, set }: {
   area: Area;
-  /** False in climb-only seasons, where the Endgame tab carries the arm's rows. */
+  /** False when the Arm tab shows no placing arm (climb-only seasons, or an arm that only climbs); the Endgame tab then carries the arm's rows. */
   placing: boolean;
   draft: Draft;
   base: Draft;
@@ -302,7 +303,7 @@ export function ResponseModel({ id, draft, base, accel, mass, grip, speed, surfa
       {d && !was && !d.accel_curve && d.max_force === fresh.drivetrain.max_force && (
         <p className="note">
           Peak force is prefilled as acceleration × weight: {num(accel)} m/s² × {num(mass)} kg = {num(accel * mass)} N
-          {fresh.held ? `, held to the ${num(fresh.drivetrain.max_force)} N limit, so standstill acceleration is lower than before` : ", which reproduces today's standstill acceleration setting"}.
+          {migrationEffect(accel, mass, grip, surface, units)}.
           From now on a weight change changes acceleration. The simple model also loses about 0.6 m/s² to floor friction on open floor; this model does not.
         </p>
       )}
@@ -394,7 +395,7 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
           </label>
           <p className="explain m">
             {bot
-              ? "acts in driver-controlled phases, and in auto when the robot has no route · unlike the plain autopilot it prefers pieces no teammate is after, keeps collecting while its goal is inactive and climbs only the rung it is assigned"
+              ? "acts in driver-controlled phases, and in auto when the robot has no route · unlike the plain autopilot it prefers pieces no teammate is after, keeps collecting while its goal is inactive and climbs only the station it is assigned"
               : "without a policy the built-in autopilot still drives it: it decides every tick at full speed with no steering noise, and never defends"}
           </p>
         </div>
