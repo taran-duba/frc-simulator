@@ -13,7 +13,7 @@ import capacityRaw from "./fixtures/sweep-capacity.json?raw";
 import shotRateRaw from "./fixtures/sweep-shot-rate.json?raw";
 import legacyRaw from "./fixtures/legacy-open.json?raw";
 import arenaRaw from "../seasons/arena.json?raw";
-import { DiffStrip, JobPanel, MetricTable, NewExperiment, ResultView, SavedList } from "./Experiments";
+import { DiffStrip, JobPanel, MetricTable, NewExperiment, ResultView, SavedList } from "./ExperimentWorkspace";
 import { SIMULATED_NOTE, emptyForm, kindHelp, newestFirst, type ExperimentRecord, type Form, type JobStatus, type ListEntry, type Opened, type Plan, type Row, type SweepRecord } from "./experiments";
 import type { Season } from "./types";
 

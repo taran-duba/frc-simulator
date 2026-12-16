@@ -9,7 +9,7 @@ import arenaRaw from "../seasons/arena.json?raw";
 import variantRaw from "./fixtures/single-favors-variant.json?raw";
 import inconclusiveRaw from "./fixtures/single-inconclusive.json?raw";
 import capacityRaw from "./fixtures/sweep-capacity.json?raw";
-import { JobPanel, NewExperiment, ResultView } from "./Experiments";
+import { JobPanel, NewExperiment, ResultView } from "./ExperimentWorkspace";
 import { emptyForm, parameterOptions, type ExperimentRecord, type Form, type JobStatus, type Opened, type SweepRecord } from "./experiments";
 import type { Season } from "./types";
 

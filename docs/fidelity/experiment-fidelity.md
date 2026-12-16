@@ -24,7 +24,7 @@ Nothing here is a claim of real-world accuracy. Every fixture robot and every re
 | `desktop/src/experiment/tests.rs` | 1 test (replace flow) |
 | `web/parameters.ts` | Core units per fidelity parameter; `baseline` (never NaN; absent risk = 0.5) and `caveat`; durations rounded as `round(seconds × 100)` like the core; `launchSpeed`; `engineLanes` (lane count as the engine varies it); `behavioural`, `profileCaveat`, `toTicks` |
 | `web/experiments.ts` | `offered()` now has every core parameter once (35); `Setting`, `setting`, `coreIdOf`, `forCore`, `planFor`, `baselineOf`, `caveatOf`, `movedFields`, `groupOf`, `parameterOptions`, `armLabels`, `failureRows`, `anyFailures`, `nextPoll`, `pickUp`; export replace flow; restored Uncertain wording |
-| `web/Experiments.tsx` | Grouped picker with reasons; caveat line; previews for fidelity parameters; `FailureTable`, `SweepFailures`; arm labels in the viewer's units; polling with backoff and a visible error; pick-up on open and on `E_BUSY` |
+| `web/ExperimentWorkspace.tsx` | Grouped picker with reasons; caveat line; previews for fidelity parameters; `FailureTable`, `SweepFailures`; arm labels in the viewer's units; polling with backoff and a visible error; pick-up on open and on `E_BUSY` |
 | `web/vocabulary.test.ts`, `web/workspace-fidelity.test.ts`, `web/WorkspaceFidelity.test.tsx` | New tests (63 + 14 + 10) |
 
 Not touched: `src/sim*`, `src/physics.rs`, `src/model.rs`, `src/calibration*`, `src/telemetry*`,
@@ -153,7 +153,7 @@ baselineOf(p, r); caveatOf(p, r); movedFields(p, r, base); groupOf(p); parameter
 armLabels(spec | plan, u); failureRows(trials); anyFailures(rows); FAILURE_KINDS; failureLabels
 nextPoll(poll, outcome); firstPoll; pickUp(call, tries?, wait?); POLL_MS, POLL_MAX_MS, POLL_WARN_AFTER
 REPLACE_READY; exportRecord(call, id, confirm)
-// web/Experiments.tsx
+// web/ExperimentWorkspace.tsx
 <FailureTable rows labels>, <SweepFailures …>, <JobPanel status cancel units? trouble?>
 ```
 
@@ -323,7 +323,7 @@ load. No legacy test was edited, re-pinned or skipped.
    counted any non-label key. It now uses that list, matching `src/sim/driver.rs`
    `behavioural`. Tests were added for an unknown key and for `align_delay`.
 5. **A misplaced doc comment.** The `LegacyResult` doc comment had ended up above
-   `SweepFailures` in web/Experiments.tsx. It is back above `LegacyResult`.
+   `SweepFailures` in web/ExperimentWorkspace.tsx. It is back above `LegacyResult`.
 6. **An overclaim in these notes.** The Experienced-preset paragraph implied that switching on
    a profile explained a drop from about 111 to about 33 points. Reworded (see above).
 

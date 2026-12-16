@@ -1,6 +1,6 @@
 import { Select } from "./Select";
 import { Experiment } from "./Experiment";
-import { Workspace } from "./Experiments";
+import { Workspace } from "./ExperimentWorkspace";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
 import { metrics, fmt } from "./metrics";
