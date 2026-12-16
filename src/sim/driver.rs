@@ -1,0 +1,503 @@
+//! Opt-in driver behaviour for bot-controlled robots. See docs/FIDELITY_SPEC.md 2.3 and 3 and
+//! docs/fidelity/driver-bots.md.
+//!
+//! A robot's driver profile is *active* on a tick when its bot policy drives it (the test
+//! `control` already uses: not the human's slot, no authored route in Auto, not a Coast phase)
+//! and the profile sets at least one behavioural field. Nothing here runs otherwise, so a robot
+//! without `driver`, or with only a `label`, replays the legacy bot exactly. A human driving a
+//! robot that has a profile (with or without assist) is never affected.
+//!
+//! Driver fields act on controller commands, their timing and objective choice only. They never
+//! touch a score, a piece or a pose. Draws come from the DRIVER_* streams of `random`, keyed by
+//! the match seed, the stable robot index and this robot's own attempt counter per stream. The
+//! counters live on `State`, which is never reset during a match (the bot `Memory` is wiped at
+//! every phase boundary and would replay the same draws).
+use super::*;
+
+/// Bound on gain × loop lag for the built-in proportional controllers (rad). A proportional
+/// gain K on an integrator behind a pure delay T is stable for K·T < π/2; 0.5 keeps a phase
+/// margin of about 61°, which also covers the yaw acceleration limit and the sample-and-hold of a
+/// bot decision. See `gain`.
+pub const LOOP_LAG: f32 = 0.5;
+/// An aim offset is redrawn when its attempt has not ended this long after the draw (ticks): a
+/// driver whose line-up cannot work (an offset beyond a station's tolerance) re-adjusts.
+pub const REAIM: u32 = 300;
+/// Radius around an objective in which another robot counts as traffic (m). Targets add their
+/// stand-off range to it.
+pub const TRAFFIC: f32 = 1.5;
+/// A goal point counts as progress when it is this much closer than the best so far (m).
+const STEP: f32 = 0.05;
+/// At most this many objectives are blacklisted at once; the oldest is dropped first.
+const BANS: usize = 16;
+/// A released piece is followed for at most this long to see whether it scored (ticks).
+const FLIGHT: u32 = 800;
+
+/// An objective a driver can commit to and abandon.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Goal {
+    Target(usize),
+    Station(usize),
+    Piece(usize),
+}
+impl Goal {
+    fn describe(self, s: &Season) -> String {
+        match self {
+            Self::Target(j) => format!("Target {}", s.targets[j].id),
+            Self::Station(j) => format!("Station {}", s.stations.as_ref().unwrap()[j].id),
+            Self::Piece(k) => format!("Piece {k}"),
+        }
+    }
+}
+
+/// What a profiled driver is doing, for display and tests. Present in the snapshot only for a
+/// robot whose profile has a behavioural field.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct DriverReport {
+    /// Tick of the latest decision (the command is held until the next one).
+    pub decided: u32,
+    /// Tick of the next decision.
+    pub next: u32,
+    /// Committed objective, such as `Target basket`, `Station shelf` or `Piece 3`.
+    pub objective: Option<String>,
+    /// Ticks the driver still waits, lined up, before triggering.
+    pub dwell_remaining: u32,
+    /// Ticks the driver still hesitates after a missed or failed action.
+    pub hesitation_remaining: u32,
+    /// Objectives currently abandoned, with the tick each may be chosen again.
+    pub abandoned: Vec<(String, u32)>,
+    /// Aim offset of the current attempt, rad.
+    pub aim_offset: Option<f32>,
+}
+
+/// Identity of one aim or alignment attempt: the objective and how many pieces were held.
+/// A released, placed or dropped piece, or another objective, starts a new attempt.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Attempt {
+    pub goal: Option<Goal>,
+    pub held: usize,
+}
+
+/// Per-robot driver state. Stays at its default for a robot that is never profiled.
+#[derive(Default)]
+pub(super) struct State {
+    attempts: [u32; random::STREAMS],
+    /// The profile drives this robot on this tick.
+    pub active: bool,
+    /// Phase index the transient state belongs to.
+    phase: Option<usize>,
+    /// Hold of the current decision when it counts as loop lag (ticks), else 0.
+    pub hold: u32,
+    /// Objective proposed by the latest plan: None keeps the committed one (recovering),
+    /// Some(None) means no objective, Some(Some((goal, distance to its goal point))).
+    pub next: Option<Option<(Goal, f32)>>,
+    pub goal: Option<Goal>,
+    chosen: u32,
+    best: f32,
+    progress: u32,
+    held: Option<usize>,
+    banned: Vec<(Goal, u32)>,
+    aim: Option<(Attempt, u32, f32)>,
+    /// Trigger attempt in progress: its key and the tick the dwell ends.
+    dwell: Option<(Attempt, u32)>,
+    executing: Option<Attempt>,
+    /// The trigger conditions held at the latest decision.
+    pub ready: bool,
+    pub hesitate: u32,
+    seen: usize,
+    flight: Vec<(usize, u32)>,
+    decided: u32,
+    pub next_decision: u32,
+}
+
+impl State {
+    fn draw(&mut self, stream: u32) -> u32 {
+        let n = self.attempts[stream as usize];
+        self.attempts[stream as usize] = n.wrapping_add(1);
+        n
+    }
+    pub fn banned(&self, goal: Goal, tick: u32) -> bool {
+        self.banned
+            .iter()
+            .any(|&(g, until)| g == goal && tick < until)
+    }
+    /// The committed objective of this kind, while `reconsider_ticks` has not run out.
+    pub fn kept(&self, p: &DriverProfile, tick: u32) -> Option<Goal> {
+        let n = p.reconsider_ticks?;
+        self.goal.filter(|_| tick < self.chosen.saturating_add(n))
+    }
+    pub fn propose(&mut self, goal: Goal, distance: f32) {
+        self.next = Some(Some((goal, distance)));
+    }
+    /// Heading offset for this aim or alignment attempt, held until the attempt ends. None when
+    /// the profile has no `aim_error`, so the legacy heading is used without any arithmetic.
+    pub fn aim(
+        &mut self,
+        p: &DriverProfile,
+        key: Attempt,
+        seed: u32,
+        robot: usize,
+        tick: u32,
+    ) -> Option<f32> {
+        let sd = p.aim_error?;
+        match self.aim {
+            Some((k, at, offset)) if k == key && tick < at.saturating_add(REAIM) => Some(offset),
+            _ => {
+                let n = self.draw(random::DRIVER_AIM);
+                let offset = sd * random::normal(seed, random::DRIVER_AIM, robot as u32, n);
+                self.aim = Some((key, tick, offset));
+                Some(offset)
+            }
+        }
+    }
+    fn report(&self, s: &Season, tick: u32) -> DriverReport {
+        DriverReport {
+            decided: self.decided,
+            next: self.next_decision,
+            objective: self.goal.map(|g| g.describe(s)),
+            dwell_remaining: self.dwell.map_or(0, |(_, end)| end.saturating_sub(tick)),
+            hesitation_remaining: self.hesitate.saturating_sub(tick),
+            abandoned: self
+                .banned
+                .iter()
+                .filter(|(_, until)| tick < *until)
+                .map(|(g, until)| (g.describe(s), *until))
+                .collect(),
+            aim_offset: self.aim.map(|(_, _, o)| o),
+        }
+    }
+}
+
+/// A profile with at least one field that changes behaviour. `label` alone does not.
+pub fn behavioural(p: &DriverProfile) -> bool {
+    p.reaction_jitter.is_some()
+        || p.throttle_variation.is_some()
+        || p.aim_error.is_some()
+        || p.align_delay.is_some()
+        || p.execution.is_some()
+        || p.reconsider_ticks.is_some()
+        || p.abandon_ticks.is_some()
+        || p.recovery_ticks.is_some()
+        || p.congestion_awareness.is_some()
+        || p.risk.is_some()
+}
+
+/// Proportional gain `k` (1/s) limited so that gain × lag stays at `LOOP_LAG`. A lag of zero
+/// returns `k` itself, so robots without delays keep the exact legacy arithmetic.
+pub fn gain(k: f32, lag: f32) -> f32 {
+    if lag > 0. && k * lag > LOOP_LAG {
+        LOOP_LAG / lag
+    } else {
+        k
+    }
+}
+
+/// Trigger tolerance multiplier for `risk`: 0.5 (and absent) is exactly the legacy threshold,
+/// 0 halves every tolerance, 1 doubles it.
+pub fn tolerance(risk: Option<f32>) -> f32 {
+    match risk {
+        None | Some(0.5) => 1.,
+        Some(r) => (2. * (r - 0.5)).exp2(),
+    }
+}
+
+/// Traffic at `point` as seen by robot `i` at `me`: every other robot within `radius` of the
+/// point that is closer to it than `i` (ties go to the lower index) adds up to 1, more the
+/// closer it is. Teammates and opponents count alike.
+pub(super) fn traffic(
+    others: &[(usize, Vector<f32>)],
+    i: usize,
+    me: Vector<f32>,
+    point: Vector<f32>,
+    radius: f32,
+) -> f32 {
+    let mine = (me - point).norm();
+    others
+        .iter()
+        .filter(|(j, _)| *j != i)
+        .map(|&(j, q)| {
+            let d = (q - point).norm();
+            if d < radius && (d < mine || (d == mine && j < i)) {
+                1. - d / radius
+            } else {
+                0.
+            }
+        })
+        .sum()
+}
+
+impl Game {
+    /// The driver profile that drives robot `i` on this tick, if any.
+    pub(super) fn profile(&self, i: usize) -> Option<&DriverProfile> {
+        self.season.robots[i]
+            .driver
+            .as_ref()
+            .filter(|_| self.drivers[i].drive.active)
+    }
+    pub(super) fn driver_report(&self, i: usize) -> Option<DriverReport> {
+        self.season.robots[i]
+            .driver
+            .as_ref()
+            .filter(|p| behavioural(p))
+            .map(|_| self.drivers[i].drive.report(&self.season, self.tick))
+    }
+    /// Planar positions of every robot, for the traffic cost.
+    pub(super) fn positions(&self) -> Vec<(usize, Vector<f32>)> {
+        self.drivers
+            .iter()
+            .enumerate()
+            .map(|(j, d)| (j, flat((*self.world.bodies[d.body].translation()).into())))
+            .collect()
+    }
+    /// Heading and translation loop lag of robot `i` (s): the drivetrain response delays plus,
+    /// on a bot decision that counts it, half the hold (the sample-and-hold lag). Zero for a
+    /// robot without delays and without reaction jitter, which keeps the legacy gains.
+    pub(super) fn lags(&self, i: usize) -> (f32, f32) {
+        let (yaw, move_) = self.season.robots[i]
+            .drivetrain
+            .as_ref()
+            .map_or((0, 0), |d| {
+                (
+                    d.yaw_response_ticks.unwrap_or(0),
+                    d.response_ticks.unwrap_or(0),
+                )
+            });
+        let hold = self.drivers[i].drive.hold as f32 / 2.;
+        if yaw == 0 && move_ == 0 && hold == 0. {
+            return (0., 0.);
+        }
+        (
+            (yaw as f32 + hold) * crate::DT,
+            (move_ as f32 + hold) * crate::DT,
+        )
+    }
+    /// Start of a profiled decision: follow up on what happened since the last one, abandon a
+    /// stalled objective, and draw this decision's hold and speed cap.
+    pub(super) fn decide(&mut self, i: usize, policy: &Bot, p: &DriverProfile) -> (u32, f32) {
+        let (seed, tick, phase) = (self.seed, self.tick, self.phase);
+        let held = self.drivers[i].inventory.len();
+        // Missed or failed actions of this robot since the last decision.
+        let mut failed = false;
+        let mut released = Vec::new();
+        let mut entered = Vec::new();
+        let seen = self.drivers[i].drive.seen.min(self.ledger.len());
+        if p.recovery_ticks.is_some() {
+            for e in &self.ledger[seen..] {
+                if e.robot != Some(i) {
+                    continue;
+                }
+                match e.kind.as_str() {
+                    "Intake miss" | "Feed jam" | "Placement failed" | "Climb slip" | "Out" => {
+                        failed = true
+                    }
+                    "Release" => released.extend(e.piece),
+                    k if k.starts_with("Entry ") => entered.extend(e.piece),
+                    _ => {}
+                }
+            }
+        }
+        // A released piece that comes to rest low on the field without an entry was a miss.
+        let mut flight = std::mem::take(&mut self.drivers[i].drive.flight);
+        flight.extend(released.into_iter().map(|id| (id, tick)));
+        flight.retain(|&(id, at)| {
+            if entered.contains(&id) || tick > at + FLIGHT {
+                return false;
+            }
+            match self.balls[id].life {
+                Life::Free(h) => {
+                    let b = &self.world.bodies[h];
+                    let low = b.translation().z
+                        < 2. * self.season.piece_at(self.balls[id].kind).extent() + 0.05;
+                    if tick > at + 20 && low && b.linvel().norm() < 0.3 {
+                        failed = true;
+                        false
+                    } else {
+                        true
+                    }
+                }
+                Life::Processing(..) => true,
+                _ => false,
+            }
+        });
+        let d = &mut self.drivers[i].drive;
+        d.flight = flight;
+        d.seen = self.ledger.len();
+        if d.phase != Some(phase) {
+            // A new phase starts with a fresh view: objectives, line-ups and pauses end.
+            d.phase = Some(phase);
+            d.goal = None;
+            d.aim = None;
+            d.dwell = None;
+            d.executing = None;
+            d.hesitate = 0;
+            d.held = None;
+        }
+        if let (true, Some(n)) = (failed, p.recovery_ticks) {
+            d.hesitate = d.hesitate.max(tick + n);
+        }
+        if d.held != Some(held) {
+            d.held = Some(held);
+            d.progress = tick;
+        }
+        if let (Some(n), Some(goal)) = (p.abandon_ticks, d.goal) {
+            if tick.saturating_sub(d.progress) > n {
+                d.banned.retain(|&(_, until)| tick < until);
+                if d.banned.len() >= BANS {
+                    d.banned.remove(0);
+                }
+                d.banned.push((goal, tick + 2 * n));
+                d.goal = None;
+                d.aim = None;
+                d.dwell = None;
+                d.executing = None;
+            }
+        }
+        let hold = policy.reaction_ticks
+            + p.reaction_jitter.map_or(0, |j| {
+                let n = d.draw(random::DRIVER_REACTION);
+                ((random::unit(seed, random::DRIVER_REACTION, i as u32, n) * (j + 1) as f32) as u32)
+                    .min(j)
+            });
+        let cap = p.throttle_variation.map_or(policy.speed_scale, |x| {
+            let n = d.draw(random::DRIVER_THROTTLE);
+            policy.speed_scale * (1. - x * random::unit(seed, random::DRIVER_THROTTLE, i as u32, n))
+        });
+        d.decided = tick;
+        (hold, cap)
+    }
+    /// End of a profiled decision: commit the objective the plan chose, then apply hesitation,
+    /// the alignment dwell and execution to the trigger. Returns a tick at which the driver
+    /// should decide again before its hold runs out (the end of a dwell or a pause).
+    pub(super) fn settle(&mut self, i: usize, p: &DriverProfile, cmd: &mut Input) -> Option<u32> {
+        let (seed, tick) = (self.seed, self.tick);
+        let busy = self.drivers[i].task.is_some();
+        let wants_station = cmd.place || cmd.climb;
+        let posed = !busy && wants_station && self.candidates(i, *cmd).next().is_some();
+        let held = self.drivers[i].inventory.len();
+        let d = &mut self.drivers[i].drive;
+        if let Some(next) = d.next.take() {
+            let goal = next.map(|(g, _)| g);
+            if goal != d.goal {
+                d.goal = goal;
+                d.chosen = tick;
+                d.best = f32::INFINITY;
+                d.progress = tick;
+            }
+            if let Some((_, distance)) = next {
+                if distance < d.best - STEP {
+                    d.best = distance;
+                    d.progress = tick;
+                }
+            }
+        }
+        if busy {
+            d.progress = tick;
+        }
+        let withhold = |cmd: &mut Input| {
+            cmd.fire = false;
+            cmd.place = false;
+            cmd.climb = false;
+        };
+        if tick < d.hesitate && !busy {
+            *cmd = Input::default();
+            d.ready = false;
+            return Some(d.hesitate);
+        }
+        let gated = p.align_delay.is_some() || p.execution.is_some();
+        let ready = !busy && (cmd.fire || posed);
+        d.ready = ready;
+        if ready {
+            d.progress = tick;
+        }
+        if !gated || busy {
+            return None;
+        }
+        if !ready {
+            // Not lined up: nothing to trigger, and a station must not start on a held command.
+            d.dwell = None;
+            d.executing = None;
+            withhold(cmd);
+            return None;
+        }
+        // A shot attempt is the line-up on one target and lasts through the volley; a placement
+        // or climb attempt is one piece (or one climb) at one station.
+        let key = Attempt {
+            goal: d.goal,
+            held: if cmd.fire { 0 } else { held },
+        };
+        if d.executing == Some(key) {
+            return None;
+        }
+        d.executing = None;
+        if let Some(v) = &p.align_delay {
+            let end = match d.dwell {
+                Some((k, end)) if k == key => end,
+                _ => {
+                    let n = d.draw(random::DRIVER_ALIGN);
+                    let end = tick + random::ticks(v, seed, random::DRIVER_ALIGN, i as u32, n);
+                    d.dwell = Some((key, end));
+                    end
+                }
+            };
+            if tick < end {
+                withhold(cmd);
+                return Some(end);
+            }
+        }
+        if let Some(x) = p.execution {
+            let n = d.draw(random::DRIVER_EXECUTION);
+            if !random::chance(x, seed, random::DRIVER_EXECUTION, i as u32, n) {
+                withhold(cmd);
+                return None;
+            }
+        }
+        d.executing = Some(key);
+        d.dwell = None;
+        None
+    }
+    /// Separation for a profiled bot: the legacy swirl push, reaching out `1 + c` times as far
+    /// and pushing `1 + c` times as hard with `congestion_awareness` c, and never toward a
+    /// declared `bot_avoid` zone. With c absent or 0 and no zone this is the legacy push.
+    pub(super) fn separate(&self, i: usize, cmd: &mut Input) {
+        let d = &self.drivers[i];
+        if !((d.mode == "Collect"
+            || d.mode == "Aim"
+            || (d.memory.approach.is_some() && !cmd.place))
+            && !cmd.fire)
+        {
+            return;
+        }
+        let c = self.season.robots[i]
+            .driver
+            .as_ref()
+            .and_then(|p| p.congestion_awareness)
+            .unwrap_or(0.);
+        let (reach, push) = if c > 0. {
+            (1.05 * (1. + c), 1. + c)
+        } else {
+            (1.05, 1.)
+        };
+        let original = *cmd;
+        let pos = self.world.bodies[d.body].translation();
+        for (j, other) in self.drivers.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            let diff = pos - self.world.bodies[other.body].translation();
+            let dist = diff.xy().norm();
+            if dist < reach && dist > 0.01 && diff.x * cmd.x + diff.y * cmd.y < 0. {
+                let f = if c > 0. {
+                    push * (reach - dist) / dist
+                } else {
+                    (1.05 - dist) / dist
+                };
+                cmd.x += f * (diff.x - diff.y);
+                cmd.y += f * (diff.y + diff.x);
+            }
+        }
+        // The planned command already respects the zones; a push that heads into one is dropped.
+        let here = flat((*pos).into());
+        if d.grid.crosses_bar(here, vector![cmd.x, cmd.y, 0.]) {
+            *cmd = original;
+        }
+    }
+}

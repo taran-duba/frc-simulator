@@ -1,4 +1,5 @@
 mod bot;
+pub mod driver;
 pub mod drivetrain;
 mod navigation;
 pub mod random;
@@ -8,6 +9,7 @@ mod station;
 use crate::rules::{Change, Context, Effect, State, Trigger};
 use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
+pub use driver::DriverReport;
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 pub use source::SupplyMode;
@@ -88,6 +90,10 @@ pub struct RobotState {
     /// only for robots with `reliability.place_success` or `reliability.climb_success`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery_remaining: Option<u32>,
+    /// What the driver profile is doing. Present only for a robot whose `driver` sets a
+    /// behavioural field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<DriverReport>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -152,6 +158,7 @@ struct Driver {
     task: Option<(usize, u32, bool)>,
     spin: drivetrain::Spinup,
     mech: reliability::Mechanism,
+    drive: driver::State,
 }
 enum Life {
     Reserve(usize),
@@ -278,6 +285,7 @@ impl Game {
                 task: None,
                 spin: Default::default(),
                 mech: Default::default(),
+                drive: Default::default(),
             })
         }
         let gates = source::stage(&season, &mut balls);
@@ -769,7 +777,8 @@ impl Game {
                 .drivers
                 .iter()
                 .zip(&self.season.robots)
-                .map(|(d, r)| RobotState {
+                .enumerate()
+                .map(|(i, (d, r))| RobotState {
                     pose: (&self.world.bodies[d.body]).into(),
                     auto: d.auto.clone(),
                     inventory: d.inventory.clone(),
@@ -794,6 +803,7 @@ impl Game {
                         .as_ref()
                         .filter(|x| x.place_success.is_some() || x.climb_success.is_some())
                         .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
+                    driver: self.driver_report(i),
                 })
                 .collect(),
             free: self
@@ -869,6 +879,26 @@ impl Game {
         } else {
             None
         };
+        // Driver profile hooks (sim/driver.rs). All of them are skipped when `profile` is None,
+        // which is every robot without a behavioural driver field and every human-driven slot.
+        let profile = self.profile(i).cloned();
+        let climb = match (climb, &profile) {
+            (Some(j), Some(_))
+                if self.drivers[i]
+                    .drive
+                    .banned(driver::Goal::Station(j), self.tick) =>
+            {
+                self.climb_fallback(i)
+            }
+            _ => climb,
+        };
+        let (yaw_lag, move_lag) = self.lags(i);
+        let crowding = profile
+            .as_ref()
+            .and_then(|p| p.congestion_awareness)
+            .filter(|c| *c > 0.)
+            .map(|c| (c, self.positions()));
+        let tolerance = profile.as_ref().map_or(1., |p| driver::tolerance(p.risk));
         let enabled = self.active()[self.season.robots[i].side];
         let phase = &self.season.phases[self.phase];
         let reserved: [_; 6] = std::array::from_fn(|k| {
@@ -883,6 +913,9 @@ impl Game {
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         d.grid.set_phase(self.phase);
+        if profile.is_some() {
+            d.drive.next = Some(None);
+        }
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
@@ -961,7 +994,7 @@ impl Game {
                         cmd.fire = true;
                     } else {
                         let error = angle(yaw - b.rotation().euler_angles().2);
-                        cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                        cmd.turn = (error * driver::gain(5., yaw_lag) / p.yaw_rate).clamp(-1., 1.);
                         cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
                     }
                     d.mode = if lob { "Shuttle" } else { "Turret" }.into();
@@ -974,7 +1007,7 @@ impl Game {
                     - b.translation()
                     - b.rotation() * Vector::from(p.outlet);
                 let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
-                cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                cmd.turn = (error * driver::gain(5., yaw_lag) / p.yaw_rate).clamp(-1., 1.);
                 cmd.fire = false;
                 let dist = delta.xy().norm();
                 d.mode = "Out of range".into();
@@ -994,12 +1027,13 @@ impl Game {
         if let (true, Some((travel, heading))) = (human, align) {
             let b = &self.world.bodies[d.body];
             let error = angle(heading - b.rotation().euler_angles().2);
-            let v = travel.cap_magnitude(p.speed / 2.) * 2. / p.speed;
+            let k = driver::gain(2., move_lag);
+            let v = travel.cap_magnitude(p.speed / k) * k / p.speed;
             d.mode = "Aligning".into();
             return Input {
                 x: v.x,
                 y: v.y,
-                turn: (error * 4. / p.yaw_rate).clamp(-1., 1.),
+                turn: (error * driver::gain(4., yaw_lag) / p.yaw_rate).clamp(-1., 1.),
                 ..input
             };
         }
@@ -1017,13 +1051,16 @@ impl Game {
         let pos = flat((*b.translation()).into());
         let yaw = b.rotation().euler_angles().2;
         let (max_speed, yaw_rate) = (p.speed, p.yaw_rate);
+        // Proportional heading and position gains, lowered for a robot with loop lag so the
+        // loop stays stable (driver::gain). Without lag they are the legacy 4 and 2 per second.
+        let (k_turn, k_move) = (driver::gain(4., yaw_lag), driver::gain(2., move_lag));
         let steer = |delta: Vector<f32>, heading: f32, speed: f32| {
             let e = angle(heading - yaw);
-            let v = delta.cap_magnitude(speed / 2.) * 2. / max_speed;
+            let v = delta.cap_magnitude(speed / k_move) * k_move / max_speed;
             Input {
                 x: v.x,
                 y: v.y,
-                turn: (e * 4. / yaw_rate).clamp(-1., 1.),
+                turn: (e * k_turn / yaw_rate).clamp(-1., 1.),
                 ..Default::default()
             }
         };
@@ -1074,11 +1111,32 @@ impl Game {
             return cmd;
         }
         if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
-            if let Some(t) = stations
+            // Where the chassis stands to work a station: the socket approach point, or the
+            // arm's stand-off on the current bearing.
+            let stand = |t: &Station| {
+                let delta = flat(t.center) - pos;
+                match &t.socket {
+                    Some(socket) => {
+                        let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                        flat(t.center) + out * (arm.reach * 0.85).min(0.92)
+                    }
+                    None => {
+                        flat(t.center)
+                            - delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                                * (p.size[0] / 2. + 0.14)
+                    }
+                }
+            };
+            let options: Vec<(usize, &Station)> = stations
                 .iter()
                 .enumerate()
                 .filter(|(j, t)| {
-                    t.side == r.side
+                    // A profiled bot skips abandoned stations and ones it may only work from
+                    // inside a declared bot_avoid zone.
+                    profile.as_ref().is_none_or(|_| {
+                        !d.drive.banned(driver::Goal::Station(*j), self.tick)
+                            && !d.grid.barred_at(stand(t))
+                    }) && t.side == r.side
                         && t.bot_phases
                             .as_ref()
                             .unwrap_or(&t.phases)
@@ -1109,46 +1167,81 @@ impl Game {
                                 ),
                         }
                 })
-                .map(|(_, t)| t)
-                .max_by(|a, b| {
-                    let priority = |t: &Station| {
-                        if let Some(socket) = &t.socket {
-                            let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
-                            let goal = flat(t.center) + out * 0.92;
-                            let occupied = reserved
-                                .iter()
-                                .flatten()
-                                .any(|other| (goal - other).norm() < p.size[1] + 0.2);
-                            t.value(&phase.id) as f32
-                                - 0.45 * (goal - pos).norm()
-                                - if occupied { 8. } else { 0. }
-                        } else {
-                            t.points as f32
-                        }
-                    };
-                    priority(a).total_cmp(&priority(b))
-                })
-            {
+                .collect();
+            let priority = |t: &Station| {
+                let value = if let Some(socket) = &t.socket {
+                    let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                    let goal = flat(t.center) + out * 0.92;
+                    let occupied = reserved
+                        .iter()
+                        .flatten()
+                        .any(|other| (goal - other).norm() < p.size[1] + 0.2);
+                    t.value(&phase.id) as f32
+                        - 0.45 * (goal - pos).norm()
+                        - if occupied { 8. } else { 0. }
+                } else {
+                    t.points as f32
+                };
+                // Traffic costs up to 3 points per robot ahead, scaled by congestion_awareness.
+                match &crowding {
+                    Some((c, others)) => {
+                        value
+                            - c * 3.
+                                * driver::traffic(others, i, pos, flat(t.center), driver::TRAFFIC)
+                    }
+                    None => value,
+                }
+            };
+            // A committed station that is still available is kept for reconsider_ticks.
+            let kept = profile
+                .as_ref()
+                .and_then(|p| match d.drive.kept(p, self.tick) {
+                    Some(driver::Goal::Station(k)) => {
+                        options.iter().find(|(j, _)| *j == k).copied()
+                    }
+                    _ => None,
+                });
+            if let Some((j, t)) = kept.or_else(|| {
+                options
+                    .iter()
+                    .copied()
+                    .max_by(|(_, a), (_, b)| priority(a).total_cmp(&priority(b)))
+            }) {
                 d.mode = format!("{:?}", t.kind);
                 let delta = flat(t.center) - pos;
+                // The driver lines up on its own heading error for this attempt (aim_error).
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: Some(driver::Goal::Station(j)),
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let heading = |h: f32| offset.map_or(h, |o| h + o);
                 if let Some(socket) = &t.socket {
                     let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
                     let travel = delta + out * (arm.reach * 0.85).min(0.92);
                     d.memory.approach = Some(pos + travel);
+                    if profile.is_some() {
+                        d.drive.propose(driver::Goal::Station(j), travel.norm());
+                    }
                     let mut cmd = steer(
                         d.grid.steer(self.tick, pos, travel),
-                        socket.yaw + std::f32::consts::PI,
+                        heading(socket.yaw + std::f32::consts::PI),
                         p.speed,
                     );
-                    cmd.place = travel.norm() < 0.22;
+                    cmd.place = travel.norm() < 0.22 * tolerance;
                     return cmd;
                 }
                 let range = p.size[0] / 2. + 0.14;
                 let travel =
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
+                if profile.is_some() {
+                    d.drive.propose(driver::Goal::Station(j), travel.norm());
+                }
                 let mut cmd = steer(
                     d.grid.steer(self.tick, pos, travel),
-                    delta.y.atan2(delta.x),
+                    heading(delta.y.atan2(delta.x)),
                     p.speed,
                 );
                 cmd.climb = t.kind == Task::Climb;
@@ -1160,7 +1253,13 @@ impl Game {
             || r.bot.is_none() && self.tick.is_multiple_of(160)
         {
             d.memory.check_at = self.tick.saturating_add(160);
+            // A profiled bot is only stalled while it has an objective it is not lined up on:
+            // idling, a dwell or a hesitation are not stalls.
+            let working = profile.as_ref().is_none_or(|_| {
+                d.drive.goal.is_some() && !d.drive.ready && self.tick >= d.drive.hesitate
+            });
             if self.tick > 0
+                && working
                 && (pos - flat(d.anchor)).norm() < 0.14
                 && (d.mode == "Collect"
                     || (r.bot.is_some() && d.mode == "Aim" && !d.memory.command.fire && enabled))
@@ -1175,6 +1274,10 @@ impl Game {
         }
         if self.tick < d.recover {
             d.mode = "Recover".into();
+            // Backing out keeps the objective (and its abandon clock).
+            if profile.is_some() {
+                d.drive.next = None;
+            }
             let sign = if (self.seed as usize + i).is_multiple_of(2) {
                 1.
             } else {
@@ -1208,6 +1311,14 @@ impl Game {
             {
                 d.aim_angle = Some(elevation);
                 d.aim_speed = Some(speed);
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: None,
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let aim = offset.map_or(aim, |o| aim + o);
                 if turret {
                     d.aim_yaw = Some(aim);
                     return Input {
@@ -1216,109 +1327,188 @@ impl Game {
                     };
                 }
                 let mut cmd = steer(Vector::zeros(), aim, p.speed);
-                cmd.fire = angle(aim - yaw).abs() < 0.05 && b.angvel().z.abs() < 0.35;
+                cmd.fire = angle(aim - yaw).abs() < 0.05 * tolerance && b.angvel().z.abs() < 0.35;
                 return cmd;
             }
         }
         let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
-        if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
-            d.mode = if enabled || r.bot.is_none() {
-                "Aim"
-            } else {
-                "Stage"
-            }
-            .into();
-            let side = r.side;
-            let Some(t) = self
-                .season
-                .targets
-                .iter()
-                .filter(|t| {
-                    t.side == side && !self.disabled.contains(&t.id) && compatible(&t.piece_type)
-                })
-                .min_by(|a, b| {
-                    (flat(a.center) - pos)
-                        .norm_squared()
-                        .total_cmp(&(flat(b.center) - pos).norm_squared())
-                })
-            else {
-                return Input::default();
-            };
-            let delta = flat(t.center) - pos;
-            let vz = p.launch * p.elevation.sin();
-            let disc = vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
-            let reach =
-                p.outlet[0] + p.launch * p.elevation.cos() * (vz + disc.max(0.).sqrt()) / 9.81;
-            // Stand off where a speed-dialed shot is accurate, not at full-speed reach.
-            let range = reach.min(p.outlet[0] + 2.6);
-            let distance = delta.norm();
-            let heading = delta.y.atan2(delta.x);
-            let travel = if let Some(headings) = &t.approach {
-                let h = headings[i % headings.len()];
-                let preferred = delta - vector![h.cos(), h.sin(), 0.] * range;
-                if r.bot.is_some() {
-                    d.grid
-                        .approach(flat(t.center), h, range, d.memory.retries)
-                        .map_or(preferred, |v| v - pos)
+        'aim: {
+            if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
+                d.mode = if enabled || r.bot.is_none() {
+                    "Aim"
                 } else {
-                    preferred
+                    "Stage"
                 }
-            } else {
-                delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
-            };
-            let nav = d.grid.steer(self.tick, pos, travel);
-            let mut cmd = steer(
-                nav,
-                if p.drive == Drive::Differential && travel.norm() > 0.2 {
-                    nav.y.atan2(nav.x)
+                .into();
+                let side = r.side;
+                let vz = p.launch * p.elevation.sin();
+                let lift =
+                    |t: &Target| vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
+                // Stand off where a speed-dialed shot is accurate, not at full-speed reach.
+                let stand_off = |t: &Target| {
+                    let reach = p.outlet[0]
+                        + p.launch * p.elevation.cos() * (vz + lift(t).max(0.).sqrt()) / 9.81;
+                    reach.min(p.outlet[0] + 2.6)
+                };
+                let options: Vec<(usize, &Target)> = self
+                    .season
+                    .targets
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, t)| {
+                        t.side == side
+                        && !self.disabled.contains(&t.id)
+                        && compatible(&t.piece_type)
+                        // A profiled bot skips abandoned targets and ones it cannot reach.
+                        && profile.as_ref().is_none_or(|_| {
+                            !d.drive.banned(driver::Goal::Target(*j), self.tick) && lift(t) >= 0.
+                        })
+                    })
+                    .collect();
+                let cost = |t: &Target| {
+                    let near = (flat(t.center) - pos).norm_squared();
+                    match &crowding {
+                        // Metres, plus up to 3 m per robot ahead scaled by congestion_awareness.
+                        Some((c, others)) => {
+                            near.sqrt()
+                                + c * 3.
+                                    * driver::traffic(
+                                        others,
+                                        i,
+                                        pos,
+                                        flat(t.center),
+                                        stand_off(t) + driver::TRAFFIC,
+                                    )
+                        }
+                        None => near,
+                    }
+                };
+                let kept = profile
+                    .as_ref()
+                    .and_then(|p| match d.drive.kept(p, self.tick) {
+                        Some(driver::Goal::Target(k)) => {
+                            options.iter().find(|(j, _)| *j == k).copied()
+                        }
+                        _ => None,
+                    });
+                let Some((j, t)) = kept.or_else(|| {
+                    options
+                        .iter()
+                        .copied()
+                        .min_by(|(_, a), (_, b)| cost(a).total_cmp(&cost(b)))
+                }) else {
+                    if profile.is_some() {
+                        // Nowhere to shoot: with room, collect more; full, wait near the nearest
+                        // goal of this alliance so a reopened goal is close.
+                        if r.can(Action::Intake) && d.inventory.len() < p.capacity {
+                            break 'aim;
+                        }
+                        if let Some(t) = self
+                            .season
+                            .targets
+                            .iter()
+                            .filter(|t| t.side == side && compatible(&t.piece_type))
+                            .min_by(|a, b| {
+                                (flat(a.center) - pos)
+                                    .norm_squared()
+                                    .total_cmp(&(flat(b.center) - pos).norm_squared())
+                            })
+                        {
+                            d.mode = "Stage".into();
+                            let delta = flat(t.center) - pos;
+                            let travel = delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                                * (delta.norm() - stand_off(t));
+                            let nav = d.grid.steer(self.tick, pos, travel);
+                            return steer(nav, delta.y.atan2(delta.x), p.speed);
+                        }
+                    }
+                    return Input::default();
+                };
+                let delta = flat(t.center) - pos;
+                let disc = lift(t);
+                let range = stand_off(t);
+                let distance = delta.norm();
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: Some(driver::Goal::Target(j)),
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let heading = delta.y.atan2(delta.x);
+                let heading = offset.map_or(heading, |o| heading + o);
+                let travel = if let Some(headings) = &t.approach {
+                    let h = headings[i % headings.len()];
+                    let preferred = delta - vector![h.cos(), h.sin(), 0.] * range;
+                    if r.bot.is_some() {
+                        d.grid
+                            .approach(flat(t.center), h, range, d.memory.retries)
+                            .map_or(preferred, |v| v - pos)
+                    } else {
+                        preferred
+                    }
                 } else {
-                    heading
-                },
-                p.speed,
-            );
-            if turret && !human {
-                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
-                if let Some((aim, elevation, speed)) = ballistic(
-                    origin,
-                    Vector::from(t.center),
-                    *b.linvel(),
-                    p.launch,
-                    p.elevation,
-                    false,
-                ) {
-                    d.aim_angle = Some(elevation);
-                    d.aim_speed = Some(speed);
-                    d.aim_yaw = Some(aim);
-                    cmd.fire = enabled;
-                    return cmd;
+                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
+                };
+                if profile.is_some() {
+                    d.drive.propose(driver::Goal::Target(j), travel.norm());
                 }
-            }
-            cmd.fire = travel.norm() < t.radius * 0.55
-                && disc >= 0.
-                && (distance - range).abs() < t.radius * 0.45
-                && angle(heading - yaw).abs() < 0.05
-                && b.linvel().norm() < 0.28
-                && self.active()[side];
-            if cmd.fire {
-                let dz = t.center[2] - b.translation().z - p.outlet[2];
-                if let Some((elevation, speed)) = arc(
-                    (distance - p.outlet[0]).max(0.01),
-                    dz,
-                    p.launch,
-                    p.elevation,
-                ) {
-                    self.drivers[i].aim_angle = Some(elevation);
-                    self.drivers[i].aim_speed = Some(speed);
+                let nav = d.grid.steer(self.tick, pos, travel);
+                let mut cmd = steer(
+                    nav,
+                    if p.drive == Drive::Differential && travel.norm() > 0.2 {
+                        nav.y.atan2(nav.x)
+                    } else {
+                        heading
+                    },
+                    p.speed,
+                );
+                if turret && !human {
+                    let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                    if let Some((aim, elevation, speed)) = ballistic(
+                        origin,
+                        Vector::from(t.center),
+                        *b.linvel(),
+                        p.launch,
+                        p.elevation,
+                        false,
+                    ) {
+                        d.aim_angle = Some(elevation);
+                        d.aim_speed = Some(speed);
+                        d.aim_yaw = Some(offset.map_or(aim, |o| aim + o));
+                        cmd.fire = enabled;
+                        return cmd;
+                    }
                 }
-            }
-            if human {
+                // risk scales every tolerance around the legacy thresholds (exactly them at 0.5).
+                cmd.fire = travel.norm() < t.radius * 0.55 * tolerance
+                    && disc >= 0.
+                    && (distance - range).abs() < t.radius * 0.45 * tolerance
+                    && angle(heading - yaw).abs() < 0.05 * tolerance
+                    && b.linvel().norm() < 0.28 * tolerance
+                    && self.active()[side];
                 if cmd.fire {
-                    self.drivers[i].mode = "Ready to fire".into();
+                    let dz = t.center[2] - b.translation().z - p.outlet[2];
+                    if let Some((elevation, speed)) = arc(
+                        (distance - p.outlet[0]).max(0.01),
+                        dz,
+                        p.launch,
+                        p.elevation,
+                    ) {
+                        self.drivers[i].aim_angle = Some(elevation);
+                        self.drivers[i].aim_speed = Some(speed);
+                    }
                 }
-                cmd.fire &= input.fire;
+                if human {
+                    if cmd.fire {
+                        self.drivers[i].mode = "Ready to fire".into();
+                    }
+                    cmd.fire &= input.fire;
+                }
+                return cmd;
             }
-            return cmd;
         }
+        let d = &mut self.drivers[i];
         if !r.can(Action::Intake) || d.inventory.len() >= p.capacity {
             d.mode = "Hold".into();
             return Input::default();
@@ -1680,7 +1870,9 @@ impl Game {
             let before = self.drivers[i].inventory.len();
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
-            if (d.mode == "Collect"
+            if self.profile(i).is_some() {
+                self.separate(i, &mut cmd);
+            } else if (d.mode == "Collect"
                 || d.mode == "Aim"
                 || (d.memory.approach.is_some() && !cmd.place))
                 && !cmd.fire
