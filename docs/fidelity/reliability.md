@@ -125,9 +125,13 @@ keeps that command alive until the feed clears, so the shot leaves late rather t
 the waypoint's `wait` ends first, the action is reported missed and the piece stays on board.
 
 Scatter is per released piece. Speed: `launch × (1 + shot_speed_sd × N)`, clamped to
-`[0.1 × launch, max(30, launch)]`; with sd ≤ 0.2 and N bounded to ±4.25 the factor stays in
-1 ± 0.85, so only the 30 m/s ceiling can bind (for commands above about 25 m/s at the widest
-setting, which then piles a little probability at 30). Direction: the exit velocity is turned
+`[0.1 × launch, max(30, launch)]`. The generator's N is at most 3√2 ≈ 4.243 in magnitude, so with
+sd ≤ 0.2 the factor stays within 1 ± 0.849 and the lower clamp never binds. The 30 m/s ceiling can
+bind for any command above 30 / 1.849 ≈ 16.2 m/s at the widest setting, and it matters in
+practice near the top of the range: at a 25 m/s command and sd 0.2 every shot with N > 1 (about
+16%) is clamped to 30 m/s, which lowers and narrows the speed distribution there. Commanded speeds
+never exceed `profile.launch` ≤ 30 (the bot's `arc`/`ballistic` cap at it), so `max(30, launch)`
+is 30 in practice. Direction: the exit velocity is turned
 about the vertical by `shot_yaw_sd × N`; elevation is unchanged. Both are applied before the
 robot's own velocity is added. A non-positive or non-finite commanded speed is left as is. The
 legacy `elevation_spread` draw keeps its formula and is unaffected.
@@ -169,10 +173,13 @@ the robot is drawn down before being lifted again. A slip never latches, so it n
    says no failure event matches the credit pattern `Climb …`. Read literally those conflict. I
    kept the contract's name. Credit events are `Climb <station id>`, logged with the station's
    points; a consumer must match credit by the full `Climb <station id>` or by delta, never by the
-   bare prefix `Climb `. Nothing in this repository
-   matches by that prefix today (checked with grep over `src/`, `web/src`, `desktop/src`). A
-   season with a station whose id is literally `slip` would be ambiguous; no validation was added
-   because that would change validation for existing seasons.
+   bare prefix `Climb ` alone. Two consumers in this repository do match by that prefix or first
+   word, and both are safe only because they first require `delta > 0`: `web/metrics.ts`
+   (`credit` regex, `Climbs`, `Rule-assigned climbs`) and the `split_whitespace` test helper in
+   `desktop/src/experiment.rs`. `Climb slip` always has delta 0, so neither counts it. (The
+   earlier version of this note said nothing matched by the prefix; that was wrong, corrected in
+   review.) A season with a station whose id is literally `slip` would be ambiguous; no validation
+   was added because that would change validation for existing seasons.
 2. **The intake nudge** (0.5 m/s) is not in the contract; the task allowed it. It is bounded and
    documented above.
 3. **Recovery after an intake miss** is shown through `pickup_remaining`, not
@@ -182,9 +189,11 @@ the robot is drawn down before being lifted again. A slip never latches, so it n
 
 ## 5. Tests
 
-`tests/fidelity_reliability.rs`, 21 tests, every fixture synthetic and labeled so. Every tick of
-every test asserts `Game::conserved()`, and every test ends with an audit: the sum of ledger
-deltas per side equals the final score, no failure event has a non-zero delta, and no fault.
+`tests/fidelity_reliability.rs`, 25 tests (21 from the implementation, 4 added in review), every
+fixture synthetic and labeled so. Every tick of every test that steps the engine asserts
+`Game::conserved()`, and every such test ends with an audit: the sum of ledger deltas per side
+equals the final score, no failure event has a non-zero delta, and no fault. (The validation test
+never steps the engine.)
 
 | Requirement | Test |
 |---|---|
@@ -209,6 +218,10 @@ deltas per side equals the final score, no failure event has a non-zero delta, a
 | (i) within one robot | `other_mechanisms_do_not_change_which_intake_attempts_miss` |
 | (i) between robots | `another_robots_reliability_does_not_change_this_robots_draws` |
 | validation | `invalid_reliability_is_rejected_before_the_engine_runs` |
+| (a) failure-only fields with no failure chance replay the 5 bundled seasons (review) | `failure_only_settings_without_a_failure_chance_change_nothing` |
+| (f) k-th placement outcome is the k-th PLACE draw; exact attempt ticks (review) | `placement_attempts_follow_the_place_stream` |
+| (g) k-th climb outcome is the k-th CLIMB draw; arm_delay and recovery spacing (review) | `climb_attempts_follow_the_climb_stream_and_arm_delay_slows_the_lift` |
+| (g) assessed climb: slip never latches or is credited; p = 1 legacy (review) | `an_assessed_climb_that_slips_is_never_latched_or_credited` |
 
 Plus 3 unit tests in `sim::reliability` (absent fields draw nothing; zero scatter is nominal and
 wide scatter is bounded; jam duration is a separate number from the jam decision).
@@ -223,7 +236,7 @@ cargo test --release --locked -p frc-sim
   tests/engine.rs             60 passed (unmodified)
   tests/fidelity_contract.rs   6 passed (unmodified; legacy ledger pins)
   tests/fidelity_physics.rs   33 passed (unmodified)
-  tests/fidelity_reliability.rs 21 passed
+  tests/fidelity_reliability.rs 21 passed (25 after review, see section 7)
   reefscape.rs, reference.rs   0 tests (feature-gated, not run here)
 target/release/frc-sim schema | cmp - kit/season.schema.json      → identical
 ```
@@ -256,3 +269,45 @@ Measured values printed by the tests (seeded, so they repeat exactly):
   in the bot/determinism audit (R2 decision-clock reset, R3 piece-id allocation) are unchanged.
 - All tests use synthetic fixtures and a closed-form or statistical expectation; nothing has been
   compared with a real mechanism.
+- Preloaded pieces are not acquired by an intake attempt, so they draw no `transfer_delay`.
+- Pre-existing (legacy, unchanged): when `fire_ticks < lanes`, several pieces leave on one tick
+  and only the first one's handoff timer is checked. With `transfer_delay` the pieces behind it
+  can have later ready ticks than the first, so such a burst can release a piece whose own drawn
+  handoff is not over. Fixing it would change legacy multi-lane ledgers, so it was left alone.
+
+## 7. Adversarial review
+
+An independent review of commits b91b74f and 607c60d re-read every changed line against FIDELITY_SPEC
+2.2 and 3 and the stage requirements, and re-ran the verification commands. Findings:
+
+- Engine: no correctness, determinism or legacy-behavior defect found. Absent fields draw
+  nothing; the legacy arithmetic paths are unchanged (`travel = arm.ticks + 0`, the exit velocity
+  `drift + aim * v` with the unchanged `launch`); no existing test was modified (`git diff
+  864a1a1..HEAD --stat` touches only the six files listed in section 2). Each draw uses its own
+  stream, and the second number of an attempt (`n | 1 << 31`) is independent of the first, also
+  through `random::normal`'s sub-streams (`stream ^ (k << 16)`).
+- Docs corrected: the ceiling statement in 3.4 (it can bind above about 16.2 m/s, not 25), the
+  `Climb ` prefix claim in 4.1 (two consumers do match by it, both gated on a positive delta).
+- Coverage added (4 tests, section 5): failure-only settings with no chance configured change
+  nothing; the k-th placement and climb outcomes follow the PLACE and CLIMB streams with exact or
+  bounded attempt timing; an assessed climb that slips is never latched or credited.
+- Limitations added in 6: preloads draw no handoff delay; the legacy same-tick multi-lane burst
+  checks only the first piece's handoff.
+
+Commands run in review (release build, this machine):
+
+```
+cargo fmt --all -- --check                                              → clean
+cargo clippy --release --locked -p frc-sim --all-targets -j 3 -- -D warnings → no warnings
+cargo test --release --locked -p frc-sim -j 3
+  unittests src/lib.rs 16, engine 60, fidelity_contract 6, fidelity_physics 33,
+  fidelity_reliability 25 passed; reefscape and reference 0 (feature-gated); 0 failures
+target/release/frc-sim schema | cmp - kit/season.schema.json            → identical
+cargo test ... --test fidelity_reliability -- --nocapture               → printed values in
+  section 5 reproduced exactly (147/146/157; 0.99883/0.05054; -0.00060/0.02986; 0.0085;
+  [50, 19, 5, 21])
+```
+
+`web/attribution.test.ts` reads the engine source with regexes for `Pickup`, `Release`,
+`Place {}`, `Climb {}` and `Latch {}`; all still match. vitest was not run (web/ untouched, no
+node_modules in this worktree).

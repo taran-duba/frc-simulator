@@ -1298,3 +1298,133 @@ fn invalid_reliability_is_rejected_before_the_engine_runs() {
         assert!(error.is_some_and(|e| e.contains("E_RELIABILITY")), "{bad}");
     }
 }
+
+// (a) Fields that only shape what happens after a failure, with nothing that can fail: no draw
+// is made and nothing waits, so every bundled season replays byte for byte, ledger and snapshot
+// (neither status field is reported, because no probability that drives it is configured).
+#[test]
+fn failure_only_settings_without_a_failure_chance_change_nothing() {
+    for (name, _) in SEASONS {
+        let base = season(name);
+        let (ledger, snapshot, _) = play(base.clone(), 7);
+        let mut quiet = base.clone();
+        for r in &mut quiet.robots {
+            r.reliability = rel(json!({
+                "intake_retry_ticks": 600, "recovery_ticks": 1000,
+                "jam_ticks": {"Fixed": {"value": 1000.0}}
+            }));
+        }
+        let (l, s, _) = play(quiet, 7);
+        assert_eq!(l, ledger, "{name}");
+        assert_eq!(s, snapshot, "{name}");
+    }
+}
+
+// (f) The k-th placement attempt is the k-th draw of the robot's PLACE stream. A station that
+// hands its piece to a source never fills, so one robot can make many attempts at it.
+// With recovery_ticks 0 and arm.ticks 60: attempt 0 starts on tick 0 and resolves on tick 60;
+// whatever the outcome the task ends on that tick, the next one starts on the following tick and
+// resolves 60 later, so attempt k resolves on tick 60 + 61 k.
+#[test]
+fn placement_attempts_follow_the_place_stream() {
+    let seed = 42;
+    let mut s = season("relay");
+    s.piece.spawns.clear();
+    let fixture = station_fixture(Task::Place);
+    s.robots[0].arm = fixture.robots[0].arm.clone();
+    s.robots[0].preload = 8;
+    s.robots[0].profile.capacity = 8;
+    s.robots[0].reliability = rel(json!({"place_success": 0.5}));
+    let mut station = fixture.stations.unwrap().remove(0);
+    station.transfer_to = Some("reserve".into());
+    s.stations = Some(vec![station]);
+    let mut g = Game::new(s, seed, Some(0)).unwrap();
+    let stock = g.snapshot().sources[0].remaining;
+    run(&mut g, 60 + 61 * 7 + 1, place());
+    let outcome: Vec<(u32, bool)> = g
+        .ledger
+        .iter()
+        .filter(|e| e.kind == "Place slot" || e.kind == "Placement failed")
+        .map(|e| (e.tick, e.kind == "Place slot"))
+        .collect();
+    assert_eq!(outcome.len(), 8, "{outcome:?}");
+    for (k, (tick, seated)) in outcome.iter().enumerate() {
+        assert_eq!(*tick, 60 + 61 * k as u32, "attempt {k}");
+        let expected = random::chance(0.5, seed, random::PLACE, 0, k as u32);
+        assert_eq!(*seated, expected, "attempt {k}");
+    }
+    let seated = outcome.iter().filter(|o| o.1).count();
+    assert!(seated > 0 && seated < 8, "{outcome:?}");
+    // Each seated piece went to the source; each failed one is a free body on the field.
+    let snap = g.snapshot();
+    assert_eq!(snap.sources[0].remaining, stock + seated);
+    assert_eq!(snap.free, 8 - seated);
+    assert!(snap.robots[0].inventory.is_empty());
+    audit(&g);
+}
+
+// (g) The k-th climb attempt is the k-th draw of the CLIMB stream: the robot slips exactly as
+// many times as the stream's first success is far in, then latches once and stays latched.
+// arm_delay lengthens the lift: no latch before arm.ticks + the fixed delay of travel.
+#[test]
+fn climb_attempts_follow_the_climb_stream_and_arm_delay_slows_the_lift() {
+    let hold = |seed, k| random::chance(0.5, seed, random::CLIMB, 0, k);
+    // A seed whose first two attempts slip and third holds, found from the stream itself.
+    let seed = (0..)
+        .find(|s| !hold(*s, 0) && !hold(*s, 1) && hold(*s, 2))
+        .unwrap();
+    let mut s = station_fixture(Task::Climb);
+    s.robots[0].reliability = rel(json!({
+        "climb_success": 0.5, "recovery_ticks": 40, "arm_delay": {"Fixed": {"value": 30.0}}
+    }));
+    let mut g = Game::new(s, seed, Some(0)).unwrap();
+    run(&mut g, 900, climb());
+    let slips = ticks_of(&g, "Climb slip");
+    let latched = ticks_of(&g, "Climb slot");
+    assert_eq!(slips.len(), 2, "{slips:?}");
+    assert_eq!(latched.len(), 1, "{latched:?}");
+    assert!(slips[1] < latched[0]);
+    // Every attempt needs at least 60 + 30 ticks of travel; after a slip, 40 of recovery first.
+    assert!(slips[0] >= 90, "{slips:?}");
+    assert!(slips[1] - slips[0] >= 40 + 90, "{slips:?}");
+    assert!(latched[0] - slips[1] >= 40 + 90, "{latched:?}");
+    assert_eq!(g.snapshot().score, [9, 0]);
+    audit(&g);
+}
+
+// (g) A climb judged at a later assessment: a slip happens before the hook would latch, so no
+// `Latch …` is logged and the assessment finds nothing to credit. climb_success 1 is legacy.
+#[test]
+fn an_assessed_climb_that_slips_is_never_latched_or_credited() {
+    let build = |reliability: Option<Reliability>| {
+        let mut s = station_fixture(Task::Climb);
+        s.phases[0].ticks = 300;
+        let mut assess = s.phases[0].clone();
+        assess.id = "assess".into();
+        assess.ticks = 80;
+        assess.control = Control::Coast;
+        s.phases.push(assess);
+        s.stations.as_mut().unwrap()[0].assessment = Some(Assessment {
+            phase: "assess".into(),
+            slots: 1,
+            clearance: 0.35,
+        });
+        s.robots[0].reliability = reliability;
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        run(&mut g, 300, climb());
+        run(&mut g, 80, Input::default());
+        assert!(g.done());
+        audit(&g);
+        g
+    };
+    let legacy = build(None);
+    assert!(legacy.ledger.iter().any(|e| e.kind == "Latch slot"));
+    assert_eq!(legacy.snapshot().score, [9, 0]);
+    let sure = build(rel(json!({"climb_success": 1.0})));
+    assert_eq!(ledger_hash(&sure), ledger_hash(&legacy));
+    let slipping = build(rel(json!({"climb_success": 0.0, "recovery_ticks": 20})));
+    assert!(count(&slipping, "Climb slip") >= 2);
+    assert!(!slipping.ledger.iter().any(|e| e.kind == "Latch slot"));
+    assert!(!slipping.ledger.iter().any(|e| e.kind == "Climb slot"));
+    assert_eq!(slipping.snapshot().score, [0, 0]);
+}
