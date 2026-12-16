@@ -132,7 +132,8 @@ the web build. No Rust, schema or web file was touched.
   install-season) is referenced, not tested.
 - `measure_drive.py` uses simpler "at rest" and "at top speed" tests than the fitter (99th
   percentile, 95% of it at the stop command); it reproduced the shipped datasets exactly but could
-  pick different runs on messy real logs.
+  pick different runs on messy real logs. Since the review it searches each run only up to the next
+  standing start and accepts logs without `y_m`, `vy_mps` or `cmd_vy_mps` (see the review below).
 - `bool_events.py` infers a missed intake attempt only when the next attempt starts; one intake
   activation must mean one attempt.
 
@@ -141,3 +142,86 @@ the web build. No Rust, schema or web file was touched.
 None. Sections 1 to 7 of docs/FIDELITY_SPEC.md were not edited. The spec (section 5) refers to
 "the prospective targets in docs/CALIBRATION_GUIDE.md"; the guide's tolerance table is copied
 from the values fixed in `src/calibration/check.rs` (`Kind::tolerance`), not a new definition.
+
+## Adversarial review (same stage, second engineer)
+
+Reviewed commit c33d0d3 against the stage brief and the code, re-ran the guide's commands with
+the release binary (built from this branch, newer than every file in `src/`), and fixed what was
+found. Only `docs/CALIBRATION_GUIDE.md` and this file were changed.
+
+Verified as correct against the code (by reading it and by running): provenance and status rule
+(`calibration::status`), synthetic marking, unit table (`calibration/units.rs`), CSV limits and
+dropping rule (`telemetry.rs`), map rules for drive and event logs, every fitter threshold and
+refusal in sections 3 and 5 (`telemetry/fit.rs`), apply rounding, skips, derived force and the
+Range/Sd split (`calibration/apply.rs`), dataset limits, independence rule, tolerances, scenario
+limits and NotSimulated kinds (`calibration/check.rs`), the "modified since calibration" label
+paths, and every number in section 10 (fit values, apply report, combined profile, all model
+validate runs, hashes, sparse-export test, refusal on a rest-only log).
+
+Findings and fixes:
+
+1. **`measure_drive.py` failed on logs without `vy_mps`/`cmd_vy_mps` (fixed).** Its header said
+   those columns were optional, but without a map it demanded all seven neutral columns and
+   exited ("columns not in this file: ['vy_mps', 'cmd_vy_mps']") on a copy of `holdout-drive.csv`
+   with only `timestamp_s,x_m,y_m,vx_mps,cmd_vx_mps`. Now `timestamp_s`, `x_m`, `vx_mps` and
+   `cmd_vx_mps` are required and `y_m`, `vy_mps`, `cmd_vy_mps` are used when present.
+2. **`measure_drive.py` borrowed the next run's crossing (fixed).** `reach()` searched to the end
+   of the log, so a standing start that never reached a speed or distance took its time from a
+   later run. On a made-up SYNTHETIC test log (constant 5 m/s² to 4 m/s, sampled at 0.02 s, the
+   first run released at 1.5 m/s) the old script reported `accel-to-2` 0.9 s (sd 0.87, 3 runs);
+   the analytical value is 2 ÷ 5 = 0.4 s. The fixed script stops each search at the next standing
+   start and reports 0.4 s from the 2 complete runs (`accel-to-3` 0.6 s = 3 ÷ 5). A metric with no
+   usable run is now left out with a message instead of stopping the whole script; rows with
+   non-finite values are skipped like empty ones. On the shipped logs the output is byte-identical
+   to before (both datasets).
+3. **ShotInterval advice for multi-lane shooters was wrong (fixed).** The guide said to measure
+   "pieces per volley ÷ rate" for volleys logged at one timestamp. The engine streams lanes across
+   the fire interval (`src/sim.rs`, gap = fire_ticks ÷ lanes), so its spacing is about 1 ÷ rate:
+   following the advice would give a guaranteed mismatch by a factor of the lane count
+   (calibration.md limitation 8). The guide now says to leave ShotInterval out for multi-lane
+   shooters.
+4. **IntakeSuccess noise understated (fixed in the guide; code limitation remains).** The
+   engine's IntakeSuccess rests on 5 seeds × at most 4 pieces (16 attempts for B1). Its standard
+   error at p = 0.85 is about 0.09, so with 50 attempts in each robot session the difference for a
+   correct, unchanged rate has a standard deviation of about 0.11 and lands `Outside` the
+   10-point tolerance about 38% of the time (normal approximation, arithmetic only). The guide
+   had called this "several percentage points" and presented more robot attempts as the remedy.
+   Sections 2, 8.4 and 10.4 now give the arithmetic, say robot attempts cannot reduce the engine
+   part, and suggest a direct two-session comparison with standard errors (1.9 for the synthetic
+   example).
+5. **"Entering a guess as Default adds nothing" was wrong (fixed).** Apply writes Default values
+   to the robot like any other (checked: a profile with `max_speed` 3.0 Default applied 3.0 to
+   B1) and a Default quantity keeps the status below Calibrated. The guide now says to label
+   guesses Estimated.
+6. Smaller corrections: the drivetrain has a traction cap (the guide said only "no wheel slip
+   model"); the pickup_batch note from calibration.md was missing; the turn-in-place fitter
+   minimum now names the 25-sample and 20%-80% requirements; `bool_events.py` timing on sparse
+   exports (an edge is seen only at the next row with a value) is stated; the desktop hand-off via
+   `import-season` now says it needs the season's prepared field and tags.
+
+Review commands and real results:
+
+- Every command of section 10 re-run in a fresh scratch directory (symlinks `tests`, `seasons`),
+  scripts extracted from the edited guide: fit hash 5c6d929b…d96f, 16 quantities, 0 refused,
+  0 dropped; apply "11 of 16 … Partial: 0 measured, 10 fitted, 1 estimated, 0 default", 5 skips
+  and derived 327 N / 55 kg as stated; holdout validation 7 of 7 within target, holdout true;
+  calibration dataset holdout false; no profile 1 within, 5 outside, 1 not simulated with the
+  quoted errors; edited mass → "· modified since calibration"; hand-built holdout with
+  IntakeSuccess → 0.9375 vs 0.8, Outside; every other kind → Spinup 0 s Outside, six
+  NotSimulated; sparse export → 512 dropped, response_delay 0.04797 s; `work/fit.json` and
+  `work/drive-metrics.json` byte-identical between the original and the edited guide.
+- `bool_events.py` on a new made-up SYNTHETIC boolean export (12 attempts, 2 misses, 8 shots
+  0.24 s apart, every third intake-running cell empty) → success 0.8333 (12), rate 4.1667 (7
+  spacings), acquire 0.22 s from a designed 0.24 s: the 0.02 s difference is the sparse-cell
+  edge delay, now documented.
+- `cargo fmt --all -- --check` → exit 0. `target/release/frc-sim schema | cmp - kit/season.schema.json`
+  → exit 0. `cargo test --release --locked -p frc-sim -j 3 --test calibration --test telemetry` →
+  23 passed, 11 passed. Clippy, the full workspace suite and the web build were not run: no Rust,
+  schema or web file was touched.
+
+Left for the lead (outside this stage's file ownership): the IntakeSuccess scenario in
+`src/calibration/check.rs` simulates too few attempts for a 10-point tolerance; more seeds or
+more pieces per seed would be needed for a meaningful verdict. The desktop has no screen that
+calls the calibration operations, and the guide's hand-off path into the app is untested (the
+desktop also has a `read_project` operation that loads a project JSON, not described in the
+guide because it was not tested).

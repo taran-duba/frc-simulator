@@ -25,7 +25,7 @@ Fieldlab is a calibratable engineering simulator (Level 2), not a digital twin. 
 replaces builder guesses (top speed, acceleration, mechanism times, success rates) with numbers
 that came from your robot, and records where each number came from. It does not make the
 simulator accurate. The physics stays simplified: one acceleration curve, no battery voltage
-dependence, no wheel slip model, launches without spin or (by default) drag, fixed-gain bot
+dependence, a traction cap but no wheel slip model, launches without spin or (by default) drag, fixed-gain bot
 controllers. A calibrated robot can still be wrong about anything you did not measure and check.
 
 ### Provenance
@@ -98,7 +98,7 @@ all. Practical targets:
 | Test | Per session (suggested) | Fitter minimum |
 |---|---|---|
 | Standing starts to top speed, then stop | 6 or more, both directions | 15 derivative windows (the synthetic log's 3 standing starts at 50 Hz gave 159) and one stop |
-| Turns in place at full rate | 4 or more, both directions | one turn held 0.3 s at top rate |
+| Turns in place at full rate | 4 or more, both directions | one turn held 0.3 s (25 samples) at top rate, with 5 samples between 20% and 80% of it while speeding up |
 | Intake attempts | 50 or more | 5 attempts (success), 3 successes (time) |
 | Shots in continuous bursts | 30 or more spacings | 5 spacings |
 | Shot attempts for jam chance | 100 or more | 20 |
@@ -108,7 +108,9 @@ Why 50 for a success rate: the standard error of a rate p measured over n attemp
 √(p(1−p)/n). At p = 0.85 that is 0.08 for n = 20, 0.05 for n = 50 and 0.036 for n = 100. The
 validation tolerance for success rates is 10 percentage points, so with fewer than about 50
 attempts in each of the calibration and holdout sessions, sampling noise alone can push you
-outside it (section 10.4 shows this happening).
+outside it (section 10.4 shows this happening). In this version the simulated rate adds noise of
+its own that robot attempts cannot reduce (section 8.4), so 50 attempts make the fitted rate
+trustworthy but do not make an `IntakeSuccess` verdict reliable.
 
 ## 3. Test protocols
 
@@ -187,7 +189,8 @@ attempt still open at the end of the log is not counted.
 
 What the engine does with it: it uses `intake.acquire_time` as the time the intake is busy per
 piece. Throughput matches, but in the engine a piece counts as held earlier than on a robot, by
-up to the acquire time.
+up to the acquire time. On a robot with `profile.pickup_batch` above 1 the engine's busy time is
+per batch, not per piece, and the apply report notes it.
 
 ### 3.5 Shot interval
 
@@ -197,7 +200,8 @@ Load the robot fully, hold fire, and log one `shot` event per piece leaving (a b
 exit is ideal). Repeat many times. The estimator takes the spacing between consecutive distinct
 shot times that are at most 1 s apart (a continuous burst) with no `jam` in between, and divides
 pieces per release time by the mean spacing. A multi-lane shooter that logs pieces of one volley
-at the same timestamp is counted correctly (pieces per release time > 1).
+at the same timestamp gets the right rate (pieces per release time > 1), but see section 8.2
+before using its `ShotInterval` metric.
 
 A burst is invalid if the driver paused the fire command, or the robot was moving or aiming. Gaps
 over 1 s are ignored automatically.
@@ -372,7 +376,9 @@ frc-sim calibration fit --events work/bool-events.csv --id bool-test --synthetic
 The fit found `intake.acquire_time` 0.254 s from 10 successes, `intake.success` 0.8333 from 12
 attempts (the 2 misses were inferred because a new attempt started without an acquisition) and
 `shooter.rate` 4.1667 pieces/s (1 ÷ 0.24 s). With this approach a missed attempt is only counted
-when the next attempt starts, and one press of the intake must mean one attempt.
+when the next attempt starts, and one press of the intake must mean one attempt. An empty cell
+keeps the previous value, so in a sparse export an edge is seen only at the next row that has a
+value for that column: export at a fixed period when you need the timing.
 
 **From video notes.** Write the events by hand in a spreadsheet: frame number ÷ frame rate gives
 the time, one row per event, saved as CSV with the header `timestamp_s,event,value`. Keep the
@@ -473,7 +479,9 @@ Rules of thumb:
   acceleration curve is taken as measured at the profile's mass.
 - From CAD, a spec sheet or another robot: `Estimated`, with a `notes` line saying from what.
 - Unknown: leave it out. The robot keeps its builder value, which is honest about being a
-  builder value. Entering a guess as `Default` is allowed but adds nothing.
+  builder value. Do not enter a guess as `Default`: apply writes it to the robot like any other
+  value, and it counts against the status (a robot can never be `Calibrated` with a Default
+  quantity applied). Label a considered guess `Estimated` instead.
 
 **Units.** Each quantity accepts its SI spelling and a few alternates, converted on load and
 reported by `calibration validate`. Anything else is refused with `E_CAL_UNIT`.
@@ -576,8 +584,9 @@ The desktop app has the same operations built in (`calibration_template`, `calib
 no buttons that call them: there is no in-app "import profile" or "apply profile" step yet. To
 use a calibrated robot in the app, apply the profile with the CLI and bring the written season
 definition in through the season workflow you already use to build and install packages
-(`frc-sim import-season` and `install-season`, see docs/KICKOFF.md). This guide did not test that
-step.
+(`frc-sim import-season` and `install-season`, see docs/KICKOFF.md; `import-season` also needs
+the season's prepared field and tags). This guide did not test that step, in the app or with a
+real season.
 
 What the builder does show for a calibrated robot: a status line (in capitals) such as
 "Partial · 0 measured, 10 fitted, 1 estimated, 0 default · synthetic" (from the robot's
@@ -656,11 +665,16 @@ fixture lists. `frc-sim calibration fit` writes the same kind of hash into a pro
 | `AccelTime {speed}` | Seconds from the full-speed command step at rest until speed first reaches `speed` | `measure_drive.py` below |
 | `Traversal {distance}` | Seconds from the command step until the robot is `distance` from its start | `measure_drive.py` |
 | `StoppingDistance {speed}` | Metres from the stop command, at steady `speed`, until speed is below max(0.1 m/s, 5% of `speed`) | `measure_drive.py` (it also prints the speed at the stop command) |
-| `ShotInterval` | Mean spacing of distinct shot times at most 1 s apart, no jam between | 1 ÷ `shooter.rate` from a fit of the holdout event log (single-lane shooters; with volleys logged at one timestamp, pieces per volley ÷ rate) |
+| `ShotInterval` | Mean spacing of distinct shot times at most 1 s apart, no jam between | 1 ÷ `shooter.rate` from a fit of the holdout event log. Single-lane shooters only (see below) |
 | `IntakeAcquire` | Mean `intake_attempt` to `intake_acquired` over successes | `intake.acquire_time` from a fit of the holdout event log |
 | `IntakeSuccess` | Successes ÷ attempts | `intake.success` from a fit of the holdout event log |
 | `Spinup` | First fire command to first release | by hand (log or video) |
 | `PlacementTime`, `ClimbTime`, `CycleTime`, `AutoCompletion`, `ScoringSuccess`, `RuleOutcome` | Your measurement | by hand; reported `NotSimulated` (8.4) |
+
+Leave `ShotInterval` out for a multi-lane shooter in this version. The engine streams the lanes
+across the fire interval, so its spacing is about 1 ÷ rate, while a log that writes the pieces of
+one volley at one timestamp spaces whole volleys (lanes ÷ rate). The two cannot match
+(docs/fidelity/calibration.md, limitation 8). The fitted rate itself is right either way.
 
 Fitting the holdout event log only to read numbers off is fine (run `frc-sim calibration fit
 --events HOLDOUT.csv --id holdout-readout` without `--out`). Never apply that output: a profile
@@ -675,7 +689,7 @@ them with the simulator's definitions (Python 3, standard library only). Save it
 # measure_drive.py: AccelTime, Traversal and StoppingDistance metrics from one drive log, with
 # the definitions frc-sim model validate uses. Python 3 standard library only.
 # Usage: python3 measure_drive.py LOG.csv FULL_COMMAND_MPS [COLUMN_MAP.json]
-# Needs timestamp_s, x_m, y_m, vx_mps and cmd_vx_mps (plus vy_mps and cmd_vy_mps if logged).
+# Needs timestamp_s, x_m, vx_mps and cmd_vx_mps; uses y_m, vy_mps and cmd_vy_mps when present.
 import csv, json, math, statistics, sys
 
 SPEEDS = [2.0, 3.0]  # m/s for AccelTime: below your top speed
@@ -683,38 +697,47 @@ DISTANCES = [3.0, 6.0]  # m for Traversal: shorter than your test lane
 
 path, full = sys.argv[1], float(sys.argv[2])
 names = ["timestamp_s", "x_m", "y_m", "vx_mps", "vy_mps", "cmd_vx_mps", "cmd_vy_mps"]
-spec = {n: {"from": n} for n in names}
-if len(sys.argv) > 3:
-    spec = json.load(open(sys.argv[3]))["columns"]
-used = [n for n in names if n in spec]
-data = {n: [] for n in names}
-lines = [l for l in open(path, encoding="utf-8-sig") if l.strip() and not l.startswith("#")]
+lines = [l for l in open(path, encoding="utf-8-sig") if l.strip() and not l.lstrip().startswith("#")]
 reader = csv.DictReader(lines)
-missing = [spec[n]["from"] for n in used if spec[n]["from"] not in reader.fieldnames]
+if len(sys.argv) > 3:
+    spec = {n: m for n, m in json.load(open(sys.argv[3]))["columns"].items() if n in names}
+else:
+    spec = {n: {"from": n} for n in names if n in reader.fieldnames}
+needed = [n for n in ("timestamp_s", "x_m", "vx_mps", "cmd_vx_mps") if n not in spec]
+if needed:
+    sys.exit(f"missing columns (add them, or map them in the column map): {needed}")
+missing = [m["from"] for m in spec.values() if m["from"] not in reader.fieldnames]
 if missing:
     sys.exit(f"columns not in this file: {missing}")
+data = {n: [] for n in names}
 for row in reader:
     try:
-        m = {n: float(row[spec[n]["from"]]) * spec[n].get("scale", 1) + spec[n].get("offset", 0)
-             for n in used}
-    except ValueError:
-        continue  # an empty or non-numeric cell: the row is dropped, as frc-sim does
+        m = {n: float(row[s["from"]]) * s.get("scale", 1) + s.get("offset", 0) for n, s in spec.items()}
+    except (TypeError, ValueError):
+        continue  # an empty or non-numeric cell: the row is skipped, never filled in
+    if not all(map(math.isfinite, m.values())):
+        continue
     for n in names:
         data[n].append(m.get(n, 0.0))
 t, x, y = data["timestamp_s"], data["x_m"], data["y_m"]
+if len(t) < 10:
+    sys.exit(f"only {len(t)} usable rows")
 v = [math.hypot(a, b) for a, b in zip(data["vx_mps"], data["vy_mps"])]
 c = [math.hypot(a, b) for a, b in zip(data["cmd_vx_mps"], data["cmd_vy_mps"])]
 top = sorted(v)[round(0.99 * (len(v) - 1))]
 rest, half = max(0.1, 0.05 * top), full / 2
 # A standing start: the command crosses half of full command while the robot is at rest.
 starts = [i for i in range(1, len(c)) if c[i] >= half > c[i - 1] and v[i] < rest]
+# Each run is searched only up to the next standing start, so a run that never reached a
+# speed or distance gives no value instead of borrowing the next run's crossing.
+bounds = starts[1:] + [len(t)]
 # A stop: the command falls below half while the robot is at (95% of) top speed.
 stops = [i for i in range(1, len(c)) if c[i] < half <= c[i - 1] and v[i - 1] >= 0.95 * top]
 
 
-def reach(i, f, level):
-    """Seconds from sample i until f(k) first reaches level, interpolated; None if never."""
-    for k in range(i + 1, len(t)):
+def reach(i, end, f, level):
+    """Seconds from sample i until f(k) first reaches level before sample end; None if never."""
+    for k in range(i + 1, end):
         if f(k) >= level > f(k - 1):
             return t[k - 1] + (level - f(k - 1)) / (f(k) - f(k - 1)) * (t[k] - t[k - 1]) - t[i]
     return None
@@ -723,7 +746,9 @@ def reach(i, f, level):
 def metric(name, kind, values, unit):
     values = [a for a in values if a is not None]
     if not values:
-        sys.exit(f"{name}: no usable run in this log (check the protocol and the command level)")
+        print(f"{name}: no usable run in this log (check the protocol and the command level)",
+              file=sys.stderr)
+        return None
     sd = statistics.stdev(values) if len(values) > 1 else 0.0
     return {"id": name, "kind": kind, "measured": round(statistics.mean(values), 4),
             "sd": round(sd, 4), "samples": len(values), "source": "drive", "unit": unit}
@@ -731,23 +756,28 @@ def metric(name, kind, values, unit):
 
 out = []
 for s in SPEEDS:
-    times = [reach(i, lambda k: v[k], s) for i in starts]
+    times = [reach(i, e, lambda k: v[k], s) for i, e in zip(starts, bounds)]
     out.append(metric(f"accel-to-{s:g}", {"AccelTime": {"speed": s}}, times, "s"))
 for d in DISTANCES:
-    times = [reach(i, lambda k, i=i: math.hypot(x[k] - x[i], y[k] - y[i]), d) for i in starts]
+    times = [reach(i, e, lambda k, i=i: math.hypot(x[k] - x[i], y[k] - y[i]), d)
+             for i, e in zip(starts, bounds)]
     out.append(metric(f"cross-{d:g}m", {"Traversal": {"distance": d}}, times, "s"))
 ends = [next((k for k in range(i, len(v)) if v[k] < rest), None) for i in stops]
 dist = [math.hypot(x[k] - x[i], y[k] - y[i]) for i, k in zip(stops, ends) if k is not None]
 speed = round(statistics.mean(v[i - 1] for i in stops), 4) if stops else 0.0
 out.append(metric("stop-from-top", {"StoppingDistance": {"speed": speed}}, dist, "m"))
 print(f"{len(starts)} standing starts, {len(stops)} stops from top speed", file=sys.stderr)
-print(json.dumps(out, indent=1))
+print(json.dumps([m for m in out if m is not None], indent=1))
 ```
 
 It prints metric entries ready to paste into the dataset. On the synthetic logs it reproduces the
 shipped datasets exactly (section 10.4), both from the neutral holdout log and from the
 export-style calibration log through the example column map. It is a helper, not part of
-`frc-sim`, and its "at rest" and "at top speed" tests are simpler than the fitter's.
+`frc-sim`, and its "at rest" and "at top speed" tests are simpler than the fitter's. A run that
+never reaches a speed or distance gives no value for it (the search stops at the next standing
+start), and a metric with no usable run is left out with a message rather than guessed. Check
+the printed counts of standing starts and stops against your notes: every run counted must be a
+valid run of section 3.1.
 
 Choose `AccelTime` speeds clearly below the robot's top speed and `Traversal` distances shorter
 than the lane. Give `StoppingDistance` the speed the robot actually had at the stop command.
@@ -825,8 +855,16 @@ narrow for two pieces side by side.
 Two cautions:
 
 - `IntakeSuccess` in the engine rests on few attempts: 5 seeds with up to 4 pieces each (3 for the
-  range robot in section 10, about 16 attempts in total), so the simulated rate has its own
-  sampling noise of several percentage points.
+  range robot in section 10, 16 attempts in total). At a rate of 0.85 the simulated rate's own
+  standard error is then about √(0.85 × 0.15 ÷ 16) ≈ 0.09, nearly the whole 10-point tolerance.
+  Add the noise of the fitted rate and of the measured holdout rate (50 attempts each: about 0.05
+  each) and the difference has a standard deviation of about 0.11, so even with a true rate that
+  did not change between sessions the verdict is `Outside` roughly 4 times in 10 (normal
+  approximation, our arithmetic, not a measurement). More attempts on the robot shrink only the
+  measured parts. In this version, treat an `IntakeSuccess` verdict as weak evidence either way,
+  say so when you report it, and also compare the calibration and holdout rates directly with
+  their standard errors (their difference divided by √(se₁² + se₂²); beyond about 2 is worth
+  investigating).
 - `Spinup` on a robot with no spin-up time simulates as 0 s, which is `Outside` against any
   measured spin-up. Enter `shooter.spinup` before comparing it.
 
@@ -1072,8 +1110,10 @@ The failing metric: `intake-success`, measured 0.8, simulated 0.9375 ("15 pickup
 miss' events over 5 runs"), error +13.75 points against a 10-point tolerance. Nothing is broken:
 the generator's true rate is 0.85, the calibration session happened to show 0.917 (60 attempts),
 the holdout session 0.80 (60 attempts), and the engine's estimate rests on 16 attempts. This is
-the sample-size problem of section 2 in action. The right response is more attempts in both
-sessions, not editing `intake.success` until the holdout passes.
+the sample-size problem of sections 2 and 8.4 in action. The direct comparison of the two
+sessions gives (0.917 − 0.80) ÷ √(0.036² + 0.052²) ≈ 1.9 standard errors: not alarming. More
+robot attempts would shrink the measured noise but not the engine's 16-attempt noise. The wrong
+response is editing `intake.success` until the holdout passes.
 
 A scratch dataset with one metric of every other kind (run against the same profile) confirmed
 section 8.4: `Spinup` simulated as 0 s (B1 has no spin-up time), and `PlacementTime`, `ClimbTime`,
