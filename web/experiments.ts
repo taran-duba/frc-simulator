@@ -5,13 +5,21 @@
 // mean, interval and verdict is read from the record the engine wrote.
 import type { Robot, Season } from "./types";
 import {
+  changedFields,
   displayBounds,
-  parameter as webParameter,
+  engineLanes,
+  fidelityParameters,
+  launchSpeed,
   parameters as webParameters,
   plan,
+  planFidelity,
   text,
   unit,
+  unitLabel,
+  type Effective,
+  type FidelityParameter,
   type Parameter,
+  type ProfileParameter,
   type UnitSystem,
 } from "./parameters";
 import { build, fromSpec, presets, review, toSpec, type Archetype } from "./robots";
@@ -293,8 +301,10 @@ export const statusLabel: Record<RecordStatus, string> = { Complete: "Complete",
 export const inputsLabel: Record<Inputs, string> = {
   Nominal: "Nominal: mechanisms never fail and drivers do not vary",
   // The core labels a robot Uncertain when it carries reliability or driver settings
-  // (src/experiment.rs robot_provenance). Whether the engine acts on them is not implied here.
-  Uncertain: "Uncertain: at least one robot carries reliability or driver settings",
+  // (src/experiment.rs robot_provenance), and the engine simulates them
+  // (docs/fidelity/reliability.md, docs/fidelity/driver-bots.md).
+  Uncertain:
+    "Uncertain: at least one robot carries reliability or driver settings. The engine simulates them as seeded mechanism failures, shot scatter and driver variation, so results vary from seed to seed beyond the nominal model. They are only as good as their source: uncalibrated values are illustrative, not measurements",
 };
 export const verdictLabel: Record<Verdict, string> = {
   FavorsBaseline: "Favors A",
@@ -318,7 +328,7 @@ export function num(v: number): string {
 export const signed = (v: number) => (v > 0 && num(v) !== "0" ? "+" : "") + num(v);
 /** Display text for a core unit string. Counts and ratios have none. */
 export function unitText(u: string): string {
-  return ({ count: "", "1": "", probability: "", "m/s^2": "m/s²", "rad/s": "rad/s" } as Record<string, string>)[u] ?? u;
+  return ({ count: "", "1": "", probability: "", fraction: "", "m/s^2": "m/s²", "rad/s": "rad/s", "rad/s^2": "rad/s²" } as Record<string, string>)[u] ?? u;
 }
 export const withUnit = (v: string, u: string) => (unitText(u) ? `${v} ${unitText(u)}` : v);
 /** "+48 to +72 points", or the reason there is no interval. */
@@ -535,9 +545,10 @@ export const inputsShort = (i: Inputs) => (i === "Nominal" ? "Nominal" : "Uncert
 // --- Parameters the workspace offers -----------------------------------------------------
 
 /**
- * Web parameters (web/parameters.ts) and the core parameter id each one is sent as. The units
- * match: both sides use SI, pieces per second and seconds. The intake batch has no core
- * parameter; it is changed through a robot archetype instead.
+ * Web parameters (web/parameters.ts) of the original list and the core parameter id each one is
+ * sent as. The units match: both sides use SI, pieces per second and seconds. The intake batch
+ * has no core parameter; it is changed through a robot archetype instead. The fidelity
+ * parameters and launch speed use the core ids themselves.
  */
 export const coreId: Record<string, string> = {
   capacity: "capacity",
@@ -552,17 +563,113 @@ export const coreId: Record<string, string> = {
   handoff: "transfer_time",
   arm_time: "arm_time",
 };
-export const offered = (): Parameter[] => webParameters.filter((p) => p.id in coreId);
+/** A setting the workspace can vary: an engine-field parameter, a fidelity parameter or launch speed. */
+export type Setting = Parameter | FidelityParameter | ProfileParameter;
+const isFidelity = (p: Setting): p is FidelityParameter | ProfileParameter => "owns" in p;
+/** Groups of the picker, in order. */
+export type SettingGroup = "Robot" | "Drivetrain response" | "Mechanism reliability" | "Bot and driver";
+export function groupOf(p: Setting): SettingGroup {
+  if (!isFidelity(p) || p.block === "profile" || p.block === "equipment") return p.id === "spinup" ? "Mechanism reliability" : "Robot";
+  return p.block === "drivetrain" ? "Drivetrain response" : p.block === "reliability" ? "Mechanism reliability" : "Bot and driver";
+}
+/**
+ * Every setting the workspace offers, one per core parameter: the original list (with the lane
+ * count as the engine varies it), then every fidelity parameter and launch speed. The vocabulary
+ * section of tests/fixtures/parameters.json pins them against the core (web/vocabulary.test.ts).
+ */
+export const offered = (): Setting[] => [
+  ...webParameters.filter((p) => p.id in coreId).map((p) => (p.id === "lanes" ? engineLanes : p)),
+  ...fidelityParameters,
+  launchSpeed,
+];
+const GROUPS: SettingGroup[] = ["Robot", "Drivetrain response", "Mechanism reliability", "Bot and driver"];
+/**
+ * The picker's options for a robot, by group: each setting with its unit in the viewer's units,
+ * switched off with the reason when the robot cannot use it.
+ */
+export function parameterOptions(r: Robot, units: UnitSystem): { group: SettingGroup; options: { id: string; label: string; disabled: boolean }[] }[] {
+  return GROUPS.map((group) => ({
+    group,
+    options: offered()
+      .filter((p) => groupOf(p) === group)
+      .map((p) => {
+        const can = p.available(r),
+          u = unitLabel(p, units);
+        return { id: p.id, label: p.label + (u ? ` (${u})` : "") + (can.ok ? "" : ` · ${can.reason}`), disabled: !can.ok };
+      }),
+  }));
+}
+/** The core parameter id a setting is sent as. */
+export const coreIdOf = (p: Setting) => (isFidelity(p) ? p.id : coreId[p.id]);
+/** The offered setting with this web id. */
+export const setting = (id: string) => offered().find((p) => p.id === id);
 /** The web parameter for a core id, for display in the viewer's units. */
-export const forCore = (id: string) => {
-  const web = Object.entries(coreId).find(([, c]) => c === id)?.[0];
-  return web ? webParameter(web) : undefined;
-};
+export const forCore = (id: string) => offered().find((p) => coreIdOf(p) === id);
 /** A stored parameter value in the viewer's units, or the core unit when the web has no definition. */
 export function parameterText(id: string, value: number, coreUnit: string, units: UnitSystem): string {
   const p = forCore(id);
   return p ? text(p, value, units) : withUnit(num(value), coreUnit);
 }
+/** What A runs: the stored value, or what the engine runs when the field is absent (never NaN). */
+export const baselineOf = (p: Setting, r: Robot) => (isFidelity(p) ? p.baseline(r) : p.read(r));
+/** What else a change of this setting on this robot changes, when something does. */
+export const caveatOf = (p: Setting, r: Robot) => (isFidelity(p) ? p.caveat(r) : null);
+export type Planned = { ok: true; value: number; robot: Robot; effective: Effective } | { ok: false; reason: string };
+/** Checks one value in display units, as the engine will: availability, range, quantization, no-op. */
+export function planFor(p: Setting, r: Robot, entered: number, u: UnitSystem): Planned {
+  return isFidelity(p) ? planFidelity(p, r, entered, u) : plan(p, r, entered, u);
+}
+/** The stored fields a value would move, with A's and B's stored values. Fidelity fields are named by their place in the robot. */
+export function movedFields(p: Setting, r: Robot, base: number): { field: string; a: unknown; b: unknown }[] {
+  if (!isFidelity(p)) return changedFields(r, p.write(r, base));
+  const before = (pointer: string) => pointer.split("/").slice(1).reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], r);
+  return Object.entries(p.changes(r, base)).map(([pointer, b]) => ({ field: pointer.slice(1).replace("/", "."), a: before(pointer), b }));
+}
+/**
+ * The arm labels of an experiment in the viewer's units. A single-variable record's labels are
+ * written by the core in its own units ("A: 3.4 m/s"), so they are rebuilt from the structured
+ * parameter fields; any other label is kept as recorded. The record itself is never changed.
+ */
+export function armLabels(spec: { baseline?: { label: string }; variant?: { label: string }; labels?: [string, string]; parameter: ParameterChange | null }, units: UnitSystem): [string, string] {
+  const recorded: [string, string] = spec.labels ?? [spec.baseline?.label ?? "A", spec.variant?.label ?? "B"];
+  const p = spec.parameter;
+  if (!p || !forCore(p.id)) return recorded;
+  const ours = (side: string, label: string, v: number) => (label.startsWith(side + ": ") ? `${side}: ${parameterText(p.id, v, p.unit, units)}` : label);
+  return [ours("A", recorded[0], p.baseline_effective), ours("B", recorded[1], p.variant_effective)];
+}
+
+// --- Mechanism failures ----------------------------------------------------------------------
+
+export const FAILURE_KINDS = ["intake_miss", "feed_jam", "placement_failed", "climb_slip"] as const;
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+export const failureLabels: Record<FailureKind, string> = {
+  intake_miss: "Intake misses",
+  feed_jam: "Feed jams",
+  placement_failed: "Failed placements",
+  climb_slip: "Climb slips",
+};
+export type FailureCounts = Record<FailureKind, number>;
+export type FailureRow = { id: string; side: number; a: FailureCounts | null; b: FailureCounts | null };
+const noFailures = (): FailureCounts => ({ intake_miss: 0, feed_jam: 0, placement_failed: 0, climb_slip: 0 });
+/** Mean failure events per match of each robot in each arm, from the per-trial metrics the core stored. */
+export function failureRows(trials: { arm?: Arm; metrics: TrialMetrics | null }[]): FailureRow[] {
+  const sums = new Map<string, { side: number; a: FailureCounts; b: FailureCounts }>(),
+    n = { a: 0, b: 0 };
+  for (const t of trials) {
+    if (!t.metrics) continue;
+    const arm = t.arm === "Variant" ? "b" : "a";
+    n[arm]++;
+    for (const robot of t.metrics.robots) {
+      const row = sums.get(robot.id) ?? { side: robot.side, a: noFailures(), b: noFailures() };
+      for (const k of FAILURE_KINDS) row[arm][k] += robot.failures[k];
+      sums.set(robot.id, row);
+    }
+  }
+  const mean = (c: FailureCounts, count: number) => (count ? (Object.fromEntries(FAILURE_KINDS.map((k) => [k, c[k] / count])) as FailureCounts) : null);
+  return [...sums.entries()].map(([id, r]) => ({ id, side: r.side, a: mean(r.a, n.a), b: mean(r.b, n.b) }));
+}
+/** True when any robot failed anything in any trial. */
+export const anyFailures = (rows: FailureRow[]) => rows.some((r) => FAILURE_KINDS.some((k) => (r.a?.[k] ?? 0) > 0 || (r.b?.[k] ?? 0) > 0));
 
 // --- Variant robots (archetype and alliance) ---------------------------------------------
 
@@ -659,18 +766,18 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
   const base: StartRequest = { kind: f.kind, slot: f.slot, seeds: f.seeds, question, ...(f.name.trim() ? { name: f.name.trim() } : {}), ...(epoch === undefined ? {} : { epoch }) };
   let request: StartRequest | null = null;
   if (r && f.kind === "SingleVariable") {
-    const p = webParameter(f.parameter);
-    if (!p || !(p.id in coreId)) errors.push("Choose a setting to change.");
+    const p = setting(f.parameter);
+    if (!p) errors.push("Choose a setting to change.");
     else if (f.value.trim() === "") errors.push("Enter the value B runs.");
     else {
-      const planned = plan(p, r, Number(f.value), units);
+      const planned = planFor(p, r, Number(f.value), units);
       if (!planned.ok) errors.push(planned.reason);
-      else request = { ...base, parameter: coreId[p.id], value: planned.value };
+      else request = { ...base, parameter: coreIdOf(p), value: planned.value };
     }
   } else if (r && f.kind === "Sensitivity") {
-    const p = webParameter(f.parameter),
+    const p = setting(f.parameter),
       typed = parseValues(f.values);
-    if (!p || !(p.id in coreId)) errors.push("Choose a setting to sweep.");
+    if (!p) errors.push("Choose a setting to sweep.");
     else if (!p.available(r).ok) errors.push((p.available(r) as { reason: string }).reason + ".");
     else if (typed.length < MIN_SWEEP_VALUES || typed.length > MAX_SWEEP_VALUES)
       errors.push(`List ${MIN_SWEEP_VALUES} to ${MAX_SWEEP_VALUES} values; the first is the reference.`);
@@ -691,8 +798,11 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
           else seen.set(x, i);
         });
         if (!errors.length) {
-          request = { ...base, parameter: coreId[p.id], values: typed.map((v) => v / k), metric: f.metric };
+          request = { ...base, parameter: coreIdOf(p), values: typed.map((v) => v / k), metric: f.metric };
           notes.push(`${typed.length} values × ${f.seeds} seeds = ${typed.length * f.seeds} simulated matches.`);
+          // The form shows the caveat itself; this is what it means for a sweep.
+          if (caveatOf(p, r))
+            notes.push(`A value equal to what ${r.id} runs now leaves it unchanged, without a driver profile, while every other value runs with one.`);
         }
       }
     }
@@ -756,9 +866,13 @@ export async function importInto(call: Invoke, rows: ListEntry[], comparison = f
       (same.length ? ` It is an identical copy of ${same.length} saved ${same.length === 1 ? "experiment" : "experiments"}; both are kept.` : ""),
   };
 }
+/** Marks an `E_EXISTS` export refusal whose destination the desktop kept (desktop/src/experiment/ops.rs). */
+export const REPLACE_READY = "E_REPLACE_READY";
 /**
- * Exports a saved record to a file the user picks. An existing file is only replaced after
- * `confirm` agrees; a dismissed dialog is not an error.
+ * Exports a saved record to a file the user picks. An existing file is never replaced unless
+ * `confirm` agrees; a dismissed dialog is not an error. When the desktop kept the chosen
+ * destination (it says `E_REPLACE_READY`), the confirmed replace goes to that file without a
+ * second save dialog. Otherwise replacing opens the dialog again, and the question says so.
  */
 export async function exportRecord(call: Invoke, id: string, confirm: (q: string) => boolean): Promise<string> {
   try {
@@ -767,12 +881,63 @@ export async function exportRecord(call: Invoke, id: string, confirm: (q: string
   } catch (e) {
     const m = message(e);
     if (/cancelled/i.test(m) && !/E_/.test(m)) return "";
-    if (/E_EXISTS/.test(m) && confirm("A file with that name exists and was kept. Replace it with this experiment? The save dialog opens again; choose the same file to replace it.")) {
-      const r = (await call("experiment_export", { id, overwrite: true })) as { path: string };
-      return "Exported to " + r.path;
+    if (!/E_EXISTS/.test(m)) throw e;
+    const ready = m.includes(REPLACE_READY),
+      where = /E_EXISTS (.+?) (already exists|appeared during)/.exec(m)?.[1];
+    const question = ready
+      ? `${where ?? "The file you chose"} already exists and was kept. Replace it with this experiment?`
+      : "A file with that name exists and was kept. Replace it with this experiment? The save dialog opens again; choose the same file to replace it.";
+    if (!confirm(question)) return "Not exported: the existing file was kept.";
+    const r = (await call("experiment_export", ready ? { id, replace: true } : { id, overwrite: true })) as { path: string };
+    return "Exported to " + r.path;
+  }
+}
+
+// --- Following a running job ----------------------------------------------------------------
+
+/** Status polling: every 400 ms while it answers, backing off to 5 s while it does not. */
+export const POLL_MS = 400;
+export const POLL_MAX_MS = 5000;
+/** Consecutive failed status checks before the workspace shows an error. */
+export const POLL_WARN_AFTER = 3;
+export type Poll = { failures: number; delay: number; error: string | null };
+export const firstPoll: Poll = { failures: 0, delay: POLL_MS, error: null };
+/**
+ * The next polling step after one `experiment_status` call. A transient error is retried with a
+ * doubling delay (capped); after `POLL_WARN_AFTER` failures in a row a visible error is set, and
+ * polling continues so the panel recovers on its own when the desktop answers again. One
+ * success resets everything. Pure, so the schedule is tested without timers.
+ */
+export function nextPoll(p: Poll, outcome: { ok: true } | { ok: false; error: string }): Poll {
+  if (outcome.ok) return firstPoll;
+  const failures = p.failures + 1,
+    delay = Math.min(POLL_MS * 2 ** failures, POLL_MAX_MS);
+  return {
+    failures,
+    delay,
+    error:
+      failures >= POLL_WARN_AFTER
+        ? `Lost contact with the running experiment: ${failures} status checks failed in a row (${errorText(outcome.error)}). The job keeps running in the desktop app; still checking every ${num(delay / 1000)} s.`
+        : null,
+  };
+}
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/**
+ * The job still queued or running in this session, if any, for a page opened while it runs.
+ * Retries transient errors on the polling schedule; after `tries` failures it gives up with the
+ * error, so the page can say it could not check.
+ */
+export async function pickUp(call: Invoke, tries = POLL_WARN_AFTER, wait: (ms: number) => Promise<void> = pause): Promise<{ job: JobStatus | null; error: string | null }> {
+  let poll = firstPoll;
+  for (;;) {
+    try {
+      const j = (await call("experiment_status", null)) as JobStatus | null;
+      return { job: j && (j.state === "queued" || j.state === "running") ? j : null, error: null };
+    } catch (e) {
+      poll = nextPoll(poll, { ok: false, error: message(e) });
+      if (poll.failures >= tries) return { job: null, error: `Could not check for a running experiment: ${errorText(e)}` };
+      await wait(poll.delay);
     }
-    if (/E_EXISTS/.test(m)) return "Not exported: the existing file was kept.";
-    throw e;
   }
 }
 /**
