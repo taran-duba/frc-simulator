@@ -7,6 +7,7 @@ import inconclusiveRaw from "./fixtures/single-inconclusive.json?raw";
 import noDifferenceRaw from "./fixtures/single-no-difference.json?raw";
 import archetypeRaw from "./fixtures/archetype.json?raw";
 import allianceRaw from "./fixtures/alliance.json?raw";
+import legacyRaw from "./fixtures/legacy-open.json?raw";
 import arenaRaw from "../seasons/arena.json?raw";
 import {
   changeRows,
@@ -17,15 +18,20 @@ import {
   importInto,
   interval,
   loadList,
+  metricLabels,
+  metricUnits,
+  metricValue,
   newestFirst,
   num,
   primaryOf,
+  requestPlan,
   seedDifferences,
   signed,
   unitText,
   valuesSource,
   type ExperimentRecord,
   type Form,
+  type Plan,
   type Row,
 } from "./experiments";
 import type { Season } from "./types";
@@ -104,6 +110,27 @@ describe("verdict wording", () => {
     const p30 = headline({ ...m, paired: { ...m.paired!, n: 30 } }, "FavorsVariant", { status: "Partial", requested: 31, pairs: 30 });
     expect(p30.next).toContain("Provisional");
     expect(headline({ ...m, paired: { ...m.paired!, n: 30 } }, "FavorsVariant", { status: "Complete", requested: 30, pairs: 30 }).next).toBeNull();
+  });
+});
+
+describe("metric names and units", () => {
+  it("match what the core wrote into every fixture record, metric by metric", () => {
+    const legacy = (JSON.parse(legacyRaw) as { record: ExperimentRecord }).record;
+    for (const r of [...Object.values(records), archetype, alliance, legacy]) {
+      // The core summarizes every metric it knows, so each record lists the full set.
+      expect(r.summary.metrics.map((m) => m.key).sort()).toEqual(Object.keys(metricUnits).sort());
+      for (const m of r.summary.metrics) {
+        expect(metricUnits[m.key], m.key).toBe(m.unit);
+        expect(metricLabels[m.key], m.key).toBe(m.label);
+        expect(metricValue[m.key], m.key).toBeTypeOf("function");
+      }
+    }
+  });
+  it("a metric no seed produced in both arms says so instead of blaming one seed", () => {
+    const m = primaryOf(records.Inconclusive.summary)!;
+    const h = headline({ ...m, paired: null }, "Inconclusive", { status: "Complete", requested: 5, pairs: 0 });
+    expect(h.body).toEqual(["No seed produced direct points in both A and B, so there is nothing to compare."]);
+    expect(h.title).toBe("Direct points: inconclusive");
   });
 });
 
@@ -241,9 +268,49 @@ describe("saved experiments", () => {
     };
     expect(await exportRecord(exists, "id1", () => false)).toBe("Not exported: the existing file was kept.");
     expect(calls).toEqual([{ id: "id1" }]);
-    expect(await exportRecord(exists, "id1", () => true)).toBe("Exported to /tmp/x.json");
+    const asked: string[] = [];
+    expect(await exportRecord(exists, "id1", (q) => (asked.push(q), true))).toBe("Exported to /tmp/x.json");
+    // The desktop opens its save dialog again for the replacing call, and the question says so.
+    expect(asked).toEqual(["A file with that name exists and was kept. Replace it with this experiment? The save dialog opens again; choose the same file to replace it."]);
     expect(calls.slice(1)).toEqual([{ id: "id1" }, { id: "id1", overwrite: true }]);
     expect(await exportRecord(async () => Promise.reject("Cancelled"), "id1", () => true)).toBe("");
     await expect(exportRecord(async () => Promise.reject("E_MISSING no such record"), "id1", () => true)).rejects.toBe("E_MISSING no such record");
+  });
+});
+
+describe("engine plan preview", () => {
+  it("waits for typing to settle and drops a reply for a request that changed meanwhile", async () => {
+    vi.useFakeTimers();
+    try {
+      const replies: ((p: unknown) => void)[] = [];
+      const call = vi.fn((_op: string, _data?: unknown) => new Promise<unknown>((resolve) => replies.push(resolve)));
+      const shown: { plan?: Plan; error?: string }[] = [];
+      const show = (plan: Plan) => shown.push({ plan }),
+        fail = (error: string) => shown.push({ error });
+      // Typing: a request cancelled before its delay is never sent.
+      requestPlan(call, { kind: "SingleVariable", slot: 0, seeds: 5, value: 3 }, show, fail)();
+      vi.advanceTimersByTime(1000);
+      expect(call).not.toHaveBeenCalled();
+      // The first request is sent, then the form changes before the engine answers.
+      const first = requestPlan(call, { kind: "SingleVariable", slot: 0, seeds: 5, value: 2 }, show, fail);
+      vi.advanceTimersByTime(250);
+      expect(call).toHaveBeenCalledWith("experiment_plan", { kind: "SingleVariable", slot: 0, seeds: 5, value: 2 });
+      first();
+      requestPlan(call, { kind: "SingleVariable", slot: 0, seeds: 5, value: 1 }, show, fail);
+      vi.advanceTimersByTime(250);
+      expect(call).toHaveBeenCalledTimes(2);
+      // The stale reply arrives first and is dropped; the current one is shown.
+      replies[0]({ trials: 10, stale: true });
+      replies[1]({ trials: 10, stale: false });
+      await vi.runAllTimersAsync();
+      expect(shown).toEqual([{ plan: { trials: 10, stale: false } }]);
+      // An engine refusal is shown without its code.
+      const refused = vi.fn(async () => Promise.reject("E_STALE the project changed; set the experiment up again"));
+      requestPlan(refused, { kind: "SingleVariable", slot: 0, seeds: 5 }, show, fail);
+      await vi.runAllTimersAsync();
+      expect(shown.at(-1)).toEqual({ error: "The project changed; set the experiment up again" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

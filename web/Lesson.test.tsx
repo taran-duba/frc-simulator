@@ -25,6 +25,7 @@ it("teaches a controlled experiment: seeds, the interval, inconclusive, many cha
   expect(all).toContain("12 / 15 · Run several seeds");
   expect(all).toContain("A and B play the same seeds, so every seed gives one paired difference");
   expect(all).toContain("a direction from 5 or 10 is provisional");
+  expect(all).toContain("With at least 5 seeds, if the whole interval is on one side of zero, the result favors A or B.");
   expect(all).toContain("If it includes zero, the answer is inconclusive");
   expect(all).toContain("That is a valid answer, not a failure");
   expect(all).toContain("changes many settings at once");

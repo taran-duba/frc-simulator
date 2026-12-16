@@ -32,12 +32,14 @@ import {
   kindLabel,
   loadList,
   metricLabels,
+  metricUnits,
   num,
   offered,
   parameterText,
   parseValues,
   primaryOf,
   rebuild,
+  requestPlan,
   seedDifferences,
   signed,
   sources,
@@ -88,6 +90,7 @@ export function VerdictBlock({ metric, verdict, cov }: { metric: MetricSummary; 
           <b>Next step:</b> {h.next}
         </p>
       )}
+      <p className="note">{SIMULATED_NOTE}</p>
     </section>
   );
 }
@@ -96,8 +99,15 @@ export function VerdictBlock({ metric, verdict, cov }: { metric: MetricSummary; 
 export function DiffStrip({ diffs, metric }: { diffs: SeedDifference[]; metric: MetricSummary }) {
   const p = metric.paired;
   if (!diffs.length || !p) return null;
-  const W = 560,
-    H = 92,
+  // Seeds with the same difference stack upward; the drawing grows so none leaves it.
+  const counts = new Map<number, number>();
+  for (const d of diffs) counts.set(d.d, (counts.get(d.d) ?? 0) + 1);
+  const tallest = Math.max(...counts.values()),
+    step = tallest > 8 ? 5 : 9,
+    top = 8 + (tallest - 1) * step;
+  const base = top + 28,
+    W = 560,
+    H = base + 56,
     L = 16,
     R = 16,
     values = [0, ...diffs.map((d) => d.d), ...(p.ci95 ?? [])];
@@ -107,32 +117,31 @@ export function DiffStrip({ diffs, metric }: { diffs: SeedDifference[]; metric: 
   const pad = (hi - lo) * 0.06;
   [lo, hi] = [lo - pad, hi + pad];
   const x = (v: number) => L + ((v - lo) / (hi - lo)) * (W - L - R);
-  // Dots with the same value stack upward so none hides another.
   const stack = new Map<number, number>();
+  // Axis labels: the smallest value, zero and the largest, dropping any too close to zero to read.
+  const ticks = [lo + pad, hi - pad].filter((v) => Math.abs(x(v) - x(0)) > 36);
   const u = unitText(metric.unit);
   return (
     <figure className="strip">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`B minus A in ${metric.label.toLowerCase()} for each of ${diffs.length} seeds, with the mean and its 95% interval`}>
-        <line className="zero" x1={x(0)} x2={x(0)} y1={8} y2={58} />
-        {p.ci95 && <rect className="ci" x={x(p.ci95[0])} width={Math.max(1, x(p.ci95[1]) - x(p.ci95[0]))} y={50} height={6} rx={3} />}
-        <line className="mean" x1={x(p.mean)} x2={x(p.mean)} y1={44} y2={62} />
+        <line className="zero" x1={x(0)} x2={x(0)} y1={4} y2={base + 22} />
+        {p.ci95 && <rect className="ci" x={x(p.ci95[0])} width={Math.max(1, x(p.ci95[1]) - x(p.ci95[0]))} y={base + 14} height={6} rx={3} />}
+        <line className="mean" x1={x(p.mean)} x2={x(p.mean)} y1={base + 8} y2={base + 26} />
         {diffs.map((d) => {
           const k = stack.get(d.d) ?? 0;
           stack.set(d.d, k + 1);
           return (
-            <circle key={d.seed} className="dot" cx={x(d.d)} cy={36 - k * 9} r={4}>
+            <circle key={d.seed} className="dot" cx={x(d.d)} cy={base - k * step} r={step > 5 ? 4 : 2.5}>
               <title>{`Seed ${d.seed}: A ${num(d.a)}, B ${num(d.b)}, B − A ${withUnit(signed(d.d), metric.unit)}`}</title>
             </circle>
           );
         })}
-        <line className="axis" x1={L} x2={W - R} y1={66} y2={66} />
-        {[lo + pad, 0, hi - pad]
-          .filter((v, i, a) => a.indexOf(v) === i)
-          .map((v) => (
-            <text key={v} x={x(v)} y={80} textAnchor="middle">
-              {signed(v)}
-            </text>
-          ))}
+        <line className="axis" x1={L} x2={W - R} y1={base + 30} y2={base + 30} />
+        {[0, ...ticks].map((v) => (
+          <text key={v} x={x(v)} y={base + 44} textAnchor="middle">
+            {signed(v)}
+          </text>
+        ))}
       </svg>
       <figcaption>
         B − A per seed{u ? ` (${u})` : ""}: one dot per seed, the tall tick is the mean, the bar its 95% interval. Right of 0 means B was higher.
@@ -368,7 +377,9 @@ const forParameter = (id: string) => forCore(id)?.label.toLowerCase() ?? id;
 
 export function SweepResult({ record: r, name, units }: { record: SweepRecord; name: string; units: UnitSystem }) {
   const a = r.analysis,
-    label = sweepMetrics.find((m) => m.key === a.metric)?.label ?? a.metric,
+    label = sweepMetrics.find((m) => m.key === a.metric)?.label ?? metricLabels[a.metric] ?? a.metric,
+    mu = unitText(metricUnits[a.metric] ?? ""),
+    per = mu ? ` (${mu})` : "",
     ref = r.points[0],
     v = (x: number) => parameterText(r.parameter.id, x, r.parameter.unit, units);
   const diminishing = a.notes.filter((n) => n.startsWith("Diminishing returns")),
@@ -392,10 +403,13 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
         <thead>
           <tr>
             <th>{r.parameter.label}</th>
-            <th>Mean {label.toLowerCase()}</th>
-            <th>Range</th>
-            <th>vs reference</th>
-            <th>95% interval</th>
+            <th>
+              Mean {label.toLowerCase()}
+              {named(label, metricUnits[a.metric] ?? "") ? "" : per}
+            </th>
+            <th>Range{per}</th>
+            <th>vs reference{per}</th>
+            <th>95% interval{per}</th>
             <th>Verdict</th>
           </tr>
         </thead>
@@ -423,7 +437,7 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
       {a.reversal && (
         <section className="verdict" data-verdict="Reversal" aria-label="Reversal">
           <span className="tag">Reversal</span>
-          <strong className="verdict-title">The answer depends on the value chosen</strong>
+          <strong className="verdict-title">The answer may depend on the value chosen</strong>
           {reversal.map((n) => (
             <p key={n}>{n}</p>
           ))}
@@ -447,13 +461,16 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
       <p className="note">{inputsLabel[r.inputs]}. Held constant: everything except {r.parameter.label.toLowerCase()} on {r.parameter.robot}; every value runs the same seeds.</p>
       <Provenance robots={r.provenance} />
       {r.failures.length > 0 && (
-        <ul className="limits">
-          {r.failures.map((f) => (
-            <li key={f.entered + "/" + f.seed}>
-              {v(f.entered)}, seed {f.seed}: {f.error}
-            </li>
-          ))}
-        </ul>
+        <>
+          <h4>Failed trials ({r.failures.length})</h4>
+          <ul className="limits">
+            {r.failures.map((f) => (
+              <li key={f.entered + "/" + f.seed}>
+                {v(f.entered)}, seed {f.seed}: {f.error}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <h4>Model limitations (from the record)</h4>
       <Limitations items={r.limitations} />
@@ -603,8 +620,8 @@ export function SavedList({
               <p className="m facts">
                 {kindLabel[r.kind]}
                 {r.legacy ? " · legacy" : ""} · {r.seeds === r.covered ? `${r.seeds} ${r.seeds === 1 ? "seed" : "seeds"}` : `covers ${r.covered} of ${r.seeds} seeds`} ·{" "}
-                {statusLabel[r.status]} · {r.verdict ? verdictLabel[r.verdict] : r.best !== null ? `best mean at ${num(r.best)}` : "no verdict"}
-                {r.inputs ? ` · ${inputsShort(r.inputs)}` : ""} · saved {r.saved.slice(0, 16).replace("T", " ")}
+                {statusLabel[r.status]} · {r.verdict ? verdictLabel[r.verdict] : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
+                {r.inputs ? ` · ${inputsShort(r.inputs)}` : ""} · saved {r.saved.slice(0, 16).replace("T", " ")} UTC
               </p>
               <p>{r.question}</p>
               <div className="action-row">
@@ -969,12 +986,7 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
     setPlan(null);
     setPlanError("");
     if (!request) return;
-    const t = window.setTimeout(() => {
-      call("experiment_plan", request)
-        .then((p) => setPlan(p as Plan))
-        .catch((e) => setPlanError(errorText(e)));
-    }, 250);
-    return () => window.clearTimeout(t);
+    return requestPlan(call, request, setPlan, setPlanError);
   }, [key]);
   // Poll a running job; open its record when it is saved.
   useEffect(() => {

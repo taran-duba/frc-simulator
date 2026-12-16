@@ -99,7 +99,7 @@ export function Lesson({
     ],
     [
       "Read the interval",
-      "A result gives B minus A on average with a 95% interval. If the whole interval is on one side of zero, the result favors A or B. If it includes zero, the answer is inconclusive: these seeds cannot tell A and B apart. That is a valid answer, not a failure: the difference is smaller than the noise. Run 30 seeds or test a bigger change.",
+      "A result gives B minus A on average with a 95% interval. With at least 5 seeds, if the whole interval is on one side of zero, the result favors A or B. If it includes zero, the answer is inconclusive: these seeds cannot tell A and B apart. That is a valid answer, not a failure: the difference is smaller than the noise. Run 30 seeds or test a bigger change.",
       true,
     ],
     [

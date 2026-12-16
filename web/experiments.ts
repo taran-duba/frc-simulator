@@ -292,7 +292,9 @@ export const MAX_QUESTION = 500;
 export const statusLabel: Record<RecordStatus, string> = { Complete: "Complete", Partial: "Partial", Cancelled: "Cancelled" };
 export const inputsLabel: Record<Inputs, string> = {
   Nominal: "Nominal: mechanisms never fail and drivers do not vary",
-  Uncertain: "Uncertain: reliability or driver variation is modeled for at least one robot",
+  // The core labels a robot Uncertain when it carries reliability or driver settings
+  // (src/experiment.rs robot_provenance). Whether the engine acts on them is not implied here.
+  Uncertain: "Uncertain: at least one robot carries reliability or driver settings",
 };
 export const verdictLabel: Record<Verdict, string> = {
   FavorsBaseline: "Favors A",
@@ -378,6 +380,33 @@ export const metricLabels: Record<string, string> = {
   "opponent.score": "Opponent score",
   "match.margin": "Score margin",
 };
+/**
+ * Units of the summarized metrics, as src/experiment/metrics.rs gives them. Sweep records carry
+ * only the metric key, so the sweep table reads the unit here. A test checks every entry
+ * against the units the core wrote into the fixture records.
+ */
+export const metricUnits: Record<string, string> = {
+  "focus.direct_points": "points",
+  "focus.points_per_minute": "points/min",
+  "focus.first_credit_s": "s",
+  "focus.pickups": "pieces",
+  "focus.releases": "pieces",
+  "focus.credited_entries": "pieces",
+  "focus.zero_point_entries": "pieces",
+  "focus.placements": "pieces",
+  "focus.climbs": "count",
+  "focus.failures": "events",
+  "focus.final_inventory": "pieces",
+  "focus.auto_completed_s": "s",
+  "focus.auto_missed": "count",
+  "alliance.score": "points",
+  "alliance.ranking_points": "points",
+  "alliance.credited_entries": "pieces",
+  "alliance.debits": "points",
+  "alliance.awards_to_opponent": "points",
+  "opponent.score": "points",
+  "match.margin": "points",
+};
 /** Metrics a sweep can be summarized by, with the labels the core gives them. */
 export const sweepMetrics: { key: string; label: string }[] = [
   { key: "focus.direct_points", label: "Focus robot direct points" },
@@ -451,7 +480,10 @@ export function headline(m: Pick<MetricSummary, "label" | "unit" | "higher_is_be
       break;
     default:
       title = `${prefix}${m.label}: inconclusive`;
-      if (!p || !p.ci95) {
+      if (!p) {
+        body.push(`No seed produced ${what} in both A and B, so there is nothing to compare.`);
+        next = "Read another metric, or check the failed trials.";
+      } else if (!p.ci95) {
         body.push(`One seed has no spread and no interval, so it cannot show a difference in ${what}.`);
         next = "Run 5 seeds for a quick look, or 10 or 30 for a steadier interval.";
       } else if (n < MIN_DIRECTION) {
@@ -735,13 +767,31 @@ export async function exportRecord(call: Invoke, id: string, confirm: (q: string
   } catch (e) {
     const m = message(e);
     if (/cancelled/i.test(m) && !/E_/.test(m)) return "";
-    if (/E_EXISTS/.test(m) && confirm("A file with that name exists. Replace it with this experiment?")) {
+    if (/E_EXISTS/.test(m) && confirm("A file with that name exists and was kept. Replace it with this experiment? The save dialog opens again; choose the same file to replace it.")) {
       const r = (await call("experiment_export", { id, overwrite: true })) as { path: string };
       return "Exported to " + r.path;
     }
     if (/E_EXISTS/.test(m)) return "Not exported: the existing file was kept.";
     throw e;
   }
+}
+/**
+ * Asks the engine for the plan of `request` after `delay` ms (typing settles first). The
+ * returned function cancels it: a reply that arrives afterwards is dropped, so the plan of an
+ * earlier request can never be shown, or enable Run, for the current one.
+ */
+export function requestPlan(call: Invoke, request: StartRequest, done: (plan: Plan) => void, fail: (error: string) => void, delay = 250): () => void {
+  let current = true;
+  const t = setTimeout(() => {
+    call("experiment_plan", request).then(
+      (p) => current && done(p as Plan),
+      (e) => current && fail(errorText(e)),
+    );
+  }, delay);
+  return () => {
+    current = false;
+    clearTimeout(t);
+  };
 }
 /** Readable text for a command error: the code is dropped, the instruction kept. */
 export const errorText = (e: unknown) => message(e).replace(/^(Error: )?E_[A-Z_]+ /, "").replace(/^./, (c) => c.toUpperCase());

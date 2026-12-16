@@ -13,7 +13,7 @@ import capacityRaw from "./fixtures/sweep-capacity.json?raw";
 import shotRateRaw from "./fixtures/sweep-shot-rate.json?raw";
 import legacyRaw from "./fixtures/legacy-open.json?raw";
 import arenaRaw from "../seasons/arena.json?raw";
-import { JobPanel, MetricTable, NewExperiment, ResultView, SavedList } from "./Experiments";
+import { DiffStrip, JobPanel, MetricTable, NewExperiment, ResultView, SavedList } from "./Experiments";
 import { SIMULATED_NOTE, emptyForm, kindHelp, newestFirst, type ExperimentRecord, type Form, type JobStatus, type ListEntry, type Opened, type Plan, type Row, type SweepRecord } from "./experiments";
 import type { Season } from "./types";
 
@@ -66,7 +66,8 @@ describe("results", () => {
   });
   it("labels each robot's inputs and the source of its values", () => {
     const text = page(<ResultView opened={opened(allianceRaw)} units="metric" />);
-    expect(text).toContain("Uncertain: reliability or driver variation is modeled for at least one robot.");
+    // The record says which robots carry reliability or driver settings, not that the engine acts on them.
+    expect(text).toContain("Uncertain: at least one robot carries reliability or driver settings.");
     expect(text).toContain("B2 Uncertain Partial calibration synthetic-b2 (synthetic data): 2 measured, 1 fitted, 1 estimated, 3 default Driver profile Experienced (uncalibrated) · Scorer bot · Bot policy");
     expect(text).toContain("B1 Nominal Default: uncalibrated builder values");
     // B2 is a defender in B, so A and B get a table each.
@@ -81,9 +82,9 @@ describe("results", () => {
   });
   it("says the results are not real-world probabilities wherever rates or win counts appear", () => {
     const html = view(opened(variantRaw));
-    // The metric table (with points per minute and better/same/worse counts) and the simulated
-    // match results each carry the note.
-    expect(count(html, SIMULATED_NOTE)).toBe(2);
+    // The headline (better/same/worse seed counts), the metric table (points per minute and the
+    // same counts per metric) and the simulated match results each carry the note.
+    expect(count(html, SIMULATED_NOTE)).toBe(3);
     expect(page(<ResultView opened={opened(variantRaw)} units="metric" />)).toContain(`Simulated match results over 5 seeds: A won 2, tied 1, lost 2; B won 5, tied 0, lost 0. ${SIMULATED_NOTE}`);
     expect(count(view(opened(capacityRaw)), SIMULATED_NOTE)).toBe(1);
     const r = JSON.parse(variantRaw) as ExperimentRecord;
@@ -94,6 +95,32 @@ describe("results", () => {
     expect(table).toContain("Pickups pieces");
     expect(table).toContain("Direct points 114 174 +60 +48 to +72 5/0/0 Favors B");
     expect(table).not.toContain("Direct points points");
+  });
+  it("keeps every dot inside the drawing when many seeds share one difference", () => {
+    // 30 seeds with the same difference (a stack of 30) plus one apart: synthetic differences
+    // on a real record's metric description.
+    const m = JSON.parse(noDifferenceRaw).summary.metrics.find((x: { key: string }) => x.key === "focus.direct_points");
+    const diffs = Array.from({ length: 31 }, (_, i) => ({ seed: i + 1, a: 10, b: i === 30 ? 14 : 10, d: i === 30 ? 4 : 0 }));
+    const html = renderToStaticMarkup(<DiffStrip diffs={diffs} metric={{ ...m, paired: { ...m.paired, n: 31, mean: 4 / 31, ci95: [-0.13, 0.39] } }} />);
+    const [, , w, h] = /viewBox="([^"]+)"/.exec(html)![1].split(" ").map(Number);
+    const dots = [...html.matchAll(/<circle class="dot" cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)].map((d) => d.slice(1).map(Number));
+    expect(dots).toHaveLength(31);
+    for (const [cx, cy, r] of dots) {
+      expect(cy - r).toBeGreaterThanOrEqual(0);
+      expect(cy + r).toBeLessThanOrEqual(h);
+      expect(cx - r).toBeGreaterThanOrEqual(0);
+      expect(cx + r).toBeLessThanOrEqual(w);
+    }
+    // Dots stacked on one value never overlap: 30 distinct heights.
+    expect(new Set(dots.filter(([cx]) => cx === dots[0][0]).map(([, cy]) => cy)).size).toBe(30);
+    // Every axis label is inside the drawing.
+    for (const [, y] of html.matchAll(/<text[^>]* y="([^"]+)"/g)) expect(Number(y)).toBeLessThanOrEqual(h);
+  });
+  it("shows the changed setting in the viewer's units", () => {
+    // Top speed 3.4 to 3.0 m/s; 3.28084 ft per m gives 11.15 and 9.84 ft/s, printed with the
+    // shared web formatting (web/parameters.ts num): 11.2 and 9.8.
+    const text = page(<ResultView opened={opened(inconclusiveRaw)} units="imperial" />);
+    expect(text).toContain("B1 top speed: A runs 11.2 ft/s, B runs 9.8 ft/s (entered 9.8 ft/s).");
   });
   it("draws the paired differences as labelled SVG with a table view", () => {
     const html = view(opened(variantRaw));
@@ -117,10 +144,12 @@ describe("sweeps", () => {
     expect(cap.analysis.reversal).toBe(true);
     expect(cap.analysis.diminishing_returns).toBe(false);
     const text = page(<ResultView opened={opened(capacityRaw, "Capacity sweep")} units="metric" />);
+    // The metric's unit heads the columns; the mean column's label already says points.
+    expect(text).toContain("Capacity Mean focus robot direct points Range (points) vs reference (points) 95% interval (points) Verdict");
     expect(text).toContain("12 pieces reference 114 108 to 124");
     expect(text).toContain("8 pieces 96.4 88 to 102 −18 −26.2 to −9.76 Favors A");
     expect(text).toContain("40 pieces 192 132 to 216 +77.2 +24.4 to +130 Favors B");
-    expect(text).toContain("Reversal The answer depends on the value chosen");
+    expect(text).toContain("Reversal The answer may depend on the value chosen");
     expect(text).toContain(cap.analysis.notes[0]);
     expect(text).not.toContain("Diminishing returns");
     expect(text).toContain("The value with the best mean is 40 pieces; that is not a significance claim");
@@ -167,8 +196,8 @@ describe("saved list", () => {
     const text = page(<SavedList rows={rows} busy={false} open={noop} rename={noop} remove={noop} exportOne={noop} importFile={noop} />);
     expect(text.indexOf("Run b")).toBeLessThan(text.indexOf("Run a"));
     expect(text.indexOf("Run a")).toBeLessThan(text.indexOf("Unreadable record"));
-    expect(text).toContain("Sensitivity sweep · covers 3 of 5 seeds · Cancelled · best mean at 20 · Uncertain");
-    expect(text).toContain("One setting · legacy · 1 seed · Complete · Inconclusive · saved 2026-12-15 10:00");
+    expect(text).toContain("Sensitivity sweep · covers 3 of 5 seeds · Cancelled · best mean at 20 (stored engine value; open it for units) · Uncertain");
+    expect(text).toContain("One setting · legacy · 1 seed · Complete · Inconclusive · saved 2026-12-15 10:00 UTC");
     expect(text).toContain("Checksum mismatch");
     expect(text).toContain("Importing always adds a new entry; nothing saved is replaced.");
   });
@@ -228,7 +257,8 @@ describe("running jobs", () => {
     expect(text).toContain("Cancel");
     expect(text).toContain("So far · Direct points:");
     expect(text).toContain("Still running: 2 of 5 seeds have finished in both arms. These numbers will change.");
-    expect(count(html, SIMULATED_NOTE)).toBe(1);
+    // The partial headline and the partial metric table.
+    expect(count(html, SIMULATED_NOTE)).toBe(2);
     const done = page(<JobPanel status={{ ...status, state: "cancelled", partial: null, message: "Cancelled before any seed finished; nothing was saved." }} cancel={() => {}} />);
     expect(done).toContain("Cancelled: Capacity");
     expect(done).not.toContain("Cancel ");
