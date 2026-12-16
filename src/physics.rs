@@ -294,21 +294,11 @@ impl Physics {
             true,
         );
     }
-    /// Drives one robot toward a planar velocity and yaw rate for this tick.
-    ///
-    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
-    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
-    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
-    pub fn drive(&mut self, id: RigidBodyHandle, p: &Profile, desired: Vector<f32>, turn: f32) {
-        let slot = self.traction.iter().position(|t| t.body == id);
-        // The command is delayed before the support gate: it ages whether or not the wheels grip.
-        let (desired, turn) = match slot {
-            Some(k) => self.traction[k].command(desired, turn),
-            None => (desired, turn),
-        };
-        let b = &mut self.bodies[id];
-        let wheel = b.colliders()[0];
-        let supported = self.narrow.contact_pairs_with(wheel).any(|pair| {
+    /// The robot's chassis rests on a fixed surface facing up (normal z above `FLOOR`): the
+    /// carpet, a ramp or a platform. Contacts with pieces and other robots do not count.
+    pub(crate) fn supported(&self, id: RigidBodyHandle) -> bool {
+        let wheel = self.bodies[id].colliders()[0];
+        self.narrow.contact_pairs_with(wheel).any(|pair| {
             let other = if pair.collider1 == wheel {
                 pair.collider2
             } else {
@@ -322,7 +312,57 @@ impl Physics {
                 && pair.manifolds.iter().any(|m| {
                     m.data.normal.z * if pair.collider1 == wheel { -1. } else { 1. } > FLOOR
                 })
-        });
+        })
+    }
+    /// Part of gravity along the fixed surface a robot stands on, m/s². None on level ground
+    /// (the surface normal within about 0.06° of vertical) and when nothing facing up supports
+    /// it. Several supporting surfaces (a ramp foot) use their mean normal.
+    fn slope_gravity(&self, id: RigidBodyHandle) -> Option<Vector<f32>> {
+        let wheel = self.bodies[id].colliders()[0];
+        let mut up = Vector::zeros();
+        for pair in self.narrow.contact_pairs_with(wheel) {
+            let other = if pair.collider1 == wheel {
+                pair.collider2
+            } else {
+                pair.collider1
+            };
+            if !pair.has_any_active_contact
+                || self
+                    .colliders
+                    .get(other)
+                    .is_none_or(|c| c.parent().is_some())
+            {
+                continue;
+            }
+            let sign = if pair.collider1 == wheel { -1. } else { 1. };
+            for m in &pair.manifolds {
+                let n = m.data.normal * sign;
+                if n.z > FLOOR {
+                    up += n;
+                }
+            }
+        }
+        let n = up.try_normalize(1e-6)?;
+        if n.x.hypot(n.y) < 1e-3 {
+            return None;
+        }
+        let g = vector![0., 0., -drivetrain::GRAVITY];
+        Some(g - n * g.dot(&n))
+    }
+    /// Drives one robot toward a planar velocity and yaw rate for this tick.
+    ///
+    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
+    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
+    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
+    pub fn drive(&mut self, id: RigidBodyHandle, p: &Profile, desired: Vector<f32>, turn: f32) {
+        let slot = self.traction.iter().position(|t| t.body == id);
+        // The command is delayed before the support gate: it ages whether or not the wheels grip.
+        let (desired, turn) = match slot {
+            Some(k) => self.traction[k].command(desired, turn),
+            None => (desired, turn),
+        };
+        let supported = self.supported(id);
+        let b = &mut self.bodies[id];
         if !supported || (b.rotation() * Vector::z()).z < UPRIGHT {
             return;
         }
@@ -360,10 +400,23 @@ impl Physics {
             b.mass() + t.payload,
             DT,
         );
+        // On a slope the frictionless contact leaves the in-plane part of gravity to the tyres:
+        // within the same limit they also supply the change that cancels what gravity adds
+        // along the surface during this step. So a zero command holds the robot on any slope its
+        // standstill force and traction can hold, and climbing or descending changes its net
+        // acceleration by g sin θ. On level ground the term is exactly zero.
+        let hold = self.slope_gravity(id).map_or(Vector::zeros(), |g| -g * DT);
+        let b = &mut self.bodies[id];
         // The step is a velocity change of the loaded robot. The rigid body keeps the chassis
         // mass, so scaling the change by it yields exactly that change.
-        let dv = dv.cap_magnitude(step);
-        b.apply_impulse(dv * b.mass(), true);
+        let total = (dv + hold).cap_magnitude(step);
+        // The part that cancels gravity is a force through the step, integrated with gravity in
+        // each solver substep; an impulse at the start of the step would move the robot uphill
+        // on the substeps before gravity caught up. The rest is the impulse it always was.
+        let against = hold.cap_magnitude(step);
+        b.reset_forces(false);
+        b.add_force(against * (b.mass() / DT), true);
+        b.apply_impulse((total - against) * b.mass(), true);
         let slew = drivetrain::yaw_accel(&t.model) * DT;
         let mut av = *b.angvel();
         av.z += (turn.clamp(-p.yaw_rate, p.yaw_rate) - av.z).clamp(-slew, slew);
@@ -397,6 +450,8 @@ impl Physics {
             &(),
         );
         for t in &mut self.traction {
+            // The slope hold force lasts one step: a tick without a drive call has none.
+            self.bodies[t.body].reset_forces(false);
             // A tick without a drive call (climbing, disabled and latched) is a zero command.
             if !t.commanded {
                 t.command(Vector::zeros(), 0.);

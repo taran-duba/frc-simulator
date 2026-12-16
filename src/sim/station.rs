@@ -253,8 +253,10 @@ impl Game {
         let eligible = move |station: &&Station| {
             let Some(arm) = &r.arm else { return false };
             station.side == side
-                // An arm recovering from a failed attempt starts nothing.
+                // An arm recovering from a failed attempt starts nothing, nor while its robot is
+                // still coming down from a slipped climb.
                 && self.tick >= driver.mech.arm_until
+                && !(driver.mech.slipped && !self.world.supported(driver.body))
                 && station.phases.contains(&phase.id)
                 && self.posed(i, station)
                 && match station.kind {
@@ -324,6 +326,7 @@ impl Game {
         d.task = Some((j, start, latched));
         // A new attempt draws its own extra arm travel.
         if existing.is_none_or(|(n, _, _)| n != j) {
+            d.mech.slipped = false;
             d.mech.arm_extra = d.mech.delay(
                 r.reliability.as_ref().and_then(|x| x.arm_delay.as_ref()),
                 self.seed,
@@ -367,11 +370,13 @@ impl Game {
                 return true;
             }
             // The hook would latch now. A slip lets go: the robot comes back down under
-            // gravity and the arm may try again after its recovery.
+            // gravity alone and the arm may try again after its recovery, once the robot is
+            // back on the floor.
             let hold = r.reliability.as_ref().and_then(|x| x.climb_success);
             if !d.mech.succeeds(hold, self.seed, random::CLIMB, i) {
                 d.task = None;
                 d.mech.arm_until = self.tick + reliability::recovery(r);
+                d.mech.slipped = true;
                 self.log("Climb slip".into(), Some(i), None, side, 0);
                 return true;
             }

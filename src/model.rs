@@ -228,7 +228,9 @@ pub enum Variation {
         min: f32,
         max: f32,
     },
-    /// Truncated to [min, max].
+    /// Clamped to [min, max]: a draw beyond a bound returns that bound (censored, not
+    /// redrawn). A bound within about two sd of the mean therefore holds a share of the draws
+    /// exactly at it, and asymmetric bounds move the mean drawn away from `mean`.
     Normal {
         mean: f32,
         sd: f32,

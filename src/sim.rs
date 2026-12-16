@@ -893,6 +893,11 @@ impl Game {
             _ => climb,
         };
         let (yaw_lag, move_lag) = self.lags(i);
+        // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
+        let alpha = self.season.robots[i]
+            .drivetrain
+            .as_ref()
+            .map(drivetrain::yaw_accel);
         let crowding = profile
             .as_ref()
             .and_then(|p| p.congestion_awareness)
@@ -994,7 +999,13 @@ impl Game {
                         cmd.fire = true;
                     } else {
                         let error = angle(yaw - b.rotation().euler_angles().2);
-                        cmd.turn = (error * driver::gain(5., yaw_lag) / p.yaw_rate).clamp(-1., 1.);
+                        cmd.turn = driver::turn(
+                            error,
+                            driver::gain(5., yaw_lag),
+                            p.yaw_rate,
+                            alpha,
+                            b.angvel().z,
+                        );
                         cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
                     }
                     d.mode = if lob { "Shuttle" } else { "Turret" }.into();
@@ -1007,7 +1018,13 @@ impl Game {
                     - b.translation()
                     - b.rotation() * Vector::from(p.outlet);
                 let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
-                cmd.turn = (error * driver::gain(5., yaw_lag) / p.yaw_rate).clamp(-1., 1.);
+                cmd.turn = driver::turn(
+                    error,
+                    driver::gain(5., yaw_lag),
+                    p.yaw_rate,
+                    alpha,
+                    b.angvel().z,
+                );
                 cmd.fire = false;
                 let dist = delta.xy().norm();
                 d.mode = "Out of range".into();
@@ -1033,7 +1050,13 @@ impl Game {
             return Input {
                 x: v.x,
                 y: v.y,
-                turn: (error * driver::gain(4., yaw_lag) / p.yaw_rate).clamp(-1., 1.),
+                turn: driver::turn(
+                    error,
+                    driver::gain(4., yaw_lag),
+                    p.yaw_rate,
+                    alpha,
+                    b.angvel().z,
+                ),
                 ..input
             };
         }
@@ -1050,6 +1073,7 @@ impl Game {
         let b = &self.world.bodies[d.body];
         let pos = flat((*b.translation()).into());
         let yaw = b.rotation().euler_angles().2;
+        let omega = b.angvel().z;
         let (max_speed, yaw_rate) = (p.speed, p.yaw_rate);
         // Proportional heading and position gains, lowered for a robot with loop lag so the
         // loop stays stable (driver::gain). Without lag they are the legacy 4 and 2 per second.
@@ -1060,7 +1084,7 @@ impl Game {
             Input {
                 x: v.x,
                 y: v.y,
-                turn: (e * k_turn / yaw_rate).clamp(-1., 1.),
+                turn: driver::turn(e, k_turn, yaw_rate, alpha, omega),
                 ..Default::default()
             }
         };

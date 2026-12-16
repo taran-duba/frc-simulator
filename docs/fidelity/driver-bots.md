@@ -138,8 +138,14 @@ The heading loops (route steer and bots 4/s, aim assist 5/s, placement align 4/s
 position loop (2/s) are proportional controllers on an integrator. With a pure delay T the loop
 `K e^{−sT}/s` crosses over at ω = K with phase `−π/2 − KT`, so it is stable for `K T < π/2`.
 `driver::gain(k, lag)` returns k when `k × lag ≤ 0.5` and `0.5 / lag` otherwise
-(`driver::LOOP_LAG` = 0.5 rad, a phase margin of about 61°, which leaves room for the yaw
-acceleration limit and saturation). The lag is:
+(`driver::LOOP_LAG` = 0.5 rad, a phase margin of about 61°). The bound depends on the lag only.
+It does not cover the yaw acceleration limit, as this note and the `LOOP_LAG` doc comment used to
+claim: with no delay the gain stays 4 or 5 whatever `yaw_accel` is, and at `yaw_accel` 0.5 a
+1.5 rad turn peaked at 2.442 rad. Final-review fix sim-5 adds `driver::turn`: for a force-model
+robot every heading loop also caps the commanded rate at `sqrt(2 yaw_accel e)`, the rate it can
+still brake from within the remaining error (see drivetrain-physics.md, controller row of the
+approximations table, for the measured figures and the overshoot that remains with long delays
+at a low `yaw_accel`). The lag is:
 
 - `yaw_response_ticks × DT` (heading) and `response_ticks × DT` (position) from the drivetrain;
 - plus half the decision hold (the sample-and-hold lag) on a bot decision, when the robot has a
@@ -231,6 +237,9 @@ pub const REAIM: u32 = 300;      // ticks before an unfinished aim attempt is re
 pub const TRAFFIC: f32 = 1.5;    // m, traffic radius (targets add their stand-off)
 pub fn behavioural(p: &DriverProfile) -> bool;
 pub fn gain(k: f32, lag: f32) -> f32;
+// Added by final-review fix sim-5: heading-loop turn command, capped at sqrt(2 alpha e) when
+// alpha (a force-model robot's yaw_accel) is Some; exactly the legacy arithmetic when None.
+pub fn turn(error: f32, k: f32, yaw_rate: f32, alpha: Option<f32>, omega: f32) -> f32;
 pub fn tolerance(risk: Option<f32>) -> f32;
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct DriverReport {        // also re-exported as frc_sim::sim::DriverReport

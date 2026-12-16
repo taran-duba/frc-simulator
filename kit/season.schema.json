@@ -2344,7 +2344,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Truncated to [min, max].",
+          "description": "Clamped to [min, max]: a draw beyond a bound returns that bound (censored, not\nredrawn). A bound within about two sd of the mean therefore holds a share of the draws\nexactly at it, and asymmetric bounds move the mean drawn away from `mean`.",
           "properties": {
             "Normal": {
               "additionalProperties": false,

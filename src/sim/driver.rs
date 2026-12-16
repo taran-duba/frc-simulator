@@ -16,8 +16,8 @@ use super::*;
 
 /// Bound on gain × loop lag for the built-in proportional controllers (rad). A proportional
 /// gain K on an integrator behind a pure delay T is stable for K·T < π/2; 0.5 keeps a phase
-/// margin of about 61°, which also covers the yaw acceleration limit and the sample-and-hold of a
-/// bot decision. See `gain`.
+/// margin of about 61°, which also covers the sample-and-hold of a bot decision. See `gain`.
+/// The bound depends on the lag only; the yaw acceleration limit is handled by `turn`.
 pub const LOOP_LAG: f32 = 0.5;
 /// An aim offset is redrawn when its attempt has not ended this long after the draw (ticks): a
 /// driver whose line-up cannot work (an offset beyond a station's tolerance) re-adjusts.
@@ -209,6 +209,27 @@ pub fn gain(k: f32, lag: f32) -> f32 {
     } else {
         k
     }
+}
+
+/// Turn command (a fraction of `yaw_rate`, within ±1) of a proportional heading loop with gain
+/// `k` (1/s) on a heading `error` (rad).
+///
+/// `alpha` is the yaw acceleration limit of a force-model robot (rad/s²). The commanded rate is
+/// then also kept at or below `sqrt(2 alpha e)`: the rate the robot can still brake to zero at
+/// `alpha` within the remaining error `e`, which is the error less what the current yaw rate
+/// `omega` (rad/s) covers in the tick the command acts. So a robot that turns sluggishly does
+/// not overshoot. A gain bound alone cannot do this: the rate the robot builds up grows with the
+/// error, not with the gain. Loop lag is left to `gain`; with a long response delay at a low
+/// `alpha` some overshoot remains (docs/fidelity/drivetrain-physics.md). Without a limit
+/// (legacy robots) the result is exactly the legacy `error × k / yaw_rate` clamped to ±1.
+pub fn turn(error: f32, k: f32, yaw_rate: f32, alpha: Option<f32>, omega: f32) -> f32 {
+    let mut rate = error * k;
+    if let Some(alpha) = alpha {
+        let ahead = crate::DT * omega * error.signum();
+        let stop = (2. * alpha * (error.abs() - ahead).max(0.)).sqrt();
+        rate = rate.clamp(-stop, stop);
+    }
+    (rate / yaw_rate).clamp(-1., 1.)
 }
 
 /// Trigger tolerance multiplier for `risk`: 0.5 (and absent) is exactly the legacy threshold,
