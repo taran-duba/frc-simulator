@@ -550,6 +550,17 @@ pub const PARAMETERS: &[Parameter] = &[
             Some(_) => Ok(()),
             None => Err(format!("Robot {} has no arm", r.id)),
         },
+        // The arm moves only to place or to climb (experiment-6).
+        useful: |r| {
+            if r.can(Action::Place) || r.can(Action::Climb) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Robot {}'s arm is switched off for both placing and climbing, so its travel time would not change the run",
+                    r.id
+                ))
+            }
+        },
         get: |r| r.arm.as_ref().map_or(0., |a| f64::from(a.ticks) / 100.),
         set: |r, v| {
             let n = ticks("arm_time", v, 1, 6000)?;

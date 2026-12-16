@@ -306,3 +306,19 @@ fn a_quantile_probability_that_is_not_a_number_gives_none() {
     assert_eq!(quantile(&[1., 2., 3.], f64::INFINITY), Some(3.));
     assert_eq!(quantile(&[1., 2., 3.], f64::NEG_INFINITY), Some(1.));
 }
+
+/// experiment-3: equal paired differences on one metric say nothing about the seeds' spread on
+/// the others, so the sentence is about the metric.
+#[test]
+fn a_constant_difference_is_described_as_this_metric_not_the_seeds() {
+    let line = limitations(Caveats {
+        pairs: 10,
+        no_spread: true,
+        ..Caveats::default()
+    })
+    .into_iter()
+    .find(|s| s.starts_with("Every seed gave the same difference"))
+    .unwrap();
+    assert!(line.contains("on this metric"), "{line}");
+    assert!(!line.contains("the seeds carry no variability"), "{line}");
+}

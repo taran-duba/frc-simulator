@@ -435,6 +435,11 @@ impl Metric {
     pub fn value(&self, trial: &TrialMetrics, slot: usize) -> Option<f64> {
         (self.value)(trial, slot).filter(|v| v.is_finite())
     }
+    /// True for a metric a finished match can lack: the time to the first credit (absent when
+    /// the robot never scored) and the route time (absent when the route never finished).
+    pub fn optional(&self) -> bool {
+        matches!(self.key, "focus.first_credit_s" | "focus.auto_completed_s")
+    }
 }
 fn own(t: &TrialMetrics, slot: usize) -> &AllianceMetrics {
     &t.alliances[t.robots[slot].side]

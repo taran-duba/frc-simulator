@@ -6,6 +6,9 @@
 //! most [`super::MAX_TRIAL_TICKS`] simulated ticks.
 //!
 //! All statistics use matched seeds only: the seeds for which every value produced the metric.
+//! New sweeps refuse a metric a finished match can lack ([`metrics::Metric::optional`]), so for
+//! them matched seeds are the seeds every value finished. `best` is named only when its mean is
+//! strictly better than every other value's.
 //! Intervals are per value against the reference and are not adjusted for comparing several
 //! values at once.
 use super::metrics::{self, Metric, TrialMetrics};
@@ -15,6 +18,7 @@ use super::{
     Engine, Inputs, Job, Kind, Options, RobotProvenance, Run, Status, Stop, VERSION,
 };
 use crate::model::Season;
+use crate::sim::driver::behavioural;
 use crate::stats::{self, Caveats, Describe, Paired};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -357,11 +361,15 @@ pub fn analyze(
             "Some values differ from the reference beyond their 95% interval while others do not, so the conclusion depends on the value chosen.".into(),
         );
     }
-    let best = order
-        .iter()
-        .copied()
-        .reduce(|a, b| if (b.1 - a.1) * sign > 0. { b } else { a })
-        .map(|(value, _)| value);
+    // Named only when its mean is strictly better than every other value's: on a tie for the
+    // best mean no value is best (experiment-7).
+    let best = first_best(&order, higher_is_better).filter(|top| {
+        let mean = order.iter().find(|(v, _)| v == top).map(|(_, m)| *m);
+        order
+            .iter()
+            .filter(|(v, _)| v != top)
+            .all(|(_, m)| mean.is_some_and(|best| (best - m) * sign > 0.))
+    });
     let analysis = Analysis {
         metric: metric.into(),
         higher_is_better,
@@ -373,6 +381,59 @@ pub fn analyze(
         notes,
     };
     (points, analysis)
+}
+
+/// The value with the best mean by the rule records were written with before ties were
+/// recognised: walking the values in ascending order, the first with the best mean. `order` is
+/// (effective value, mean), ascending by value. A stored `best` by this rule still verifies.
+fn first_best(order: &[(f64, f64)], higher_is_better: bool) -> Option<f64> {
+    let sign = if higher_is_better { 1. } else { -1. };
+    order
+        .iter()
+        .copied()
+        .reduce(|a, b| if (b.1 - a.1) * sign > 0. { b } else { a })
+        .map(|(value, _)| value)
+}
+/// Effective value and mean of each point with statistics, ascending by value.
+fn means(points: &[SweepPoint]) -> Vec<(f64, f64)> {
+    let mut order: Vec<(f64, f64)> = points
+        .iter()
+        .filter_map(|p| Some((p.effective, p.stats.as_ref()?.mean)))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    order
+}
+/// The record's best value when it is strictly better than every other value's mean. A record
+/// written before ties were recognised may name the first of several equal means; this returns
+/// `None` for it, as a record written now would.
+pub fn unique_best(record: &SweepRecord) -> Option<f64> {
+    let best = record.analysis.best?;
+    let sign = if record.analysis.higher_is_better {
+        1.
+    } else {
+        -1.
+    };
+    let order = means(&record.points);
+    let top = order.iter().find(|(v, _)| *v == best)?.1;
+    order
+        .iter()
+        .filter(|(v, _)| *v != best)
+        .all(|(_, m)| (top - m) * sign > 0.)
+        .then_some(best)
+}
+fn seeds_text(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "seed" } else { "seeds" })
+}
+/// Seeds every value finished (no failure, metrics present), by trial index.
+fn finished(points: &[SweepPoint]) -> usize {
+    let count = points.first().map_or(0, |p| p.trials.len());
+    (0..count)
+        .filter(|&k| {
+            points
+                .iter()
+                .all(|p| p.trials.get(k).is_some_and(|t| t.metrics.is_some()))
+        })
+        .count()
 }
 
 fn matched_samples(points: &[SweepPoint], metric: &Metric, slot: usize) -> Vec<Vec<f64>> {
@@ -397,7 +458,10 @@ fn checksum(record: &SweepRecord) -> Result<String> {
     digest(&copy)
 }
 /// Builds the record from the spec and the per-point trials. [`verify_sweep`] recomputes it.
-fn assemble(
+/// Public for tests that need a record a current run would refuse to make (an optional metric),
+/// as older builds wrote them.
+#[doc(hidden)]
+pub fn assemble(
     spec: &SweepSpec,
     status: Status,
     trials: Vec<Vec<SweepTrial>>,
@@ -440,6 +504,8 @@ fn assemble(
     } else {
         Inputs::Nominal
     };
+    let mut analysis = analysis;
+    let done = finished(&points);
     let mut limitations = stats::limitations(Caveats {
         pairs: analysis.matched,
         uncertain: inputs == Inputs::Uncertain,
@@ -454,8 +520,73 @@ fn assemble(
                 .filter_map(|p| p.paired.as_ref())
                 .all(|p| p.sd == Some(0.)),
     });
-    if let Some(text) = super::incomplete(analysis.matched, spec.seeds.len()) {
+    if done == 0 {
+        // The shared sentence speaks of two arms; a sweep has one trial per value.
+        limitations[0] = "No seed finished for every value, so there is nothing to compare.".into();
+    } else if analysis.matched < done {
+        // Every value's trial finished on these seeds, but some trials lack the metric: the
+        // robot never scored, or its route never finished (experiment-3).
+        let unit = p.kind.unit();
+        let lacking: Vec<String> = points
+            .iter()
+            .filter_map(|point| {
+                let n = point
+                    .trials
+                    .iter()
+                    .filter(|t| {
+                        t.metrics
+                            .as_ref()
+                            .is_some_and(|m| metric.value(m, spec.slot).is_none())
+                    })
+                    .count();
+                (n > 0).then(|| format!("{} at {} {unit}", seeds_text(n), point.effective))
+            })
+            .collect();
+        let text = format!(
+            "{} is absent in finished trials where the robot never produced it (for example it never scored or its route never finished): {}. The statistics cover only the {} where every value produced it, of {} that finished for every value, so they leave out the matches where it mattered most.",
+            metric.label,
+            lacking.join(", "),
+            seeds_text(analysis.matched),
+            done
+        );
+        if analysis.matched == 0 {
+            limitations[0] = text;
+        } else {
+            limitations.insert(0, text);
+        }
+    }
+    if let Some(text) = super::incomplete(done, spec.seeds.len()) {
         limitations.insert(0, text);
+    }
+    // A driver parameter on a bot without a behavioural profile: a value equal to what the
+    // robot runs now leaves it unprofiled while the others switch the profiled behaviour on
+    // (experiment-2). Differences between the two kinds of value credit the parameter with
+    // that switch too.
+    if p.caveat(robot).is_some() {
+        let (plain, profiled): (Vec<f64>, Vec<f64>) = {
+            let (a, b): (Vec<_>, Vec<_>) = plan
+                .iter()
+                .partition(|(_, s)| !s.robots[spec.slot].driver.as_ref().is_some_and(behavioural));
+            (
+                a.iter().map(|(e, _)| *e).collect(),
+                b.iter().map(|(e, _)| *e).collect(),
+            )
+        };
+        if !plain.is_empty() && !profiled.is_empty() {
+            let list = |v: &[f64]| v.iter().map(f64::to_string).collect::<Vec<_>>().join(", ");
+            let text = format!(
+                "Robot {} has no driver profile. {} {} what it runs now and {} it without one, while {} also {} on the profiled bot behaviour (objective choice, abandoning and traffic handling, docs/fidelity/driver-bots.md section 3). Differences between these values credit {} with that switch as well. Apply a driver preset to the season first to sweep this setting alone.",
+                robot.id,
+                list(&plain),
+                if plain.len() == 1 { "equals" } else { "equal" },
+                if plain.len() == 1 { "leaves" } else { "leave" },
+                list(&profiled),
+                if profiled.len() == 1 { "switches" } else { "switch" },
+                p.label.to_lowercase()
+            );
+            analysis.notes.push(text.clone());
+            limitations.insert(0, text);
+        }
     }
     limitations.push(
         "Each value is compared with the first value on matched seeds. The intervals are not adjusted for comparing several values at once.".into(),
@@ -522,6 +653,16 @@ where
     let p = parameters::parameter(&spec.parameter)?;
     p.available(&spec.season.robots[spec.slot])
         .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", p.id))?;
+    // A metric a finished match can lack leaves out exactly the matches where it mattered: a
+    // value at which the robot never scores would drop every seed from every comparison
+    // (experiment-3). Stored sweeps over such a metric still verify.
+    let metric = metrics::metric(&spec.metric)?;
+    ensure!(
+        !metric.optional(),
+        "E_METRIC {} ({}) is absent in any match where the robot never produced it, so a sweep over it would compare only the seeds where every value produced it and leave out the matches where it mattered most. Sweep a metric every match has, such as focus.direct_points or focus.credited_entries, and read this one per value in a One-setting comparison",
+        metric.key,
+        metric.label.to_lowercase()
+    );
     ensure!(
         options.keep_events.is_none(),
         "E_OPTION a sweep does not keep event lists"
@@ -625,13 +766,21 @@ pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
             }
         }
     }
-    let expected = assemble(
+    let mut expected = assemble(
         spec,
         record.status,
         record.points.iter().map(|p| p.trials.clone()).collect(),
         record.engine.clone(),
         record.created.clone(),
     )?;
+    // Records written before ties were recognised name the first of several equal best means
+    // (experiment-7). That value still follows from the trials by the rule of its day.
+    if record.analysis.best != expected.analysis.best
+        && record.analysis.best
+            == first_best(&means(&expected.points), expected.analysis.higher_is_better)
+    {
+        expected.analysis.best = record.analysis.best;
+    }
     let failed = !expected.failures.is_empty();
     ensure!(
         match record.status {
@@ -661,6 +810,7 @@ pub fn verify_sweep(record: &SweepRecord) -> Result<()> {
             &r.parameter.robot,
         ))
     };
+    super::check_modified(&record.provenance, &expected.provenance)?;
     ensure!(
         facts(record)? == facts(&expected)?,
         "E_DERIVED the stored points, analysis or failures are not what the spec and trials give"

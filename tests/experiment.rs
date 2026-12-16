@@ -3273,3 +3273,264 @@ fn a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field() {
         "{plain}"
     );
 }
+
+// ---- Final-review fixes (docs/fidelity/final-review-fixes.md, section fix-experiments) ----
+
+fn sweep_on(season: Season, parameter: &str, values: &[f64], n: u32, metric: &str) -> SweepSpec {
+    SweepSpec {
+        version: VERSION,
+        name: "Review sweep".into(),
+        question: "How does the metric respond?".into(),
+        season,
+        slot: 0,
+        parameter: parameter.into(),
+        values: values.to_vec(),
+        seeds: seeds(n),
+        metric: metric.into(),
+    }
+}
+
+/// experiment-5: the count says that it counts each arm's robots separately, and gives each
+/// arm's share. (The total keeps the per-arm count earlier records and tests state.)
+#[test]
+fn uncalibrated_robots_are_counted_per_arm_and_say_so() {
+    let record = go(&compare(&season(&range()), "speed", 2., 2), 2);
+    let expected = "Counting the robots of A and B separately, 2 of 2 robots use uncalibrated builder values rather than measurements (1 of 1 in A, 1 of 1 in B).";
+    assert!(
+        record.summary.limitations.iter().any(|l| l == expected),
+        "{:?}",
+        record.summary.limitations
+    );
+}
+
+/// experiment-6: an arm that neither places nor climbs makes its travel time unusable for a
+/// new experiment, whether built by `single_variable` or written by hand.
+#[test]
+fn arm_time_is_refused_when_the_arm_neither_places_nor_climbs() {
+    let mut v: Value = serde_json::from_str(include_str!("../seasons/stack.json")).unwrap();
+    v["robots"][0]["equipment"] = json!({"intake":true,"shooter":false,"place":true,"climb":false,
+        "intake_edge":"Front","intake_width":null,"transfer_ticks":10,"elevation_spread":0.0});
+    let placing = season(&v);
+    let spec = compare(&placing, "arm_time", 1.5, 2);
+    v["robots"][0]["equipment"]["place"] = json!(false);
+    let idle = season(&v);
+    let row = parameters::list_all(&idle.robots[0])
+        .into_iter()
+        .find(|p| p.id == "arm_time")
+        .unwrap();
+    assert!(!row.available, "{row:?}");
+    assert!(
+        row.reason
+            .as_deref()
+            .unwrap()
+            .contains("switched off for both placing and climbing"),
+        "{row:?}"
+    );
+    let refused = error(single_variable(
+        &idle,
+        0,
+        "arm_time",
+        1.5,
+        seeds(2),
+        None,
+        None,
+    ));
+    assert!(refused.contains("E_UNAVAILABLE arm_time"), "{refused}");
+    // A hand-written spec with the same change is refused before anything runs.
+    let mut by_hand = spec.clone();
+    by_hand.baseline.season = idle.clone();
+    by_hand.variant.season.robots[0].equipment = idle.robots[0].equipment.clone();
+    by_hand.validate().unwrap();
+    let cancel = AtomicBool::new(false);
+    let refused = error(run(&by_hand, &Options::new(&cancel)));
+    assert!(refused.contains("E_UNAVAILABLE arm_time"), "{refused}");
+    // Climbing uses the arm too.
+    v["robots"][0]["equipment"]["climb"] = json!(true);
+    let climbing = season(&v);
+    assert!(parameter("arm_time")
+        .unwrap()
+        .available(&climbing.robots[0])
+        .is_ok());
+}
+
+/// experiment-2: a driver parameter on a bot without a driver profile names the profiled
+/// behaviour it also switches on, in a one-setting record and in a sweep whose values mix
+/// unprofiled and profiled runs.
+#[test]
+fn records_name_the_profiled_behaviour_a_first_driver_field_switches_on() {
+    let s = arena();
+    assert!(s.robots[0].driver.is_none() && s.robots[0].bot.is_some());
+    let record = go(&compare(&s, "risk", 0.9, 2), 2);
+    assert!(
+        record.summary.limitations[0].contains("no driver profile yet"),
+        "{:?}",
+        record.summary.limitations
+    );
+    // 0.5 is what B1 runs without a profile, so that value stays unprofiled.
+    let spec = sweep_on(s.clone(), "risk", &[0.5, 0.9], 2, "focus.direct_points");
+    let record = sweep_with(&spec, 2);
+    let first = &record.limitations[0];
+    assert!(
+        first.contains("0.5 equals what it runs now and leaves it without one")
+            && first.contains("0.9 also switches on the profiled bot behaviour"),
+        "{first}"
+    );
+    assert!(record.analysis.notes.iter().any(|n| n == first));
+    verify_sweep(&record).unwrap();
+    // Every value profiled: nothing mixed, nothing to say.
+    let spec = sweep_on(s, "risk", &[0.9, 0.2], 2, "focus.direct_points");
+    let record = sweep_with(&spec, 2);
+    assert!(!record
+        .limitations
+        .iter()
+        .any(|l| l.contains("no driver profile")));
+}
+
+/// experiment-3: a new sweep refuses a metric a finished match can lack. A stored sweep over one
+/// (as older builds wrote them) says why seeds are missing instead of claiming none finished.
+#[test]
+fn sweeps_refuse_optional_metrics_and_explain_missing_ones() {
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.threads = Some(2);
+    for key in ["focus.first_credit_s", "focus.auto_completed_s"] {
+        let spec = sweep_on(arena(), "speed", &[3.5, 2.], 2, key);
+        let refused = error(run_sweep(&spec, &options));
+        assert!(refused.starts_with(&format!("E_METRIC {key}")), "{refused}");
+    }
+    assert_eq!(
+        METRICS
+            .iter()
+            .filter(|m| m.optional())
+            .map(|m| m.key)
+            .collect::<Vec<_>>(),
+        ["focus.first_credit_s", "focus.auto_completed_s"]
+    );
+    // SYNTHETIC: the trials of a direct-points sweep, with the first credit removed at the
+    // slower value as if the robot had never scored there.
+    let direct = sweep_on(arena(), "speed", &[3.5, 2.], 3, "focus.direct_points");
+    let record = sweep::run_sweep_with(&direct, &options, |season, seed, slot, cancel, keep| {
+        let mut run = simulate(season, seed, slot, cancel, keep)?;
+        if season.robots[0].profile.speed == 2. {
+            run.metrics.robots[0].first_credit_s = None;
+        }
+        Ok(run)
+    })
+    .unwrap();
+    let mut old = direct.clone();
+    old.metric = "focus.first_credit_s".into();
+    let stored = sweep::assemble(
+        &old,
+        record.status,
+        record.points.iter().map(|p| p.trials.clone()).collect(),
+        record.engine.clone(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        (stored.status, stored.analysis.matched),
+        (Status::Complete, 0)
+    );
+    let first = &stored.limitations[0];
+    assert!(
+        first.contains("Time to first credit is absent in finished trials")
+            && first.contains("3 seeds at 2 m/s")
+            && first.contains("only the 0 seeds where every value produced it, of 3 that finished"),
+        "{first}"
+    );
+    assert!(!stored
+        .limitations
+        .iter()
+        .any(|l| l.contains("No seed finished")));
+    assert!(!stored
+        .limitations
+        .iter()
+        .any(|l| l.starts_with("Incomplete")));
+}
+
+/// experiment-7: no value is named best when the best mean is shared. A record written before
+/// ties were recognised, naming the first of the tied values, still verifies.
+#[test]
+fn a_tie_for_the_best_mean_names_no_best_value() {
+    let flat = vec![vec![3., 3., 4., 5., 6.]; 3];
+    let (_, analysis) = analyze("focus.direct_points", true, &[1., 2., 3.], &flat);
+    assert_eq!(analysis.best, None);
+    let (_, analysis) = analyze(
+        "focus.direct_points",
+        true,
+        &[1., 2., 3.],
+        &[flat[0].clone(), flat[0].clone(), vec![9.; 5]],
+    );
+    assert_eq!(analysis.best, Some(3.));
+    // Two values tie for the best mean, a third is worse.
+    let worse: Vec<f64> = flat[0].iter().map(|v| v - 1.).collect();
+    let (_, analysis) = analyze(
+        "focus.direct_points",
+        true,
+        &[1., 2., 3.],
+        &[flat[0].clone(), worse, flat[0].clone()],
+    );
+    assert_eq!(analysis.best, None);
+    // SYNTHETIC: every value gives the same trials, as a parameter the metric ignores would.
+    let spec = sweep_on(arena(), "speed", &[3.5, 2., 3.], 2, "focus.direct_points");
+    let cancel = AtomicBool::new(false);
+    let mut options = Options::new(&cancel);
+    options.threads = Some(2);
+    let record = sweep::run_sweep_with(&spec, &options, |season, seed, slot, cancel, keep| {
+        let mut same = season.clone();
+        same.robots[0].profile.speed = 3.5;
+        simulate(&same, seed, slot, cancel, keep)
+    })
+    .unwrap();
+    assert_eq!(record.analysis.best, None);
+    assert_eq!(sweep::unique_best(&record), None);
+    // The earlier rule named the lowest of the tied values.
+    let mut old = record.clone();
+    old.analysis.best = Some(2.);
+    old.checksum = String::new();
+    old.checksum = hash(&serde_json::to_vec(&old).unwrap());
+    verify_sweep(&old).unwrap();
+    assert_eq!(sweep::unique_best(&old), None);
+    // Any other value is still an edit.
+    let mut edited = record.clone();
+    edited.analysis.best = Some(3.);
+    edited.checksum = String::new();
+    edited.checksum = hash(&serde_json::to_vec(&edited).unwrap());
+    assert!(error(verify_sweep(&edited)).contains("E_DERIVED"));
+}
+
+/// web-1 and docs-2: a calibrated robot edited after its profile was applied is recorded as
+/// modified since calibration, so the two arms of a change to a calibrated field differ.
+#[test]
+fn provenance_says_modified_since_calibration() {
+    use frc_sim::calibration::{self, apply};
+    let profile = calibration::load(include_bytes!("fixtures/calibration/example-profile.json"))
+        .unwrap()
+        .0;
+    let mut s = season(&range());
+    s.robots[0] = apply::apply(&profile, &s.robots[0]).unwrap().0;
+    s.validate().unwrap();
+    let record = go(&compare(&s, "speed", 2., 2), 2);
+    let (a, b) = (
+        &record.provenance.baseline[0],
+        &record.provenance.variant[0],
+    );
+    assert_eq!((a.modified, b.modified), (Some(false), Some(true)));
+    verify(&record).unwrap();
+    // A stored flag that does not follow from the season is an edit.
+    let mut edited = record.clone();
+    edited.provenance.variant[0].modified = Some(false);
+    resign(&mut edited);
+    assert!(error(verify(&edited)).contains("E_DERIVED"));
+    // A record written before the flag existed has none, and still verifies.
+    let mut older = record.clone();
+    older.provenance.variant[0].modified = None;
+    resign(&mut older);
+    verify(&older).unwrap();
+    // An uncalibrated robot has no flag, and the record's bytes do not mention it.
+    let plain = go(&compare(&season(&range()), "speed", 2., 1), 1);
+    assert_eq!(plain.provenance.baseline[0].modified, None);
+    assert!(!serde_json::to_string(&plain)
+        .unwrap()
+        .contains("\"modified\""));
+}

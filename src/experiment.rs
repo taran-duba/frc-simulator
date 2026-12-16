@@ -13,6 +13,7 @@ pub mod metrics;
 pub mod parameters;
 pub mod sweep;
 
+use crate::calibration;
 use crate::model::{CalibrationRef, Role, Season};
 use crate::package::hash;
 use crate::sim::{Game, Input};
@@ -123,6 +124,12 @@ pub struct RobotProvenance {
     /// The robot's calibration reference, absent for builder values.
     pub calibration: Option<CalibrationRef>,
     pub calibration_label: String,
+    /// Whether the robot's calibrated fields were edited after its profile was applied
+    /// ("modified since calibration", docs/FIDELITY_SPEC.md 2.4): its fingerprint no longer
+    /// matches the reference's. Absent without a calibration reference, and in records written
+    /// before it was recorded. [`verify`] checks it when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<bool>,
     /// Driver profile label, absent without a driver profile.
     pub driver: Option<String>,
     /// Bot role, absent without a bot policy.
@@ -680,6 +687,8 @@ pub fn robot_provenance(season: &Season) -> Vec<RobotProvenance> {
             },
             calibration_label: match &r.calibration {
                 None => "Uncalibrated, builder values".into(),
+                // The label keeps its earlier wording, which tests pin; whether the robot was
+                // edited since calibration is the `modified` field.
                 Some(c) => format!(
                     "{:?}, profile {}{}",
                     c.status,
@@ -687,6 +696,7 @@ pub fn robot_provenance(season: &Season) -> Vec<RobotProvenance> {
                     if c.synthetic { " (synthetic data)" } else { "" }
                 ),
             },
+            modified: calibration::apply::modified(r),
             calibration: r.calibration.clone(),
             driver: r.driver.as_ref().map(|d| {
                 d.label
@@ -954,16 +964,49 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
         }
         t
     };
-    let all = provenance.baseline.iter().chain(&provenance.variant);
+    // Each robot slot once: uncalibrated when either arm runs it on builder values. Both arms
+    // used to be counted as if they were different robots (experiment-5).
+    let robots = provenance.baseline.len().max(provenance.variant.len());
+    let uncalibrated = (0..robots)
+        .filter(|&i| {
+            [&provenance.baseline, &provenance.variant]
+                .iter()
+                .any(|arm| arm.get(i).is_some_and(|r| r.calibration.is_none()))
+        })
+        .count();
     let mut limitations = stats::limitations(Caveats {
         pairs: pairs.len(),
         uncertain: provenance.inputs == Inputs::Uncertain,
-        uncalibrated: all.clone().filter(|r| r.calibration.is_none()).count(),
-        robots: all.count(),
+        uncalibrated,
+        robots,
         no_spread: headline.is_some_and(|p| p.sd == Some(0.)),
     });
+    // The shared sentence counts robots; an experiment has each robot once per arm. Its count
+    // keeps the per-arm total the records have always stated, and says that it is one.
+    let total = provenance.baseline.len() + provenance.variant.len();
+    let counted = |arm: &[RobotProvenance]| arm.iter().filter(|r| r.calibration.is_none()).count();
+    let (ua, ub) = (counted(&provenance.baseline), counted(&provenance.variant));
+    let shared = format!("{uncalibrated} of {robots} robots use uncalibrated");
+    if let Some(line) = limitations.iter_mut().find(|l| l.starts_with(&shared)) {
+        *line = format!(
+            "Counting the robots of A and B separately, {} of {total} robots use uncalibrated builder values rather than measurements ({ua} of {} in A, {ub} of {} in B).",
+            ua + ub,
+            provenance.baseline.len(),
+            provenance.variant.len()
+        );
+    }
     if let Some(text) = incomplete(pairs.len(), spec.seeds.len()) {
         limitations.insert(0, text);
+    }
+    // A driver parameter on a bot without a behavioural profile also switches that behaviour
+    // on in B (experiment-2). The form says so; the record now does too.
+    if let Some(caveat) = spec
+        .parameter
+        .as_ref()
+        .and_then(|c| parameters::parameter(&c.id).ok())
+        .and_then(|p| p.caveat(spec.baseline.season.robots.get(spec.slot)?))
+    {
+        limitations.insert(0, format!("{caveat}."));
     }
     Summary {
         requested: spec.seeds.len(),
@@ -1049,10 +1092,34 @@ fn assemble(
 pub fn run(spec: &ExperimentSpec, options: &Options) -> Result<ExperimentRecord> {
     run_with(spec, options, simulate)
 }
+/// Refuses a new single-variable spec whose parameter could not reach the simulation on the
+/// focus robot, as [`single_variable`] and new sweeps do (experiment-6). Stored records are
+/// only checked against what the parameter is stored in, so [`verify`] and [`reproduce`] never
+/// call this.
+fn check_new(spec: &ExperimentSpec) -> Result<()> {
+    if let (Kind::SingleVariable, Some(change)) = (spec.kind, &spec.parameter) {
+        let p = parameters::parameter(&change.id)?;
+        if let Some(robot) = spec.baseline.season.robots.get(spec.slot) {
+            p.available(robot)
+                .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", p.id))?;
+        }
+    }
+    Ok(())
+}
 /// [`run`] with the per-trial function supplied by the caller. The seam exists so tests can
 /// make a chosen trial fail; production callers use [`run`].
 #[doc(hidden)]
 pub fn run_with<F>(spec: &ExperimentSpec, options: &Options, trial: F) -> Result<ExperimentRecord>
+where
+    F: Fn(&Season, u32, usize, &AtomicBool, bool) -> Result<Run, Stop> + Sync,
+{
+    spec.validate()?;
+    check_new(spec)?;
+    execute(spec, options, trial)
+}
+/// Runs a validated spec. [`reproduce`] reruns stored records through this, without the checks
+/// only new specs get.
+fn execute<F>(spec: &ExperimentSpec, options: &Options, trial: F) -> Result<ExperimentRecord>
 where
     F: Fn(&Season, u32, usize, &AtomicBool, bool) -> Result<Run, Stop> + Sync,
 {
@@ -1206,6 +1273,21 @@ fn facts(summary: &Summary) -> Summary {
     }
     s
 }
+/// A stored `modified` flag must be what the season gives. Records written before the flag was
+/// recorded have none, and are not checked for it.
+pub(crate) fn check_modified(
+    stored: &[RobotProvenance],
+    derived: &[RobotProvenance],
+) -> Result<()> {
+    for (s, d) in stored.iter().zip(derived) {
+        ensure!(
+            s.modified.is_none() || s.modified == d.modified,
+            "E_DERIVED the stored calibration state of robot {} is not what its season gives",
+            s.id
+        );
+    }
+    Ok(())
+}
 fn origin(p: &Provenance) -> Result<Value> {
     let robots = |list: &[RobotProvenance]| {
         list.iter()
@@ -1320,6 +1402,8 @@ pub fn verify(record: &ExperimentRecord) -> Result<()> {
             "E_DERIVED the stored {name} is not what the spec and trials give"
         );
     }
+    check_modified(&record.provenance.baseline, &expected.provenance.baseline)?;
+    check_modified(&record.provenance.variant, &expected.provenance.variant)?;
     if let Some(kept) = &record.events {
         for (arm, events) in [
             (ArmId::Baseline, &kept.baseline),
@@ -1360,7 +1444,7 @@ pub fn reproduce(record: &ExperimentRecord, options: &Options) -> Result<Experim
         record.status != Status::Cancelled,
         "E_STATUS a cancelled record holds only part of its seeds and cannot be reproduced"
     );
-    let again = run(&record.spec, options)?;
+    let again = execute(&record.spec, options, simulate)?;
     ensure!(
         again.status != Status::Cancelled,
         "E_STATUS the rerun was cancelled"
