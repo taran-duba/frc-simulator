@@ -253,6 +253,8 @@ impl Game {
         let eligible = move |station: &&Station| {
             let Some(arm) = &r.arm else { return false };
             station.side == side
+                // An arm recovering from a failed attempt starts nothing.
+                && self.tick >= driver.mech.arm_until
                 && station.phases.contains(&phase.id)
                 && self.posed(i, station)
                 && match station.kind {
@@ -320,11 +322,21 @@ impl Game {
             .filter(|(n, _, _)| *n == j)
             .map_or(self.tick, |(_, t, _)| t);
         d.task = Some((j, start, latched));
+        // A new attempt draws its own extra arm travel.
+        if existing.is_none_or(|(n, _, _)| n != j) {
+            d.mech.arm_extra = d.mech.delay(
+                r.reliability.as_ref().and_then(|x| x.arm_delay.as_ref()),
+                self.seed,
+                random::ARM,
+                i,
+            );
+        }
+        let travel = arm.ticks + d.mech.arm_extra;
         let elapsed = self.tick - start;
         let b = &mut self.world.bodies[d.body];
         let height = r.profile.size[2] / 2.;
         if st.kind == Task::Climb {
-            let goal = height + st.lift * ((elapsed as f32 / arm.ticks as f32).min(1.));
+            let goal = height + st.lift * ((elapsed as f32 / travel as f32).min(1.));
             let mut correction = Vector::from(st.center) - b.translation();
             let dist = correction.x.hypot(correction.y);
             if latched
@@ -347,11 +359,20 @@ impl Game {
             let torque = (swing * (b.mass() * 0.8)).cap_magnitude(b.mass() * 1.5);
             b.apply_torque_impulse(torque * crate::DT, true);
             if latched
-                || elapsed < arm.ticks
+                || elapsed < travel
                 || b.translation().z < goal - 0.03
                 || b.linvel().norm() > 0.25
                 || (b.rotation() * Vector::z()).z < 0.95
             {
+                return true;
+            }
+            // The hook would latch now. A slip lets go: the robot comes back down under
+            // gravity and the arm may try again after its recovery.
+            let hold = r.reliability.as_ref().and_then(|x| x.climb_success);
+            if !d.mech.succeeds(hold, self.seed, random::CLIMB, i) {
+                d.task = None;
+                d.mech.arm_until = self.tick + reliability::recovery(r);
+                self.log("Climb slip".into(), Some(i), None, side, 0);
                 return true;
             }
             d.task = Some((j, start, true));
@@ -362,7 +383,14 @@ impl Game {
             }
         } else {
             self.world.drive(d.body, &r.profile, Vector::zeros(), 0.);
-            if elapsed >= arm.ticks {
+            if elapsed >= travel {
+                let seats = r.reliability.as_ref().and_then(|x| x.place_success);
+                if !d.mech.succeeds(seats, self.seed, random::PLACE, i) {
+                    d.task = None;
+                    d.mech.arm_until = self.tick + reliability::recovery(r);
+                    self.fumble(i, j);
+                    return true;
+                }
                 let id = d.inventory.pop_front().unwrap();
                 let mut value = st.value(&phase.id);
                 self.balls[id].life = if let Some(dest) = &st.transfer_to {

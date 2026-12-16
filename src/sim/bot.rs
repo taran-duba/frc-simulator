@@ -22,18 +22,46 @@ impl Game {
             Control::Auto => self.human != Some(i) && r.route.is_empty(),
         });
         let Some(policy) = policy else {
+            let seen = self.ledger.len();
+            let drive = &mut self.drivers[i].drive;
+            drive.active = false;
+            drive.hold = 0;
+            // What happens while a human, a route or a Coast phase drives is not the driver's.
+            drive.forget(seen);
             return self.plan(i, input);
         };
+        // A profile without a behavioural field is the legacy bot.
+        let profile = r.driver.clone().filter(driver::behavioural);
+        let delayed = r.drivetrain.as_ref().is_some_and(|d| {
+            d.response_ticks.unwrap_or(0) > 0 || d.yaw_response_ticks.unwrap_or(0) > 0
+        });
+        self.drivers[i].drive.active = profile.is_some();
         let memory = &self.drivers[i].memory;
         if self.tick < memory.until {
             return memory.command;
         }
+        let (hold, cap) = match &profile {
+            Some(p) => self.decide(i, &policy, p),
+            None => (policy.reaction_ticks, policy.speed_scale),
+        };
+        // The sample-and-hold of a decision is loop lag for the heading and translation
+        // controllers of a profiled bot and of a bot with a command delay (section 4 of
+        // docs/fidelity/driver-bots.md). Otherwise the legacy gains apply.
+        self.drivers[i].drive.hold = if delayed || profile.is_some() {
+            hold
+        } else {
+            0
+        };
         let mut cmd = self.plan(i, input);
+        let wake = match &profile {
+            Some(p) => self.settle(i, p, &mut cmd),
+            None => None,
+        };
         let d = &mut self.drivers[i];
         let length = cmd.x.hypot(cmd.y);
-        if length > policy.speed_scale {
-            cmd.x *= policy.speed_scale / length;
-            cmd.y *= policy.speed_scale / length;
+        if length > cap {
+            cmd.x *= cap / length;
+            cmd.y *= cap / length;
         }
         let random =
             (self.seed ^ self.tick.wrapping_mul(2654435761) ^ (i as u32).wrapping_mul(2246822519))
@@ -41,7 +69,11 @@ impl Game {
         if length > 0.1 && !cmd.fire {
             cmd.turn += (2. * random as f32 / u32::MAX as f32 - 1.) * policy.steering_noise;
         }
-        d.memory.until = self.tick + policy.reaction_ticks;
+        d.memory.until = self.tick + hold;
+        if let Some(at) = wake.filter(|&at| at > self.tick) {
+            d.memory.until = d.memory.until.min(at);
+        }
+        d.drive.next_decision = d.memory.until;
         d.memory.command = cmd;
         cmd
     }
@@ -156,14 +188,33 @@ impl Game {
 
     pub(super) fn collect(&mut self, i: usize, pos: Vector<f32>) -> Option<Vector<f32>> {
         let r = &self.season.robots[i];
+        let profile = self.profile(i).cloned();
+        let profile = profile.as_ref();
+        // Traffic cost per unit of congestion_awareness, m² (the piece cost is squared distance).
+        let crowding = profile
+            .and_then(|p| p.congestion_awareness)
+            .filter(|c| *c > 0.)
+            .map(|c| (c * 4., self.positions()));
+        let kept = profile.and_then(|p| match self.drivers[i].drive.kept(p, self.tick) {
+            Some(driver::Goal::Piece(k)) => Some(k),
+            _ => None,
+        });
         let mut best = None;
         let mut cost = f32::INFINITY;
+        let mut committed = None;
         for (k, ball) in self.balls.iter().enumerate() {
             let Life::Free(id) = ball.life else { continue };
             if self.drivers[i]
                 .memory
                 .avoid
                 .is_some_and(|(id, until)| id == k && self.tick < until)
+            {
+                continue;
+            }
+            if profile.is_some()
+                && self.drivers[i]
+                    .drive
+                    .banned(driver::Goal::Piece(k), self.tick)
             {
                 continue;
             }
@@ -183,6 +234,9 @@ impl Game {
             if self.drivers[i].grid.barred_at(pos + delta) {
                 continue;
             }
+            if kept == Some(k) {
+                committed = Some((k, delta));
+            }
             let dist = delta.norm_squared();
             if dist >= cost {
                 continue;
@@ -190,13 +244,48 @@ impl Game {
             let claimed = self.drivers.iter().enumerate().any(|(j, d)| {
                 j != i && d.memory.piece == Some(k) && self.season.robots[j].side == r.side
             });
-            let price = dist + if claimed { 4. } else { 0. };
+            let mut price = dist + if claimed { 4. } else { 0. };
+            if let Some((weight, others)) = &crowding {
+                price += weight * driver::traffic(others, i, pos, pos + delta, driver::TRAFFIC);
+            }
             if price < cost {
                 cost = price;
                 best = Some((k, delta));
             }
         }
+        // A committed piece that is still there and still collectable is kept.
+        let best = committed.or(best);
         self.drivers[i].memory.piece = best.map(|(k, _)| k);
+        if profile.is_some() {
+            self.drivers[i].drive.next =
+                Some(best.map(|(k, delta)| (driver::Goal::Piece(k), delta.norm())));
+        }
         best.map(|(_, delta)| delta)
+    }
+    /// For a profiled bot whose assigned climb site is abandoned: the best other site it may
+    /// use in this phase that is not abandoned.
+    pub(super) fn climb_fallback(&self, i: usize) -> Option<usize> {
+        let r = &self.season.robots[i];
+        let arm = r.arm.as_ref()?;
+        let phase = &self.season.phases[self.phase];
+        self.season
+            .stations
+            .as_ref()?
+            .iter()
+            .enumerate()
+            .filter(|(j, t)| {
+                t.kind == Task::Climb
+                    && t.side == r.side
+                    && t.lift <= arm.lift
+                    && t.bot_phases
+                        .as_ref()
+                        .unwrap_or(&t.phases)
+                        .contains(&phase.id)
+                    && !self.drivers[i]
+                        .drive
+                        .banned(driver::Goal::Station(*j), self.tick)
+            })
+            .max_by_key(|(_, t)| t.points)
+            .map(|(j, _)| j)
     }
 }
