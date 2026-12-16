@@ -209,7 +209,7 @@ enum ExperimentCmd {
         source: Source,
         #[arg(long)]
         slot: usize,
-        /// Parameter id. List them with `experiment parameters`.
+        /// Parameter id. List them all with `experiment parameters --all`.
         #[arg(long)]
         parameter: String,
         /// New value in physical units (seconds, pieces/s, m/s and so on).
@@ -266,12 +266,18 @@ enum ExperimentCmd {
         #[command(flatten)]
         workers: Workers,
     },
-    /// List every experiment parameter for one robot with availability and current value.
+    /// List experiment parameters for one robot with availability and current value. By default
+    /// only the original 19 (robot, drivetrain cap and mechanism timing); `--all` lists all 35,
+    /// adding the drivetrain response, reliability, driver and launch speed parameters with
+    /// their ranges. `compare`, `sweep` and `run` accept every id `--all` lists.
     Parameters {
         #[command(flatten)]
         source: Source,
         #[arg(long)]
         slot: usize,
+        /// List every parameter (35), not only the original 19.
+        #[arg(long)]
+        all: bool,
     },
 }
 /// Largest spec or record file the experiment commands read.
@@ -565,13 +571,18 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
                 }
             },
         ),
-        ExperimentCmd::Parameters { source, slot } => {
+        ExperimentCmd::Parameters { source, slot, all } => {
             let season = source.get()?;
             let robot = season
                 .robots
                 .get(slot)
                 .ok_or_else(|| anyhow::anyhow!("E_SLOT robot {slot} does not exist"))?;
-            Ok(json!({"robot":robot.id,"slot":slot,"parameters":parameters::list(robot)}))
+            let rows = if all {
+                parameters::list_all(robot)
+            } else {
+                parameters::list(robot)
+            };
+            Ok(json!({"robot":robot.id,"slot":slot,"parameters":rows}))
         }
     }
 }
@@ -914,6 +925,56 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+    /// `experiment parameters` keeps its original 19 rows; `--all` lists every parameter the
+    /// experiment commands accept, and parses from the command line.
+    #[test]
+    fn parameters_lists_the_original_rows_and_all_with_the_flag() {
+        let definition = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("seasons/range.json");
+        let listing = |all: bool| {
+            let reply = experiment_command(ExperimentCmd::Parameters {
+                source: Source {
+                    package: None,
+                    definition: Some(definition.clone()),
+                },
+                slot: 0,
+                all,
+            })
+            .unwrap();
+            reply["parameters"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        let original = listing(false);
+        let every = listing(true);
+        assert_eq!(original.len(), parameters::PARAMETERS.len());
+        assert_eq!(original.len(), 19);
+        assert_eq!(every.len(), parameters::all().count());
+        assert_eq!(every.len(), 35);
+        assert_eq!(&every[..original.len()], original.as_slice());
+        for id in &every {
+            assert!(parameters::parameter(id).is_ok(), "{id} is not accepted");
+        }
+        let parsed = Cli::try_parse_from([
+            "frc-sim",
+            "experiment",
+            "parameters",
+            "--definition",
+            "x.json",
+            "--slot",
+            "0",
+            "--all",
+        ])
+        .unwrap();
+        assert!(matches!(
+            parsed.cmd,
+            Cmd::Experiment {
+                cmd: ExperimentCmd::Parameters { all: true, .. }
+            }
+        ));
     }
     /// files-3: a missing or unusable folder is refused before anything runs, with E_WRITE.
     #[test]
