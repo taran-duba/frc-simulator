@@ -40,7 +40,7 @@ Checked here:
 | docs/fidelity/docs-finish.md | These notes |
 | evidence/fidelity/final/*.log | Final regression logs |
 
-No code changed in this stage beyond what eb6f5c5 and 910cd2c already committed.
+No code changed in this stage beyond what eb6f5c5 and 910cd2c already committed (the review below added one test and corrected one doc comment).
 
 ## Final regression
 
@@ -68,7 +68,8 @@ with the exact command, date, commit and load average and ends with exit code an
 ### Repeat after the last documentation edit
 
 Rerun of both scripts on d417f20 (report, STATUS and ACCEPTANCE committed; only these notes
-uncommitted), logs in evidence/fidelity/final/: fmt exit 0; clippy exit 0 (2.4 s, incremental);
+uncommitted), logs now in evidence/fidelity/final/second-run/ (moved there by the review, whose
+own run is the top-level set): fmt exit 0; clippy exit 0 (2.4 s, incremental);
 `cargo test` 342 passed, 0 failed, 3 ignored (same per-target counts); features `--no-run` exit 0;
 schema identical; `npm run build` exit 0; vitest 24 files, 500 passed; `tests/cli.sh` stopped at
 the same two points; the six smoke ledgers equal the pins (arena 1.46 s wall, p99 179 µs); the
@@ -99,3 +100,75 @@ ACCEPTANCE (6.1 s, 6.09 s) and these notes changed.
 
 None. Sections 1 to 7 of FIDELITY_SPEC were not edited in this stage (the earlier writer's
 corrections are listed in 12.3).
+
+## Adversarial review (second engineer)
+
+Base 6b9349e, implementer HEAD 53f5b9a. Every commit of the stage was read in full and the claims
+were checked against the code, the tests and git, not the implementer's report.
+
+Checked and found accurate: `git diff 812fab1 -- tests/engine.rs` (two `spinup_ticks: None,`
+lines); `git diff --stat 812fab1` over every file under `tests/` at 812fab1 (only
+`tests/engine.rs`); no `#[test]` or assertion line removed from `src/` or `desktop/src/`; the one
+changed web expectation (`web/library.test.ts`); the legacy pins in `tests/fidelity_contract.rs`
+and `tests/arena_baseline.rs` never changed after the commits that added them; `Cargo.toml`,
+`Cargo.lock`, `desktop/Cargo.toml`, `package.json`, `package-lock.json`, `tools/convert.py` and
+`web/controls.ts` unchanged since 812fab1; 103 commits in `812fab1..f438a6c`; schema and kit
+document hash changes (875f645c to 0dd84fa1, 378bd278 to 50c317f8, 6131d0c2 to 69581cb4) and the
+515 added schema lines; every public interface named in FIDELITY_SPEC 12.1 exists; the
+`accel_curve` bounds, verdict thresholds, cancellation interval (64), default thread rule and
+the 12.4 op payloads against the code; the performance and calibration figures against their
+stage notes; the EXPERIMENT_GUIDE pairing ratios, recomputed independently from
+`web/fixtures/*.json` (0.551 to 1.367, lowest 0.551, 0.560, 0.599, excluding time to first credit
+and the no-difference record); the test names cited in ACCEPTANCE.
+
+Found and fixed (commits ac21ac4 and the one after it):
+
+1. **One confirmed review finding is untraced.** The fix notes record 36 ids and this stage two
+   more, 38 of the 39 confirmed; the report implied full coverage. It now says one confirmed
+   finding is not recorded by id anywhere (calibration-3, calibration-6 and docs-1 appear in no
+   note) and that the report cannot say what it was.
+2. **Stale doc comment fixed instead of listed.** `src/calibration.rs` (`Uncertainty`) said `Sd`
+   is "truncated at two standard deviations"; the engine clamps. Changed the word (comment only,
+   outside the stage's ownership: the smallest possible change; no generated schema contains
+   it). Removed it from the report's open items and P2 list.
+3. **Help text had no drift guard.** The `experiment parameters` help hard-codes 19, 35 and
+   "capacity to aim_error". Added `parameters_help_text_matches_the_parameter_tables`
+   (src/main.rs), which reads the clap help and requires the counts and the first and last ids
+   to follow `PARAMETERS` and `parameters::all()`. Checked it is not vacuous: it reads the
+   generated help, not a copy of the string.
+4. **Report evidence for "existing tests unchanged" was weak** ("`--numstat` has no deletions"
+   does not show a file is unchanged). Replaced with the `--stat` over the 812fab1 test files and
+   the in-source check above.
+5. **EXPERIMENT_GUIDE.** "The spread is wider and more realistic in shape" for uncertain inputs
+   was an unmeasured claim; now "wider because it includes mechanism and driver variation ...
+   whether it resembles a real field has not been measured". The 10-seed/30-seed example was
+   attributed to "the synthetic arena season"; it was the scratch `arena-long` timing season
+   (experiment-engine.md), not `seasons/arena.json`. The diminishing-returns rule now says "per
+   unit" and "at least three values", as `sweep::analyze` does.
+6. **ACCEPTANCE F08, F11, F12** were plain PASS although their builder controls are only
+   render-tested; each now adds "desktop walkthrough pending". The V1 gate table is unchanged.
+7. **FIDELITY_SPEC 12.4** `experiment_start` omitted the `E_BENCHMARK` and `E_STALE` refusals in
+   `desktop/src/experiment/ops.rs`; added. The "Fixed in stage docs" markers and D42 now name
+   the stage `docs-finish` (there is no `docs.md` notes file).
+8. **Report detail.** `tests/cli.sh`'s "bad-version rejection" passes because `{"version":7}`
+   lacks `id` (serde error), not because of its version; the report now says so (the script is
+   not owned here). `tools/bench_fidelity.sh` on macOS: `uptime` prints "load averages:", which
+   the script's `sed` does not strip (cosmetic); added to the Mac checklist. Its `/proc/cpuinfo`
+   line does fall back to `sysctl` on macOS because the script sets `pipefail`.
+
+Final regression, rerun by the reviewer on ac21ac4 with a clean tree (logs in
+evidence/fidelity/final/, the writer's repeat moved to second-run/): fmt exit 0; clippy exit 0;
+`cargo test --release --locked --workspace -j 3` exit 0, **343 passed, 0 failed, 3 ignored**
+(main 6 with the new test; every other target as before); feature suites compiled only (assets
+absent); schema identical; `npm run build` exit 0; vitest 24 files, 500 passed; `tests/cli.sh`
+stopped at `mktemp` without `work/` and at `import-season` with an empty `work/`; all six smoke
+ledgers equal their 812fab1 pins (arena 302 to 297, 1,162 events, 1.46 s wall); 5-seed arena
+compare 5.8 s, Inconclusive, results hash 03fcf4c4…, `verify` valid, `verify --rerun`
+reproduced in 5.7 s. Machine as above, load average 0.9 to 3.0.
+
+Not fixed (cannot be fixed from this repository): the final review's finding list itself is not
+stored, so its counts (42, 39, 3) remain as given to the stage.
+
+Deviations recorded by the review: `src/calibration.rs` is outside this stage's ownership list;
+the change is one word of a doc comment. The new `src/main.rs` test covers the `experiment
+parameters` help text, which the ownership list allows. No contract deviation.

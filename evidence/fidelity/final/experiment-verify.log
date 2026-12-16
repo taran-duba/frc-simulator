@@ -1,0 +1,26 @@
+# target/release/frc-sim experiment verify --record <scratch>/arena-speed-5.json
+# date: 2026-12-16T08:45:47Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 3.00 1.93 1.23
+{
+  "checksum": "ed60d7b63fbedce304205a70f73854424c199c74b1c5695183ae64e3bfac2534",
+  "created": "2026-12-16T08:45:41Z",
+  "engine": {
+    "build": "b19e9612499fa0480c18fef89e009c5518f4d34f9b96c193872156ad9cddf25d",
+    "version": "0.1.0"
+  },
+  "format": "fieldlab-experiment",
+  "hashes": {
+    "baseline": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+    "results": "03fcf4c43761ab832aafe3fd2ceedbc9ece60a6951e7f633f0e8df59f35dca6a",
+    "spec": "cab09c63365f53e55822d982c310f2c508f48f10639d08c845694811d2eb249f",
+    "variant": "8ecccc9a1ac7fcd5cc6dad25063932c1acced5551863e694957e98707071963e"
+  },
+  "pairs": 5,
+  "primary": "focus.direct_points",
+  "reproduced": false,
+  "status": "Complete",
+  "valid": true,
+  "verdict": "Inconclusive",
+  "version": 2
+}
+# exit: 0  wall: 0.0 s  load after: 3.00 1.93 1.23

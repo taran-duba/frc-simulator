@@ -1,7 +1,6 @@
-# target/release/frc-sim experiment compare --definition seasons/arena.json --slot 0 --parameter speed --value 3.8 --seeds 5 --out /tmp/claude-0/s/559892131132/scratchpad/arena-speed-5.json
-# date: 2026-12-16T08:35:18Z  commit: d417f20  load before: 1.42 1.00 0.78
-# exit: 0  wall: 6.09 s  load after: 1.55 1.04 0.79
-## stderr
+# target/release/frc-sim experiment compare --definition seasons/arena.json --slot 0 --parameter speed --value 3.8 --seeds 5 --out <scratch>/arena-speed-5.json && python3 -c "import json;r=json.load(open('<scratch>/arena-speed-5.json'));s=r['summary'];print('status',r['status'],'pairs',s['pairs'],'primary',s['primary'],'verdict',s['verdict']);m=[x for x in s['metrics'] if x['key']==s['primary']][0];p=m['paired'];print('A mean',m['baseline']['mean'],'B mean',m['variant']['mean'],'paired mean',p['mean'],'ci95',p['ci95']);print('results hash',r['hashes']['results'])"
+# date: 2026-12-16T08:45:41Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 3.00 1.91 1.22
 trial 1/10
 trial 2/10
 trial 3/10
@@ -12,76 +11,88 @@ trial 7/10
 trial 8/10
 trial 9/10
 trial 10/10
-## record summary (headline metric and status)
-format fieldlab-experiment version 2 status Complete kind SingleVariable
-engine {"version": "0.1.0", "build": "d80d8864ee7d56019669380e0ddd5be0215d3f1cdf21a8f8ba1b365d10aa77ce"}
-changes [{"path": "/robots/0/profile/speed", "baseline": 3.4, "variant": 3.8}]
-requested 5 pairs 5 primary focus.direct_points verdict Inconclusive
-focus.direct_points A mean 114.4 B mean 111.2 paired mean -3.2 ci95 [-13.528972859046867, 7.128972859046866] better/equal/worse 2 0 3 Inconclusive
-alliance.score A mean 304.4 B mean 300.2 paired mean -4.2 ci95 [-22.771076588829995, 14.371076588829997] better/equal/worse 2 0 3 Inconclusive
-match.margin A mean 0.6 B mean 6.4 paired mean 5.8 ci95 [-13.222195193956413, 24.822195193956414] better/equal/worse 4 0 1 Inconclusive
-limitations:
- - These are simulated matches, not field results. A simulated frequency is not the probability of a real match outcome.
- - Nominal inputs: no robot has mechanism reliability or a driver profile, so mechanisms never fail. Seeds differ only through the engine's small built-in draws (bot steering noise, launch and feeder spread, outlet choice, recovery direction and tie-breaks), so the spread understates real variability.
- - Counting the robots of A and B separately, 12 of 12 robots use uncalibrated builder values rather than measurements (6 of 6 in A, 6 of 6 in B).
- - The 95% interval describes seed-to-seed variation inside this model. It does not include error in the model or in the inputs.
- - The interval assumes roughly normal paired differences, and about 1 in 20 such intervals misses the true simulated mean by chance. A direction found with few seeds is provisional: confirm it with more seeds before acting.
+{
+  "changes": [
+    {
+      "baseline": 3.4,
+      "path": "/robots/0/profile/speed",
+      "variant": 3.8
+    }
+  ],
+  "checksum": "ed60d7b63fbedce304205a70f73854424c199c74b1c5695183ae64e3bfac2534",
+  "failures": [],
+  "format": "fieldlab-experiment",
+  "hashes": {
+    "baseline": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
+    "results": "03fcf4c43761ab832aafe3fd2ceedbc9ece60a6951e7f633f0e8df59f35dca6a",
+    "spec": "cab09c63365f53e55822d982c310f2c508f48f10639d08c845694811d2eb249f",
+    "variant": "8ecccc9a1ac7fcd5cc6dad25063932c1acced5551863e694957e98707071963e"
+  },
+  "inputs": "Nominal",
+  "out": "<scratch>/arena-speed-5.json",
+  "pairs": 5,
+  "parameter": {
+    "baseline_effective": 3.4,
+    "entered": 3.8,
+    "id": "speed",
+    "unit": "m/s",
+    "variant_effective": 3.8
+  },
+  "primary": "focus.direct_points",
+  "primary_metric": {
+    "baseline": {
+      "max": 124.0,
+      "mean": 114.4,
+      "median": 114.0,
+      "min": 108.0,
+      "n": 5,
+      "p10": 108.0,
+      "p25": 108.0,
+      "p75": 118.0,
+      "p90": 121.6,
+      "sd": 6.841052550594828
+    },
+    "higher_is_better": true,
+    "key": "focus.direct_points",
+    "label": "Direct points",
+    "paired": {
+      "better": 2,
+      "ci95": [
+        -13.528972859046867,
+        7.128972859046866
+      ],
+      "equal": 0,
+      "max": 8.0,
+      "mean": -3.2,
+      "median": -4.0,
+      "min": -12.0,
+      "n": 5,
+      "sd": 8.318653737234168,
+      "t_critical": 2.7764451051977943,
+      "verdict": "Inconclusive",
+      "worse": 3
+    },
+    "unit": "points",
+    "variant": {
+      "max": 116.0,
+      "mean": 111.2,
+      "median": 110.0,
+      "min": 108.0,
+      "n": 5,
+      "p10": 108.8,
+      "p25": 110.0,
+      "p75": 112.0,
+      "p90": 114.4,
+      "sd": 3.03315017762062
+    }
+  },
+  "requested": 5,
+  "seconds": 5.740378533,
+  "status": "Complete",
+  "threads": 3,
+  "verdict": "Inconclusive"
+}
+status Complete pairs 5 primary focus.direct_points verdict Inconclusive
+A mean 114.4 B mean 111.2 paired mean -3.2 ci95 [-13.528972859046867, 7.128972859046866]
 results hash 03fcf4c43761ab832aafe3fd2ceedbc9ece60a6951e7f633f0e8df59f35dca6a
-## target/release/frc-sim experiment verify --record <record>
-{
-  "checksum": "73508bac59fbdc9888374e2de02deabf02b2e1692856811db5dac5d81de7f9a5",
-  "created": "2026-12-16T08:35:18Z",
-  "engine": {
-    "build": "d80d8864ee7d56019669380e0ddd5be0215d3f1cdf21a8f8ba1b365d10aa77ce",
-    "version": "0.1.0"
-  },
-  "format": "fieldlab-experiment",
-  "hashes": {
-    "baseline": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
-    "results": "03fcf4c43761ab832aafe3fd2ceedbc9ece60a6951e7f633f0e8df59f35dca6a",
-    "spec": "cab09c63365f53e55822d982c310f2c508f48f10639d08c845694811d2eb249f",
-    "variant": "8ecccc9a1ac7fcd5cc6dad25063932c1acced5551863e694957e98707071963e"
-  },
-  "pairs": 5,
-  "primary": "focus.direct_points",
-  "reproduced": false,
-  "status": "Complete",
-  "valid": true,
-  "verdict": "Inconclusive",
-  "version": 2
-}
-# exit: 0  wall: 0.01 s
-## target/release/frc-sim experiment verify --record <record> --rerun
-trial 1/10
-trial 2/10
-trial 3/10
-trial 4/10
-trial 5/10
-trial 6/10
-trial 7/10
-trial 8/10
-trial 9/10
-trial 10/10
-{
-  "checksum": "73508bac59fbdc9888374e2de02deabf02b2e1692856811db5dac5d81de7f9a5",
-  "created": "2026-12-16T08:35:18Z",
-  "engine": {
-    "build": "d80d8864ee7d56019669380e0ddd5be0215d3f1cdf21a8f8ba1b365d10aa77ce",
-    "version": "0.1.0"
-  },
-  "format": "fieldlab-experiment",
-  "hashes": {
-    "baseline": "cc86758a9fd4637c1c308d99227f00fa46ef021ade117fea196b0c7de880c410",
-    "results": "03fcf4c43761ab832aafe3fd2ceedbc9ece60a6951e7f633f0e8df59f35dca6a",
-    "spec": "cab09c63365f53e55822d982c310f2c508f48f10639d08c845694811d2eb249f",
-    "variant": "8ecccc9a1ac7fcd5cc6dad25063932c1acced5551863e694957e98707071963e"
-  },
-  "pairs": 5,
-  "primary": "focus.direct_points",
-  "reproduced": true,
-  "status": "Complete",
-  "valid": true,
-  "verdict": "Inconclusive",
-  "version": 2
-}
-# exit: 0  wall: 5.64 s  load after: 1.67 1.07 0.80
+# exit: 0  wall: 5.8 s  load after: 3.00 1.93 1.23

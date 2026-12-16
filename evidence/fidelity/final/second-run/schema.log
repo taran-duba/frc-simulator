@@ -1,0 +1,5 @@
+# target/release/frc-sim schema | cmp - kit/season.schema.json && echo identical
+# date: 2026-12-16T08:35:12Z  commit: d417f20
+# load before: 1.50 1.00 0.77
+identical
+# exit: 0  wall: 0.0 s  load after: 1.50 1.00 0.77

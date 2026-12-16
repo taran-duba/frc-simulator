@@ -74,9 +74,10 @@ seeds, the difference is not distinguishable from seed-to-seed variation. Possib
 - check the change list: if the setting cannot matter (for example a shooter change on a robot
   that rarely shoots), no number of seeds will help.
 
-A direction found with 5 or 10 seeds is provisional. During development a 10-seed run on the
-synthetic arena season favored the baseline and the 30-seed run of the same question was
-inconclusive. Confirm a direction with 30 seeds before acting on it.
+A direction found with 5 or 10 seeds is provisional. During development a 10-seed run on a
+synthetic six-bot season used for timing runs (`arena-long`, not `seasons/arena.json`) favored the
+baseline and the 30-seed run of the same question was inconclusive
+(docs/fidelity/experiment-engine.md). Confirm a direction with 30 seeds before acting on it.
 
 ### The numbers
 
@@ -120,8 +121,9 @@ New experiments are **nominal** unless a robot has reliability or driver setting
   recovery direction and tie-breaks). The spread therefore understates real variability, and
   intervals look tighter than they would on a real field.
 - **Uncertain**: at least one robot has reliability (intake misses, jams, placement and climb
-  failures, shot scatter) or a driver profile. The spread is wider and more realistic in shape,
-  but only as good as the numbers entered. Uncalibrated values are illustrative.
+  failures, shot scatter) or a driver profile. The spread is wider because it now includes
+  mechanism and driver variation, but it is only as good as the numbers entered; whether it
+  resembles a real field has not been measured. Uncalibrated values are illustrative.
 
 Each record lists, per robot, whether its inputs are nominal or uncertain and its calibration
 status (`Uncalibrated`, `Estimated`, `Partial`, `Calibrated`, plus `synthetic` when the profile
@@ -136,9 +138,10 @@ A sweep runs one parameter at several values on the same seeds. The first value 
 reference; every other value is compared against it.
 
 - **Gains** are differences of matched means between neighboring values, also per unit.
-- **Diminishing returns** is flagged only when the swept range has a detectable effect (best
-  versus worst value gives a direction by the verdict rule) and the last improving step is less
-  than half the best step. Without a detectable effect the flag stays off and a note says why.
+- **Diminishing returns** is flagged only with at least three values, when the swept range has a
+  detectable effect (best versus worst value gives a direction by the verdict rule) and, walking
+  the values in the direction that improves the metric, the last step's gain per unit is less
+  than half the best step's. Without a detectable effect the flag stays off and a note says why.
 - **Reversal** is flagged when the paired difference against the reference changes sign across
   values, or when one value's interval excludes zero and another's does not. The note says when
   this may be seed-to-seed noise. A reference in the middle of the range usually triggers the

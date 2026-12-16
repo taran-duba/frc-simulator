@@ -1,16 +1,16 @@
 # npx vitest run web
-# date: 2026-12-16T08:35:14Z  commit: d417f20
-# load before: 1.46 1.00 0.77
+# date: 2026-12-16T08:45:37Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 2.74 1.84 1.19
 
  RUN  v5.1.2 /home/user/fieldlab-tracks/fix
 
 
  Test Files  24 passed (24)
       Tests  500 passed (500)
-   Start at  08:35:14
-   Duration  1.93s (tests 56%, import 29%, transform 13%, worker 2%)
+   Start at  08:45:38
+   Duration  2.07s (tests 57%, import 28%, transform 13%, worker 2%)
 
-    Isolate  24 workers spawned · ~80ms startup each (spawn + environment, per file)
-             at least ~561ms faster with isolate: false — reuses workers across files instead of one per file
+    Isolate  24 workers spawned · ~86ms startup each (spawn + environment, per file)
+             at least ~601ms faster with isolate: false — reuses workers across files instead of one per file
 
-# exit: 0  wall: 2.4 s  load after: 1.46 1.00 0.77
+# exit: 0  wall: 2.5 s  load after: 3.00 1.91 1.22

@@ -1,7 +1,8 @@
 # cargo test --release --locked -p frc-sim -j 3 --features reference,reefscape --no-run
-# date: 2026-12-16T08:35:12Z  commit: d417f20
-# load before: 1.50 1.00 0.77
-    Finished `release` profile [optimized] target(s) in 0.13s
+# date: 2026-12-16T08:43:57Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 1.78 1.40 0.99
+   Compiling frc-sim v0.1.0 (/home/user/fieldlab-tracks/fix)
+    Finished `release` profile [optimized] target(s) in 1m 39s
   Executable unittests src/lib.rs (target/release/deps/frc_sim-f7fdbaf6a7e78782)
   Executable unittests src/main.rs (target/release/deps/frc_sim-e476a40e25e0d4a9)
   Executable tests/arena_baseline.rs (target/release/deps/arena_baseline-99cb595d46e5e22e)
@@ -18,4 +19,4 @@
   Executable tests/reference.rs (target/release/deps/reference-44b339b3413c932d)
   Executable tests/stats.rs (target/release/deps/stats-2bbd12f3a5f33c49)
   Executable tests/telemetry.rs (target/release/deps/telemetry-37412b9a19c474ee)
-# exit: 0  wall: 0.2 s  load after: 1.50 1.00 0.77
+# exit: 0  wall: 99.2 s  load after: 2.74 1.84 1.19

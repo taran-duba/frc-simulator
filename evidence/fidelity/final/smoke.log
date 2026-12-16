@@ -1,14 +1,14 @@
 # target/release/frc-sim smoke --definition seasons/<name>.json --seed 42
-# date: 2026-12-16T08:35:16Z  commit: d417f20  load: 1.46 1.00 0.77
-range: exit 0 wall 0.01 s tick 1000 completed True conserved True robots 1 pieces 1 score [3, 0] events 3 sim 0.007 s p50 6 us p99 19 us overruns 0
-  ledger f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c == 812fab1 pin
-relay: exit 0 wall 0.01 s tick 1000 completed True conserved True robots 1 pieces 4 score [10, 0] events 13 sim 0.006 s p50 5 us p99 16 us overruns 0
-  ledger 389344aab37df6567602424fb01d052371690760ad6ddd2e122b0ee204929249 == 812fab1 pin
-slots: exit 0 wall 0.01 s tick 1000 completed True conserved True robots 1 pieces 1 score [7, 0] events 2 sim 0.006 s p50 5 us p99 16 us overruns 0
-  ledger 0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480 == 812fab1 pin
-sorting: exit 0 wall 0.01 s tick 1000 completed True conserved True robots 1 pieces 2 score [10, 0] events 11 sim 0.008 s p50 7 us p99 19 us overruns 0
-  ledger e3a2147a61ccb94250bd43cc549248d3fc7ba64ed0360d73169c4ee4efc6ec16 == 812fab1 pin
-stack: exit 0 wall 0.01 s tick 1000 completed True conserved True robots 1 pieces 2 score [14, 0] events 2 sim 0.006 s p50 5 us p99 13 us overruns 0
-  ledger 49d225ef486aec7bc9bec71805009a3dbe631e6f74fa45312476c347ec6439a0 == 812fab1 pin
-arena: exit 0 wall 1.46 s tick 15300 completed True conserved True robots 6 pieces 134 score [302, 297] events 1162 sim 1.453 s p50 89 us p99 179 us overruns 0
-  ledger ca40bc1760d4f0aa7a0578912c8034179b31514a163488e877c23d0dcc1620df == 812fab1 pin
+# date: 2026-12-16T08:45:40Z  commit: ac21ac4  load: 3.00 1.91 1.22
+range: exit 0 wall 0.01 s tick 1000 completed True conserved True score [3, 0] events 3 overruns 0 p50 6 us p99 18 us
+  ledger f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c == 812fab1 pin f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c
+relay: exit 0 wall 0.01 s tick 1000 completed True conserved True score [10, 0] events 13 overruns 0 p50 5 us p99 18 us
+  ledger 389344aab37df6567602424fb01d052371690760ad6ddd2e122b0ee204929249 == 812fab1 pin 389344aab37df6567602424fb01d052371690760ad6ddd2e122b0ee204929249
+slots: exit 0 wall 0.01 s tick 1000 completed True conserved True score [7, 0] events 2 overruns 0 p50 5 us p99 16 us
+  ledger 0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480 == 812fab1 pin 0662852946e4e87a61f375f8bbfb258db2e2cdddddcaa00920a1aa7075ef4480
+sorting: exit 0 wall 0.01 s tick 1000 completed True conserved True score [10, 0] events 11 overruns 0 p50 7 us p99 21 us
+  ledger e3a2147a61ccb94250bd43cc549248d3fc7ba64ed0360d73169c4ee4efc6ec16 == 812fab1 pin e3a2147a61ccb94250bd43cc549248d3fc7ba64ed0360d73169c4ee4efc6ec16
+stack: exit 0 wall 0.01 s tick 1000 completed True conserved True score [14, 0] events 2 overruns 0 p50 5 us p99 19 us
+  ledger 49d225ef486aec7bc9bec71805009a3dbe631e6f74fa45312476c347ec6439a0 == 812fab1 pin 49d225ef486aec7bc9bec71805009a3dbe631e6f74fa45312476c347ec6439a0
+arena: exit 0 wall 1.46 s tick 15300 completed True conserved True score [302, 297] events 1162 overruns 0 p50 88 us p99 187 us
+  ledger ca40bc1760d4f0aa7a0578912c8034179b31514a163488e877c23d0dcc1620df == 812fab1 pin ca40bc1760d4f0aa7a0578912c8034179b31514a163488e877c23d0dcc1620df

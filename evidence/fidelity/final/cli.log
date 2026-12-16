@@ -1,5 +1,5 @@
 # sh tests/cli.sh
-# date: 2026-12-16T08:35:16Z  commit: d417f20
+# date: 2026-12-16T08:45:40Z  commit: ac21ac4
 # work/ exists before: no
 ## run 1: as checked out
 + set -eu
@@ -12,10 +12,10 @@ mktemp: failed to create directory via template 'work/check \303\251.XXXXXXXX': 
 + set -eu
 + cli=target/release/frc-sim
 + mktemp -d work/check é.XXXXXXXX
-+ tmp=work/check é.8QD3Kj40
++ tmp=work/check é.8UK5DE3l
 + trap rm -rf "$tmp" EXIT
 + target/release/frc-sim schema
-+ cmp kit/season.schema.json work/check é.8QD3Kj40/schema
++ cmp kit/season.schema.json work/check é.8UK5DE3l/schema
 + target/release/frc-sim validate-season --definition seasons/range.json
 {
   "cad_offset": [
@@ -67,7 +67,7 @@ mktemp: failed to create directory via template 'work/check \303\251.XXXXXXXX': 
   "validation_version": 2,
   "variant": "synthetic"
 }
-+ target/release/frc-sim smoke --definition seasons/range.json --events work/check é.8QD3Kj40/events
++ target/release/frc-sim smoke --definition seasons/range.json --events work/check é.8UK5DE3l/events
 {
   "completed": true,
   "config": "27b33d887327c1bd4ebdd7420e00fe19b802b988d356ee61e5ff573d83c90b10",
@@ -88,7 +88,7 @@ mktemp: failed to create directory via template 'work/check \303\251.XXXXXXXX': 
   "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
   "overruns": 0,
   "p50_us": 6,
-  "p99_us": 15,
+  "p99_us": 24,
   "pieces": 1,
   "robots": 1,
   "rules": [
@@ -105,18 +105,18 @@ mktemp: failed to create directory via template 'work/check \303\251.XXXXXXXX': 
     3,
     0
   ],
-  "seconds": 0.006824623,
+  "seconds": 0.007538518,
   "seed": 42,
   "tick": 1000
 }
-+ python3 - work/check é.8QD3Kj40/events
++ python3 - work/check é.8UK5DE3l/events
 + printf {"version":7}
-+ must_fail target/release/frc-sim validate-season --definition work/check é.8QD3Kj40/bad.json
-+ target/release/frc-sim validate-season --definition work/check é.8QD3Kj40/bad.json
-+ cat work/check é.8QD3Kj40/error
++ must_fail target/release/frc-sim validate-season --definition work/check é.8UK5DE3l/bad.json
++ target/release/frc-sim validate-season --definition work/check é.8UK5DE3l/bad.json
++ cat work/check é.8UK5DE3l/error
 Error: missing field `id` at line 1 column 13
-+ target/release/frc-sim import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out work/check é.8QD3Kj40/package
++ target/release/frc-sim import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out work/check é.8UK5DE3l/package
 Error: No such file or directory (os error 2)
-+ rm -rf work/check é.8QD3Kj40
++ rm -rf work/check é.8UK5DE3l
 # exit: 1
 # work/ removed after the run: yes
