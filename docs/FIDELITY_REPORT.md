@@ -284,12 +284,11 @@ Fixed by disclosure or left, with the reason:
    polling; cancel; open on finish; rename; delete; import (record and old comparison); export,
    including the replace flow and an export to a FAT or exFAT drive.
 6. Lesson steps 12 to 15 and the version 1 comparison inside the lesson.
-7. `tools/bench_fidelity.sh` on the M4. Its engine-speed part should run; the compare timing uses
-   `date +%s.%N`, a GNU extension: if BSD `date` on the Mac prints a literal `N`, the wall-time
-   table fails (bc and awk get no number). Check the output, and time the compare by hand with
-   `/usr/bin/time -p` if needed. On macOS `uptime` prints "load averages:", which the script's
-   `sed` does not strip, so the load lines show the whole `uptime` output (cosmetic). The script also reads `/proc/cpuinfo` and `nproc`, with `sysctl`
-   fallbacks for macOS.
+7. `tools/bench_fidelity.sh` on the M4. After this report was first written the lead made the
+   script portable: wall time now comes from Perl's `Time::HiRes` (shipped with macOS) instead of
+   GNU `date +%s.%N`, the CPU line uses `sysctl` when `/proc/cpuinfo` is absent, and the load line
+   accepts macOS's "load averages:". A full run (`bash tools/bench_fidelity.sh 1`) passed here on
+   Linux in 2 min 27 s; it has not been run on macOS.
 8. Real gamepad still unaffected (`web/controls.ts` is unchanged since 812fab1, but the controller was not re-checked).
 9. A real AdvantageScope CSV export through the column map (`frc-sim calibration fit`), then the
    first real calibration per docs/CALIBRATION_GUIDE.md, with a separate holdout dataset.
@@ -301,7 +300,7 @@ Fixed by disclosure or left, with the reason:
 | P0 | Desktop walkthrough of every new UI on the Mac (section 11 items 3 to 6); fix anything that does not behave as the render tests describe |
 | P0 | Run the official `reference` and `reefscape` suites, `tests/cli.sh`, walkthroughs and the draft14 / study1 matrix on the Mac to confirm the official ledgers did not move |
 | P1 | First real calibration of one team robot with a holdout dataset; verify the AdvantageScope column map against a real export |
-| P1 | `tools/bench_fidelity.sh` on the M4 (make the wall-time step portable if it fails there) and a full-fidelity desktop frame-rate check |
+| P1 | `tools/bench_fidelity.sh` on the M4 and a full-fidelity desktop frame-rate check |
 | P1 | Refreeze the kit bundle (kit documents changed) before any further kickoff rehearsal |
 | P2 | `reproduce` from the desktop; job persistence across restarts; a queue |
 | P2 | Bot reactions to mechanism state; perception limits for profiled drivers; calibrated driver presets from match video |

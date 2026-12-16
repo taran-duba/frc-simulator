@@ -16,12 +16,16 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 echo "## Machine"
-echo "cpu: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ //' || sysctl -n machdep.cpu.brand_string)"
+if [ -r /proc/cpuinfo ]; then
+  echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')"
+else
+  echo "cpu: $(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+fi
 echo "logical cores: $(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 echo "os: $(uname -srm)"
 echo "rustc: $(rustc --version)"
 echo "commit: $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- src || echo ' (src modified)')"
-echo "load before: $(uptime | sed 's/.*load average: //')"
+echo "load before: $(uptime | sed -E 's/.*load averages?: //')"
 
 cargo build --release --locked -p frc-sim -j 3 >/dev/null 2>&1
 cargo test --release --locked -p frc-sim -j 3 --test fidelity_polish --no-run >/dev/null 2>&1
@@ -33,13 +37,16 @@ FIELDLAB_BENCH_RUNS="$runs" FIELDLAB_BENCH_OUT="$work" \
   --ignored --nocapture --test-threads 1 bench_simulation_speed 2>/dev/null | grep '^|'
 
 median() { sort -n | awk '{a[NR]=$1} END {print (NR % 2) ? a[(NR+1)/2] : (a[NR/2] + a[NR/2+1]) / 2}'; }
+# Wall clock in seconds with sub-second resolution. `date +%s.%N` is GNU only (BSD date on
+# macOS prints a literal N), so use Perl's Time::HiRes, which ships with macOS and Linux.
+now() { perl -MTime::HiRes=time -e 'printf "%.6f\n", time'; }
 # Wall seconds of one command; prints FAILED (which aborts the table row) if it fails.
 seconds() {
   local t0 t1
-  t0=$(date +%s.%N)
+  t0=$(now)
   if ! "$@" >/dev/null 2>"$work/stderr"; then echo FAILED; cat "$work/stderr" >&2; return; fi
-  t1=$(date +%s.%N)
-  echo "$t1 - $t0" | bc -l
+  t1=$(now)
+  awk -v a="$t0" -v b="$t1" 'BEGIN {printf "%.3f\n", b - a}'
 }
 
 echo
@@ -62,4 +69,4 @@ for def in seasons/arena.json "$work/arena-full-fidelity.json"; do
   done
 done
 echo
-echo "load after: $(uptime | sed 's/.*load average: //')"
+echo "load after: $(uptime | sed -E 's/.*load averages?: //')"
