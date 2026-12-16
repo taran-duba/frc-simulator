@@ -53,7 +53,8 @@ names the record otherwise). Focus robot. Then per kind:
 
 Seeds are the presets 5 / 10 / 30 with the note that 5 is a quick look and directions from few
 seeds are provisional. When the form is valid the workspace asks the engine for the plan
-(`experiment_plan`, debounced 250 ms) and shows the engine's explicit diff (every field, by
+(`experiment_plan` through `requestPlan`, debounced 250 ms; a reply for a request that has
+since changed is dropped) and shows the engine's explicit diff (every field, by
 robot) and held-constant list before **Run in the background** is enabled; an engine refusal
 (`E_STALE`, `E_ALLIANCE`, ...) is shown and blocks the run. The request carries the project
 epoch, so a project edited after the preview is refused.
@@ -93,7 +94,9 @@ one. Titles never say "wins" or "better"; a direction is always printed with its
 
 **Sweeps.** Value (in the viewer's units, entered value shown when quantization moved it;
 reference marked) → mean, range, difference from the reference, 95% interval, verdict. The
-best-mean value is stated as "not a significance claim". A "Reversal" block appears only when
+best-mean value is stated as "not a significance claim". Column heads carry the metric's unit
+(`metricUnits`, the core's units). A "Reversal" block ("The answer may depend on the value
+chosen") appears only when
 the core set `analysis.reversal`, a "Diminishing returns" block only when it set
 `diminishing_returns`, each with the core's own notes; any other core note (such as why no
 trend is reported) is shown as a plain note.
@@ -125,7 +128,8 @@ coreId: Record<webParameterId, coreParameterId>; offered(); forCore(coreId); par
 sources(robots, saved, slot); rebuild(robots, saved, slot, sourceKey, units) -> {robot, blocks, notices} | null
 emptyForm(slot); check(form, robots, units, saved?, epoch?) -> {errors, request, notes}
 newestFirst(rows); loadList(invoke); importInto(invoke, rows, comparison?) -> {rows, notice}; exportRecord(invoke, id, confirm)
-SIMULATED_NOTE, SEED_NOTE, SEED_PRESETS, kindLabel, kindHelp, verdictLabel, metricLabels
+requestPlan(invoke, request, done, fail, delay = 250) -> cancel   // drops replies after cancel
+SIMULATED_NOTE, SEED_NOTE, SEED_PRESETS, kindLabel, kindHelp, verdictLabel, metricLabels, metricUnits
 // web/Experiments.tsx
 <Workspace info slot select units call?>   // call defaults to the Tauri `command` invoke
 <ResultView opened units>, <JobPanel status cancel>, <SavedList ...>, <NewExperiment ...>
@@ -133,10 +137,12 @@ SIMULATED_NOTE, SEED_NOTE, SEED_PRESETS, kindLabel, kindHelp, verdictLabel, metr
 
 ## Tests
 
-`npx vitest run web`: 14 files, 155 tests (120 before this stage; 35 new, none of the existing
+`npx vitest run web`: 14 files, 160 tests (120 before this stage; 35 by the implementer and 5
+added in the adversarial review, see the end of this file; none of the 120 existing
 ones changed).
 
-- `web/experiments.test.ts` (16): the fixtures cover all four verdicts; exact headline wording
+- `web/experiments.test.ts` (16, +3 in review: metric keys/units/labels against the records,
+  no-paired-values wording, stale plan replies dropped): the fixtures cover all four verdicts; exact headline wording
   for each verdict, never "wins"/"better" in a title, interval always present with a
   direction; inconclusive next steps at 5, 30 and 1 seed; partial, cancelled and running
   prefixes and coverage sentences; number, sign, unit and interval formatting; **per-seed
@@ -148,10 +154,11 @@ ones changed).
   values that quantize alike, archetype and alliance requests); newest-first ordering with a
   mocked `invoke`; import never replaces a saved entry and reports an identical copy; export
   asks before replacing a file and treats a dismissed dialog as nothing.
-- `web/Experiments.test.tsx` (16, server-side render): one identical verdict block per
+- `web/Experiments.test.tsx` (16, +2 in review: dot strip stays inside its drawing with 30
+  equal values, parameter sentence in imperial units; sweep headers carry units): one identical verdict block per
   verdict, inconclusive with its next step; question, parameter sentence, every changed field
   and every held-constant line; provenance labels and separate A/B tables when they differ;
-  limitations verbatim; the not-real-probabilities note on the metric table, the simulated
+  limitations verbatim; the not-real-probabilities note on the headline, the metric table, the simulated
   match results, the sweep table and the running job's partial table; the dot strip (5 dots,
   `role="img"`, axis label with unit, table view); units not repeated after a label that names
   them; a real record with its status set to Cancelled in the test; sweep table rows, the
@@ -177,7 +184,8 @@ Shared 4-core cloud container (Linux, Intel Xeon), other engineers building at t
 |---|---|
 | `npm ci` | 93 packages installed (the worktree had no `node_modules`) |
 | `npx vitest run web` (before any change) | 11 files, 120 tests passed |
-| `npx vitest run web` (final) | 14 files, 155 tests passed |
+| `npx vitest run web` (implementer, final) | 14 files, 155 tests passed |
+| `npx vitest run web` (after the adversarial review) | 14 files, 160 tests passed |
 | `npm run build` (`tsc --noEmit && vite build`) | passed; vite printed its existing "use client" directive notices |
 | `cargo fmt --all -- --check` | clean (no Rust changed) |
 | `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
@@ -224,7 +232,7 @@ table cells and units repeated after labels. It is not a test of the running des
 
 ## Known limitations
 
-- **The `Workspace` effects (plan debounce, status polling, open on finish) are not exercised by
+- **The `Workspace` effects (status polling, open on finish) are not exercised by
   a test.** The test environment has no DOM (only server-side rendering), so the tests cover
   every rendered piece and the command helpers with a mocked `invoke`, but not the hook wiring.
   It has not been run inside the desktop app in this stage either (no display in the container).
@@ -239,3 +247,78 @@ table cells and units repeated after labels. It is not a test of the running des
 - **Arm labels from the core** (for example "A: 3.4 m/s") are shown verbatim in SI even when the
   viewer uses imperial units; the parameter sentence and sweep values are converted.
 - **No measurement on Apple Silicon or with an official season**; the fixtures are synthetic.
+
+## Adversarial review (same stage, second engineer)
+
+Re-read the diff `fa47c8f..79a0af9` in full, checked it against the core (`src/stats.rs` verdict
+rule, `src/experiment/metrics.rs` metric set, `src/experiment/sweep.rs` notes,
+`src/experiment.rs` provenance) and the desktop ops (`desktop/src/experiment/ops.rs`,
+`request.rs`), and re-ran the checks. Found and fixed (commit "Review fixes for the experiment
+workspace"):
+
+1. **Stale engine plan could enable Run for a different request.** The plan effect cleared its
+   timer on change but not an in-flight `experiment_plan` call, so a slow reply for an earlier
+   form state could arrive afterwards, show that request's diff and enable Run for the current
+   one. Now `requestPlan` (in `web/experiments.ts`) drops replies after cancel; a fake-timer
+   test sends two requests, answers the stale one first, and checks only the current plan is
+   shown (verified to fail with the guard removed).
+2. **Dot strip overflow.** Dots with the same difference stacked upward at a fixed 9 px from a
+   fixed baseline, so 5 or more equal values (common for integer metrics, and any NoDifference
+   with 30 seeds) were drawn outside the SVG. The drawing now grows with the tallest stack (and
+   tightens the spacing above 8); axis labels that would collide with the 0 label are dropped.
+   Test: 31 seeds, 30 sharing one value, every dot and label inside the viewBox and no two
+   stacked dots at the same height.
+3. **Sweep table had no units** for mean, range, difference and interval. Sweep records carry only
+   the metric key, so `metricUnits` mirrors the core's units; a test checks every key, unit and
+   label against what the core wrote into all seven experiment fixture records (including the
+   converted version 1 record).
+4. **Overclaim on Uncertain inputs.** The label said reliability or driver variation "is
+   modeled"; in this branch the engine treats those fields as data only
+   (docs/fidelity/experiment-engine.md, known limitations). It now says the robot "carries
+   reliability or driver settings", which is what the core's label means.
+5. **Reversal title overclaimed** ("The answer depends on the value chosen") when the core's own
+   note says the flip may be seed-to-seed noise. Now "may depend", matching the core.
+6. **Seed counts without the simulated-outcomes note.** The headline states how many seeds B did
+   better on (a share of simulated matches) but the note sat only further down; the verdict
+   block now carries it too.
+7. **Wrong reason when a metric has no paired values.** `headline` said "One seed has no
+   spread" whenever `paired` was null; it now says no seed produced the metric in both arms.
+8. **Smaller wording fixes.** The export replace prompt says the save dialog opens again (the
+   desktop op asks for the destination on every call); saved times are labelled UTC (they are
+   UTC); the list's sweep "best mean" value is labelled as a stored engine value (the list row
+   carries no unit); sweep failures get a heading; the lesson's interval step says a direction
+   needs at least 5 seeds (the core rule).
+
+Checked and found sound: verdict wording against the `stats.rs` rule (NoDifference only when
+every difference is zero; a direction needs 5 pairs and an interval excluding zero, so an
+Inconclusive with 5 or more pairs always has an interval containing zero); core and web
+parameter units agree for every offered parameter (SI, pieces/s, seconds; `handoff` is sent as
+`transfer_time`); request fields match `desktop/src/experiment/request.rs`
+(`deny_unknown_fields`); the TypeScript metric readers reproduce the engine's paired means;
+the converted version 1 record in `legacy-open.json` equals `frc-sim experiment verify --record
+tests/fixtures/comparison_v1_three_lane.json` output and its `original` equals the fixture; no
+file outside the ownership list changed; no existing test changed.
+
+Commands run in the review (real results):
+
+| Command | Result |
+|---|---|
+| `git status --short` at start | clean |
+| `npx vitest run web` (before review changes) | 14 files, 155 tests passed |
+| `frc-sim experiment verify --record web/fixtures/<each>.json` | 8 records ok; `legacy-open.json` is not a record (expected) |
+| `frc-sim experiment verify --record web/fixtures/single-inconclusive.json --rerun --threads 3` | reproduced, 5.7 s wall-clock |
+| `npx vitest run web` (after) | 14 files, 160 tests passed |
+| `npm run build` | passed (tsc clean, vite build; only the existing "use client" notices) |
+| `cargo fmt --all -- --check` | clean |
+| `target/release/frc-sim schema \| cmp - kit/season.schema.json` | identical |
+
+`cargo clippy`/`cargo test` were not run: no Rust file changed in this stage or the review.
+
+Still open after the review:
+
+- Status polling, open-on-finish and the job pick-up on page open are only exercised in the
+  desktop app, which was not run here (no display). If `experiment_status` errors once while a
+  job runs, polling stops and the panel keeps its last state until the page is reopened.
+- Core arm labels stay in SI (unchanged from above).
+- The export overwrite flow opens the save dialog twice (a desktop op design; a UI-only fix
+  is not possible without changing `desktop/`, which this stage does not own).
