@@ -35,14 +35,14 @@ export function Lesson({
       s.id +
         " / " +
         s.revision +
-        " is a temporary copy. Draft rules need human review. Find the driver below and choose Drive " +
+        " is a temporary copy. Draft rules need human review. Pick the driver under Setup and choose Drive " +
         r.id +
         " now to start sandbox.",
       p.sandbox && f.tick > 0 && p.human !== null,
     ],
     [
       "Move",
-      "Use the movement keys below the field. Travel at least 30 cm.",
+      "Use the movement keys shown under the field. Travel at least 30 cm.",
       Math.hypot(b.pose.pos[0] - r.start[0], b.pose.pos[1] - r.start[1]) >= 0.3,
     ],
     [
@@ -79,7 +79,7 @@ export function Lesson({
     ],
     [
       "Build a route",
-      "Open Build robot, then Auto path. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
+      "Open Build, then Auto path. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
       s.robots.some((r) => r.route.length > 0),
     ],
     [
@@ -89,7 +89,7 @@ export function Lesson({
     ],
     [
       "Review results",
-      "Open Drive, then Results. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
+      "Open Drive, then the Results tab. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
       page === "Results" && f.done,
     ],
     [
@@ -115,7 +115,7 @@ export function Lesson({
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review season limitations under Projects, then Edit season.",
+    "Return to your project and open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review season limitations under Project, then Edit season.",
     true,
   ];
   return (

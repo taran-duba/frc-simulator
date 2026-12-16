@@ -143,9 +143,9 @@ export function review(r: Robot, s: Spec, u: UnitSystem): { blocks: string[]; no
     notices: string[] = [];
   r.route.forEach((w, i) => {
     const lacks = needs[w.action](q);
-    if (lacks) blocks.push(`Waypoint ${i + 1} of ${r.id}'s route uses ${w.action}, which needs ${lacks}. Change that waypoint in Autos or keep the mechanism.`);
+    if (lacks) blocks.push(`Waypoint ${i + 1} of ${r.id}'s route uses ${w.action}, which needs ${lacks}. Change that waypoint in Auto path or keep the mechanism.`);
     if (w.speed > q.speed)
-      blocks.push(`Waypoint ${i + 1} of ${r.id}'s route drives at ${show(w.speed, "speed", u)}, above the new top speed of ${show(q.speed, "speed", u)}. Slow that waypoint in Autos or keep top speed at or above it.`);
+      blocks.push(`Waypoint ${i + 1} of ${r.id}'s route drives at ${show(w.speed, "speed", u)}, above the new top speed of ${show(q.speed, "speed", u)}. Slow that waypoint in Auto path or keep top speed at or above it.`);
   });
   if (r.preload > q.capacity)
     notices.push(`Apply lowers ${r.id}'s preload from ${r.preload} to ${q.capacity} to fit the new capacity. Raising capacity later does not bring it back.`);

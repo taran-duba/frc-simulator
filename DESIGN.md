@@ -32,8 +32,9 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 
 ## Layout
 
-- 52px ink top bar: wordmark, three jobs (Drive, Build robot, Compare), then Controls, Help and the Projects button (opens Projects, Seasons and Edit season).
-- Left: status line, scoreboard (blue | clock | red), view toolbar, field stage, transport, key hints (two lines reserved).
+- 52px ink top bar: wordmark (goes Home), three jobs with icons (Drive, Build, Compare), then Controls and the Project button (opens Projects, Seasons and Edit season).
+- Home is a hub of four illustrated cards (Drive, Build, Compare, full match) plus the lesson card. Each card is a drawing, a title and one short line.
+- Left: status line (state dot, mode and driver pills, season badge with an info tip), scoreboard (blue | clock | red), view toolbar, field stage with the assist HUD in its top-left corner, transport, key caps (two lines reserved).
 - Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
 - Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.
 - Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 7px chips, 12px bumper band.
@@ -44,13 +45,15 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 
 ## Controls
 
-- Every setting is a spec row: label + plain hint at left; slider with a value readout, or a number box with its unit, at right; one monospace line below saying what the number means ("crosses the 54 ft field in 3.9 s"). That line wraps rather than being cut off.
+- Every setting is a spec row: label and an info tip at left; slider with a value readout, or a number box with its unit, at right. The tip holds the plain hint and what the number means ("crosses the 54 ft field in 3.9 s"); the row itself stays short.
 - Changed values get the highlighter, a tick on the slider at the old value, and "was X" leading the explanation line.
 - Imperial is the default display; a toggle under the bumper band switches to metric. The sim stores SI.
 - Robot systems are a 3×2 tab grid (system, then the fitted part's short name in mono, plus the highlighter dot when edited). Arrow keys move between tabs.
 - Dropdowns are `web/Select.tsx` (Radix Select, styled here), never native `<select>`: a field-like trigger with a chevron, a sheet menu with an ink highlight and a check on the current choice. Inside a modal dialog the menu renders in the dialog.
-- Results and other numbers-by-robot views are tables: rows are metrics, columns are robots with alliance-colored headers, tabular numerals.
-- Assists are not options: shooters auto-aim. There is no toggle.
+- Results lead with a chart: blue against red bars for points by phase, one bar per robot for direct points, A against B bars for a comparison. The full numbers-by-robot table (rows are metrics, columns are robots with alliance-colored headers, tabular numerals) opens in a sheet.
+- Driver assists are switches: Auto aim (robots with a shooter) and Auto align (robots with a placing arm). Both default on, show over the field and in Setup for the driven robot, and are saved per robot from the Shooter and Arm tabs.
+- Explanations live in info tips (`Tip` in `web/ui.tsx`), opened on hover or focus. Secondary tools (seed, field state, referee tools, rule coverage, calibration, saved experiments, event log) live in sheets (`Modal`), one click from where they are needed.
+- Compare starts a four-step wizard: kind (picture cards), what changes, seeds and question, check and run. Each step blocks only on its own problems.
 
 ## Motion
 
@@ -61,5 +64,5 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 - No grid on the field, no gradients, glows, glass, or shadows on cards.
 - No uppercase tracked labels except the monospace bumper spec line and status tags.
 - No unicode or emoji icons: mechanism glyphs are authored SVG in `web/Glyph.tsx`, one stroke weight.
-- No modals for picking parts: the library opens inside the inspector.
+- No modals for picking parts: the library opens inside the inspector. Sheets are for tools and long reference lists, never for the main task of a page.
 - No native `<select>`; no full-width buttons except menu rows.

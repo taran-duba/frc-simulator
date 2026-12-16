@@ -191,10 +191,10 @@ group("apply (fromSpec and review)", () => {
     };
     expect(review(routed, toSpec(routed), "metric").blocks).toEqual([]);
     expect(review(routed, { ...toSpec(routed), speed: 2 }, "metric").blocks).toEqual([
-      "Waypoint 2 of B1's route drives at 3 m/s, above the new top speed of 2 m/s. Slow that waypoint in Autos or keep top speed at or above it.",
+      "Waypoint 2 of B1's route drives at 3 m/s, above the new top speed of 2 m/s. Slow that waypoint in Auto path or keep top speed at or above it.",
     ]);
     expect(review(routed, fit(toSpec(routed), partById("no-shooter")!), "metric").blocks).toEqual([
-      "Waypoint 2 of B1's route uses Fire, which needs a shooter. Change that waypoint in Autos or keep the mechanism.",
+      "Waypoint 2 of B1's route uses Fire, which needs a shooter. Change that waypoint in Auto path or keep the mechanism.",
     ]);
     expect(review(routed, fit(toSpec(routed), partById("no-intake")!), "metric").blocks[0]).toContain("Waypoint 1 of B1's route uses Intake, which needs an intake");
     const climbing: Robot = { ...routed, arm: { reach: 0.6, height: 1, lift: 0.4, ticks: 150 }, route: [{ x: 2, y: 2, heading: 0, speed: 1, wait: 0, action: "Climb" }] };

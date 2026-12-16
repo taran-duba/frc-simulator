@@ -71,6 +71,9 @@ export function Builder({
   // The driver assists, saved on the robot by Apply. Each is on unless switched off.
   const [aim, setAim] = useState(() => assists.aim(r) || !assists.canAim(r)),
     [align, setAlign] = useState(() => assists.align(r) || !assists.canAlign(r));
+  // The field's assist switches change the stored robot in place; follow them here.
+  useEffect(() => setAim(assists.aim(r) || !assists.canAim(r)), [r.auto_aim]);
+  useEffect(() => setAlign(assists.align(r) || !assists.canAlign(r)), [r.auto_align]);
   const aimMoved = spec.shooter && aim !== (assists.aim(r) || !assists.canAim(r)),
     alignMoved = spec.arm && spec.place && align !== (assists.align(r) || !assists.canAlign(r));
   const moved = changedPaths(r, draft),

@@ -141,7 +141,7 @@
       }
       const before = one("canvas").toDataURL();
       Array.from(document.querySelectorAll("label"))
-        .find((l) => l.textContent.trim() === "STEP")
+        .find((l) => l.textContent.trim() === "CAD")
         .querySelector("input")
         .click();
       await wait("STEP", () => one("canvas")?.toDataURL() !== before, 250);
@@ -157,6 +157,9 @@
         );
       await wait("seated piece", () => summary(), 600);
       await click("Pause");
+      // Returning a piece lives in Setup's referee tools sheet.
+      await click("Referee tools");
+      check(one('dialog.modal[open]'), "referee tools sheet");
       const snap = async () =>
         (
           await window.__TAURI_INTERNALS__.invoke("frame", {
@@ -215,7 +218,7 @@
       "restore",
     );
     await open("Test");
-    await wait("reopen comparison", () => one('[data-testid="comparison"]'));
+    await wait("reopen comparison", () => one('[data-testid="new-experiment"]'));
     await report("range lesson, two runs saved and reopened, restored project");
     await open("Season");
     check(
@@ -356,7 +359,7 @@
     await report("route file restored");
     await open("Overview");
     await apply("Open file…");
-    await click("Quick save");
+    await click("Save");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));
     const speed = Array.from(document.querySelectorAll('[role="combobox"]')).find(
@@ -380,7 +383,7 @@
     );
     await open("Results");
     await wait("final results", () =>
-      one("aside h3")?.textContent.includes("Final results"),
+      one("aside h3")?.textContent.includes("Final"),
     );
     await click("Export JSON…");
     await wait("result export", () =>

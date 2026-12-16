@@ -105,7 +105,7 @@ export function Modal({
           {icon && <Icon name={icon} size={18} />}
           <h2 id={id}>{title}</h2>
           <span className="grow" />
-          <button type="button" className="icon-button" aria-label="Close" onClick={close}>
+          <button type="button" className="icon-button" aria-label="Close sheet" onClick={close}>
             <Icon name="close" />
           </button>
         </header>

@@ -187,7 +187,8 @@ function App() {
         notify(
           name === "delete_named" ? "Project deleted" : "Project saved locally",
         );
-      } else if (name === "aim") {
+      } else if (name === "aim" || name === "align") {
+        // Assists change one robot field in place; the run and any unapplied edits stay.
         setInfo(v);
         edit(pretty(v.project.season));
       } else if (v?.project)
@@ -374,7 +375,7 @@ function App() {
     locked = frame.running || busy;
   dropTarget.current = (paths) =>
     page !== "Library"
-      ? report("Open Projects, then Seasons, to drop season files.")
+      ? report("Open Project, then Seasons, to drop season files.")
       : locked
         ? report("Pause the match before importing a season.")
         : void ingest(false, false, paths);
@@ -1300,11 +1301,11 @@ function App() {
                 <Tip label="About drivers">You drive one robot; bots drive the rest. All bots runs the robots on their own. Changing the driver, mode or seed resets the run, and your input starts in Drive phases.</Tip>
               </div>
               <div className="slots" role="group" aria-label="Driver">
-                <button className="chip all" aria-pressed={p.human === null} disabled={locked} onClick={() => apply({ human: null })}>
+                <button className="chip all" aria-pressed={p.human === null} disabled={locked} onClick={() => p.human !== null && apply({ human: null })}>
                   All bots
                 </button>
                 {s.robots.map((a, i) => (
-                  <button key={a.id} className={"chip n " + (a.side ? "red" : "blue")} aria-pressed={p.human === i} aria-label={"Driver " + a.id} disabled={locked} onClick={() => apply({ human: i })}>
+                  <button key={a.id} className={"chip n " + (a.side ? "red" : "blue")} aria-pressed={p.human === i} aria-label={"Driver " + a.id} disabled={locked} onClick={() => p.human !== i && apply({ human: i })}>
                     {a.id}
                   </button>
                 ))}
@@ -1622,7 +1623,7 @@ function App() {
                 </details>
               )}
               {!!f.removable?.length && !f.done && (
-                <details open>
+                <details>
                   <summary>Dislodged piece</summary>
                   <p>Pause to return a seated piece to the field. Its score and occupancy will be updated.</p>
                   <form
@@ -1646,7 +1647,7 @@ function App() {
                   </form>
                 </details>
               )}
-              <details open={!p.sandbox && !f.removable?.length}>
+              <details>
                 <summary>Manual correction</summary>
                 <p>Log before the final tick. Changes points only.</p>
                 <label>

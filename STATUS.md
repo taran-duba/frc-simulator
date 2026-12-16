@@ -1,5 +1,16 @@
 # Implementation handoff · December 16, 2026
 
+## Visual interface pass and driver assists · December 16
+
+On `claude/upbeat-brahmagupta-4o65ty`, after e376fd7.
+
+- **Restored.** Auto aim had an engine field and a desktop `aim` command but no control since an earlier redesign; auto align had no off switch at all. Added `auto_align` (optional, absent means on, rejected as true without a placing arm) to the robot model, the schema, the sim and a desktop `align` command. Both assists are switches over the field and in Setup for the driven robot, and saved per robot from the Shooter and Arm tabs. Engine test: switched off, holding place no longer steers onto the slot. Desktop test: `align` refuses true without a placing arm and stores false.
+- **Interface.** Shared pieces in `web/ui.tsx` (modal sheet, info tip, line icons, switch, key caps, bar charts). Home is four illustrated cards plus the lesson. Setup groups who drives, mode, assists and the robot; seed, field state and referee tools are sheets. Results lead with the score, points by phase and direct points per robot; the full table and event log are sheets. Compare is a four-step wizard with History in a sheet, and results lead with the verdict and an A against B chart. Robot settings keep a label and value with the explanation in a tip. Calibration from match logs and rule coverage open in sheets. DESIGN.md records the new rules.
+- **Labels.** Nav reads Drive (Setup, Results), Build (Robot, Auto path), Compare and Project; old names fixed in lesson text and builder notices. "1 rules", "1 bots" and the "Checked" coverage label (rules without a review flag) corrected.
+- **Regression (Linux container).** fmt clean; `cargo clippy --release --locked --workspace --all-targets -- -D warnings` clean; `cargo test --release --locked --workspace` 343 passed, 0 failed, 3 ignored; `npm run build` passed; `npx vitest run` 506 passed (6 new in `web/ui.test.tsx`). `sh tests/cli.sh` passed the schema compare, validation and smoke steps and stopped at `import-season`, which needs the official `work/rebuilt.json` that is not in this container.
+- **In-app check.** The release desktop app was run under Xvfb and driven with xdotool: Home, Setup, assist switch round trip to the engine, field state sheet, a bot run and Results, the Compare wizard through a real 20-trial run to its result, Build tabs, calibration sheet, Auto path, Projects and Edit season. Not run: the native walkthroughs (they need the official REBUILT and REEFSCAPE packages; `tests/walkthrough.js` was updated for the new labels and sheets), a gamepad, macOS.
+- **Next.** On the Mac with official assets: run both walkthroughs, then try the assist switches with a gamepad on a REEFSCAPE placing robot.
+
 ## Engineering fidelity extension · December 16
 
 Built from 812fab1 on `claude/upbeat-brahmagupta-4o65ty` (stage tracks merged), recorded on `fidelity/fix`. Report: [docs/FIDELITY_REPORT.md](docs/FIDELITY_REPORT.md). Contract and implementation record: [docs/FIDELITY_SPEC.md](docs/FIDELITY_SPEC.md) section 12. Acceptance criteria: [ACCEPTANCE.md](ACCEPTANCE.md), "Engineering fidelity extension". Logs in evidence/fidelity/final/. **The V1 gate statuses are unchanged; G13 and G15 stand as recorded.**
