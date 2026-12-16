@@ -1502,3 +1502,15 @@ button.tool span {
 .pad-status details {
   padding: 6px 0;
 }
+
+/* Pending robot edits survive the switch to Auto path; the Robot tab carries a dot. */
+.subtabs button .tab-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--hl);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  vertical-align: 2px;
+}

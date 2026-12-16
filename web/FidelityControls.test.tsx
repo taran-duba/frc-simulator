@@ -38,7 +38,7 @@ group("drive tab response model", () => {
     const page = model(readDraft(robot));
     expect(page).toContain("Response model");
     // Radix renders the picker's options only in the browser; the list itself is checked here.
-    expect(responseModels.map((m) => m.label)).toEqual(["Simple cap (legacy)", "Force limited (mass aware)"]);
+    expect(responseModels.map((m) => m.label)).toEqual(["Simple cap", "Force limited"]);
     expect(renderToStaticMarkup(<ResponseModel id="B1" draft={{}} base={{}} accel={7} mass={54} grip={1} speed={4} surface={1} units="metric" set={none} />)).toContain(
       'aria-label="Response model"',
     );

@@ -32,7 +32,7 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 
 ## Layout
 
-- 52px ink top bar: wordmark (goes Home), three jobs with icons (Drive, Build, Compare), then Controls and the Project button (opens Projects, Seasons and Edit season).
+- 52px ink top bar: wordmark (goes Home), three jobs with icons (Drive, Build, Compare), then Controls and the game button (the open game's name and, when one is open, the save's name; opens the Library).
 - Home is a hub of four illustrated cards (Drive, Build, Compare, full match) plus the lesson card. Each card is a drawing, a title and one short line.
 - Left: status line (state dot, mode and driver pills, season badge with an info tip), scoreboard (blue | clock | red), view toolbar, field stage with the assist HUD in its top-left corner, transport, key caps (two lines reserved).
 - Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
@@ -52,7 +52,10 @@ The selected robot's band is a full-width alliance-colored block with its slot i
 - Dropdowns are `web/Select.tsx` (Radix Select, styled here), never native `<select>`: a field-like trigger with a chevron, a sheet menu with an ink highlight and a check on the current choice. Inside a modal dialog the menu renders in the dialog.
 - Results lead with a chart: blue against red bars for points by phase, one bar per robot for direct points, A against B bars for a comparison. The full numbers-by-robot table (rows are metrics, columns are robots with alliance-colored headers, tabular numerals) opens in a sheet.
 - Driver assists are switches: Auto aim (robots with a shooter) and Auto align (robots with a placing arm). Both default on, show over the field and in Setup for the driven robot, and are saved per robot from the Shooter and Arm tabs.
-- Explanations live in info tips (`Tip` in `web/ui.tsx`), opened on hover or focus. Secondary tools (seed, field state, referee tools, rule coverage, calibration, saved experiments, event log) live in sheets (`Modal`), one click from where they are needed.
+- Explanations live in info tips (`Tip` in `web/ui.tsx`), opened on hover or focus. An open tip floats above everything at fixed coordinates, so a scrolling panel never clips it.
+- Questions are in-app confirmation sheets (`ask` in `web/confirm.tsx`), never `window.confirm`, which the desktop WebView can answer "no" without showing. Destructive answers are red.
+- **Games and saves.** A game is a field, its pieces and its rules; a save is your robots, auto paths and setup for one game. The Library shows game cards (the practice field included) with the selected game's saves under it, a Continue strip for the quick save, and Add a game / Import or export in sheets. Game rules (formerly Edit season) is its second tab. The words "season" and "project" stay out of the interface.
+- Robot edits stay pending across the Build tabs (the Robot tab carries a highlighter dot); leaving Build, switching robots or applying anything else asks first. Secondary tools (seed, field state, referee tools, rule coverage, calibration, saved experiments, event log) live in sheets (`Modal`), one click from where they are needed.
 - Compare starts a four-step wizard: kind (picture cards), what changes, seeds and question, check and run. Each step blocks only on its own problems.
 
 ## Motion

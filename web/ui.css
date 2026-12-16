@@ -154,43 +154,37 @@ button.tip-button:hover:not(:disabled) {
   color: var(--ink);
 }
 .tip-body {
-  position: absolute;
-  z-index: 40;
-  left: 50%;
-  bottom: calc(100% + 6px);
   /* Hidden tips take no room, so they never widen a scrolling panel. */
   display: none;
+}
+.tip-body.open {
+  position: fixed;
+  z-index: 1000;
+  display: block;
   width: max-content;
-  max-width: 280px;
+  max-width: min(280px, calc(100vw - 16px));
   padding: 8px 10px;
   border-radius: 4px;
   background: var(--ink);
   color: var(--on-ink);
   font: 400 12px/1.45 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
   text-align: left;
   white-space: normal;
   overflow-wrap: normal;
   pointer-events: none;
-  transform: translateX(-50%);
-}
-.tip:hover .tip-body,
-.tip:focus-within .tip-body {
-  display: block;
+  transform: translateY(-100%);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
   animation: tip-in var(--fast) var(--ease);
+}
+.tip-body.open.below {
+  transform: none;
 }
 @keyframes tip-in {
   from {
     opacity: 0;
   }
-}
-.tip.start .tip-body {
-  left: -4px;
-  transform: none;
-}
-.tip.end .tip-body {
-  left: auto;
-  right: -4px;
-  transform: none;
 }
 
 /* Switch */
@@ -421,8 +415,7 @@ kbd {
   .bar-fill {
     animation: none;
   }
-  .tip:hover .tip-body,
-  .tip:focus-within .tip-body {
+  .tip-body.open {
     animation: none;
   }
   .switch-track,
@@ -433,4 +426,23 @@ kbd {
 .card-head > button:not(.icon-button) {
   padding: 4px 10px;
   font-size: 12px;
+}
+
+/* Confirmation sheet */
+dialog.modal[data-testid="confirm"] .modal-foot {
+  justify-content: flex-end;
+}
+dialog.modal[data-testid="confirm"] .modal-foot button.quiet {
+  margin-top: 0;
+}
+.confirm-question {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+button.primary.danger {
+  background: var(--err);
+}
+button.primary.danger:hover:not(:disabled) {
+  background: var(--red-ink);
 }

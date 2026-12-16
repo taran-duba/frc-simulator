@@ -256,6 +256,10 @@ export type Info = {
   tags: { tags: Tag[] } | null;
   epoch: number;
   hasSave: boolean;
+  /** Named saves, newest first, with the game each belongs to (desktop builds that report it). */
+  saves?: SaveEntry[];
+  /** The quick-save slot, when there is one. */
+  quick?: SaveEntry | null;
   installed: string[];
   projects: string[];
 };
@@ -350,4 +354,14 @@ export type Entry = {
   delta: number;
   robot: number | null;
   side: number;
+};
+
+/** One saved project as the desktop lists it. `package` is null for the built-in practice field. */
+export type SaveEntry = {
+  name: string;
+  package: string | null;
+  season: string | null;
+  readable: boolean;
+  /** Unix seconds. */
+  modified: number | null;
 };

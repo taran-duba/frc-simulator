@@ -1,6 +1,6 @@
 // The home hub: four jobs as illustrated cards, the lesson as an optional fifth, and the season
 // in one line. Each drawing shows what the job looks like, so the card needs only a short title.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon, Tip } from "./ui";
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -89,7 +89,7 @@ function Card({ scene, title, line: sub, onClick, disabled, primary, testId }: {
   );
 }
 export function Home({
-  season,
+  game,
   manual,
   cad,
   bots,
@@ -101,7 +101,8 @@ export function Home({
   learn,
   match,
 }: {
-  season: string;
+  /** The open game's readable name. */
+  game: string;
   manual: string;
   cad: string;
   bots: number;
@@ -113,6 +114,8 @@ export function Home({
   learn: (current?: boolean, restart?: boolean) => void;
   match: () => void;
 }) {
+  // Which field the lesson runs on, when a real game is open; the practice field otherwise.
+  const [onGame, setOnGame] = useState(false);
   return (
     <div className="hub">
       <div>
@@ -127,17 +130,26 @@ export function Home({
       </div>
       {!lesson && (
         <div className="hub-learn">
-          <Card scene="learn" primary title={progress ? "Resume the lesson" : "Learn the simulator"} line="Short guided steps. Your project stays as it is." disabled={locked} onClick={() => learn()} testId="hub-learn" />
+          <Card scene="learn" primary title={progress ? "Resume the lesson" : "Learn the simulator"} line="Short guided steps. What you have open stays as it is." disabled={locked} onClick={() => learn(onGame)} testId="hub-learn" />
           {(progress > 0 || imported) && (
-            <div className="action-row">
-              {progress > 0 && (
-                <button className="quiet" disabled={locked} onClick={() => learn(false, true)}>
-                  Restart the lesson from step one
-                </button>
-              )}
+            <div className="learn-options">
               {imported && (
-                <button className="quiet" disabled={locked} onClick={() => learn(true)}>
-                  Take the lesson on {season} instead of the range
+                <div className="learn-field">
+                  <span>Lesson field</span>
+                  <div className="segmented" role="group" aria-label="Lesson field">
+                    <button aria-pressed={!onGame} className={!onGame ? "on" : ""} disabled={locked} onClick={() => setOnGame(false)}>
+                      Practice field
+                    </button>
+                    <button aria-pressed={onGame} className={onGame ? "on" : ""} disabled={locked} onClick={() => setOnGame(true)}>
+                      {game} <small>real game</small>
+                    </button>
+                  </div>
+                </div>
+              )}
+              <span className="grow" />
+              {progress > 0 && (
+                <button className="quiet" disabled={locked} onClick={() => learn(onGame, true)}>
+                  Restart from step one
                 </button>
               )}
             </div>
@@ -147,17 +159,15 @@ export function Home({
       <div className="hub-season">
         <Icon name="flag" />
         <span>
-          <b>{season}</b> · {manual} · CAD {cad}
+          <b>{game}</b> · {manual}
+          {imported ? ` · CAD ${cad}` : ""}
         </span>
-        <Tip label="About seasons">
-          A season is the game: field, pieces and rules. For a new game, give the agent kit (kit/AGENT_PROMPT.md) and the official files listed in docs/KICKOFF.md, then import the result under Project, Seasons.
+        <Tip label="About games">
+          A game is the field, its pieces and its rules. Your robots, auto paths and setup are saved per game. Switch games or open a save in the Library.
         </Tip>
         <span className="grow" />
-        <button className="quiet" disabled={locked} onClick={() => go("Library")}>
-          Change season
-        </button>
         <button className="quiet" onClick={() => go("Overview")}>
-          Open a project
+          Games and saves
         </button>
       </div>
     </div>

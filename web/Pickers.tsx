@@ -2,7 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Glyph } from "./Glyph";
 import { parts, partById, type Part, type Spec, type System } from "./library";
-import { archetypes, deleteArchetype, presets, type Archetype, type Fitted } from "./robots";
+import { archetypes, deleteArchetype, driveEstimate, motorDrivetrain, presets, type Archetype, type Fitted, type Preset } from "./robots";
 import { intakeRate, shotRate } from "./parameters";
 import { num, show, type UnitSystem } from "./units";
 
@@ -179,7 +179,7 @@ export function BuildPicker({
   close,
 }: {
   units: UnitSystem;
-  pick: (parts: Fitted, name: string, spec?: Spec) => void;
+  pick: (parts: Fitted, name: string, spec?: Spec, preset?: Preset) => void;
   close: () => void;
 }) {
   const [saved, setSaved] = useState<Archetype[]>(archetypes);
@@ -230,7 +230,7 @@ export function BuildPicker({
         </>
       )}
       <p className="note">
-        Famous robots, rebuilt from each team's published description. Mechanism types come from the source; rates are library estimates, not team numbers.
+        Famous robots, rebuilt from each team's published description. Mechanism types come from the source; rates are library estimates, not team numbers. Each comes fully set up: a force-limited drivetrain estimated from the tagged motors, the elite driver profile (uncalibrated) and auto aim or auto align where it can use them.
       </p>
       <ul className="parts">
         {presets.map((p) => (
@@ -241,6 +241,24 @@ export function BuildPicker({
                   {p.team} {p.name} <span className="year m">{p.year}</span>
                 </b>
                 <span className="m">{names(p.parts)}</span>
+                <span className="estimate-tags">
+                  {(() => {
+                    const e = driveEstimate(p.year),
+                      d = motorDrivetrain(e),
+                      part = (sys: System) => p.parts[sys] ?? "";
+                    return (
+                      <>
+                        <i title={`${num(d.max_force)} N peak drive force, ${show(d.free_speed!, "speed", units)} free speed (library estimate)`}>
+                          {e.count}× {e.motor} · {e.ratioName}
+                        </i>
+                        <i>Elite driver</i>
+                        {!part("shooter").startsWith("no-") && <i>Auto aim</i>}
+                        {!part("arm").startsWith("no-") && <i>Auto align</i>}
+                        {partById(part("shooter"))?.set?.shoot_on_move && <i>Shoots on the move</i>}
+                      </>
+                    );
+                  })()}
+                </span>
                 <span className="why">
                   {p.note}{" "}
                   <Source url={p.source.url}>{p.source.title}</Source>
@@ -250,7 +268,7 @@ export function BuildPicker({
                 </span>
               </span>
               <span className="actions">
-                <button onClick={() => pick(p.parts, p.team + " " + p.name)}>Use</button>
+                <button onClick={() => pick(p.parts, p.team + " " + p.name, undefined, p)}>Use</button>
               </span>
             </div>
           </li>

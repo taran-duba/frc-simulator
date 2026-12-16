@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { ask } from "./confirm";
 import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./Select";
 import type { Entry, Frame, Project, Info } from "./types";
@@ -386,13 +387,11 @@ export function Experiment({
             className="primary"
             disabled={!planned?.ok}
             aria-describedby="variant-effect"
-            onClick={() => {
+            onClick={async () => {
               if (
                 planned?.ok &&
                 (!saved ||
-                  confirm(
-                    "Replace the saved comparison? Export first to keep it.",
-                  ))
+                  (await ask("Replace the saved comparison? Export first to keep it.", { title: "Replace saved runs?", yes: "Replace", danger: true })))
               )
                 void execute("run", {
                   epoch: info.epoch,
@@ -413,8 +412,8 @@ export function Experiment({
       {damaged && (
         <button
           disabled={busy}
-          onClick={() =>
-            confirm("Delete the unreadable saved comparison?") &&
+          onClick={async () =>
+            (await ask("Delete the unreadable saved comparison?", { title: "Delete record?", yes: "Delete", danger: true })) &&
             execute("delete", true)
           }
         >
@@ -437,8 +436,8 @@ export function Experiment({
             </button>
             <button
               disabled={busy}
-              onClick={() =>
-                confirm("Delete both saved runs?") && execute("delete", true)
+              onClick={async () =>
+                (await ask("Delete both saved runs?", { title: "Delete comparison?", yes: "Delete", danger: true })) && execute("delete", true)
               }
             >
               Delete comparison

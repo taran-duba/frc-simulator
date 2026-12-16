@@ -1,6 +1,7 @@
 // Shared interface pieces: a modal sheet, an info tip, line icons, an on/off switch and the small
 // SVG charts the results views draw. Nothing here knows about the simulation.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 // --- Icons --------------------------------------------------------------------------------
 // 24×24 line drawings at one stroke weight, drawn at 16 px by default.
@@ -123,20 +124,59 @@ export function Modal({
  */
 export function Tip({ children, label = "More about this" }: { children: ReactNode; label?: string }) {
   const id = useId();
-  const [side, setSide] = useState<"" | " start" | " end">("");
-  const place = (e: { currentTarget: HTMLElement }) => {
-    const b = e.currentTarget.getBoundingClientRect(),
-      room = 150;
-    setSide(b.left < room ? " start" : window.innerWidth - b.right < room ? " end" : "");
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  // Open tips render into the page body at fixed coordinates, so a scrolling sidebar or a
+  // clipped panel never cuts them off. Closed, the text stays in place for screen readers.
+  const show = () => {
+    const b = anchor.current?.getBoundingClientRect();
+    if (!b) return;
+    const below = b.top < 120;
+    setAt({ left: b.left + b.width / 2, top: below ? b.bottom + 6 : b.top - 6, below });
   };
+  const tip = useRef<HTMLSpanElement>(null);
+  // Centre on the button, then keep the whole tip 8 px inside the window.
+  useLayoutEffect(() => {
+    const el = tip.current;
+    if (!at || !el) return;
+    const w = el.offsetWidth;
+    el.style.left = Math.max(8, Math.min(at.left - w / 2, window.innerWidth - w - 8)) + "px";
+  }, [at]);
+  const hide = () => setAt(null);
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [at]);
+  const body = (
+    <span
+      ref={tip}
+      role="tooltip"
+      id={id}
+      className={"tip-body" + (at ? " open" + (at.below ? " below" : "") : "")}
+      style={at ? { left: at.left, top: at.top } : undefined}
+    >
+      {children}
+    </span>
+  );
   return (
-    <span className={"tip" + side} onPointerEnter={place} onFocus={place}>
-      <button type="button" className="tip-button" aria-label={label} aria-describedby={id}>
+    <span className="tip" onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}>
+      <button
+        ref={anchor}
+        type="button"
+        className="tip-button"
+        aria-label={label}
+        aria-describedby={id}
+        onKeyDown={(e) => e.key === "Escape" && hide()}
+      >
         <Icon name="info" size={14} />
       </button>
-      <span role="tooltip" id={id} className="tip-body">
-        {children}
-      </span>
+      {at ? createPortal(body, document.body) : body}
     </span>
   );
 }

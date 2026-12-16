@@ -1,5 +1,5 @@
 use super::*;
-use std::io::Write;
+use std::{io::Write, path::Path};
 
 fn directory() -> Result<PathBuf> {
     let path = home()?.join("projects");
@@ -31,6 +31,33 @@ pub(super) fn list() -> Result<Vec<String>> {
         .collect();
     items.sort_unstable_by(|a, b| b.cmp(a));
     Ok(items.into_iter().map(|(_, name)| name).collect())
+}
+/// Every saved project, newest first, with the game it belongs to, for grouping saves by game.
+pub(super) fn entries() -> Result<Vec<Value>> {
+    list()?
+        .into_iter()
+        .map(|name| Ok(summary(&name, &path(&name)?)))
+        .collect()
+}
+/// Name, installed package (`null` for the built-in practice field), season id and modification
+/// time in Unix seconds. A file that cannot be read still lists, with its game unknown.
+pub(super) fn summary(name: &str, file: &Path) -> Value {
+    let modified = file
+        .metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    let doc: Option<Value> = fs::read(file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+    let text = |at: &str| {
+        doc.as_ref()
+            .and_then(|d| d.pointer(at))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    json!({"name":name,"package":text("/package"),"season":text("/season/id"),"readable":doc.is_some(),"modified":modified})
 }
 pub(super) fn write(name: &str, p: &Project, replace: bool) -> Result<()> {
     let file = path(name)?;
@@ -81,4 +108,33 @@ pub(super) fn revision(mut project: Project, revision: &str) -> Result<Project> 
     )?;
     project.package = Some(name);
     Ok(project)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn summary_names_the_game_and_survives_unreadable_files() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let good = dir.path().join("worlds.json");
+        fs::write(
+            &good,
+            r#"{"package":"reefscape-study@study1","season":{"id":"reefscape-study"}}"#,
+        )?;
+        let s = summary("worlds", &good);
+        assert_eq!(s["name"], "worlds");
+        assert_eq!(s["package"], "reefscape-study@study1");
+        assert_eq!(s["season"], "reefscape-study");
+        assert_eq!(s["readable"], true);
+        assert!(s["modified"].as_u64().is_some());
+        let range = dir.path().join("range.json");
+        fs::write(&range, r#"{"package":null,"season":{"id":"range"}}"#)?;
+        assert_eq!(summary("range", &range)["package"], Value::Null);
+        let bad = dir.path().join("bad.json");
+        fs::write(&bad, b"not json")?;
+        let s = summary("bad", &bad);
+        assert_eq!(s["readable"], false);
+        assert_eq!(s["package"], Value::Null);
+        Ok(())
+    }
 }

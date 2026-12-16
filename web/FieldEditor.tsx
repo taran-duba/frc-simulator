@@ -1,4 +1,5 @@
 import { Select } from "./Select";
+import { ask } from "./confirm";
 import {
   duplicate,
   fields,
@@ -31,9 +32,9 @@ export function FieldEditor({
     fields(s, tags, draft.selection)?.[1].some(
       (v, i) => String(v) !== draft.values[i],
     );
-  const discard = () => !dirty || confirm("Discard pending field edits?");
-  const choose = (kind: Group, index = 0) => {
-    if (!discard()) return;
+  const discard = async () => !dirty || (await ask("Your pending field edits will be lost.", { title: "Discard field edits?", yes: "Discard", danger: true }));
+  const choose = async (kind: Group, index = 0) => {
+    if (!(await discard())) return;
     const selection = { kind, index },
       data = fields(s, tags, selection);
     set(data ? { selection, values: data[1].map(String) } : undefined);
@@ -48,8 +49,8 @@ export function FieldEditor({
           value={kind ?? ""}
           onValueChange={(v) =>
             v
-              ? choose(v as Group)
-              : discard() && set()
+              ? void choose(v as Group)
+              : void discard().then((yes) => yes && set())
           }
         >
           <option value="">Nothing selected</option>

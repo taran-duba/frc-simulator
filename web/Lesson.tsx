@@ -115,7 +115,7 @@ export function Lesson({
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review season limitations under Project, then Edit season.",
+    "After the lesson, open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review the game's limitations under Library, then Game rules.",
     true,
   ];
   return (
@@ -142,7 +142,7 @@ export function Lesson({
           <button onClick={() => advance(step + 1)}>Skip step</button>
         </>
       )}
-      <button onClick={exit}>Return to project</button>
+      <button onClick={exit}>Exit lesson</button>
     </div>
   );
 }

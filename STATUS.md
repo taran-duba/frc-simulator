@@ -1,5 +1,18 @@
 # Implementation handoff · December 16, 2026
 
+## Library, sheets and Build fixes · December 16
+
+On `claude/upbeat-brahmagupta-4o65ty`, after 816ff62. Owner feedback round on the visual pass.
+
+- **Bug: Auto path tab refused with unsaved robot edits.** Two causes. The guard used `window.confirm`, which the WebView can answer "no" without a dialog, and the side panel was keyed by page, so even an allowed switch threw the draft away. Every confirmation is now an in-app sheet (`web/confirm.tsx`), the Build tabs share one panel with the builder kept mounted, and the Robot tab shows a dot while edits are pending. Leaving Build, switching robots or applying another change asks first. Checked in the app: an edited top speed survives Robot → Auto path → Robot, and leaving Build opens the sheet.
+- **Tips.** Open tips render into the page body at fixed coordinates, clamped to the window, so the scrolling sidebar no longer clips them.
+- **Sidebar.** One 16 px rhythm for the robot sheet; labels left with the tip after the last word; number boxes, switches and checkboxes right-aligned on the slider values' edge. Certainty and calibration are two small tags in the robot band. Shoot on the move is a switch.
+- **Sheets.** Field state is a piece-flow bar, alliance cards, and the driven robot's minimap, heading, timers and auto-path dots (`web/Sheets.tsx`). Referee tools are three tabs (Return a piece, Fix the score with a stepper, Add a piece). Run settings has a random-seed button. Results' robot stats are per-robot cards with relative bars; the event log opens with a score-over-time chart and a colored timeline.
+- **Library.** Games and saves replace Projects and Seasons (`web/GameLibrary.tsx`). The desktop `info` now lists each named save with its package, season id and time (`library::entries`, unit test `summary_names_the_game_and_survives_unreadable_files`) plus the quick save. Home's lesson card has a Practice field / real game picker instead of "the lesson on … instead of the range". Notices read "Saved as …", "Deleted …", "Quick saved".
+- **Famous robots.** Picking one also sets a force-limited drivetrain estimated from four vendor-spec motors (Falcon 500 before 2024, Kraken X60 from 2024; SDS L2 6.75:1, 4 in wheels, 60 A limit, 90 % efficiency: 524 N and 5.03 m/s, or 556 N and 4.73 m/s), the bot policy with the elite driver profile (uncalibrated), and auto aim and auto align stored as on where the applied robot can use them. Tags in the picker name these; shoot on the move stays with the turreted shooter part, since no other source describes it. Compare's library sources keep their documented rule (the slot's own fidelity blocks stay). The response model options read "Simple cap" and "Force limited".
+- **Regression (Linux container).** fmt clean; strict clippy clean; `cargo test --release --locked --workspace` 344 passed, 0 failed, 3 ignored; `npm run build` passed; `npx vitest run` 27 files, 514 passed (new `web/presets.test.ts`, `web/library-page.test.tsx`). `tests/walkthrough.js` updated for the confirmation sheet, referee tabs and Library (`openGame`), not run: it needs the official packages.
+- **Next.** On the Mac with official assets: both walkthroughs, then the Library with several installed revisions and the lesson field picker on REEFSCAPE.
+
 ## Visual interface pass and driver assists · December 16
 
 On `claude/upbeat-brahmagupta-4o65ty`, after e376fd7.

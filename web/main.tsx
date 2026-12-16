@@ -3,7 +3,7 @@ import { Experiment } from "./Experiment";
 import { Workspace } from "./ExperimentWorkspace";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
-import { NewRevision, ProjectShelf, SeasonShelf } from "./ProjectShelf";
+import { GameLibrary, gameName, gameOf, NewRevision } from "./GameLibrary";
 import { FieldEditor } from "./FieldEditor";
 import { pieces, position, revise, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
@@ -24,28 +24,32 @@ import {
   readBindings,
   bindingKey,
 } from "./controls";
-import { Plan, Perspective, pieceColor } from "./Field";
+import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
 import { assists, merge } from "./robots";
 import { Home } from "./Home";
 import { Results } from "./Results";
 import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from "./ui";
 import { show } from "./units";
-import { driverState, mechanismState } from "./fidelity";
+import { mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
+import { ask, ConfirmHost } from "./confirm";
+import { FieldState, RefereeTools, RunSettings } from "./Sheets";
 import "./style.css";
 import "./ui.css";
+import "./sheets.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
 // Three jobs in the top bar; each owns the inspector pages listed with it. `tabs` are the pages
 // shown as sub-tabs when that differs (Home is reached from the wordmark, not a tab).
+const building = (page: string) => page === "Robots" || page === "Autos";
 const jobs: { id: string; label: string; icon: IconName; pages: string[]; tabs?: string[] }[] = [
   { id: "drive", label: "Drive", icon: "drive", pages: ["Home", "Simulator", "Results"], tabs: ["Simulator", "Results"] },
   { id: "build", label: "Build", icon: "build", pages: ["Robots", "Autos"] },
   { id: "compare", label: "Compare", icon: "compare", pages: ["Test"] },
-  { id: "project", label: "Project", icon: "file", pages: ["Overview", "Library", "Season"] },
+  { id: "project", label: "Library", icon: "file", pages: ["Overview", "Season"] },
 ];
 const labels: Record<string, string> = {
   Home: "Home",
@@ -54,9 +58,8 @@ const labels: Record<string, string> = {
   Robots: "Robot",
   Autos: "Auto path",
   Test: "Compare",
-  Overview: "Projects",
-  Library: "Seasons",
-  Season: "Edit season",
+  Overview: "Games & saves",
+  Season: "Game rules",
 };
 const unitKey = "fieldlab.units";
 const clock = (ticks: number) => {
@@ -83,9 +86,6 @@ function App() {
   const [raw, edit] = useState(""),
     [route, path] = useState<Waypoint[]>([]),
     [events, log] = useState<Entry[]>([]);
-  const [delta, points] = useState(1),
-    [reason, note] = useState(""),
-    [side, team] = useState(0);
   const [notice, notify] = useState(""),
     [progress, step] = useState(
       () => Number(localStorage.getItem(progressKey)) || 0,
@@ -93,6 +93,12 @@ function App() {
     [compared, comparedOnce] = useState(false),
     [didReset, markReset] = useState(false);
   const dirty = useRef(false);
+  const [saveName, setSaveName] = useState<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Each page opens scrolled to the top, Build tabs included.
+  useEffect(() => panel.current?.scrollTo?.({ top: 0 }), [page]);
+  // Mirrors `dirty` for rendering: the Robot tab shows a dot while its edits are pending.
+  const [robotDraft, setRobotDraft] = useState(false);
   const dropTarget = useRef<(paths: string[]) => void>(() => {});
   function advance(n: number) {
     step(n);
@@ -154,7 +160,7 @@ function App() {
     fail(String(e));
   }
   function init(v: Info, preferred?: number) {
-    dirty.current = false;
+    markDirty(false);
     setDraft(undefined);
     placement.current = null;
     showLevel(null);
@@ -182,23 +188,29 @@ function App() {
       notify("");
       const v = await call<Info>(name, data);
       if (name === "reset") markReset(true);
+      const named = (data as { name?: string } | null)?.name;
       if (["create_named", "replace_named", "delete_named"].includes(name)) {
         setInfo(v);
-        notify(
-          name === "delete_named" ? "Project deleted" : "Project saved locally",
-        );
+        notify(name === "delete_named" ? `Deleted ${named}` : `Saved as ${named}`);
+        if (name === "delete_named") setSaveName((old) => (old === named ? null : old));
+        else setSaveName(named ?? null);
       } else if (name === "aim" || name === "align") {
         // Assists change one robot field in place; the run and any unapplied edits stay.
         setInfo(v);
         edit(pretty(v.project.season));
-      } else if (v?.project)
+      } else if (v?.project) {
         init(
           v,
           ["apply", "read_route", "reset"].includes(name) ? slot : undefined,
         );
+        // The top bar names the open save; loading anything else starts unnamed.
+        if (name === "load_named") setSaveName(String(data));
+        else if (name === "load") setSaveName("Quick save");
+        else if (["open", "range", "read_project", "read_bundle", "ingest"].includes(name)) setSaveName(null);
+      }
       if (name === "save") {
         setInfo(await call<Info>("info"));
-        notify("Project saved locally");
+        notify("Quick saved");
       }
       if (name === "export") notify("Results exported");
       if (name === "export_validation") notify("Validation report exported");
@@ -374,10 +386,10 @@ function App() {
     body = f.robots[slot],
     locked = frame.running || busy;
   dropTarget.current = (paths) =>
-    page !== "Library"
-      ? report("Open Project, then Seasons, to drop season files.")
+    page !== "Overview"
+      ? report("Open Library to drop game files.")
       : locked
-        ? report("Pause the match before importing a season.")
+        ? report("Pause the match before importing a game.")
         : void ingest(false, false, paths);
   // Stick "up" follows what the driver sees: downfield behind the robot, the robot's nose in first person.
   movement.current =
@@ -424,9 +436,10 @@ function App() {
   async function runMatch() {
     if (
       f.tick &&
-      !confirm(
-        "Restart from the applied setup with all bots? This clears the current run.",
-      )
+      !(await ask("Restart from the applied setup with all bots? This clears the current run.", {
+        title: "Start a full match?",
+        yes: "Restart with bots",
+      }))
     )
       return;
     try {
@@ -456,9 +469,11 @@ function App() {
       report(e);
     }
   }
-  function navigate(t: string) {
+  async function navigate(t: string) {
     if (page === t) return;
-    if (dirty.current && !confirm("Discard unapplied robot edits?")) return;
+    // Robot edits stay pending while you move between the Build tabs; leaving Build asks.
+    const withinBuild = building(page) && building(t);
+    if (dirty.current && !withinBuild && !(await discardRobotEdits())) return;
     if (
       t === "Test" &&
       (pretty(route) !== pretty(r.route) ||
@@ -473,21 +488,36 @@ function App() {
       );
       return;
     }
-    dirty.current = false;
+    if (!withinBuild) markDirty(false);
     go(t);
     if (t === "Autos") setThree(false);
   }
-  function apply(changes: Partial<Project>) {
+  /** Asks before something throws away the Robot tab's unapplied edits. */
+  function discardRobotEdits(what = "Leaving Build") {
+    return ask(`${what} throws away the robot changes you haven't applied yet.`, {
+      title: "Discard robot changes?",
+      yes: "Discard changes",
+      no: "Keep editing",
+      danger: true,
+    });
+  }
+  function markDirty(d: boolean) {
+    dirty.current = d;
+    setRobotDraft(d);
+  }
+  /** Applies a project change. Anything but the Robot tab's own Apply asks first when its edits are pending. */
+  async function apply(changes: Partial<Project>, fromBuilder = false) {
+    if (!fromBuilder && dirty.current && !(await discardRobotEdits("Applying this restarts the match and"))) return;
     void op("apply", { ...p, ...changes });
   }
   function changeRobot(patch: Partial<Robot>) {
-    apply({
+    void apply({
       season: {
         ...s,
         // merge drops keys the patch sets to undefined, so a removed optional block is omitted.
         robots: s.robots.map((a, i) => (i === slot ? merge(a, patch) : a)),
       },
-    });
+    }, true);
   }
   async function ingest(folder: boolean, startup = false, paths?: string[]) {
     setBusy(true);
@@ -582,13 +612,18 @@ function App() {
     <Select release
       aria-label="Inspected robot"
       value={slot}
-      onValueChange={(v) => {
+      onValueChange={async (v) => {
         if (
           (dirty.current || pretty(route) !== pretty(r.route)) &&
-          !confirm("Discard unapplied edits for this robot?")
+          !(await ask(`Switching robots throws away the unapplied changes for ${r.id}.`, {
+            title: "Discard changes?",
+            yes: "Discard changes",
+            no: "Keep editing",
+            danger: true,
+          }))
         )
           return;
-        dirty.current = false;
+        markDirty(false);
         const i = +v;
         select(i);
         path(s.robots[i].route);
@@ -668,11 +703,13 @@ function App() {
         <button
           className="project"
           data-testid="nav-project"
-          title="Projects, seasons and season editing"
+          title="Games and saves"
           aria-current={jobs[3].pages.includes(page) ? "page" : undefined}
           onClick={() => navigate("Overview")}
         >
-          <b>Project</b> {s.id} · {s.revision}
+          <Icon name="flag" size={14} />
+          <b>{gameName(p.package ? gameOf(p.package) : s.id)}</b>
+          {saveName && <span className="m">{saveName}</span>}
         </button>
       </header>
       <ControlsDialog
@@ -704,7 +741,7 @@ function App() {
             {p.package ? "Imported draft" : "Synthetic"}
           </span>
           <Tip label="About this season's status">
-            {p.package ? "An imported season draft." : "A made-up practice season, not an official game."} Review status: {info.validation.review_status ?? "review required"}. Rule coverage is under Project, Edit season.
+            {p.package ? "An imported game draft." : "A made-up practice field, not an official game."} Review status: {info.validation.review_status ?? "review required"}. Rule coverage is under Library, Game rules.
           </Tip>
           {info.benchmark && <span className="badge">Benchmark</span>}
           <span className="grow" />
@@ -888,12 +925,16 @@ function App() {
           )}
         </div>
       </section>
-      <aside key={page} className={page === "Test" ? "wide" : ""}>
+      {/* One panel per page, except the two Build tabs share one so the robot draft survives a switch. */}
+      <aside key={building(page) ? "build" : page} ref={panel} className={page === "Test" ? "wide" : ""}>
         {tabs.length > 1 && page !== "Home" ? (
           <nav className="subtabs" aria-label={job.label}>
             {tabs.map((t) => (
               <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
                 {labels[t]}
+                {t === "Robots" && robotDraft && (
+                  <i className="tab-dot" title="Unapplied robot changes" aria-label="(unapplied changes)" />
+                )}
               </button>
             ))}
           </nav>
@@ -914,7 +955,7 @@ function App() {
         )}
         {page === "Home" && (
           <Home
-            season={s.id}
+            game={gameName(p.package ? gameOf(p.package) : s.id)}
             manual={s.manual.split(" SHA256")[0]}
             cad={info.validation.registration?.state ?? "unverified"}
             bots={s.robots.length}
@@ -948,12 +989,6 @@ function App() {
         {job.id === "project" && frame.running && (
           <p className="review">Pause the match to open, save or edit.</p>
         )}
-        {page === "Overview" && (
-          <>
-            <p className="lead">A project is your robots, auto paths and settings for one season.</p>
-            <ProjectShelf info={info} locked={locked} op={op} />
-          </>
-        )}
         {busy && (
           <>
             <p>Importing local files…</p>
@@ -961,16 +996,17 @@ function App() {
             <button onClick={() => invoke("cancel")}>Cancel conversion</button>
           </>
         )}
-        {page === "Library" && (
-          <SeasonShelf
+        {page === "Overview" && (
+          <GameLibrary
             info={info}
             locked={locked}
+            busy={busy}
             op={op}
             drops={drops}
             ingest={(folder) => void ingest(folder)}
             refresh={() =>
               void call<Info>("info")
-                .then(({ installed }) => setInfo((old) => old && { ...old, installed }))
+                .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
                 .catch(report)
             }
           />
@@ -979,9 +1015,9 @@ function App() {
           <>
             <div className="card-head">
               <h3>
-                {s.id} · {s.revision}
+                {gameName(p.package ? gameOf(p.package) : s.id)} <span className="m count">{s.revision}</span>
               </h3>
-              <Tip label="About season edits">Changes stay in your project until you save them as a new season revision.</Tip>
+              <Tip label="About rule edits">Changes stay in your current setup until you save them as a new version of this game.</Tip>
               <span className="grow" />
               <button className="with-icon" onClick={() => showSeasonSheet("source")}>
                 <Icon name="file" />
@@ -1135,13 +1171,15 @@ function App() {
             </Modal>
           </>
         )}
-        {page === "Robots" && (
+        {building(page) && (
+          // Stays mounted on the Auto path tab so unapplied robot edits survive the switch.
+          <div hidden={page !== "Robots"} className="builder-host">
           <Builder
             key={slot + "-" + info.epoch}
             season={s}
             slot={slot}
             select={(i) => {
-              dirty.current = false;
+              markDirty(false);
               select(i);
               path(s.robots[i].route);
             }}
@@ -1149,12 +1187,11 @@ function App() {
             units={units}
             setUnits={setUnits}
             apply={changeRobot}
-            dirty={(d) => {
-              dirty.current = d;
-            }}
+            dirty={markDirty}
             command={call}
             load={(project) => void op("apply", project)}
           />
+          </div>
         )}
         {page === "Autos" && (
           <>
@@ -1164,7 +1201,7 @@ function App() {
                 Drag the robot to where it starts. Click the field to add a point, drag points to move them, and pick what the robot does at each one. The path runs during Auto phases only.
               </Tip>
               <span className="grow" />
-              <button className="icon-button" aria-label="Import & reset…" title="Import a path file (resets the match)" disabled={locked} onClick={() => op("read_route", { slot })}>
+              <button className="icon-button" aria-label="Import & reset…" title="Import a path file (resets the match)" disabled={locked} onClick={async () => (!dirty.current || (await discardRobotEdits("Importing a path resets the match and"))) && op("read_route", { slot })}>
                 <Icon name="upload" />
               </button>
               <button className="icon-button" aria-label="Export…" title="Export this path" disabled={locked || !route.length} onClick={() => op("write_route", { slot, route })}>
@@ -1498,183 +1535,25 @@ function App() {
               </button>
             </div>
             <Modal open={tools.open === "run"} close={() => tools.set(null)} title="Run settings" icon="tools" size="small">
-              <form
+              <RunSettings
                 key={"seed-" + info.epoch}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  apply({
-                    seed: Number(new FormData(e.currentTarget).get("seed")),
-                  });
+                seed={p.seed}
+                tick={f.tick}
+                late={frame.late}
+                alone={s.robots.length > 1 ? r.id : null}
+                locked={locked}
+                apply={(seed) => void apply({ seed })}
+                practiceAlone={() => {
+                  tools.set(null);
+                  void apply({ season: { ...s, robots: [r] }, human: 0 });
                 }}
-              >
-                <label>
-                  <span>
-                    Seed
-                    <small>the same seed replays the same match</small>
-                  </span>
-                  <span className="row">
-                    <input type="number" name="seed" min="0" max="4294967295" required defaultValue={p.seed} disabled={locked} />
-                    <button disabled={locked}>Apply</button>
-                  </span>
-                </label>
-              </form>
-              {s.robots.length > 1 && (
-                <button
-                  disabled={locked}
-                  onClick={() => {
-                    tools.set(null);
-                    apply({ season: { ...s, robots: [r] }, human: 0 });
-                  }}
-                >
-                  Practice with {r.id} only
-                </button>
-              )}
-              <p className="note">Applying either resets the run. Tick {f.tick} · {frame.late} late frames.</p>
+              />
             </Modal>
-            <Modal open={tools.open === "field"} close={() => tools.set(null)} title="Field state" icon="chart">
-              <div className="stats">
-                <Stat value={f.free} label="free" />
-                <Stat value={f.sources.reduce((n, g) => n + g.remaining, 0)} label="in chutes" />
-                <Stat value={f.processing} label="processing" />
-                <Stat value={f.queued} label="queued" />
-                <Stat value={f.pieces.length} label="total" />
-              </div>
-              {!!s.extra_pieces?.length &&
-                pieces(s).map((kind, i) => (
-                  <p key={kind.id}>
-                    <i className="swatch" style={{ background: pieceColor(i) }} /> {kind.id} ·{" "}
-                    {body.inventory.filter((id) => f.piece_types?.[id] === i).length} held ·{" "}
-                    {f.pieces.filter((v, id) => v && f.piece_types?.[id] === i).length} visible
-                  </p>
-                ))}
-              {["Blue", "Red"].map((a, i) => (
-                <p key={i}>
-                  {a} · phase {f.active[i] ? "active" : "inactive"} · {f.entries[i]} credited entries
-                </p>
-              ))}
-              {s.targets.map((t, i) =>
-                f.active[t.side] && f.target_active?.[i] === false ? (
-                  <p key={t.id}>{t.id} · disabled by rule</p>
-                ) : f.grace_remaining[i] > 0 ? (
-                  <p className="review" key={t.id}>
-                    {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s assessment remaining
-                  </p>
-                ) : null,
-              )}
-              <details>
-                <summary>Telemetry for {r.id}</summary>
-                <p>
-                  {body.controller} {body.station} · {body.inventory.length} held
-                </p>
-                <p>
-                  Ticks remaining · transfer {body.transfer_remaining} · intake {body.pickup_remaining} · shot {body.fire_remaining}
-                  {[["spin-up wait", body.spinup_remaining], ["jam", body.jam_remaining], ["arm recovery", body.recovery_remaining]]
-                    .filter(([, v]) => v != null)
-                    .map(([k, v]) => ` · ${k} ${v}`)
-                    .join("")}
-                </p>
-                {body.driver && <p>{driverState(body.driver, f.tick)}</p>}
-                <p className="m">XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m</p>
-                <p className="m">
-                  Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s · {body.pose.heading.toFixed(2)} rad
-                </p>
-                <p>
-                  Waypoint {body.waypoint} of {r.route.length}
-                  {r.route.length > 0 &&
-                    " · " +
-                      (body.auto.completed !== null ? "Completed in " + body.auto.completed / 100 + " s" : body.auto.timeout ? "Timed out" : "Incomplete") +
-                      " · " +
-                      body.auto.missed +
-                      " missed actions" +
-                      (body.auto.stalled ? " · stalled" : "")}
-                </p>
-              </details>
+            <Modal open={tools.open === "field"} close={() => tools.set(null)} title="Field state" icon="chart" size="large">
+              <FieldState s={s} f={f} slot={slot} />
             </Modal>
             <Modal open={tools.open === "fix"} close={() => tools.set(null)} title="Referee tools" icon="build">
-              {p.sandbox && !locked && (
-                <details key={"spawn-" + info.epoch}>
-                  <summary>Spawn a piece</summary>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const form = new FormData(e.currentTarget);
-                      op("spawn", {
-                        at: ["X", "Y", "Z"].map((k) => Number(form.get(k))),
-                        kind: form.get("kind"),
-                      });
-                    }}
-                  >
-                    <label>
-                      Type
-                      <Select name="kind">
-                        {pieces(s).map((kind) => (
-                          <option key={kind.id}>{kind.id}</option>
-                        ))}
-                      </Select>
-                    </label>
-                    {["X", "Y", "Z"].map((key, i) => (
-                      <label key={key}>
-                        {key} (m)
-                        <input name={key} type="number" step="any" required defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2} />
-                      </label>
-                    ))}
-                    <button disabled={locked}>Spawn at XYZ</button>
-                  </form>
-                </details>
-              )}
-              {!!f.removable?.length && !f.done && (
-                <details>
-                  <summary>Dislodged piece</summary>
-                  <p>Pause to return a seated piece to the field. Its score and occupancy will be updated.</p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const station = Number(new FormData(e.currentTarget).get("station"));
-                      void op("dislodge", { epoch: info.epoch, station });
-                    }}
-                  >
-                    <label>
-                      Occupied slot
-                      <Select name="station" disabled={locked}>
-                        {f.removable.map((j) => (
-                          <option key={j} value={j}>
-                            {s.stations![j].id}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <button disabled={locked}>Return piece to field</button>
-                  </form>
-                </details>
-              )}
-              <details>
-                <summary>Manual correction</summary>
-                <p>Log before the final tick. Changes points only.</p>
-                <label>
-                  Alliance
-                  <Select value={side} onValueChange={(v) => team(+v)}>
-                    <option value={0}>Blue</option>
-                    <option value={1}>Red</option>
-                  </Select>
-                </label>
-                <label>
-                  Points to add or remove
-                  <input type="number" value={delta} onChange={(e) => points(+e.target.value)} />
-                </label>
-                <label>
-                  Reason
-                  <input placeholder="Required" value={reason} onChange={(e) => note(e.target.value)} />
-                </label>
-                <button
-                  disabled={f.done || !reason.trim() || !delta}
-                  onClick={() => {
-                    op("adjust", { delta, side, reason });
-                    note("");
-                  }}
-                >
-                  Log correction
-                </button>
-              </details>
+              <RefereeTools s={s} f={f} sandbox={p.sandbox} locked={locked} epoch={info.epoch} op={op} />
             </Modal>
           </>
         )}
@@ -1683,4 +1562,9 @@ function App() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <>
+    <App />
+    <ConfirmHost />
+  </>,
+);

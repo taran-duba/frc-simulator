@@ -1,7 +1,7 @@
 import { fit, guess, partById, systems, type Spec, type System } from "./library";
 import { can, quantize, show, values, withValues, type UnitSystem } from "./parameters";
-import { fidelityPatch, readDraft, settled, type Draft } from "./fidelity";
-import type { Robot } from "./types";
+import { fidelityPatch, readDraft, setBot, settled, withPreset, type Draft } from "./fidelity";
+import type { Drivetrain, Robot } from "./types";
 
 /** Shooter geometry the sim does not store, remembered per robot slot. */
 export type Wheel = { wheel_d: number; transfer: number };
@@ -220,6 +220,51 @@ const preset = (
 const cd = (title: string, url: string) => ({ title, url });
 // Mechanism types from the team's own published descriptions, collected in
 // frc-meta-lab. Rates and sizes are library estimates, never team figures.
+/**
+ * Drive motors the library can assume, from the vendors' published specifications (free speed,
+ * stall torque, stall current). A famous robot's drivetrain is estimated from one of these, not
+ * from team data.
+ */
+export const motors = {
+  "Falcon 500": { rpm: 6380, stallTorque: 4.69, stallCurrent: 257 },
+  "Kraken X60": { rpm: 6000, stallTorque: 7.09, stallCurrent: 366 },
+} as const;
+export type Motor = keyof typeof motors;
+/** The library's drivetrain assumption for a famous robot: four motors on the swerve modules. */
+export type DriveEstimate = { motor: Motor; count: number; ratio: number; ratioName: string; wheelInches: number; currentLimit: number; efficiency: number };
+/** Falcons until the Kraken X60 shipped for 2024; SDS L2 gearing and 4 in wheels throughout. */
+export const driveEstimate = (year: number): DriveEstimate => ({
+  motor: year >= 2024 ? "Kraken X60" : "Falcon 500",
+  count: 4,
+  ratio: 6.75,
+  ratioName: "L2",
+  wheelInches: 4,
+  currentLimit: 60,
+  efficiency: 0.9,
+});
+/**
+ * The force-limited response model from a motor estimate. Peak force is what four current-limited
+ * motors push through the gearing at the wheel; free speed is the motors' free speed at the wheel,
+ * where the force line reaches zero (docs/FIDELITY_SPEC.md 2.1).
+ */
+export function motorDrivetrain(e: DriveEstimate): Drivetrain {
+  const m = motors[e.motor],
+    r = (e.wheelInches * 0.0254) / 2,
+    torque = Math.min(m.stallTorque, (m.stallTorque / m.stallCurrent) * e.currentLimit);
+  return {
+    max_force: Number(((e.count * torque * e.ratio * e.efficiency) / r).toFixed(2)),
+    free_speed: Number((((m.rpm / 60) * 2 * Math.PI * r) / e.ratio).toFixed(2)),
+  };
+}
+/** The driver preset famous robots start with. They are championship teams; the numbers are still uncalibrated. */
+export const PRESET_DRIVER = "elite";
+/**
+ * A famous robot's settings beyond its parts: the force-limited drivetrain from its motors, the bot policy with
+ * the elite driver profile, and the assists switched on where the robot can use them.
+ */
+export function presetDraft(d: Draft, p: Preset): Draft {
+  return { ...withPreset(setBot(d, true), PRESET_DRIVER), drivetrain: motorDrivetrain(driveEstimate(p.year)) };
+}
 export const presets: Preset[] = [
   preset(254, 2026, "Overload", { intake: "full-width-otb-roller", storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Full-width intake, net hopper with a belt floor, full-width drum shooter. The team reports 70+ pieces.", cd("Team 254: Overload", "https://www.team254.com/frc/2026/")),
   preset(1678, 2026, "Limestone", { storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Drum shooter with an expandable hopper that contracts while shooting.", cd("Citrus Circuits 2026 code", "https://github.com/frc1678/C2026-Public")),

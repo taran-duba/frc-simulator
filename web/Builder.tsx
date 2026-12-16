@@ -1,4 +1,5 @@
 import { Select } from "./Select";
+import { ask } from "./confirm";
 import { useEffect, useMemo, useState } from "react";
 import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
@@ -8,7 +9,7 @@ import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fide
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { assists, applied as patchOf, build, fitting, identify, intakeEdge, latching, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { assists, applied as patchOf, build, fitting, identify, intakeEdge, latching, presetDraft, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Project, Robot, Season } from "./types";
@@ -70,7 +71,9 @@ export function Builder({
   const [calibrating, calibrate] = useState(false);
   // The driver assists, saved on the robot by Apply. Each is on unless switched off.
   const [aim, setAim] = useState(() => assists.aim(r) || !assists.canAim(r)),
-    [align, setAlign] = useState(() => assists.align(r) || !assists.canAlign(r));
+    [align, setAlign] = useState(() => assists.align(r) || !assists.canAlign(r)),
+    // Set by picking a famous robot: Apply then stores the assists as on, not as an unstated default.
+    [explicitAssists, setExplicitAssists] = useState(false);
   // The field's assist switches change the stored robot in place; follow them here.
   useEffect(() => setAim(assists.aim(r) || !assists.canAim(r)), [r.auto_aim]);
   useEffect(() => setAlign(assists.align(r) || !assists.canAlign(r)), [r.auto_align]);
@@ -161,8 +164,9 @@ export function Builder({
             className={"chip n " + alliance(a)}
             aria-pressed={i === slot}
             aria-label={"Robot " + a.id}
-            onClick={() => {
-              if (i === slot || (changed && !confirm("Discard unapplied edits for " + r.id + "?"))) return;
+            onClick={async () => {
+              if (i === slot) return;
+              if (changed && !(await ask(`Switching robots throws away the unapplied changes for ${r.id}.`, { title: "Discard changes?", yes: "Discard changes", no: "Keep editing", danger: true }))) return;
               select(i);
             }}
           >
@@ -206,10 +210,18 @@ export function Builder({
         <BuildPicker
           units={units}
           close={() => browse(null)}
-          pick={(parts, n, saved) => {
+          pick={(parts, n, saved, preset) => {
+            const next = saved ?? build(spec, parts);
             setFitted({ ...fitted, ...parts });
-            setSpec(saved ?? build(spec, parts));
+            setSpec(next);
             setName(n);
+            if (preset) {
+              // A famous robot arrives fully set up: force-limited drivetrain, driver profile and assists.
+              setDraft(presetDraft(draft, preset));
+              setAim(true);
+              setAlign(true);
+              setExplicitAssists(true);
+            }
             browse(null);
           }}
         />
@@ -271,8 +283,8 @@ export function Builder({
                 </span>
                 <div className="v">
                   <Select aria-label="Drivetrain" value={spec.drive} onValueChange={(v) => setSpec({ ...spec, drive: v as Spec["drive"] })}>
-                    <option value="Swerve">Holonomic (swerve, mecanum)</option>
-                    <option value="Differential">Tank (differential)</option>
+                    <option value="Swerve">Swerve or mecanum</option>
+                    <option value="Differential">Tank</option>
                   </Select>
                 </div>
               </div>
@@ -342,10 +354,7 @@ export function Builder({
                   <Tip label="About shooting on the move">An independent turret aims and leads shots while the robot drives.</Tip>
                 </span>
                 <div className="v">
-                  <label className="inline">
-                    <input type="checkbox" checked={spec.shoot_on_move} onChange={(e) => setSpec({ ...spec, shoot_on_move: e.target.checked })} />
-                    Turret aims and leads shots while the robot drives
-                  </label>
+                  <Switch icon="route" name="Shoot on the move" label={spec.shoot_on_move ? "On" : "Off"} on={spec.shoot_on_move} set={(v) => setSpec({ ...spec, shoot_on_move: v })} />
                 </div>
               </div>
             )}
@@ -449,8 +458,10 @@ export function Builder({
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
               const patch = patchOf(r, applied, specChanged, draft);
-              if (aimMoved) patch.auto_aim = aim;
-              if (alignMoved) patch.auto_align = align;
+              // Assists are written only where the applied robot can use them; a season without
+              // placing slots applies the arm without placement, so auto align stays unset there.
+              if ((aimMoved || explicitAssists) && applied.shooter) patch.auto_aim = aim;
+              if ((alignMoved || explicitAssists) && applied.arm && applied.place) patch.auto_align = align;
               apply(patch);
             }}
           >

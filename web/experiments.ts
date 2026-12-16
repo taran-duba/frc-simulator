@@ -716,13 +716,13 @@ export const anyFailures = (rows: FailureRow[]) => rows.some((r) => FAILURE_KIND
 
 // --- Variant robots (archetype and alliance) ---------------------------------------------
 
-export type Source = { key: string; label: string; group: "Library" | "Saved builds" | "This project" };
+export type Source = { key: string; label: string; group: "Famous robots" | "Saved builds" | "Other robots here" };
 /** Robots a slot can be rebuilt as: library robots, builds saved in the builder, the project's other robots. */
 export function sources(robots: Robot[], saved: Archetype[], slot: number): Source[] {
   return [
-    ...presets.map((p) => ({ key: "library:" + p.id, label: `${p.team} ${p.name} (${p.year}) · library estimates`, group: "Library" as const })),
+    ...presets.map((p) => ({ key: "library:" + p.id, label: `${p.team} ${p.name} (${p.year}) · library estimates`, group: "Famous robots" as const })),
     ...saved.map((a) => ({ key: "saved:" + a.name, label: a.name, group: "Saved builds" as const })),
-    ...robots.flatMap((r, i) => (i === slot ? [] : [{ key: "robot:" + i, label: `${r.id}'s build`, group: "This project" as const }])),
+    ...robots.flatMap((r, i) => (i === slot ? [] : [{ key: "robot:" + i, label: `${r.id}'s build`, group: "Other robots here" as const }])),
   ];
 }
 /**
@@ -937,7 +937,7 @@ export const REPLACE_READY = "E_REPLACE_READY";
  * destination (it says `E_REPLACE_READY`), the confirmed replace goes to that file without a
  * second save dialog. Otherwise replacing opens the dialog again, and the question says so.
  */
-export async function exportRecord(call: Invoke, id: string, confirm: (q: string) => boolean): Promise<string> {
+export async function exportRecord(call: Invoke, id: string, confirm: (q: string) => boolean | Promise<boolean>): Promise<string> {
   try {
     const r = (await call("experiment_export", { id })) as { path: string };
     return "Exported to " + r.path;
@@ -950,7 +950,7 @@ export async function exportRecord(call: Invoke, id: string, confirm: (q: string
     const question = ready
       ? `${where ?? "The file you chose"} already exists and was kept. Replace it with this experiment?`
       : "A file with that name exists and was kept. Replace it with this experiment? The save dialog opens again; choose the same file to replace it.";
-    if (!confirm(question)) return "Not exported: the existing file was kept.";
+    if (!(await confirm(question))) return "Not exported: the existing file was kept.";
     const r = (await call("experiment_export", ready ? { id, replace: true } : { id, overwrite: true })) as { path: string };
     return "Exported to " + r.path;
   }

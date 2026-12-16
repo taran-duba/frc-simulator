@@ -2,6 +2,7 @@
 // reliability group on each mechanism tab, the Driver tab and the provenance lines in the
 // bumper band. Every control writes one engine field through fidelity.ts; nothing here converts
 // or validates on its own.
+import { ask } from "./confirm";
 import { Tip } from "./ui";
 import { NumberBox } from "./Fields";
 import { Select } from "./Select";
@@ -219,8 +220,8 @@ export function ReliabilityGroup({ area, placing, draft, base, units, locked, se
 
 /** The two drivetrain response models, as the Drive tab offers them. */
 export const responseModels = [
-  { value: "legacy", label: "Simple cap (legacy)" },
-  { value: "force", label: "Force limited (mass aware)" },
+  { value: "legacy", label: "Simple cap" },
+  { value: "force", label: "Force limited" },
 ] as const;
 /**
  * The driver profile picker: no profile, each preset from data/driver-presets.json (marked
@@ -259,9 +260,9 @@ export function ResponseModel({ id, draft, base, accel, mass, grip, speed, surfa
     was = base.drivetrain,
     fresh = toForceModel(accel, mass),
     row = (key: string) => fieldOf("drivetrain", key);
-  const choose = (model: string) => {
+  const choose = async (model: string) => {
     if (model === "force" && !d) set({ ...draft, drivetrain: fresh.drivetrain });
-    if (model === "legacy" && d && confirm(`Switch ${id} back to the simple cap? This discards ${discarded(d, units).join(", ")}.`)) {
+    if (model === "legacy" && d && (await ask(`Switch ${id} back to the simple cap? This discards ${discarded(d, units).join(", ")}.`, { title: "Use the simple cap?", yes: "Switch back", danger: true }))) {
       const { drivetrain: _, ...rest } = draft;
       set(rest);
     }
@@ -373,8 +374,8 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
     { preset, edited } = presetState(draft),
     choice = profileChoices(draft).value;
   const setBotField = <K extends keyof Bot>(key: K, v: Bot[K]) => bot && set(relabel({ ...draft, bot: { ...bot, [key]: v } }));
-  const toggle = (on: boolean) => {
-    if (!on && draft.driver && !confirm(`Switching the bot policy off also removes ${id}'s driver profile${draft.driver.label ? ` (${draft.driver.label})` : ""}. Continue?`)) return;
+  const toggle = async (on: boolean) => {
+    if (!on && draft.driver && !(await ask(`Switching the bot policy off also removes ${id}'s driver profile${draft.driver.label ? ` (${draft.driver.label})` : ""}.`, { title: "Turn the bot policy off?", yes: "Turn off", danger: true }))) return;
     set(setBot(draft, on));
   };
   const profile = (v: string) => {

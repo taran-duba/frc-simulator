@@ -1,6 +1,7 @@
 // The strategic comparison workspace: a new-experiment form, background jobs with progress,
 // the results view of a saved record and the saved-experiments library. Every number shown
 // comes from a record or a status the desktop app returned (docs/fidelity/experiment-jobs.md).
+import { ask } from "./confirm";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./Select";
@@ -846,7 +847,7 @@ export function NewExperiment({
   const patch = (x: Partial<Form>) => set({ ...f, ...x });
   const options = r ? sources(robots, saved, f.slot) : [];
   const group = (list: typeof options) =>
-    (["Library", "Saved builds", "This project"] as const).map((g) =>
+    (["Famous robots", "Saved builds", "Other robots here"] as const).map((g) =>
       list.some((o) => o.group === g) ? (
         <optgroup key={g} label={g}>
           {list
@@ -1435,15 +1436,15 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
               if (opened?.id === id) setOpened({ ...opened, name: row.name });
             })
           }
-          remove={(id) => {
-            if (!confirm("Delete this saved experiment? This cannot be undone. Export it first to keep a copy.")) return;
+          remove={async (id) => {
+            if (!(await ask("This cannot be undone. Export it first to keep a copy.", { title: "Delete this experiment?", yes: "Delete", danger: true }))) return;
             void attempt(async () => {
               await call("experiment_delete", { id, confirmed: true });
               setRows((old) => old.filter((r) => r.id !== id));
               if (opened?.id === id) setOpened(null);
             });
           }}
-          exportOne={(id) => void attempt(async () => setNotice(await exportRecord(call, id, (q) => confirm(q))))}
+          exportOne={(id) => void attempt(async () => setNotice(await exportRecord(call, id, (q) => ask(q, { title: "Replace the file?", yes: "Replace", danger: true }))))}
           importFile={(comparison) =>
             void attempt(async () => {
               try {

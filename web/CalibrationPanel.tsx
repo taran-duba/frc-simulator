@@ -3,6 +3,7 @@
 // template, and run a model validation against a dataset. Every number and verdict shown here
 // comes from the desktop ops in desktop/src/calibration.rs (docs/fidelity/calibration.md
 // section 9); this file formats them and never computes a status or a verdict of its own.
+import { ask } from "./confirm";
 import { useState } from "react";
 import {
   TEMPLATE_HELP,
@@ -263,10 +264,13 @@ export function applyBlocked(result: ApplyResult, state: { pending: boolean; loc
   if (state.locked) return "Pause the match first.";
   return null;
 }
+export function acceptQuestion(result: ApplyResult, robot: string) {
+  const n = result.report.applied.length;
+  return `Apply ${result.report.profile} to ${robot}? It writes ${n} ${n === 1 ? "quantity" : "quantities"} as previewed and the match restarts.`;
+}
 /** Loads the previewed project through `apply` only when the person confirms. True when it was loaded. */
 export function accept(result: ApplyResult, robot: string, ask: (question: string) => boolean, load: (project: Project) => void): boolean {
-  const n = result.report.applied.length;
-  if (!ask(`Apply ${result.report.profile} to ${robot}? It writes ${n} ${n === 1 ? "quantity" : "quantities"} as previewed and the match restarts.`)) return false;
+  if (!ask(acceptQuestion(result, robot))) return false;
   load(result.project);
   return true;
 }
@@ -289,7 +293,7 @@ export function ApplyControls({ result, robot, pending, locked, busy, load, disc
         </p>
       )}
       <div className="calib-actions">
-        <button className="primary" disabled={!!blocked || busy} title="Applying restarts the match" onClick={() => accept(result, robot, (q) => confirm(q), load)}>
+        <button className="primary" disabled={!!blocked || busy} title="Applying restarts the match" onClick={async () => (await ask(acceptQuestion(result, robot), { title: "Apply this profile?", yes: "Apply profile" })) && load(result.project)}>
           Apply profile to {robot}
         </button>
         <button className="quiet" onClick={discard}>

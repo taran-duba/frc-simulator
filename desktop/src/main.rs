@@ -196,8 +196,9 @@ fn info(s: &Session) -> Result<Value> {
         .filter(|n| installed(n).is_ok())
         .collect();
     items.sort();
+    let quick = home()?.join("project.json");
     Ok(
-        json!({"projects":library::list()?,"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]

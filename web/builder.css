@@ -655,3 +655,168 @@ input[type="range"]:disabled {
 .band-actions .segmented {
   margin-right: auto;
 }
+
+/* --- Sidebar layout pass -------------------------------------------------------------------
+   One rhythm for the robot sheet: 16 px side margins everywhere, labels on the left, and every
+   control (number box, switch, checkbox, value) ending on the same right edge as slider values. */
+.band {
+  margin: 0 16px !important;
+  padding: 14px 18px;
+  gap: 18px;
+}
+.band .who > p {
+  font-size: 17px;
+}
+.band .who > small.m:not([data-testid]) {
+  margin-top: 4px;
+  letter-spacing: 0.02em;
+}
+/* Certainty and calibration read as two small tags on one line, not two more text rows. */
+.band .who small[data-testid] {
+  display: inline-block;
+  margin: 8px 6px 0 0;
+  padding: 2px 6px;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: 3px;
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--on-ink);
+}
+.band .tag {
+  align-self: flex-start;
+}
+.slots {
+  padding: 16px 0 12px;
+}
+.chip[aria-pressed="true"] {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink);
+}
+.band-actions {
+  margin-top: 12px !important;
+  min-height: 36px;
+}
+.band-actions button.quiet {
+  margin-top: 0;
+}
+.steps {
+  margin-top: 14px !important;
+}
+.steps button {
+  padding: 10px 6px 9px 0;
+  gap: 2px;
+}
+.steps i {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.steps button[aria-selected="true"] i {
+  color: var(--ink);
+}
+.part {
+  padding: 16px 0;
+  gap: 14px;
+}
+.part small {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.sheet > .note {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+
+/* Spec rows */
+.spec {
+  grid-template-columns: minmax(150px, 38%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 12px 0;
+}
+/* The label is plain text with the tip right after its last word, centred on a 36 px control. */
+.spec .k {
+  display: block;
+  min-height: 0;
+  padding: 8px 0 0;
+  line-height: 1.35;
+  font-size: 13.5px;
+}
+.spec .k .tip {
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+.spec .v {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-height: 36px;
+  justify-content: center;
+}
+/* Sliders and dropdowns use the full width; everything else hugs the right edge. */
+.spec .v > .select,
+.spec .v > .slide:has(.track) {
+  align-self: stretch;
+}
+.spec .v > .slide {
+  min-height: 36px;
+  justify-content: flex-end;
+}
+.spec .v > .slide:has(.track) {
+  justify-content: flex-start;
+}
+.spec .v > label.inline {
+  margin: 0;
+  min-height: 36px;
+  align-items: center;
+  text-align: right;
+}
+.spec .val {
+  min-width: 92px;
+}
+.spec .numbox input {
+  width: 76px;
+  text-align: right;
+}
+.spec .numbox span {
+  min-width: 34px;
+}
+/* Notes under a control: a "was" mark sits under the value; longer notes read as plain text. */
+.spec .explain {
+  align-self: stretch;
+  margin-top: 6px;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.spec .explain.was {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.spec .switch {
+  margin: 0;
+}
+/* A famous robot's preset settings, as small tags under its parts. */
+.estimate-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+.estimate-tags i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  white-space: nowrap;
+}
