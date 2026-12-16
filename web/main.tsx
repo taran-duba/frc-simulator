@@ -1,5 +1,6 @@
 import { Select } from "./Select";
 import { Experiment } from "./Experiment";
+import { Workspace } from "./Experiments";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
 import { metrics, fmt } from "./metrics";
@@ -923,7 +924,7 @@ function App() {
               </button>
               <button className="choice" onClick={() => navigate("Test")}>
                 <b>Compare one change</b>
-                <span>Replay the same match with one setting changed and see the points difference.</span>
+                <span>Ask a question, change one thing, run several seeds and read the interval.</span>
               </button>
               <button className="choice" disabled={locked} onClick={runMatch}>
                 <b>Run a full match</b>
@@ -955,7 +956,9 @@ function App() {
             </p>
           </>
         )}
+        {page === "Test" && !info.lesson && <Workspace info={info} slot={slot} select={(i) => { select(i); path(s.robots[i].route); }} units={units} />}
         {page === "Test" &&
+          info.lesson &&
           (frame.running ? (
             <p>Pause the simulation to compare settings.</p>
           ) : (

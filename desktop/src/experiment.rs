@@ -1,4 +1,10 @@
 use super::*;
+mod jobs;
+mod ops;
+mod request;
+mod store;
+#[cfg(test)]
+mod tests;
 
 static LOCK: Mutex<()> = Mutex::new(());
 const MAX_BYTES: u64 = 32 << 20;
@@ -167,6 +173,10 @@ fn verified(file: &std::path::Path) -> Result<Value> {
 }
 
 pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
+    // Version 2 jobs and saved experiments. They never take the comparison lock below.
+    if ops::handles(op, &data) {
+        return ops::operation(shared, op, &data);
+    }
     let _guard = LOCK
         .try_lock()
         .map_err(|_| anyhow::anyhow!("Comparison in progress"))?;
