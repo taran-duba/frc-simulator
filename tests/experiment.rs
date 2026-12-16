@@ -886,6 +886,46 @@ fn metrics_separate_debits_opponent_awards_and_failures_on_synthetic_events() {
     .contains("do not match the final score"));
 }
 
+/// Finding legacy-3. A scoreless entry into the OPPONENT's target counts in the stored
+/// `zero_point_entries`, which web/metrics.ts reports as an own-goal entry instead. The stored
+/// count is hashed into every version 2 record and recomputed from retained events by `verify`,
+/// so its meaning is kept. The label is kept too (records store it and the web checks its own
+/// labels against them); the experiment views add a note that says which entries it counts
+/// (web/experiments.ts `metricNotes`, tested in web/experiments.test.ts).
+#[test]
+fn zero_point_entries_count_either_alliance_target() {
+    let s = arena();
+    let line = |tick, kind: &'static str, side, delta| Line {
+        tick,
+        phase: 0,
+        kind,
+        robot: Some(0),
+        side,
+        delta,
+    };
+    // B1 (blue, side 0): one scoreless entry into each alliance's basket.
+    let events = [
+        line(100, "Entry blue-basket", 0, 0),
+        line(200, "Entry red-basket", 1, 0),
+    ];
+    let still = FinalRobot {
+        inventory: 0,
+        completed: None,
+        timeout: false,
+        stalled: false,
+        missed: 0,
+    };
+    let end = Final {
+        tick: 1200,
+        score: [0, 0],
+        entries: [0, 0],
+        ranking: [0, 0],
+        robots: vec![still.clone(), still.clone(), still.clone(), still],
+    };
+    let m = measure(&s, 0, events.iter().copied(), &end, "synthetic".into()).unwrap();
+    assert_eq!(m.robots[0].zero_point_entries, 2);
+}
+
 #[test]
 fn cancellation_keeps_only_complete_pairs() {
     let spec = compare(&arena(), "speed", 2., 8);

@@ -1,6 +1,11 @@
 //! Trial metrics computed from the ledger and the final snapshot.
 //!
-//! This is the Rust port of web/metrics.ts, extended with alliance and match metrics. Direct
+//! This started as the Rust port of web/metrics.ts and adds alliance and match metrics. One
+//! definition differs: `zero_point_entries` counts scoreless entries into EITHER alliance's
+//! target, while web/metrics.ts later moved entries into the opponent's target to its own-goal
+//! row (MET-03). The stored count is hashed into version 2 records and recomputed from their
+//! retained events, so its meaning is kept; the experiment views say what it counts
+//! (web/experiments.ts `metricNotes`). Direct
 //! robot points and alliance totals are deliberately separate: a robot's direct points are the
 //! positive `Entry`, `Place` and `Climb` credits it earned for its own alliance; an alliance
 //! score also includes rule awards, awards caused by opponent fouls, corrections and debits.
@@ -211,7 +216,9 @@ pub struct RobotMetrics {
     /// Release attempts, credited or not.
     pub releases: u32,
     pub credited_entries: u32,
-    /// Entries by this robot that scored nothing (inactive target, wrong goal or zero value).
+    /// Entries by this robot that scored nothing (inactive target, wrong goal or zero value),
+    /// into either alliance's target. web/metrics.ts counts only this alliance's targets under
+    /// "Zero-point entries" and the rest as own-goal entries.
     pub zero_point_entries: u32,
     pub placements: u32,
     pub climbs: u32,

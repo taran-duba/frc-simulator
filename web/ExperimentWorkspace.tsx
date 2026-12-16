@@ -46,6 +46,7 @@ import {
   kindLabel,
   loadList,
   metricLabels,
+  metricNotes,
   metricUnits,
   num,
   parameterText,
@@ -187,6 +188,7 @@ export function MetricTable({ summary, labels }: { summary: Summary; labels: [st
               <th>
                 {m.label}
                 {unitText(m.unit) && !named(m.label, m.unit) && <small> {unitText(m.unit)}</small>}
+                {metricNotes[m.key] && <small className="metric-note"> {metricNotes[m.key]}</small>}
               </th>
               <td>{stat(m.baseline)}</td>
               <td>{stat(m.variant)}</td>

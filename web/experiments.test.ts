@@ -19,6 +19,7 @@ import {
   interval,
   loadList,
   metricLabels,
+  metricNotes,
   metricUnits,
   metricValue,
   newestFirst,
@@ -125,6 +126,13 @@ describe("metric names and units", () => {
         expect(metricValue[m.key], m.key).toBeTypeOf("function");
       }
     }
+  });
+  it("say which entries zero-point entries count, since the match view counts fewer (legacy-3)", () => {
+    expect(metricNotes["focus.zero_point_entries"]).toMatch(/either alliance's target/);
+    expect(metricNotes["focus.zero_point_entries"]).toMatch(/own-goal/);
+    // Metrics a robot can lack say that their mean covers only the seeds that produced them.
+    for (const k of ["focus.first_credit_s", "focus.auto_completed_s"]) expect(metricNotes[k], k).toMatch(/only the seeds/);
+    for (const k of Object.keys(metricNotes)) expect(metricLabels[k], k).toBeDefined();
   });
   it("a metric no seed produced in both arms says so instead of blaming one seed", () => {
     const m = primaryOf(records.Inconclusive.summary)!;

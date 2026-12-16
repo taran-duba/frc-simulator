@@ -391,6 +391,17 @@ export const metricLabels: Record<string, string> = {
   "match.margin": "Score margin",
 };
 /**
+ * What a metric counts where its label alone could mislead. Shown with the metric in the
+ * experiment views; the record's own label is kept as written.
+ */
+export const metricNotes: Record<string, string> = {
+  // src/experiment/metrics.rs keeps the definition stored records were made with (legacy-3).
+  "focus.zero_point_entries":
+    "Scoreless entries into either alliance's target. Match Results counts only this alliance's targets as zero-point entries and lists entries into the opponent's target as own-goal entries.",
+  "focus.first_credit_s": "Absent in a match where the robot never scored, so the mean covers only the seeds where it scored in both A and B.",
+  "focus.auto_completed_s": "Absent in a match where the route did not finish, so the mean covers only the seeds where it finished in both A and B.",
+};
+/**
  * Units of the summarized metrics, as src/experiment/metrics.rs gives them. Sweep records carry
  * only the metric key, so the sweep table reads the unit here. A test checks every entry
  * against the units the core wrote into the fixture records.
