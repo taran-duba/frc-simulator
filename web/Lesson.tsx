@@ -74,7 +74,7 @@ export function Lesson({
     ],
     [
       "Change one setting",
-      "Open Compare. Compare a different capacity or speed. Top speed limits travel, acceleration controls how quickly you get there. Capacity limits held pieces. Equal points can mean neither run filled up.",
+      "Open Compare. Change one setting, such as capacity or speed, keep everything else and replay. Top speed limits travel, acceleration controls how quickly you get there, capacity limits held pieces. This practice replay is one seed: one simulated match per setting, so a difference here can be luck.",
       compared,
     ],
     [
@@ -92,10 +92,30 @@ export function Lesson({
       "Open Drive, then Results. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
       page === "Results" && f.done,
     ],
+    [
+      "Run several seeds",
+      "In your own project, Compare runs the same change on 5, 10 or 30 seeds. Each seed is a different simulated match, and A and B play the same seeds, so every seed gives one paired difference. 5 seeds is a quick look; a direction from 5 or 10 is provisional.",
+      true,
+    ],
+    [
+      "Read the interval",
+      "A result gives B minus A on average with a 95% interval. If the whole interval is on one side of zero, the result favors A or B. If it includes zero, the answer is inconclusive: these seeds cannot tell A and B apart. That is a valid answer, not a failure: the difference is smaller than the noise. Run 30 seeds or test a bigger change.",
+      true,
+    ],
+    [
+      "Change one thing",
+      "A robot archetype or alliance comparison changes many settings at once. It can tell you which configuration did better in the model, not which change caused it. To find the cause, change one setting and keep the rest.",
+      true,
+    ],
+    [
+      "Simulated, not real",
+      "Counts of simulated wins and every rate are outcomes of this model with these inputs, not the probability that a real robot wins a match. Read the limitations listed with each result before you decide anything.",
+      true,
+    ],
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and repeat the comparison with its applied setup. Review limitations under Projects, then Edit season.",
+    "Return to your project and open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review season limitations under Projects, then Edit season.",
     true,
   ];
   return (
