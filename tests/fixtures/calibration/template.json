@@ -1,0 +1,247 @@
+{
+  "drivetrain": {
+    "accel_curve": {
+      "notes": "Net acceleration against speed at the robot's mass, from 0 m/s upward. Moves the robot to the force-limited drivetrain. Engine field drivetrain.accel_curve",
+      "points": [],
+      "provenance": "Default",
+      "unit": [
+        "m/s",
+        "m/s^2"
+      ]
+    },
+    "brake_decel": {
+      "notes": "Peak deceleration when the command opposes the motion. Engine field drivetrain.brake_decel",
+      "provenance": "Default",
+      "unit": "m/s^2",
+      "value": null
+    },
+    "com_x": {
+      "notes": "Centre of mass ahead of the frame centre. Engine field profile.com[0]",
+      "provenance": "Default",
+      "unit": "m",
+      "value": null
+    },
+    "com_y": {
+      "notes": "Centre of mass left of the frame centre. Engine field profile.com[1]",
+      "provenance": "Default",
+      "unit": "m",
+      "value": null
+    },
+    "com_z": {
+      "notes": "Centre of mass above the frame centre. Engine field profile.com[2]",
+      "provenance": "Default",
+      "unit": "m",
+      "value": null
+    },
+    "free_speed": {
+      "notes": "Speed where drive force reaches zero. Engine field drivetrain.free_speed",
+      "provenance": "Default",
+      "unit": "m/s",
+      "value": null
+    },
+    "mass": {
+      "notes": "Robot mass with bumpers and battery. Engine field profile.mass",
+      "provenance": "Default",
+      "unit": "kg",
+      "value": null
+    },
+    "max_force": {
+      "notes": "Peak tractive force at standstill, whole robot. Engine field drivetrain.max_force",
+      "provenance": "Default",
+      "unit": "N",
+      "value": null
+    },
+    "max_speed": {
+      "notes": "Commanded top speed. Engine field profile.speed",
+      "provenance": "Default",
+      "unit": "m/s",
+      "value": null
+    },
+    "max_yaw_rate": {
+      "notes": "Top turning rate. Engine field profile.yaw_rate",
+      "provenance": "Default",
+      "unit": "rad/s",
+      "value": null
+    },
+    "response_delay": {
+      "notes": "Delay between a translation command and the drivetrain acting. Engine field drivetrain.response_ticks",
+      "provenance": "Default",
+      "unit": "s",
+      "value": null
+    },
+    "traction": {
+      "notes": "Tyre-carpet traction coefficient. Engine field profile.grip",
+      "provenance": "Default",
+      "unit": "1",
+      "value": null
+    },
+    "yaw_accel": {
+      "notes": "Peak yaw acceleration. Engine field drivetrain.yaw_accel",
+      "provenance": "Default",
+      "unit": "rad/s^2",
+      "value": null
+    },
+    "yaw_response_delay": {
+      "notes": "Delay between a turn command and the drivetrain acting. Engine field drivetrain.yaw_response_ticks",
+      "provenance": "Default",
+      "unit": "s",
+      "value": null
+    }
+  },
+  "format": "fieldlab-calibration",
+  "id": "my-robot",
+  "mechanisms": {
+    "climb": {
+      "success": {
+        "notes": "Chance a climb attempt latches. Engine field reliability.climb_success",
+        "provenance": "Default",
+        "unit": "1",
+        "value": null
+      },
+      "time": {
+        "notes": "Arm travel time per climb. Engine field arm.ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      }
+    },
+    "intake": {
+      "acquire_time": {
+        "notes": "Time the intake is busy per acquisition. Engine field profile.pickup_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "retry_delay": {
+        "notes": "Extra wait after a missed pickup. Engine field reliability.intake_retry_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "success": {
+        "notes": "Chance one pickup attempt acquires the piece. Engine field reliability.intake_success",
+        "provenance": "Default",
+        "unit": "1",
+        "value": null
+      }
+    },
+    "placement": {
+      "success": {
+        "notes": "Chance a placement that reaches its seat seats. Engine field reliability.place_success",
+        "provenance": "Default",
+        "unit": "1",
+        "value": null
+      },
+      "time": {
+        "notes": "Arm travel time per placement. Engine field arm.ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "time_sd": {
+        "notes": "Spread of the placement time between attempts. Engine field reliability.arm_delay",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      }
+    },
+    "recovery": {
+      "time": {
+        "notes": "Time a mechanism is unavailable after a failed attempt. Engine field reliability.recovery_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      }
+    },
+    "shooter": {
+      "elevation": {
+        "notes": "Launch angle above horizontal. Engine field profile.elevation",
+        "provenance": "Default",
+        "unit": "rad",
+        "value": null
+      },
+      "elevation_spread": {
+        "notes": "Half-width of the uniform elevation scatter. Engine field equipment.elevation_spread",
+        "provenance": "Default",
+        "unit": "rad",
+        "value": null
+      },
+      "exit_speed": {
+        "notes": "Piece exit speed. Engine field profile.launch",
+        "provenance": "Default",
+        "unit": "m/s",
+        "value": null
+      },
+      "jam_chance": {
+        "notes": "Chance per shot attempt that the feed jams. Engine field reliability.jam_chance",
+        "provenance": "Default",
+        "unit": "1",
+        "value": null
+      },
+      "jam_time": {
+        "notes": "How long a jam blocks the shooter. Engine field reliability.jam_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "rate": {
+        "notes": "Pieces released per second while firing. Engine field profile.fire_ticks",
+        "provenance": "Default",
+        "unit": "pieces/s",
+        "value": null
+      },
+      "speed_sd": {
+        "notes": "Shot-to-shot exit speed scatter as a fraction. Engine field reliability.shot_speed_sd",
+        "provenance": "Default",
+        "unit": "1",
+        "value": null
+      },
+      "spinup": {
+        "notes": "Wait from idle to the first release. Engine field equipment.spinup_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "yaw_sd": {
+        "notes": "Shot-to-shot horizontal direction scatter. Engine field reliability.shot_yaw_sd",
+        "provenance": "Default",
+        "unit": "rad",
+        "value": null
+      }
+    },
+    "storage": {
+      "capacity": {
+        "notes": "Pieces the robot can hold. Engine field profile.capacity",
+        "provenance": "Default",
+        "unit": "pieces",
+        "value": null
+      }
+    },
+    "transfer": {
+      "delay": {
+        "notes": "Handoff time from intake to shooter per piece. Engine field equipment.transfer_ticks",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      },
+      "delay_sd": {
+        "notes": "Spread of the handoff time between pieces. Engine field reliability.transfer_delay",
+        "provenance": "Default",
+        "unit": "s",
+        "value": null
+      }
+    }
+  },
+  "name": "My robot (fill in)",
+  "notes": "Template. Fill in only what you measured, fitted or estimated, set provenance (Measured, Fitted, Estimated or Default), name a source for every Measured or Fitted value and delete every quantity you leave empty. Alternate units accepted: lb, in, ft, ft/s, ft/s^2, deg, deg/s, ms, %. Uncertainty is the spread between attempts in the quantity's unit: {\"Sd\":{\"sd\":s}} or {\"Range\":{\"low\":a,\"high\":b}}.",
+  "robot": "Which robot, which configuration",
+  "sources": [
+    {
+      "conditions": "Surface, battery, configuration",
+      "description": "What was measured, how and with what",
+      "id": "source-1",
+      "kind": "Measurement"
+    }
+  ],
+  "version": 1
+}

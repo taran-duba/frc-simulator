@@ -92,6 +92,96 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ExperimentCmd,
     },
+    /// Calibration profiles: template, validate, apply, export and fit from logs.
+    Calibration {
+        #[command(subcommand)]
+        cmd: CalibrationCmd,
+    },
+    /// Model validation against measured outcomes.
+    Model {
+        #[command(subcommand)]
+        cmd: ModelCmd,
+    },
+}
+#[derive(Subcommand)]
+enum CalibrationCmd {
+    /// An empty annotated profile to fill in. Prints it, or writes it to a new --out file.
+    Template {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Validate a profile and report every unit conversion.
+    Validate {
+        #[arg(long)]
+        profile: PathBuf,
+    },
+    /// Apply a profile to one robot. Prints the report; --out writes the whole season.
+    Apply {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+        #[arg(long)]
+        profile: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// A robot's current engine values as a profile (provenance Default unless --origin is
+    /// the unedited profile the robot was calibrated with).
+    Export {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+        #[arg(long)]
+        origin: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Fit a profile from a drive log (neutral CSV) and/or an event log.
+    Fit {
+        #[arg(long, required_unless_present = "events")]
+        drive: Option<PathBuf>,
+        #[arg(long)]
+        events: Option<PathBuf>,
+        /// Column map for the drive log (for example an AdvantageScope CSV export).
+        #[arg(long)]
+        map: Option<PathBuf>,
+        /// Column map for the event log.
+        #[arg(long)]
+        event_map: Option<PathBuf>,
+        /// Profile id.
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: Option<String>,
+        /// Robot mass in kg, recorded as Estimated (not read from a log).
+        #[arg(long)]
+        mass: Option<f64>,
+        /// Mark the logs as synthetic test data.
+        #[arg(long)]
+        synthetic: bool,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+#[derive(Subcommand)]
+enum ModelCmd {
+    /// Simulate each metric of a validation dataset with the (calibrated) robot and compare.
+    Validate {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+        /// Calibration profile applied first. Without it the robot is simulated as it is and
+        /// the result can never be a holdout validation.
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        #[arg(long)]
+        dataset: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 #[derive(Args)]
 struct Workers {
@@ -437,6 +527,173 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
         }
     }
 }
+/// Refuses an --out path that already exists (anything at the path, a dangling link too).
+fn new_path(out: &std::path::Path) -> Result<()> {
+    ensure!(
+        out.symlink_metadata().is_err(),
+        "E_EXISTS {} already exists. Choose another --out",
+        out.display()
+    );
+    Ok(())
+}
+fn calibration_command(cmd: CalibrationCmd) -> Result<serde_json::Value> {
+    use frc_sim::calibration::{self, apply, SourceKind};
+    use frc_sim::telemetry::{self, fit, ColumnMap};
+    let profile = |path: &PathBuf| calibration::load(&read(path, calibration::MAX_BYTES)?);
+    let robot = |season: &Season, slot: usize| {
+        season
+            .robots
+            .get(slot)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("E_SLOT robot {slot} does not exist"))
+    };
+    Ok(match cmd {
+        CalibrationCmd::Template { out } => {
+            let t = calibration::template();
+            match out {
+                Some(out) => {
+                    new_path(&out)?;
+                    save_new(&out, &t)?;
+                    json!({"out":out,"template":true})
+                }
+                None => json!(t),
+            }
+        }
+        CalibrationCmd::Validate { profile: path } => {
+            let (_, checked) = profile(&path)?;
+            json!({"valid":true,"report":checked})
+        }
+        CalibrationCmd::Apply {
+            source,
+            slot,
+            profile: path,
+            out,
+        } => {
+            if let Some(out) = &out {
+                new_path(out)?;
+            }
+            let mut season = source.get()?;
+            let (p, _) = profile(&path)?;
+            let (robot, report) = apply::apply(&p, &robot(&season, slot)?)?;
+            season.robots[slot] = robot.clone();
+            season.validate()?;
+            if let Some(out) = &out {
+                save_new(out, &season)?;
+            }
+            json!({"out":out,"report":report,"robot":robot,"label":apply::label(&robot)})
+        }
+        CalibrationCmd::Export {
+            source,
+            slot,
+            origin,
+            out,
+        } => {
+            if let Some(out) = &out {
+                new_path(out)?;
+            }
+            let season = source.get()?;
+            let origin = origin.as_ref().map(profile).transpose()?.map(|(p, _)| p);
+            let p = apply::export(&robot(&season, slot)?, origin.as_ref())?;
+            if let Some(out) = &out {
+                save_new(out, &p)?;
+            }
+            json!({"out":out,"profile":p,"report":calibration::check(&p)?})
+        }
+        CalibrationCmd::Fit {
+            drive,
+            events,
+            map,
+            event_map,
+            id,
+            name,
+            mass,
+            synthetic,
+            out,
+        } => {
+            if let Some(out) = &out {
+                new_path(out)?;
+            }
+            let read_map = |p: &Option<PathBuf>| -> Result<Option<ColumnMap>> {
+                p.as_ref()
+                    .map(|p| ColumnMap::parse(&read(p, 1 << 20)?))
+                    .transpose()
+            };
+            let (map, event_map) = (read_map(&map)?, read_map(&event_map)?);
+            let file = |p: &PathBuf| {
+                p.file_name()
+                    .map_or(String::new(), |n| n.to_string_lossy().into_owned())
+            };
+            let drive_log = drive
+                .as_ref()
+                .map(|p| telemetry::read_drive(&read(p, telemetry::MAX_BYTES)?, map.as_ref()))
+                .transpose()?;
+            let event_log = events
+                .as_ref()
+                .map(|p| {
+                    telemetry::read_events(&read(p, telemetry::MAX_BYTES)?, event_map.as_ref())
+                })
+                .transpose()?;
+            let drive_fit = drive_log.as_ref().map(fit::drive);
+            let event_fit = event_log.as_ref().map(fit::events);
+            let mut inputs = vec![];
+            if let (Some(log), Some(f), Some(p)) = (&drive_log, &drive_fit, &drive) {
+                inputs.push(fit::Input {
+                    id: "drive-log",
+                    kind: SourceKind::Telemetry,
+                    sha256: &log.sha256,
+                    samples: log.t.len(),
+                    synthetic: synthetic || log.synthetic,
+                    description: format!("drive log {}", file(p)),
+                    fit: f,
+                });
+            }
+            if let (Some(log), Some(f), Some(p)) = (&event_log, &event_fit, &events) {
+                inputs.push(fit::Input {
+                    id: "event-log",
+                    kind: SourceKind::EventLog,
+                    sha256: &log.sha256,
+                    samples: log.events.len(),
+                    synthetic: synthetic || log.synthetic,
+                    description: format!("event log {}", file(p)),
+                    fit: f,
+                });
+            }
+            let name = name.unwrap_or_else(|| format!("{id} (fitted)"));
+            let (p, refused) = fit::profile(&id, &name, &inputs, mass)?;
+            if let Some(out) = &out {
+                save_new(out, &p)?;
+            }
+            json!({"out":out,"profile":p,"report":calibration::check(&p)?,
+                "drive":drive_fit,"events":event_fit,"refused_in_profile":refused,
+                "dropped_rows":{"drive":drive_log.as_ref().map(|l|l.dropped),"events":event_log.as_ref().map(|l|l.dropped)}})
+        }
+    })
+}
+fn model_command(cmd: ModelCmd) -> Result<serde_json::Value> {
+    use frc_sim::calibration::{self, check};
+    let ModelCmd::Validate {
+        source,
+        slot,
+        profile,
+        dataset,
+        out,
+    } = cmd;
+    if let Some(out) = &out {
+        new_path(out)?;
+    }
+    let season = source.get()?;
+    let profile = profile
+        .as_ref()
+        .map(|p| calibration::load(&read(p, calibration::MAX_BYTES)?))
+        .transpose()?
+        .map(|(p, _)| p);
+    let dataset = check::Dataset::parse(&read(&dataset, calibration::MAX_BYTES)?)?;
+    let report = check::validate(&season, slot, profile.as_ref(), &dataset)?;
+    if let Some(out) = &out {
+        save_new(out, &report)?;
+    }
+    Ok(json!(report))
+}
 fn main() -> Result<()> {
     let reply = match Cli::parse().cmd {
         Cmd::Schema => json!(schemars::schema_for!(Season)),
@@ -553,6 +810,8 @@ fn main() -> Result<()> {
             result
         }
         Cmd::Experiment { cmd } => experiment_command(cmd)?,
+        Cmd::Calibration { cmd } => calibration_command(cmd)?,
+        Cmd::Model { cmd } => model_command(cmd)?,
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
     Ok(())

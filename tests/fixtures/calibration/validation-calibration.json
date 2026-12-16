@@ -1,0 +1,107 @@
+{
+  "description": "SYNTHETIC calibration dataset measured from generated logs (calibration-drive.csv, calibration-events.csv). Not a real robot; it only exercises the validation pipeline.",
+  "format": "fieldlab-validation",
+  "id": "synthetic-calibration",
+  "metrics": [
+    {
+      "id": "accel-to-2",
+      "kind": {
+        "AccelTime": {
+          "speed": 2.0
+        }
+      },
+      "measured": 0.4875,
+      "samples": 3,
+      "sd": 0.0035,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "accel-to-3",
+      "kind": {
+        "AccelTime": {
+          "speed": 3.0
+        }
+      },
+      "measured": 0.8222,
+      "samples": 3,
+      "sd": 0.0017,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "cross-3m",
+      "kind": {
+        "Traversal": {
+          "distance": 3.0
+        }
+      },
+      "measured": 1.3062,
+      "samples": 3,
+      "sd": 0.0011,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "cross-6m",
+      "kind": {
+        "Traversal": {
+          "distance": 6.0
+        }
+      },
+      "measured": 2.0573,
+      "samples": 3,
+      "sd": 0.0007,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "stop-from-top",
+      "kind": {
+        "StoppingDistance": {
+          "speed": 3.9989
+        }
+      },
+      "measured": 1.381,
+      "samples": 3,
+      "sd": 0.0025,
+      "source": "drive",
+      "unit": "m"
+    },
+    {
+      "id": "shot-spacing",
+      "kind": "ShotInterval",
+      "measured": 0.2026,
+      "samples": 36,
+      "sd": 0.0102,
+      "source": "events",
+      "unit": "s"
+    },
+    {
+      "id": "intake-acquire",
+      "kind": "IntakeAcquire",
+      "measured": 0.2525,
+      "samples": 55,
+      "sd": 0.0295,
+      "source": "events",
+      "unit": "s"
+    }
+  ],
+  "role": "calibration",
+  "sources": [
+    {
+      "description": "SYNTHETIC drive log calibration-drive.csv",
+      "file_sha256": "c8ea674f650e5efcbe4ed085b9a252c43799e5d54ea6476c79a7dab538acab41",
+      "id": "drive",
+      "synthetic": true
+    },
+    {
+      "description": "SYNTHETIC event log calibration-events.csv",
+      "file_sha256": "fe7960629cedebc7eb92d36cb02d6c2d7c9668fa6ac008dff35b419b0e29c19a",
+      "id": "events",
+      "synthetic": true
+    }
+  ],
+  "synthetic": true,
+  "version": 1
+}

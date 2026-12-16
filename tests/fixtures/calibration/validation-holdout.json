@@ -1,0 +1,107 @@
+{
+  "description": "SYNTHETIC holdout dataset measured from generated logs (holdout-drive.csv, holdout-events.csv). Not a real robot; it only exercises the validation pipeline.",
+  "format": "fieldlab-validation",
+  "id": "synthetic-holdout",
+  "metrics": [
+    {
+      "id": "accel-to-2",
+      "kind": {
+        "AccelTime": {
+          "speed": 2.0
+        }
+      },
+      "measured": 0.4814,
+      "samples": 3,
+      "sd": 0.0033,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "accel-to-3",
+      "kind": {
+        "AccelTime": {
+          "speed": 3.0
+        }
+      },
+      "measured": 0.8281,
+      "samples": 3,
+      "sd": 0.0089,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "cross-3m",
+      "kind": {
+        "Traversal": {
+          "distance": 3.0
+        }
+      },
+      "measured": 1.3071,
+      "samples": 3,
+      "sd": 0.0012,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "cross-6m",
+      "kind": {
+        "Traversal": {
+          "distance": 6.0
+        }
+      },
+      "measured": 2.058,
+      "samples": 3,
+      "sd": 0.0009,
+      "source": "drive",
+      "unit": "s"
+    },
+    {
+      "id": "stop-from-top",
+      "kind": {
+        "StoppingDistance": {
+          "speed": 4.0054
+        }
+      },
+      "measured": 1.3794,
+      "samples": 3,
+      "sd": 0.0042,
+      "source": "drive",
+      "unit": "m"
+    },
+    {
+      "id": "shot-spacing",
+      "kind": "ShotInterval",
+      "measured": 0.2018,
+      "samples": 37,
+      "sd": 0.0091,
+      "source": "events",
+      "unit": "s"
+    },
+    {
+      "id": "intake-acquire",
+      "kind": "IntakeAcquire",
+      "measured": 0.252,
+      "samples": 48,
+      "sd": 0.0335,
+      "source": "events",
+      "unit": "s"
+    }
+  ],
+  "role": "holdout",
+  "sources": [
+    {
+      "description": "SYNTHETIC drive log holdout-drive.csv",
+      "file_sha256": "8908d1771a59f3eab8a73bc9d59da7ea542ad14d4d0be44a02578b2ccaade382",
+      "id": "drive",
+      "synthetic": true
+    },
+    {
+      "description": "SYNTHETIC event log holdout-events.csv",
+      "file_sha256": "23f384460ee43fff35eaa337c0152a80757aaee4bc237de4f4e62ceb4ba822b2",
+      "id": "events",
+      "synthetic": true
+    }
+  ],
+  "synthetic": true,
+  "version": 1
+}
