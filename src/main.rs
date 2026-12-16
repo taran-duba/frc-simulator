@@ -1,7 +1,9 @@
 use anyhow::{ensure, Result};
 use clap::{Args, Parser, Subcommand};
+use frc_sim::experiment::{self, legacy::Record, parameters, sweep, Options, Progress, Status};
 use frc_sim::{model::Season, package::*, sim::*};
 use serde_json::json;
+use std::sync::atomic::AtomicBool;
 use std::{path::PathBuf, time::Instant};
 #[derive(Parser)]
 #[command(
@@ -85,6 +87,355 @@ enum Cmd {
         #[arg(long)]
         expect: Option<PathBuf>,
     },
+    /// Multi-seed paired experiments, sensitivity sweeps and record checks.
+    Experiment {
+        #[command(subcommand)]
+        cmd: ExperimentCmd,
+    },
+}
+#[derive(Args)]
+struct Workers {
+    /// Worker threads. Default: available cores minus one, at most 4.
+    #[arg(long)]
+    threads: Option<usize>,
+}
+#[derive(Subcommand)]
+enum ExperimentCmd {
+    /// Run a version 2 experiment spec and write the record.
+    Run {
+        #[arg(long)]
+        spec: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[command(flatten)]
+        workers: Workers,
+        /// Keep the full event lists of this seed in the record.
+        #[arg(long)]
+        keep_events: Option<u32>,
+    },
+    /// Build and run a single-variable experiment: one parameter of one robot.
+    Compare {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+        /// Parameter id. List them with `experiment parameters`.
+        #[arg(long)]
+        parameter: String,
+        /// New value in physical units (seconds, pieces/s, m/s and so on).
+        #[arg(long, allow_negative_numbers = true)]
+        value: f64,
+        /// A count (10 means seeds 1 to 10) or a comma list (3,7,11; a single seed as 42,).
+        #[arg(long)]
+        seeds: String,
+        #[arg(long)]
+        out: PathBuf,
+        #[command(flatten)]
+        workers: Workers,
+        #[arg(long)]
+        keep_events: Option<u32>,
+        #[arg(long)]
+        name: Option<String>,
+        /// The hypothesis in words.
+        #[arg(long)]
+        question: Option<String>,
+    },
+    /// Sweep one parameter over 2 to 9 values on matched seeds.
+    Sweep {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+        #[arg(long)]
+        parameter: String,
+        /// Comma list of values in physical units. The first is the reference.
+        #[arg(long, value_delimiter = ',', allow_negative_numbers = true)]
+        values: Vec<f64>,
+        /// A count (10 means seeds 1 to 10) or a comma list. At most 30 seeds.
+        #[arg(long)]
+        seeds: String,
+        /// Metric of interest.
+        #[arg(long, default_value = "focus.direct_points")]
+        metric: String,
+        #[arg(long)]
+        out: PathBuf,
+        #[command(flatten)]
+        workers: Workers,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        question: Option<String>,
+    },
+    /// Check a stored record: version 2 experiment or sweep, or a version 1 comparison.
+    Verify {
+        #[arg(long)]
+        record: PathBuf,
+        /// Also rerun a version 2 experiment and require identical results.
+        #[arg(long)]
+        rerun: bool,
+        #[command(flatten)]
+        workers: Workers,
+    },
+    /// List every experiment parameter for one robot with availability and current value.
+    Parameters {
+        #[command(flatten)]
+        source: Source,
+        #[arg(long)]
+        slot: usize,
+    },
+}
+/// Largest spec or record file the experiment commands read.
+const RECORD_LIMIT: u64 = 64 << 20;
+fn seed_list(text: &str) -> Result<Vec<u32>> {
+    if text.contains(',') {
+        return text
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                s.parse()
+                    .map_err(|_| anyhow::anyhow!("E_SEEDS {s} is not a seed"))
+            })
+            .collect();
+    }
+    let count: u32 = text
+        .trim()
+        .parse()
+        .map_err(|_| anyhow::anyhow!("E_SEEDS give a count or a comma list of seeds"))?;
+    // Checked before the list is built, so a huge count costs nothing.
+    ensure!(
+        (1..=experiment::MAX_SEEDS as u32).contains(&count),
+        "E_SEEDS a seed count must be 1 to {}, got {count}",
+        experiment::MAX_SEEDS
+    );
+    Ok(experiment::first_seeds(count))
+}
+/// Writes a new record file and never replaces an existing one, even one created while the
+/// experiment was running: the finished temporary file is linked into place without clobbering.
+fn save_new(out: &std::path::Path, record: &impl serde::Serialize) -> Result<()> {
+    use std::io::Write;
+    let folder = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(&serde_json::to_vec_pretty(record)?)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(out).map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            anyhow::anyhow!(
+                "E_EXISTS {} appeared while the experiment ran and was not replaced. Choose another --out and run again",
+                out.display()
+            )
+        } else {
+            anyhow::anyhow!("E_WRITE {}: {}", out.display(), e.error)
+        }
+    })?;
+    Ok(())
+}
+/// UTC time as RFC 3339 text, from the system clock.
+fn timestamp() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let (days, rest) = (secs / 86400, secs % 86400);
+    // Civil date from days since 1970-01-01 (proleptic Gregorian).
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (doy - (153 * mp + 2) / 5 + 1, (mp + 2) % 12 + 1);
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
+    let cancel = AtomicBool::new(false);
+    let progress = |p: Progress| eprintln!("trial {}/{}", p.completed, p.total);
+    let options = |workers: Workers, keep_events| -> Result<Options> {
+        Ok(Options {
+            threads: workers.threads,
+            cancel: &cancel,
+            progress: Some(&progress),
+            keep_events,
+            build: Some(hash(&read(&std::env::current_exe()?, 512 << 20)?)),
+            created: Some(timestamp()),
+        })
+    };
+    // Anything at the path counts, including a dangling link.
+    let fresh = |out: &PathBuf| {
+        ensure!(
+            out.symlink_metadata().is_err(),
+            "E_EXISTS {} already exists. Choose another --out",
+            out.display()
+        );
+        Ok(())
+    };
+    let run = |spec: experiment::ExperimentSpec, out: PathBuf, options: Options| {
+        fresh(&out)?;
+        let start = Instant::now();
+        let record = experiment::run(&spec, &options)?;
+        let seconds = start.elapsed().as_secs_f64();
+        save_new(&out, &record)?;
+        let s = &record.summary;
+        let reply = json!({"out":out,"format":record.format,"status":record.status,
+            "requested":s.requested,"pairs":s.pairs,"primary":s.primary,"verdict":s.verdict,
+            "primary_metric":s.metrics.iter().find(|m|m.key==s.primary),
+            "parameter":record.spec.parameter,"changes":record.changes,
+            "failures":record.failures,"inputs":record.provenance.inputs,
+            "hashes":record.hashes,"checksum":record.checksum,
+            "threads":options.threads.unwrap_or_else(experiment::default_threads),"seconds":seconds});
+        if record.status != Status::Complete {
+            println!("{}", serde_json::to_string_pretty(&reply)?);
+            anyhow::bail!(
+                "E_INCOMPLETE status {:?}: {} trial(s) failed. The record was written",
+                record.status,
+                record.failures.len()
+            );
+        }
+        Ok(reply)
+    };
+    match cmd {
+        ExperimentCmd::Run {
+            spec,
+            out,
+            workers,
+            keep_events,
+        } => {
+            let spec = serde_json::from_slice(&read(&spec, RECORD_LIMIT)?)?;
+            run(spec, out, options(workers, keep_events)?)
+        }
+        ExperimentCmd::Compare {
+            source,
+            slot,
+            parameter,
+            value,
+            seeds,
+            out,
+            workers,
+            keep_events,
+            name,
+            question,
+        } => {
+            fresh(&out)?;
+            let spec = experiment::single_variable(
+                &source.get()?,
+                slot,
+                &parameter,
+                value,
+                seed_list(&seeds)?,
+                name,
+                question,
+            )?;
+            run(spec, out, options(workers, keep_events)?)
+        }
+        ExperimentCmd::Sweep {
+            source,
+            slot,
+            parameter,
+            values,
+            seeds,
+            metric,
+            out,
+            workers,
+            name,
+            question,
+        } => {
+            fresh(&out)?;
+            let season = source.get()?;
+            let p = parameters::parameter(&parameter)?;
+            let robot = season
+                .robots
+                .get(slot)
+                .map_or(String::new(), |r| r.id.clone());
+            let spec = sweep::SweepSpec {
+                version: experiment::VERSION,
+                name: name.unwrap_or_else(|| format!("{robot} {} sweep", p.label)),
+                question: question.unwrap_or_else(|| {
+                    format!(
+                        "How does {metric} respond to {} on {robot}?",
+                        p.label.to_lowercase()
+                    )
+                }),
+                season,
+                slot,
+                parameter,
+                values,
+                seeds: seed_list(&seeds)?,
+                metric,
+            };
+            let options = options(workers, None)?;
+            let start = Instant::now();
+            let record = sweep::run_sweep(&spec, &options)?;
+            let seconds = start.elapsed().as_secs_f64();
+            save_new(&out, &record)?;
+            let points: Vec<_> = record
+                .points
+                .iter()
+                .map(|p| json!({"entered":p.entered,"effective":p.effective,"config":p.config,"stats":p.stats,"paired":p.paired}))
+                .collect();
+            let reply = json!({"out":out,"format":record.format,"status":record.status,
+                "parameter":record.parameter,"points":points,"analysis":record.analysis,
+                "failures":record.failures,"inputs":record.inputs,"hashes":record.hashes,
+                "checksum":record.checksum,
+                "threads":options.threads.unwrap_or_else(experiment::default_threads),"seconds":seconds});
+            if record.status != Status::Complete {
+                println!("{}", serde_json::to_string_pretty(&reply)?);
+                anyhow::bail!(
+                    "E_INCOMPLETE status {:?}: {} trial(s) failed. The record was written",
+                    record.status,
+                    record.failures.len()
+                );
+            }
+            Ok(reply)
+        }
+        ExperimentCmd::Verify {
+            record,
+            rerun,
+            workers,
+        } => Ok(
+            match experiment::legacy::read_record(&read(&record, RECORD_LIMIT)?)? {
+                Record::Legacy(legacy) => {
+                    ensure!(!rerun, "E_LEGACY a version 1 record cannot be rerun here");
+                    json!({"valid":true,"format":"legacy comparison","version":1,"record":legacy})
+                }
+                Record::Experiment(found) => {
+                    if rerun {
+                        experiment::reproduce(&found, &options(workers, None)?)?;
+                    }
+                    json!({"valid":true,"format":found.format,"version":found.version,
+                        "status":found.status,"reproduced":rerun,"pairs":found.summary.pairs,
+                        "primary":found.summary.primary,"verdict":found.summary.verdict,
+                        "engine":found.engine,"created":found.created,"hashes":found.hashes,
+                        "checksum":found.checksum})
+                }
+                Record::Sweep(found) => {
+                    ensure!(
+                        !rerun,
+                        "E_SWEEP rerun is available for experiment records only"
+                    );
+                    json!({"valid":true,"format":found.format,"version":found.version,
+                        "status":found.status,"matched":found.analysis.matched,
+                        "analysis":found.analysis,"engine":found.engine,"created":found.created,
+                        "hashes":found.hashes,"checksum":found.checksum})
+                }
+            },
+        ),
+        ExperimentCmd::Parameters { source, slot } => {
+            let season = source.get()?;
+            let robot = season
+                .robots
+                .get(slot)
+                .ok_or_else(|| anyhow::anyhow!("E_SLOT robot {slot} does not exist"))?;
+            Ok(json!({"robot":robot.id,"slot":slot,"parameters":parameters::list(robot)}))
+        }
+    }
 }
 fn main() -> Result<()> {
     let reply = match Cli::parse().cmd {
@@ -201,7 +552,44 @@ fn main() -> Result<()> {
             }
             result
         }
+        Cmd::Experiment { cmd } => experiment_command(cmd)?,
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn save_new_writes_once_and_never_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("record.json");
+        save_new(&out, &json!({"n": 1})).unwrap();
+        let first = std::fs::read(&out).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&first).unwrap(),
+            json!({"n": 1})
+        );
+        // The path now holds a file, as if one had appeared while an experiment ran.
+        let error = save_new(&out, &json!({"n": 2})).unwrap_err().to_string();
+        assert!(error.contains("E_EXISTS"), "{error}");
+        assert_eq!(std::fs::read(&out).unwrap(), first);
+        // No temporary file is left behind.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        // A missing folder is a write error, not "exists".
+        let error = save_new(&dir.path().join("missing/record.json"), &json!(1))
+            .unwrap_err()
+            .to_string();
+        assert!(!error.contains("E_EXISTS"), "{error}");
+        // Seed counts are bounded before a list is built; lists are taken as written.
+        assert_eq!(seed_list("3").unwrap(), [1, 2, 3]);
+        assert_eq!(seed_list("42,").unwrap(), [42]);
+        assert_eq!(seed_list(" 7, 9 ,11").unwrap(), [7, 9, 11]);
+        for bad in ["0", "101", "4294967295", "-1", "x", "1,x"] {
+            assert!(
+                seed_list(bad).unwrap_err().to_string().contains("E_SEEDS"),
+                "{bad}"
+            );
+        }
+    }
 }

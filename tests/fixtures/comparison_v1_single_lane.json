@@ -1,0 +1,536 @@
+{
+  "baseline": {
+    "config": "27b33d887327c1bd4ebdd7420e00fe19b802b988d356ee61e5ff573d83c90b10",
+    "events": [
+      {
+        "delta": 0,
+        "id": 0,
+        "kind": "Pickup",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 63
+      },
+      {
+        "delta": 0,
+        "id": 1,
+        "kind": "Release",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 215
+      },
+      {
+        "delta": 3,
+        "id": 2,
+        "kind": "Entry basket",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 290
+      }
+    ],
+    "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+    "project": {
+      "human": null,
+      "package": null,
+      "practice_phase": null,
+      "sandbox": false,
+      "season": {
+        "blocks": [
+          {
+            "center": [
+              5.0,
+              1.0,
+              0.30000001192092896
+            ],
+            "id": "rail",
+            "pitch": 0.0,
+            "side": null,
+            "size": [
+              0.20000000298023224,
+              2.0,
+              0.6000000238418579
+            ]
+          }
+        ],
+        "cad_offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cad_rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "coverage": [
+          {
+            "impact": "A descending entry scores three points once.",
+            "required": true,
+            "source": "Exercise 1",
+            "status": "Automatic"
+          }
+        ],
+        "driver_station_y": null,
+        "extra_pieces": null,
+        "field": [
+          10.0,
+          5.0
+        ],
+        "hidden_parts": null,
+        "id": "range",
+        "manual": "Synthetic range exercise 1",
+        "phases": [
+          {
+            "active": "Both",
+            "control": "Drive",
+            "count_entries": false,
+            "id": "practice",
+            "ticks": 1000
+          }
+        ],
+        "piece": {
+          "bounce": 0.30000001192092896,
+          "friction": 0.6000000238418579,
+          "id": "ball",
+          "mass": 0.25,
+          "radius": 0.09000000357627869,
+          "spawns": [
+            [
+              2.5999999046325684,
+              2.5,
+              0.09099999815225601
+            ]
+          ]
+        },
+        "revision": "v1",
+        "robots": [
+          {
+            "allowed_pieces": null,
+            "arm": null,
+            "auto_aim": null,
+            "bot": null,
+            "equipment": null,
+            "id": "B1",
+            "preload": 0,
+            "preload_type": null,
+            "profile": {
+              "accel": 6.0,
+              "capacity": 4,
+              "com": null,
+              "drive": "Swerve",
+              "elevation": 0.8500000238418579,
+              "fire_ticks": 25,
+              "grip": 1.0,
+              "intake": 0.2800000011920929,
+              "launch": 6.400000095367432,
+              "mass": 52.0,
+              "outlet": [
+                0.25,
+                0.0,
+                0.3700000047683716
+              ],
+              "pickup_ticks": 15,
+              "size": [
+                0.75,
+                0.7200000286102295,
+                0.44999998807907104
+              ],
+              "speed": 3.5,
+              "yaw_rate": 5.0
+            },
+            "route": [],
+            "side": 0,
+            "start": [
+              1.0,
+              2.5,
+              0.0
+            ]
+          }
+        ],
+        "rules": null,
+        "sources": null,
+        "stations": null,
+        "targets": [
+          {
+            "approach": null,
+            "center": [
+              7.0,
+              2.5,
+              1.0
+            ],
+            "delay": 0,
+            "grace_ticks": null,
+            "id": "basket",
+            "outlets": null,
+            "piece_type": null,
+            "points": 3,
+            "radius": 0.5199999809265137,
+            "return_to": null,
+            "return_velocity": null,
+            "sensor_ticks": null,
+            "side": 0,
+            "sides": null
+          }
+        ],
+        "variant": "synthetic",
+        "version": 1
+      },
+      "seed": 42
+    },
+    "snapshot": {
+      "active": [
+        true,
+        true
+      ],
+      "done": true,
+      "entries": [
+        1,
+        0
+      ],
+      "events": 3,
+      "fault": null,
+      "free": 0,
+      "grace_remaining": [
+        0
+      ],
+      "phase": 0,
+      "piece_types": null,
+      "pieces": [
+        null
+      ],
+      "processing": 0,
+      "queued": 0,
+      "remaining": 0,
+      "robots": [
+        {
+          "auto": {
+            "completed": null,
+            "missed": 0,
+            "stalled": false,
+            "timeout": false
+          },
+          "controller": "Collect",
+          "fire_remaining": 0,
+          "inventory": [],
+          "pickup_remaining": 0,
+          "pose": {
+            "heading": 1.9998036623001099,
+            "pos": [
+              4.693978309631348,
+              2.327941417694092,
+              0.22375717759132385
+            ],
+            "rotation": [
+              0.00004743028330267407,
+              0.00009562276682117954,
+              0.8414179086685181,
+              0.5403848886489868
+            ],
+            "vel": [
+              7.1468639362137765e-6,
+              4.3171021388843656e-6,
+              -1.1693140322677209e-7
+            ]
+          },
+          "station": null,
+          "transfer_remaining": 0,
+          "waypoint": 0
+        }
+      ],
+      "rules": [
+        {
+          "counters": {},
+          "ranking": 0
+        },
+        {
+          "counters": {},
+          "ranking": 0
+        }
+      ],
+      "score": [
+        3,
+        0
+      ],
+      "sources": [],
+      "target_active": [
+        true
+      ],
+      "tick": 1000
+    }
+  },
+  "build": "26b100a1566658ebaf9f09d61014e7bd4b02745ba14c5215c115cac2bd7acaa2",
+  "checksum": "afc9b8dbf1badeb4993b86197351efb60046a491a969e3b57e8b32809d4c1195",
+  "key": "fire_ticks",
+  "mode": "timed bots",
+  "slot": 0,
+  "variant": {
+    "config": "6727ae6b2993c1681959195a6ec796959567f5c0037dfc4d18e28ae7c95bad93",
+    "events": [
+      {
+        "delta": 0,
+        "id": 0,
+        "kind": "Pickup",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 63
+      },
+      {
+        "delta": 0,
+        "id": 1,
+        "kind": "Release",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 215
+      },
+      {
+        "delta": 3,
+        "id": 2,
+        "kind": "Entry basket",
+        "phase": 0,
+        "piece": 0,
+        "robot": 0,
+        "side": 0,
+        "tick": 290
+      }
+    ],
+    "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+    "project": {
+      "human": null,
+      "package": null,
+      "practice_phase": null,
+      "sandbox": false,
+      "season": {
+        "blocks": [
+          {
+            "center": [
+              5.0,
+              1.0,
+              0.30000001192092896
+            ],
+            "id": "rail",
+            "pitch": 0.0,
+            "side": null,
+            "size": [
+              0.20000000298023224,
+              2.0,
+              0.6000000238418579
+            ]
+          }
+        ],
+        "cad_offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cad_rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "coverage": [
+          {
+            "impact": "A descending entry scores three points once.",
+            "required": true,
+            "source": "Exercise 1",
+            "status": "Automatic"
+          }
+        ],
+        "driver_station_y": null,
+        "extra_pieces": null,
+        "field": [
+          10.0,
+          5.0
+        ],
+        "hidden_parts": null,
+        "id": "range",
+        "manual": "Synthetic range exercise 1",
+        "phases": [
+          {
+            "active": "Both",
+            "control": "Drive",
+            "count_entries": false,
+            "id": "practice",
+            "ticks": 1000
+          }
+        ],
+        "piece": {
+          "bounce": 0.30000001192092896,
+          "friction": 0.6000000238418579,
+          "id": "ball",
+          "mass": 0.25,
+          "radius": 0.09000000357627869,
+          "spawns": [
+            [
+              2.5999999046325684,
+              2.5,
+              0.09099999815225601
+            ]
+          ]
+        },
+        "revision": "v1",
+        "robots": [
+          {
+            "allowed_pieces": null,
+            "arm": null,
+            "auto_aim": null,
+            "bot": null,
+            "equipment": null,
+            "id": "B1",
+            "preload": 0,
+            "preload_type": null,
+            "profile": {
+              "accel": 6.0,
+              "capacity": 4,
+              "com": null,
+              "drive": "Swerve",
+              "elevation": 0.8500000238418579,
+              "fire_ticks": 50,
+              "grip": 1.0,
+              "intake": 0.2800000011920929,
+              "launch": 6.400000095367432,
+              "mass": 52.0,
+              "outlet": [
+                0.25,
+                0.0,
+                0.3700000047683716
+              ],
+              "pickup_ticks": 15,
+              "size": [
+                0.75,
+                0.7200000286102295,
+                0.44999998807907104
+              ],
+              "speed": 3.5,
+              "yaw_rate": 5.0
+            },
+            "route": [],
+            "side": 0,
+            "start": [
+              1.0,
+              2.5,
+              0.0
+            ]
+          }
+        ],
+        "rules": null,
+        "sources": null,
+        "stations": null,
+        "targets": [
+          {
+            "approach": null,
+            "center": [
+              7.0,
+              2.5,
+              1.0
+            ],
+            "delay": 0,
+            "grace_ticks": null,
+            "id": "basket",
+            "outlets": null,
+            "piece_type": null,
+            "points": 3,
+            "radius": 0.5199999809265137,
+            "return_to": null,
+            "return_velocity": null,
+            "sensor_ticks": null,
+            "side": 0,
+            "sides": null
+          }
+        ],
+        "variant": "synthetic",
+        "version": 1
+      },
+      "seed": 42
+    },
+    "snapshot": {
+      "active": [
+        true,
+        true
+      ],
+      "done": true,
+      "entries": [
+        1,
+        0
+      ],
+      "events": 3,
+      "fault": null,
+      "free": 0,
+      "grace_remaining": [
+        0
+      ],
+      "phase": 0,
+      "piece_types": null,
+      "pieces": [
+        null
+      ],
+      "processing": 0,
+      "queued": 0,
+      "remaining": 0,
+      "robots": [
+        {
+          "auto": {
+            "completed": null,
+            "missed": 0,
+            "stalled": false,
+            "timeout": false
+          },
+          "controller": "Collect",
+          "fire_remaining": 0,
+          "inventory": [],
+          "pickup_remaining": 0,
+          "pose": {
+            "heading": 1.9998036623001099,
+            "pos": [
+              4.693978309631348,
+              2.327941417694092,
+              0.22375717759132385
+            ],
+            "rotation": [
+              0.00004743028330267407,
+              0.00009562276682117954,
+              0.8414179086685181,
+              0.5403848886489868
+            ],
+            "vel": [
+              7.1468639362137765e-6,
+              4.3171021388843656e-6,
+              -1.1693140322677209e-7
+            ]
+          },
+          "station": null,
+          "transfer_remaining": 0,
+          "waypoint": 0
+        }
+      ],
+      "rules": [
+        {
+          "counters": {},
+          "ranking": 0
+        },
+        {
+          "counters": {},
+          "ranking": 0
+        }
+      ],
+      "score": [
+        3,
+        0
+      ],
+      "sources": [],
+      "target_active": [
+        true
+      ],
+      "tick": 1000
+    }
+  },
+  "version": 1
+}
