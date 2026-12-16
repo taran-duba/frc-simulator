@@ -1,0 +1,747 @@
+// The strategic comparison workspace's data: record shapes as the core writes them
+// (src/experiment.rs, src/experiment/sweep.rs, src/experiment/legacy.rs), the desktop job and
+// library commands (docs/fidelity/experiment-jobs.md), and the pure wording, formatting and
+// validation the workspace renders. Nothing here simulates or re-derives statistics: every
+// mean, interval and verdict is read from the record the engine wrote.
+import type { Robot, Season } from "./types";
+import {
+  displayBounds,
+  parameter as webParameter,
+  parameters as webParameters,
+  plan,
+  text,
+  unit,
+  type Parameter,
+  type UnitSystem,
+} from "./parameters";
+import { build, fromSpec, presets, review, toSpec, type Archetype } from "./robots";
+
+// --- Record shapes -----------------------------------------------------------------------
+
+export type Kind = "SingleVariable" | "Archetype" | "Alliance" | "Sensitivity";
+export type Verdict = "FavorsBaseline" | "FavorsVariant" | "NoDifference" | "Inconclusive";
+export type RecordStatus = "Complete" | "Partial" | "Cancelled";
+export type Inputs = "Nominal" | "Uncertain";
+export type Describe = { n: number; mean: number; median: number; min: number; max: number; p10: number; p25: number; p75: number; p90: number; sd: number | null };
+/** Paired statistics of variant minus baseline. `better`/`equal`/`worse` count seeds where B did better by the metric's direction. */
+export type Paired = {
+  n: number;
+  mean: number;
+  median: number;
+  min: number;
+  max: number;
+  sd: number | null;
+  t_critical: number | null;
+  ci95: [number, number] | null;
+  better: number;
+  equal: number;
+  worse: number;
+  verdict: Verdict;
+};
+export type MetricSummary = { key: string; label: string; unit: string; higher_is_better: boolean; baseline: Describe | null; variant: Describe | null; paired: Paired | null };
+export type Results = { wins: number; ties: number; losses: number };
+export type Summary = {
+  requested: number;
+  pairs: number;
+  seeds: number[];
+  primary: string;
+  verdict: Verdict;
+  baseline_results: Results;
+  variant_results: Results;
+  limitations: string[];
+  metrics: MetricSummary[];
+};
+export type RobotMetrics = {
+  id: string;
+  side: number;
+  direct_points: number;
+  points_per_minute: number;
+  first_credit_s: number | null;
+  pickups: number;
+  releases: number;
+  credited_entries: number;
+  zero_point_entries: number;
+  placements: number;
+  climbs: number;
+  failures: { intake_miss: number; feed_jam: number; placement_failed: number; climb_slip: number };
+  final_inventory: number;
+  auto: { completed_tick: number | null; missed_actions: number; stalled: boolean; timeout: boolean };
+  points_by_phase: number[];
+};
+export type AllianceMetrics = {
+  side: number;
+  score: number;
+  ranking_points: number;
+  credited_entries: number;
+  direct_points: number;
+  debits: number;
+  awards_from_opponent: number;
+  other_points: number;
+  points_by_phase: number[];
+};
+export type TrialMetrics = {
+  ledger: string;
+  ticks: number;
+  events: number;
+  score: [number, number];
+  ranking: [number, number];
+  robots: RobotMetrics[];
+  alliances: AllianceMetrics[];
+  margin: number;
+  result: "Win" | "Tie" | "Loss";
+};
+export type Arm = "Baseline" | "Variant";
+export type Trial = { seed: number; arm: Arm; config: string; error: string | null; metrics: TrialMetrics | null };
+export type Change = { path: string; baseline: unknown; variant: unknown };
+export type Constant = { key: string; text: string };
+export type CalibrationRef = {
+  id: string;
+  hash: string;
+  status: "Uncalibrated" | "Estimated" | "Partial" | "Calibrated";
+  measured: number;
+  fitted: number;
+  estimated: number;
+  defaults: number;
+  synthetic?: boolean;
+  fingerprint: string;
+};
+export type RobotProvenance = {
+  index: number;
+  id: string;
+  side: number;
+  inputs: Inputs;
+  calibration: CalibrationRef | null;
+  calibration_label: string;
+  driver: string | null;
+  role: string | null;
+  control: string;
+};
+export type ParameterChange = { id: string; entered: number; baseline_effective: number; variant_effective: number; unit: string };
+export type ExperimentRecord = {
+  format: "fieldlab-experiment";
+  version: number;
+  status: RecordStatus;
+  created: string | null;
+  engine: { version: string; build: string | null };
+  spec: {
+    version: number;
+    kind: Exclude<Kind, "Sensitivity">;
+    name: string;
+    question: string;
+    slot: number;
+    baseline: { label: string; season: Season };
+    variant: { label: string; season: Season };
+    seeds: number[];
+    parameter: ParameterChange | null;
+  };
+  changes: Change[];
+  held_constant: Constant[];
+  provenance: { inputs: Inputs; baseline: RobotProvenance[]; variant: RobotProvenance[] };
+  trials: Trial[];
+  failures: { seed: number; arm: Arm; error: string }[];
+  summary: Summary;
+  events?: unknown;
+  hashes: { spec: string; baseline: string; variant: string; results: string };
+  checksum: string;
+};
+export type SweepPoint = {
+  entered: number;
+  effective: number;
+  config: string;
+  trials: { seed: number; error: string | null; metrics: TrialMetrics | null }[];
+  stats: Describe | null;
+  paired: Paired | null;
+};
+export type SweepRecord = {
+  format: "fieldlab-sweep";
+  version: number;
+  kind: "Sensitivity";
+  status: RecordStatus;
+  created: string | null;
+  engine: { version: string; build: string | null };
+  spec: { version: number; name: string; question: string; season: Season; slot: number; parameter: string; values: number[]; seeds: number[]; metric: string };
+  parameter: { id: string; label: string; kind: string; unit: string; note: string; robot: string; current: number };
+  inputs: Inputs;
+  provenance: RobotProvenance[];
+  points: SweepPoint[];
+  analysis: {
+    metric: string;
+    higher_is_better: boolean;
+    matched: number;
+    gains: { from: number; to: number; change: number; per_unit: number }[];
+    best: number | null;
+    diminishing_returns: boolean;
+    reversal: boolean;
+    notes: string[];
+  };
+  failures: { entered: number; seed: number; error: string }[];
+  limitations: string[];
+  hashes: { spec: string; season: string; results: string };
+  checksum: string;
+};
+/** A version 1 single-seed comparison as the core converts it for display (`legacy` is always true). */
+export type LegacyRecord = {
+  version: 1;
+  legacy: true;
+  mode: string;
+  build: string | null;
+  slot: number;
+  robot: string;
+  seed: number;
+  parameter: { key: string; id: string; label: string; unit: string; baseline: number; variant: number; baseline_raw: number; variant_raw: number };
+  notes: string[];
+  changes: Change[];
+  trials: Trial[];
+  summary: Summary;
+};
+export type AnyRecord = ExperimentRecord | SweepRecord | LegacyRecord;
+/** `experiment_open` reply. `name` is the display name, which rename may have changed. */
+export type Opened = { id: string; name: string; format: string; kind: Kind; legacy: boolean; verified: boolean; record: AnyRecord; original?: unknown };
+export type Row = {
+  id: string;
+  name: string;
+  format: "fieldlab-experiment" | "fieldlab-sweep" | "comparison-v1";
+  kind: Kind;
+  legacy: boolean;
+  question: string;
+  created: string | null;
+  saved: string;
+  status: RecordStatus;
+  seeds: number;
+  covered: number;
+  primary: string;
+  verdict: Verdict | null;
+  best: number | null;
+  inputs: Inputs | null;
+  sha256: string;
+  bytes: number;
+};
+export type Damaged = { id: string; damaged: true; saved: string; bytes: number; error: string };
+export type ListEntry = Row | Damaged;
+export type JobState = "queued" | "running" | "complete" | "cancelled" | "failed";
+export type JobStatus = {
+  job: string;
+  state: JobState;
+  kind: Kind;
+  name: string;
+  completed: number;
+  total: number;
+  threads: number;
+  elapsed_s: number;
+  cancel_requested: boolean;
+  failures: { seed: number; arm: Arm | null; error: string }[];
+  partial: Summary | null;
+  record: Row | null;
+  record_status: RecordStatus | null;
+  message: string | null;
+  plan?: Plan;
+};
+export type Plan =
+  | {
+      kind: Exclude<Kind, "Sensitivity">;
+      name: string;
+      question: string;
+      slot: number;
+      seeds: number[];
+      trials: number;
+      labels: [string, string];
+      parameter: ParameterChange | null;
+      changes: Change[];
+      held_constant: Constant[];
+      primary: string;
+      threads?: number;
+    }
+  | { kind: "Sensitivity"; name: string; question: string; slot: number; seeds: number[]; trials: number; parameter: string; values: number[]; effective: number[]; primary: string; threads?: number };
+
+export const isSweep = (r: AnyRecord): r is SweepRecord => (r as SweepRecord).format === "fieldlab-sweep";
+export const isLegacy = (r: AnyRecord): r is LegacyRecord => (r as LegacyRecord).legacy === true;
+export const isDamaged = (e: ListEntry): e is Damaged => (e as Damaged).damaged === true;
+
+// --- Words -------------------------------------------------------------------------------
+
+export const kindLabel: Record<Kind, string> = {
+  SingleVariable: "One setting",
+  Archetype: "Robot archetype",
+  Alliance: "Alliance",
+  Sensitivity: "Sensitivity sweep",
+};
+/** What each kind of experiment controls, and what it cannot tell you. One line each. */
+export const kindHelp: Record<Kind, string> = {
+  SingleVariable:
+    "Changes one setting on the focus robot and keeps everything else. It cannot tell you about anything you did not change, or how a real robot built that way would perform.",
+  Archetype:
+    "Swaps the focus robot for a different build. Many settings change at once, so it can say which build did better here, not which part made the difference.",
+  Alliance:
+    "Changes the builds or bot roles of several robots. It shows how the score margin moved, not which single change mattered or how real teams would play.",
+  Sensitivity:
+    "Runs one setting at several values, each compared with the first. It shows where the result stops responding in this model, not the best value for a real robot.",
+};
+export const SEED_PRESETS = [5, 10, 30] as const;
+export const SEED_NOTE =
+  "5 seeds is a quick look. A direction from 5 or 10 seeds is provisional; 30 seeds gives a steadier interval.";
+/** Shown wherever a rate, a count of simulated wins or a share of seeds appears. */
+export const SIMULATED_NOTE =
+  "Simulated outcomes under this model with these inputs, not probabilities of real match outcomes.";
+/** Sweeps never take more values than the core allows (src/experiment/sweep.rs). */
+export const MAX_SWEEP_VALUES = 9;
+export const MIN_SWEEP_VALUES = 2;
+/** The verdict rule gives no direction below this many pairs (stats::MIN_DIRECTION_N). */
+export const MIN_DIRECTION = 5;
+export const MAX_QUESTION = 500;
+
+export const statusLabel: Record<RecordStatus, string> = { Complete: "Complete", Partial: "Partial", Cancelled: "Cancelled" };
+export const inputsLabel: Record<Inputs, string> = {
+  Nominal: "Nominal: mechanisms never fail and drivers do not vary",
+  Uncertain: "Uncertain: reliability or driver variation is modeled for at least one robot",
+};
+export const verdictLabel: Record<Verdict, string> = {
+  FavorsBaseline: "Favors A",
+  FavorsVariant: "Favors B",
+  NoDifference: "No difference",
+  Inconclusive: "Inconclusive",
+};
+
+// --- Numbers -----------------------------------------------------------------------------
+
+const MINUS = "−";
+/** About three significant figures, trailing zeros dropped, a true minus sign. */
+export function num(v: number): string {
+  if (!Number.isFinite(v)) return "—";
+  const a = Math.abs(v),
+    d = a >= 100 || Number.isInteger(v) ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3,
+    s = v.toFixed(d).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return s === "-0" ? "0" : s.replace("-", MINUS);
+}
+/** A difference with its sign: "+60", "−4.8", "0". */
+export const signed = (v: number) => (v > 0 && num(v) !== "0" ? "+" : "") + num(v);
+/** Display text for a core unit string. Counts and ratios have none. */
+export function unitText(u: string): string {
+  return ({ count: "", "1": "", probability: "", "m/s^2": "m/s²", "rad/s": "rad/s" } as Record<string, string>)[u] ?? u;
+}
+export const withUnit = (v: string, u: string) => (unitText(u) ? `${v} ${unitText(u)}` : v);
+/** "+48 to +72 points", or the reason there is no interval. */
+export function interval(ci: [number, number] | null | undefined, u: string): string {
+  if (!ci) return "no interval (needs at least 2 seeds)";
+  return withUnit(`${signed(ci[0])} to ${signed(ci[1])}`, u);
+}
+
+// --- Metrics -----------------------------------------------------------------------------
+
+const own = (t: TrialMetrics, s: number) => t.alliances[t.robots[s].side];
+const other = (t: TrialMetrics, s: number) => t.alliances[1 - t.robots[s].side];
+/** The value of a summarized metric in one trial, as src/experiment/metrics.rs reads it. */
+export const metricValue: Record<string, (t: TrialMetrics, slot: number) => number | null> = {
+  "focus.direct_points": (t, s) => t.robots[s].direct_points,
+  "focus.points_per_minute": (t, s) => t.robots[s].points_per_minute,
+  "focus.first_credit_s": (t, s) => t.robots[s].first_credit_s,
+  "focus.pickups": (t, s) => t.robots[s].pickups,
+  "focus.releases": (t, s) => t.robots[s].releases,
+  "focus.credited_entries": (t, s) => t.robots[s].credited_entries,
+  "focus.zero_point_entries": (t, s) => t.robots[s].zero_point_entries,
+  "focus.placements": (t, s) => t.robots[s].placements,
+  "focus.climbs": (t, s) => t.robots[s].climbs,
+  "focus.failures": (t, s) => {
+    const f = t.robots[s].failures;
+    return f.intake_miss + f.feed_jam + f.placement_failed + f.climb_slip;
+  },
+  "focus.final_inventory": (t, s) => t.robots[s].final_inventory,
+  "focus.auto_completed_s": (t, s) => (t.robots[s].auto.completed_tick === null ? null : t.robots[s].auto.completed_tick! / 100),
+  "focus.auto_missed": (t, s) => t.robots[s].auto.missed_actions,
+  "alliance.score": (t, s) => own(t, s).score,
+  "alliance.ranking_points": (t, s) => own(t, s).ranking_points,
+  "alliance.credited_entries": (t, s) => own(t, s).credited_entries,
+  "alliance.debits": (t, s) => own(t, s).debits,
+  "alliance.awards_to_opponent": (t, s) => other(t, s).awards_from_opponent,
+  "opponent.score": (t, s) => other(t, s).score,
+  "match.margin": (t) => t.margin,
+};
+/** Labels of the summarized metrics, as src/experiment/metrics.rs names them. */
+export const metricLabels: Record<string, string> = {
+  "focus.direct_points": "Direct points",
+  "focus.points_per_minute": "Direct points per minute",
+  "focus.first_credit_s": "Time to first credit",
+  "focus.pickups": "Pickups",
+  "focus.releases": "Releases",
+  "focus.credited_entries": "Credited entries",
+  "focus.zero_point_entries": "Zero-point entries",
+  "focus.placements": "Placements",
+  "focus.climbs": "Climbs",
+  "focus.failures": "Mechanism failures",
+  "focus.final_inventory": "Pieces left in the robot",
+  "focus.auto_completed_s": "Autonomous route time",
+  "focus.auto_missed": "Missed autonomous actions",
+  "alliance.score": "Alliance score",
+  "alliance.ranking_points": "Alliance ranking points",
+  "alliance.credited_entries": "Alliance credited entries",
+  "alliance.debits": "Alliance penalties and debits",
+  "alliance.awards_to_opponent": "Points given to the opponent by fouls",
+  "opponent.score": "Opponent score",
+  "match.margin": "Score margin",
+};
+/** Metrics a sweep can be summarized by, with the labels the core gives them. */
+export const sweepMetrics: { key: string; label: string }[] = [
+  { key: "focus.direct_points", label: "Focus robot direct points" },
+  { key: "focus.credited_entries", label: "Focus robot credited entries" },
+  { key: "focus.pickups", label: "Focus robot pickups" },
+  { key: "alliance.score", label: "Alliance score" },
+  { key: "alliance.ranking_points", label: "Alliance ranking points" },
+  { key: "match.margin", label: "Score margin" },
+];
+export type SeedDifference = { seed: number; a: number; b: number; d: number };
+/** Variant minus baseline for each seed where both arms produced the metric. */
+export function seedDifferences(trials: Trial[], slot: number, key: string): SeedDifference[] {
+  const read = metricValue[key];
+  if (!read) return [];
+  const bySeed = new Map<number, { a?: number | null; b?: number | null }>();
+  for (const t of trials) {
+    if (!t.metrics) continue;
+    const v = read(t.metrics, slot),
+      e = bySeed.get(t.seed) ?? {};
+    if (t.arm === "Baseline") e.a = v;
+    else e.b = v;
+    bySeed.set(t.seed, e);
+  }
+  return [...bySeed.entries()]
+    .filter(([, e]) => typeof e.a === "number" && typeof e.b === "number" && Number.isFinite(e.a) && Number.isFinite(e.b))
+    .map(([seed, e]) => ({ seed, a: e.a as number, b: e.b as number, d: (e.b as number) - (e.a as number) }))
+    .sort((x, y) => x.seed - y.seed);
+}
+
+// --- Verdicts ----------------------------------------------------------------------------
+
+export type Coverage = { status: RecordStatus | "Running"; requested: number; pairs: number; failed?: number };
+export type Headline = { verdict: Verdict; conclusive: boolean; title: string; body: string[]; next: string | null };
+/**
+ * The headline for one metric, worded by its verdict. A direction is always stated with its
+ * interval and its seed count; an inconclusive result gets the same weight and a next step.
+ */
+export function headline(m: Pick<MetricSummary, "label" | "unit" | "higher_is_better" | "paired">, verdict: Verdict, cov: Coverage, labels: [string, string] = ["A", "B"]): Headline {
+  const p = m.paired,
+    n = p?.n ?? 0,
+    what = m.label.toLowerCase(),
+    body: string[] = [];
+  const prefix = cov.status === "Running" ? "So far · " : cov.status === "Partial" ? "Partial · " : cov.status === "Cancelled" ? "Cancelled · " : "";
+  const scope =
+    cov.status === "Running"
+      ? `Still running: ${cov.pairs} of ${cov.requested} seeds have finished in both arms. These numbers will change.`
+      : cov.status === "Partial"
+        ? `Partial result: the statistics cover ${cov.pairs} of ${cov.requested} requested seeds${cov.failed ? ` (${cov.failed} ${cov.failed === 1 ? "trial" : "trials"} failed)` : ""}. Dropping failed seeds can bias a comparison.`
+        : cov.status === "Cancelled"
+          ? `Cancelled: the statistics cover ${cov.pairs} of ${cov.requested} requested seeds. Run it to completion before relying on it.`
+          : null;
+  if (scope) body.push(scope);
+  const diff = p ? `B − A averaged ${withUnit(signed(p.mean), m.unit)} per match, 95% interval ${interval(p.ci95, m.unit)}, over ${n} paired ${n === 1 ? "seed" : "seeds"}.` : "";
+  const counts = p ? `B did better on ${p.better}, the same on ${p.equal} and worse on ${p.worse} of ${n} seeds, by this metric's direction (${m.higher_is_better ? "higher" : "lower"} is better).` : "";
+  let title: string,
+    next: string | null = null;
+  switch (verdict) {
+    case "FavorsVariant":
+    case "FavorsBaseline": {
+      const side = verdict === "FavorsVariant" ? labels[1] : labels[0];
+      title = `${prefix}${m.label}: favors ${side}`;
+      body.push(diff, counts);
+      if (n < 30 || cov.status !== "Complete")
+        next = `Provisional: a direction from ${n} ${n === 1 ? "seed" : "seeds"} can reverse with more. Run 30 seeds before acting on it.`;
+      break;
+    }
+    case "NoDifference":
+      title = `${prefix}${m.label}: no difference`;
+      body.push(`Every one of the ${n} seeds gave exactly the same ${what} in A and B. In this model the change does not reach this metric.`);
+      next = "Check that the change matters for this robot's job, or read a metric it should move.";
+      break;
+    default:
+      title = `${prefix}${m.label}: inconclusive`;
+      if (!p || !p.ci95) {
+        body.push(`One seed has no spread and no interval, so it cannot show a difference in ${what}.`);
+        next = "Run 5 seeds for a quick look, or 10 or 30 for a steadier interval.";
+      } else if (n < MIN_DIRECTION) {
+        body.push(diff, `Fewer than ${MIN_DIRECTION} seeds never give a direction, whatever the interval.`);
+        next = "Run 10 or 30 seeds.";
+      } else {
+        body.push(
+          diff,
+          `The interval includes zero, so these ${n} seeds cannot tell A and B apart on ${what}. That is a valid answer: inside this model the difference is smaller than the seed-to-seed noise.`,
+        );
+        next =
+          n < 30
+            ? "Run 30 seeds to narrow the interval."
+            : "Even with 30 seeds the difference is smaller than the noise. Treat A and B as equivalent on this metric, or test a larger change.";
+      }
+  }
+  return { verdict, conclusive: verdict === "FavorsBaseline" || verdict === "FavorsVariant", title, body: body.filter(Boolean), next };
+}
+/** The headline metric of a record or a running job's partial summary. */
+export function primaryOf(s: Summary): MetricSummary | undefined {
+  return s.metrics.find((m) => m.key === s.primary);
+}
+export function coverage(r: ExperimentRecord | LegacyRecord): Coverage {
+  const failed = isLegacy(r) ? 0 : r.failures.length;
+  return { status: isLegacy(r) ? "Complete" : r.status, requested: r.summary.requested, pairs: r.summary.pairs, failed };
+}
+
+// --- Diff, provenance --------------------------------------------------------------------
+
+export type ChangeRow = { robot: string | null; field: string; a: string; b: string };
+const show = (v: unknown) => (v === null || v === undefined ? "absent" : typeof v === "string" ? v : JSON.stringify(v));
+/** One row per changed field, named by robot id when the path is under a robot. Nothing is dropped. */
+export function changeRows(changes: Change[], season: Season): ChangeRow[] {
+  return changes.map((c) => {
+    const m = /^\/robots\/(\d+)\/(.*)$/.exec(c.path),
+      robot = m ? (season.robots[Number(m[1])]?.id ?? `robot ${m[1]}`) : null;
+    return { robot, field: m ? m[2] : c.path.replace(/^\//, ""), a: show(c.baseline), b: show(c.variant) };
+  });
+}
+/** Where a robot's numbers came from: measured, fitted, estimated or default. */
+export function valuesSource(p: RobotProvenance): string {
+  const c = p.calibration;
+  if (!c) return "Default: uncalibrated builder values";
+  const parts = [`${c.measured} measured`, `${c.fitted} fitted`, `${c.estimated} estimated`, `${c.defaults} default`];
+  return `${c.status} calibration ${c.id}${c.synthetic ? " (synthetic data)" : ""}: ${parts.join(", ")}`;
+}
+export const inputsShort = (i: Inputs) => (i === "Nominal" ? "Nominal" : "Uncertain");
+
+// --- Parameters the workspace offers -----------------------------------------------------
+
+/**
+ * Web parameters (web/parameters.ts) and the core parameter id each one is sent as. The units
+ * match: both sides use SI, pieces per second and seconds. The intake batch has no core
+ * parameter; it is changed through a robot archetype instead.
+ */
+export const coreId: Record<string, string> = {
+  capacity: "capacity",
+  speed: "speed",
+  accel: "accel",
+  yaw_rate: "yaw_rate",
+  grip: "grip",
+  mass: "mass",
+  shot_rate: "shot_rate",
+  lanes: "lanes",
+  intake_rate: "intake_rate",
+  handoff: "transfer_time",
+  arm_time: "arm_time",
+};
+export const offered = (): Parameter[] => webParameters.filter((p) => p.id in coreId);
+/** The web parameter for a core id, for display in the viewer's units. */
+export const forCore = (id: string) => {
+  const web = Object.entries(coreId).find(([, c]) => c === id)?.[0];
+  return web ? webParameter(web) : undefined;
+};
+/** A stored parameter value in the viewer's units, or the core unit when the web has no definition. */
+export function parameterText(id: string, value: number, coreUnit: string, units: UnitSystem): string {
+  const p = forCore(id);
+  return p ? text(p, value, units) : withUnit(num(value), coreUnit);
+}
+
+// --- Variant robots (archetype and alliance) ---------------------------------------------
+
+export type Source = { key: string; label: string; group: "Library" | "Saved builds" | "This project" };
+/** Robots a slot can be rebuilt as: library robots, builds saved in the builder, the project's other robots. */
+export function sources(robots: Robot[], saved: Archetype[], slot: number): Source[] {
+  return [
+    ...presets.map((p) => ({ key: "library:" + p.id, label: `${p.team} ${p.name} (${p.year}) · library estimates`, group: "Library" as const })),
+    ...saved.map((a) => ({ key: "saved:" + a.name, label: a.name, group: "Saved builds" as const })),
+    ...robots.flatMap((r, i) => (i === slot ? [] : [{ key: "robot:" + i, label: `${r.id}'s build`, group: "This project" as const }])),
+  ];
+}
+/**
+ * The robot in `slot` rebuilt as a source. Its id, alliance, start, route, bot policy and any
+ * fidelity blocks stay; mechanisms and their numbers come from the source.
+ */
+export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: string, units: UnitSystem = "metric"): { robot: Robot; blocks: string[]; notices: string[] } | null {
+  const r = robots[slot];
+  if (!r) return null;
+  const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  const spec =
+    kind === "library"
+      ? (() => {
+          const p = presets.find((x) => x.id === id);
+          return p ? build(toSpec(r), p.parts) : null;
+        })()
+      : kind === "saved"
+        ? (saved.find((a) => a.name === id)?.spec ?? null)
+        : kind === "robot" && robots[Number(id)]
+          ? toSpec(robots[Number(id)])
+          : null;
+  if (!spec) return null;
+  const { blocks, notices } = review(r, spec, units);
+  return { robot: { ...r, ...fromSpec(r, spec) }, blocks, notices };
+}
+
+// --- The new-experiment form -------------------------------------------------------------
+
+export const ROLES = ["Scorer", "Hybrid", "Defender"] as const;
+export type SlotChange = { source: string; role: string };
+export type Form = {
+  kind: Kind;
+  question: string;
+  name: string;
+  slot: number;
+  seeds: number;
+  /** Web parameter id (One setting, Sensitivity). */
+  parameter: string;
+  /** One setting: B's value in display units. */
+  value: string;
+  /** Sensitivity: values in display units, comma separated; the first is the reference. */
+  values: string;
+  metric: string;
+  /** Archetype: the focus robot's source key. */
+  source: string;
+  /** Alliance: per slot, a source key or "" and a bot role or "". */
+  slots: Record<number, SlotChange>;
+};
+export const emptyForm = (slot = 0): Form => ({
+  kind: "SingleVariable",
+  question: "",
+  name: "",
+  slot,
+  seeds: 10,
+  parameter: "speed",
+  value: "",
+  values: "",
+  metric: "focus.direct_points",
+  source: "",
+  slots: {},
+});
+export type StartRequest = Record<string, unknown> & { kind: Kind; slot: number; seeds: number };
+export type Checked = { errors: string[]; request: StartRequest | null; notes: string[] };
+/** Parses a list of numbers typed with commas or spaces. */
+export const parseValues = (s: string) =>
+  s
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map(Number);
+/**
+ * Validates the form against the current project and builds the `experiment_start` payload.
+ * Every rule the core enforces is enforced again there; these checks give the reason in the
+ * team's words before anything runs.
+ */
+export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archetype[] = [], epoch?: number): Checked {
+  const errors: string[] = [],
+    notes: string[] = [],
+    r = robots[f.slot];
+  const question = f.question.trim();
+  if (!question) errors.push("State the question this experiment answers.");
+  else if (question.length > MAX_QUESTION) errors.push(`Keep the question under ${MAX_QUESTION} characters.`);
+  if (!(SEED_PRESETS as readonly number[]).includes(f.seeds)) errors.push("Choose 5, 10 or 30 seeds.");
+  if (!r) errors.push("Choose the focus robot.");
+  const base: StartRequest = { kind: f.kind, slot: f.slot, seeds: f.seeds, question, ...(f.name.trim() ? { name: f.name.trim() } : {}), ...(epoch === undefined ? {} : { epoch }) };
+  let request: StartRequest | null = null;
+  if (r && f.kind === "SingleVariable") {
+    const p = webParameter(f.parameter);
+    if (!p || !(p.id in coreId)) errors.push("Choose a setting to change.");
+    else if (f.value.trim() === "") errors.push("Enter the value B runs.");
+    else {
+      const planned = plan(p, r, Number(f.value), units);
+      if (!planned.ok) errors.push(planned.reason);
+      else request = { ...base, parameter: coreId[p.id], value: planned.value };
+    }
+  } else if (r && f.kind === "Sensitivity") {
+    const p = webParameter(f.parameter),
+      typed = parseValues(f.values);
+    if (!p || !(p.id in coreId)) errors.push("Choose a setting to sweep.");
+    else if (!p.available(r).ok) errors.push((p.available(r) as { reason: string }).reason + ".");
+    else if (typed.length < MIN_SWEEP_VALUES || typed.length > MAX_SWEEP_VALUES)
+      errors.push(`List ${MIN_SWEEP_VALUES} to ${MAX_SWEEP_VALUES} values; the first is the reference.`);
+    else if (typed.some((v) => !Number.isFinite(v))) errors.push("Every swept value must be a number.");
+    else {
+      const k = unit(p.kind, units).k,
+        b = displayBounds(p, r, units);
+      const outside = typed.find((v) => v < b.min || v > b.max);
+      const whole = p.kind === "count" ? typed.find((v) => !Number.isInteger(v)) : undefined;
+      if (outside !== undefined) errors.push(`${outside} is outside the allowed ${b.min} to ${b.max}${b.unit ? " " + b.unit : ""}.`);
+      else if (whole !== undefined) errors.push(`${p.label} is a whole number.`);
+      else {
+        // Values the engine stores alike would run the same simulation twice.
+        const runs = typed.map((v) => p.effective(p.write(r, v / k), units).value),
+          seen = new Map<number, number>();
+        runs.forEach((x, i) => {
+          if (seen.has(x)) errors.push(`${typed[seen.get(x)!]} and ${typed[i]} run as the same ${text(p, x, units)}; drop one.`);
+          else seen.set(x, i);
+        });
+        if (!errors.length) {
+          request = { ...base, parameter: coreId[p.id], values: typed.map((v) => v / k), metric: f.metric };
+          notes.push(`${typed.length} values × ${f.seeds} seeds = ${typed.length * f.seeds} simulated matches.`);
+        }
+      }
+    }
+  } else if (r && f.kind === "Archetype") {
+    const built = f.source ? rebuild(robots, saved, f.slot, f.source, units) : null;
+    if (!f.source) errors.push("Choose the build B uses for " + r.id + ".");
+    else if (!built) errors.push("That build is no longer available. Choose another.");
+    else {
+      errors.push(...built.blocks);
+      notes.push(...built.notices);
+      if (JSON.stringify(built.robot) === JSON.stringify(r)) errors.push(`That build is what ${r.id} already is. Choose another.`);
+      if (!errors.length) request = { ...base, robots: [{ slot: f.slot, robot: built.robot }] };
+    }
+  } else if (r && f.kind === "Alliance") {
+    const replaced: { slot: number; robot: Robot }[] = [],
+      edits: { slot: number; path: string; value: string }[] = [];
+    Object.entries(f.slots).forEach(([k, c]) => {
+      const i = Number(k),
+        robot = robots[i];
+      if (!robot) return;
+      if (c.source) {
+        const built = rebuild(robots, saved, i, c.source, units);
+        if (!built) errors.push(`The build chosen for ${robot.id} is no longer available.`);
+        else {
+          errors.push(...built.blocks);
+          notes.push(...built.notices);
+          if (JSON.stringify(built.robot) !== JSON.stringify(robot)) replaced.push({ slot: i, robot: built.robot });
+        }
+      }
+      if (c.role && robot.bot && c.role !== robot.bot.role) edits.push({ slot: i, path: "/bot/role", value: c.role });
+    });
+    if (!replaced.length && !edits.length) errors.push("Change at least one robot's build or role for B.");
+    if (!errors.length) request = { ...base, ...(replaced.length ? { robots: replaced } : {}), ...(edits.length ? { edits } : {}) };
+  }
+  return { errors, request: errors.length ? null : request, notes };
+}
+
+// --- Desktop commands --------------------------------------------------------------------
+
+export type Invoke = (op: string, data?: unknown) => Promise<unknown>;
+const message = (e: unknown) => String(e instanceof Error ? e.message : e);
+/** Newest saved first. Ids start with the UTC save time, so this is also id order. */
+export function newestFirst<T extends { saved: string; id: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => (a.saved === b.saved ? (a.id < b.id ? 1 : -1) : a.saved < b.saved ? 1 : -1));
+}
+export async function loadList(call: Invoke): Promise<ListEntry[]> {
+  return newestFirst((await call("experiment_list", null)) as ListEntry[]);
+}
+/**
+ * Imports a record as a new saved experiment. The library gives it a fresh id, so nothing saved
+ * is ever replaced; a byte-identical copy is reported, not merged.
+ */
+export async function importInto(call: Invoke, rows: ListEntry[], comparison = false): Promise<{ rows: ListEntry[]; notice: string }> {
+  const reply = (await call("experiment_import", comparison ? { comparison: true } : {})) as { entry: Row; duplicate_of: string[] };
+  const kept = rows.filter((r) => r.id !== reply.entry.id);
+  const same = reply.duplicate_of.filter((id) => id !== reply.entry.id);
+  return {
+    rows: newestFirst([reply.entry, ...kept]),
+    notice:
+      `Imported “${reply.entry.name}” as a new saved experiment.` +
+      (same.length ? ` It is an identical copy of ${same.length} saved ${same.length === 1 ? "experiment" : "experiments"}; both are kept.` : ""),
+  };
+}
+/**
+ * Exports a saved record to a file the user picks. An existing file is only replaced after
+ * `confirm` agrees; a dismissed dialog is not an error.
+ */
+export async function exportRecord(call: Invoke, id: string, confirm: (q: string) => boolean): Promise<string> {
+  try {
+    const r = (await call("experiment_export", { id })) as { path: string };
+    return "Exported to " + r.path;
+  } catch (e) {
+    const m = message(e);
+    if (/cancelled/i.test(m) && !/E_/.test(m)) return "";
+    if (/E_EXISTS/.test(m) && confirm("A file with that name exists. Replace it with this experiment?")) {
+      const r = (await call("experiment_export", { id, overwrite: true })) as { path: string };
+      return "Exported to " + r.path;
+    }
+    if (/E_EXISTS/.test(m)) return "Not exported: the existing file was kept.";
+    throw e;
+  }
+}
+/** Readable text for a command error: the code is dropped, the instruction kept. */
+export const errorText = (e: unknown) => message(e).replace(/^(Error: )?E_[A-Z_]+ /, "").replace(/^./, (c) => c.toUpperCase());

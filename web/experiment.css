@@ -1,0 +1,244 @@
+/* The comparison workspace. Tokens from style.css :root; rules from DESIGN.md. */
+.workspace h3 {
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 4px;
+}
+.workspace h4 {
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 14px;
+}
+.workspace section,
+.workspace article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.workspace .note,
+.workspace small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace .explain,
+.workspace .facts {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.workspace .question {
+  font-size: 15px;
+  font-weight: 600;
+}
+.workspace label.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+.workspace label.column textarea {
+  height: 64px;
+  font: 13px/1.45 var(--sans);
+}
+/* Kind choices: a ruled list with the explanation under each name. */
+.workspace .kinds {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.workspace .kinds legend,
+.workspace .seeds legend {
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.workspace label.kind {
+  justify-content: flex-start;
+  align-items: flex-start;
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.workspace label.kind span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.workspace label.kind input {
+  margin-top: 3px;
+  accent-color: var(--ink);
+}
+.workspace .seeds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.workspace .seeds .segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.workspace .errors {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 3px;
+  font-size: 13px;
+}
+.workspace table th,
+.workspace table td {
+  font-size: 12px;
+  padding: 6px 4px;
+}
+.workspace table td.m,
+.workspace table th .m {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.workspace table caption {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 0;
+}
+.workspace tr.primary-row th,
+.workspace tr.primary-row td {
+  font-weight: 700;
+}
+.workspace .changes td,
+.workspace .provenance td,
+.workspace .slots td {
+  text-align: left;
+}
+.workspace .chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 7px;
+  font-weight: 700;
+  font-size: 12px;
+}
+.workspace .chip.blue {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.workspace .chip.red {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+/* One block for every verdict, decisive or not, so none is quieter than another. */
+.workspace .verdict {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  padding: 12px 14px;
+  gap: 6px;
+  background: var(--sheet);
+}
+.workspace .verdict .tag {
+  align-self: flex-start;
+  font: 700 11px var(--mono);
+  font-stretch: 87.5%;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.workspace .verdict-title {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.workspace .verdict p {
+  font-size: 13px;
+}
+.workspace .verdict .next {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.workspace .held,
+.workspace .limits {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.workspace .held li + li,
+.workspace .limits li + li {
+  margin-top: 3px;
+}
+/* Paired differences: ink dots, a muted interval bar, a hairline zero. */
+.workspace .strip {
+  margin: 0;
+}
+.workspace .strip svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.workspace .strip .zero {
+  stroke: var(--edge);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.workspace .strip .axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.workspace .strip .ci {
+  fill: var(--line);
+}
+.workspace .strip .mean {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.workspace .strip .dot {
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.workspace .strip text {
+  font: 11px var(--mono);
+  fill: var(--muted);
+}
+.workspace .strip figcaption {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace .job progress {
+  height: 8px;
+}
+.workspace .rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.workspace .rows > li {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.workspace .rows > li > p {
+  font-size: 13px;
+}
+/* Buttons keep their natural width (DESIGN.md: no full-width buttons). */
+.workspace section > button,
+.workspace article > button,
+.workspace > button {
+  align-self: flex-start;
+}
+/* Numbers never break inside a cell; names and long values may wrap between words. */
+.workspace table {
+  overflow-wrap: normal;
+}
+.workspace .metrics td,
+.workspace .sweep td {
+  white-space: nowrap;
+}
+.workspace .changes th,
+.workspace .provenance th,
+.workspace .slots th {
+  text-align: left;
+}
+.workspace .changes td.m {
+  overflow-wrap: anywhere;
+}
