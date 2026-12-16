@@ -119,9 +119,11 @@ The full deviation list (48 items) with reasons is FIDELITY_SPEC section 12.2.
 
 Machine (evidence/fidelity/final/machine.log): Intel Xeon Processor @ 2.30 GHz, x86_64, 4 logical
 cores (`nproc` 4) shared with other engineers, 15 GiB RAM, Linux 6.18.44, rustc 1.97.0, node
-22.23.5, npm 10.9.9. Load average 1.08 at the start and up to 3.17 during the frontend steps.
-Source: commit f438a6c; this stage's later commits touch documentation and evidence only, and the
-regression was repeated after the last edit (section 6.1).
+22.23.5, npm 10.9.9. The regression ran twice: first on f438a6c (logs in
+evidence/fidelity/final/first-run/, load average 1.1 to 3.2), then again on d417f20 after the
+last report, STATUS and ACCEPTANCE edits (logs in evidence/fidelity/final/, load average 0.0 to
+1.7). The commits between them change documentation only. The table gives the final run; the
+first run printed the same counts, results and ledgers (section 6.1).
 
 | Command | Result | Log |
 |---|---|---|
@@ -133,16 +135,21 @@ regression was repeated after the last edit (section 6.1).
 | `npm run build` | exit 0 (`tsc --noEmit` and `vite build`; one bundler notice about a module-level directive, not an error) | npm-build.log |
 | `npx vitest run web` | **24 files, 500 tests passed** | vitest.log |
 | `sh tests/cli.sh` | **Did not complete.** As checked out it stops at its first line: `mktemp` needs the git-ignored `work/` folder. With an empty `work/` created for the run, it passed the schema comparison, `validate-season` on range.json, the smoke event assertion and the bad-version rejection, then stopped at `import-season --definition work/rebuilt.json` (`No such file or directory`): the official REBUILT inputs are absent. `work/` was removed afterwards | cli.log |
-| `frc-sim smoke --definition seasons/<name>.json --seed 42` for range, relay, slots, sorting, stack, arena | all exit 0, completed, pieces conserved, 0 overruns; every ledger equal to its 812fab1 pin. Arena: 15,300 ticks, 6 robots, 1.59 s simulated in 1.60 s wall, p50 90 µs, p99 346 µs per tick | smoke.log |
-| `frc-sim experiment compare --definition seasons/arena.json --slot 0 --parameter speed --value 3.8 --seeds 5` (default 3 worker threads) | exit 0, **6.10 s wall** for 10 matches. Complete, 5 pairs, headline focus direct points 114.4 → 111.2, paired mean −3.2, 95% interval −13.53 to +7.13, Inconclusive. `experiment verify` valid in 0.01 s; `verify --rerun` reproduced identical results (results hash 03fcf4c4…) in 5.77 s | experiment-compare.log |
+| `frc-sim smoke --definition seasons/<name>.json --seed 42` for range, relay, slots, sorting, stack, arena | all exit 0, completed, pieces conserved, 0 overruns; every ledger equal to its 812fab1 pin. Arena: 15,300 ticks, 6 robots, 302–297, 1,162 events, 1.46 s wall, p50 89 µs, p99 179 µs per tick | smoke.log |
+| `frc-sim experiment compare --definition seasons/arena.json --slot 0 --parameter speed --value 3.8 --seeds 5` (default 3 worker threads) | exit 0, **6.09 s wall** for 10 matches. Complete, 5 pairs, headline focus direct points 114.4 → 111.2, paired mean −3.2, 95% interval −13.53 to +7.13, Inconclusive. `experiment verify` valid in 0.01 s; `verify --rerun` reproduced identical results (results hash 03fcf4c4…) in 5.64 s | experiment-compare.log |
 
 The 3 ignored tests are on-demand diagnostics added by this extension
 (`arena_health_report_for_seeds_1_to_10`, `bench_simulation_speed`,
 `measure_controller_delay_figures`); none of the 73 baseline tests is ignored.
 
-### 6.1 Repeat after the last documentation edit
+### 6.1 First run and repeat
 
-See docs/fidelity/docs-finish.md "Final regression" for the repeat and its counts.
+Both runs: fmt and clippy clean; 342 passed, 0 failed, 3 ignored; feature suites compiled; schema
+identical; build passed; 24 files and 500 frontend tests passed; `tests/cli.sh` stopped at the same
+`import-season` step; all six smoke ledgers equal the pins; the 5-seed compare produced the same
+results hash 03fcf4c4… and `verify --rerun` reproduced it. Only timings differ (arena smoke 1.60 s
+and 1.46 s wall, compare 6.10 s and 6.09 s, `--rerun` 5.77 s and 5.64 s). The clippy and
+feature-compile steps of the repeat were incremental (2.4 s and 0.2 s).
 
 ## 7. Performance
 
@@ -159,7 +166,7 @@ official full-field season. Source: docs/fidelity/sim-polish.md section 4 (`tool
 No fidelity variant was slower than the legacy arena. The variants change the matches themselves
 (contacts, resting pieces), so the differences are not the cost of the hooks alone; the one
 behavior-neutral row (every reliability field at its cannot-fail value) is within run-to-run
-noise of legacy. Earlier stage measurements on the same kind of machine: a 30-seed arena-long
+noise of legacy. An earlier stage measurement on a shared Xeon container (2.10 GHz): a 30-seed arena-long
 comparison (60 matches of 150 s) took 34.2 s at 3 threads under load average about 4
 (experiment-engine.md).
 

@@ -1,0 +1,122 @@
+# sh tests/cli.sh
+# date: 2026-12-16T08:35:16Z  commit: d417f20
+# work/ exists before: no
+## run 1: as checked out
++ set -eu
++ cli=target/release/frc-sim
++ mktemp -d work/check é.XXXXXXXX
+mktemp: failed to create directory via template 'work/check \303\251.XXXXXXXX': No such file or directory
++ tmp=
+# exit: 1
+## run 2: with an empty work/ folder created only for this run (git-ignored), assets still absent
++ set -eu
++ cli=target/release/frc-sim
++ mktemp -d work/check é.XXXXXXXX
++ tmp=work/check é.8QD3Kj40
++ trap rm -rf "$tmp" EXIT
++ target/release/frc-sim schema
++ cmp kit/season.schema.json work/check é.8QD3Kj40/schema
++ target/release/frc-sim validate-season --definition seasons/range.json
+{
+  "cad_offset": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "cad_rotation": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "coverage": [
+    {
+      "builtin": null,
+      "impact": "A descending entry scores three points once.",
+      "path": "/coverage/0",
+      "required": true,
+      "review": false,
+      "rules": [],
+      "severity": "info",
+      "source": "Exercise 1",
+      "status": "Automatic",
+      "unmapped": true
+    }
+  ],
+  "draft": true,
+  "error": null,
+  "evidence": null,
+  "field": [
+    10.0,
+    5.0
+  ],
+  "human_review_required": true,
+  "id": "range",
+  "inputs": {
+    "definition": "28609b406dc6a57de2f9336f9d76d84082fa6243e2aebb4c55b8c9107571de26"
+  },
+  "manual": "Synthetic range exercise 1",
+  "playable": true,
+  "registration": {
+    "state": "missing"
+  },
+  "review_status": "Legacy · evidence missing",
+  "revision": "v1",
+  "scope": "Declared coverage only. Check for omitted rules against the manual.",
+  "units": "m",
+  "valid": true,
+  "validation_version": 2,
+  "variant": "synthetic"
+}
++ target/release/frc-sim smoke --definition seasons/range.json --events work/check é.8QD3Kj40/events
+{
+  "completed": true,
+  "config": "27b33d887327c1bd4ebdd7420e00fe19b802b988d356ee61e5ff573d83c90b10",
+  "conserved": true,
+  "coverage": [
+    {
+      "impact": "A descending entry scores three points once.",
+      "required": true,
+      "source": "Exercise 1",
+      "status": "Automatic"
+    }
+  ],
+  "entries": [
+    1,
+    0
+  ],
+  "events": 3,
+  "ledger": "f7cad422f2a717a0ff2c6ff430ea7fc60e59e3b8467a4dad128bef73f7469d4c",
+  "overruns": 0,
+  "p50_us": 6,
+  "p99_us": 15,
+  "pieces": 1,
+  "robots": 1,
+  "rules": [
+    {
+      "counters": {},
+      "ranking": 0
+    },
+    {
+      "counters": {},
+      "ranking": 0
+    }
+  ],
+  "score": [
+    3,
+    0
+  ],
+  "seconds": 0.006824623,
+  "seed": 42,
+  "tick": 1000
+}
++ python3 - work/check é.8QD3Kj40/events
++ printf {"version":7}
++ must_fail target/release/frc-sim validate-season --definition work/check é.8QD3Kj40/bad.json
++ target/release/frc-sim validate-season --definition work/check é.8QD3Kj40/bad.json
++ cat work/check é.8QD3Kj40/error
+Error: missing field `id` at line 1 column 13
++ target/release/frc-sim import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out work/check é.8QD3Kj40/package
+Error: No such file or directory (os error 2)
++ rm -rf work/check é.8QD3Kj40
+# exit: 1
+# work/ removed after the run: yes
