@@ -2402,6 +2402,255 @@ fn version_1_records_of_every_key_read_even_when_the_robot_lacks_the_mechanism()
     assert!(read_record(&serde_json::to_vec_pretty(&v).unwrap()).is_err());
 }
 
+/// SYNTHETIC version 1 records in the layout the version 1 form writes since it shared the
+/// builder's parameters (desktop/src/experiment.rs `altered` and `compare`): `key`, `changes`
+/// with every engine field the setting moved, and the form's `parameter` id when given.
+fn v1_shared(base: &Season, slot: usize, parameter: Option<&str>, changes: Value) -> Vec<u8> {
+    let trial = |s: &Season| {
+        let mut game = Game::new(s.clone(), 7, None).unwrap();
+        while !game.done() {
+            game.step(Input::default());
+        }
+        json!({"project":{"season":s,"seed":7},
+            "config":hash(&serde_json::to_vec(s).unwrap()),
+            "snapshot":game.snapshot(),"events":game.ledger,
+            "ledger":hash(&serde_json::to_vec(&game.ledger).unwrap())})
+    };
+    let mut b = base.clone();
+    let robot = &mut b.robots[slot];
+    let mut profile = serde_json::to_value(&robot.profile).unwrap();
+    let map = changes.as_object().unwrap();
+    for (key, value) in map {
+        match key.as_str() {
+            "transfer_ticks" => {
+                robot.equipment.as_mut().unwrap().transfer_ticks =
+                    serde_json::from_value(value.clone()).unwrap()
+            }
+            "arm_ticks" => {
+                robot.arm.as_mut().unwrap().ticks = serde_json::from_value(value.clone()).unwrap()
+            }
+            _ => profile[key.as_str()] = value.clone(),
+        }
+    }
+    robot.profile = serde_json::from_value(profile).unwrap();
+    b.validate().unwrap();
+    let key = ["capacity", "speed", "accel", "fire_ticks", "pickup_ticks"]
+        .into_iter()
+        .find(|k| map.contains_key(*k))
+        .or(map.keys().next().map(String::as_str))
+        .unwrap()
+        .to_string();
+    let mut record = json!({"version":1,"mode":"timed bots","slot":slot,"key":key,
+        "changes":changes,"build":"0".repeat(64),"baseline":trial(base),"variant":trial(&b)});
+    if let Some(id) = parameter {
+        record["parameter"] = json!(id);
+    }
+    record["checksum"] = json!(hash(&serde_json::to_vec(&record).unwrap()));
+    serde_json::to_vec_pretty(&record).unwrap()
+}
+
+/// Findings legacy-1, legacy-2, experiment-1 and files-1: every setting the version 1 form
+/// offers since it shared the builder's parameters reads back, described by the setting that
+/// was changed and with the units it was entered in.
+#[test]
+fn version_1_records_of_every_shared_form_setting_read_as_entered() {
+    let read = |bytes: &[u8]| match read_record(bytes) {
+        Ok(Record::Legacy(r)) => *r,
+        Ok(_) => panic!("not read as a legacy record"),
+        Err(e) => panic!("{e:#}"),
+    };
+    let s = arena();
+    let mut v = arena_json();
+    v["robots"][0]["profile"]["lanes"] = json!(3);
+    v["robots"][0]["profile"]["fire_ticks"] = json!(12);
+    let three = season(&v);
+    let stack = season(&serde_json::from_str(include_str!("../seasons/stack.json")).unwrap());
+    // (season, form id, changes, core id, label, unit, key, A, B)
+    let cases: Vec<(&Season, &str, Value, &str, &str, &str, &str, f64, f64)> = vec![
+        (
+            &s,
+            "capacity",
+            json!({"capacity":6}),
+            "capacity",
+            "Capacity",
+            "count",
+            "capacity",
+            4.,
+            6.,
+        ),
+        (
+            &s,
+            "speed",
+            json!({"speed":2.5}),
+            "speed",
+            "Top speed",
+            "m/s",
+            "speed",
+            3.5,
+            2.5,
+        ),
+        (
+            &s,
+            "accel",
+            json!({"accel":3.0}),
+            "accel",
+            "Acceleration",
+            "m/s^2",
+            "accel",
+            6.,
+            3.,
+        ),
+        (
+            &s,
+            "yaw_rate",
+            json!({"yaw_rate":3.0}),
+            "yaw_rate",
+            "Turn rate",
+            "rad/s",
+            "yaw_rate",
+            5.,
+            3.,
+        ),
+        (
+            &s,
+            "grip",
+            json!({"grip":0.8}),
+            "grip",
+            "Traction",
+            "1",
+            "grip",
+            1.,
+            0.8,
+        ),
+        (
+            &s,
+            "mass",
+            json!({"mass":40.0}),
+            "mass",
+            "Mass",
+            "kg",
+            "mass",
+            52.,
+            40.,
+        ),
+        // Entered as the total rate: 25 -> 75 pieces/s on three lanes.
+        (
+            &three,
+            "shot_rate",
+            json!({"fire_ticks":4}),
+            "shot_rate",
+            "Shot rate",
+            "pieces/s",
+            "fire_ticks",
+            25.,
+            75.,
+        ),
+        (
+            &three,
+            "lanes",
+            json!({"lanes":6,"fire_ticks":24}),
+            "lanes",
+            "Shooter lanes",
+            "count",
+            "lanes",
+            3.,
+            6.,
+        ),
+        (
+            &s,
+            "intake_rate",
+            json!({"pickup_ticks":10}),
+            "intake_rate",
+            "Intake rate",
+            "pieces/s",
+            "pickup_ticks",
+            100. / 15.,
+            10.,
+        ),
+        (
+            &s,
+            "pickup_batch",
+            json!({"pickup_batch":3}),
+            "pickup_batch",
+            "Intake batch",
+            "count",
+            "pickup_batch",
+            1.,
+            3.,
+        ),
+        (
+            &s,
+            "handoff",
+            json!({"transfer_ticks":50}),
+            "transfer_time",
+            "Handoff time",
+            "s",
+            "transfer_ticks",
+            0.1,
+            0.5,
+        ),
+        (
+            &stack,
+            "arm_time",
+            json!({"arm_ticks":150}),
+            "arm_time",
+            "Arm travel time",
+            "s",
+            "arm_ticks",
+            0.4,
+            1.5,
+        ),
+    ];
+    for (base, form, changes, id, label, unit, key, from, to) in cases {
+        for named in [Some(form), None] {
+            let r = read(&v1_shared(base, 0, named, changes.clone()));
+            let p = &r.parameter;
+            assert_eq!(
+                (
+                    p.id.as_str(),
+                    p.label.as_str(),
+                    p.unit.as_str(),
+                    p.key.as_str()
+                ),
+                (id, label, unit, key),
+                "{form} {named:?}"
+            );
+            assert!(
+                (p.baseline - from).abs() < 1e-9 && (p.variant - to).abs() < 1e-9,
+                "{form}: {p:?}"
+            );
+            assert!(r.legacy && r.seed == 7 && r.trials.len() == 2);
+            assert_eq!(
+                r.changes.len(),
+                changes.as_object().unwrap().len(),
+                "{form}"
+            );
+            // The original form's unit notes are not true of these records.
+            for wrong in ["per lane", "seconds", "changed the setting anyway"] {
+                assert!(
+                    !r.notes.iter().any(|n| n.contains(wrong)),
+                    "{form}: {:?}",
+                    r.notes
+                );
+            }
+        }
+    }
+    // The lane count is named as the change, and the kept total rate is stated.
+    let r = read(&v1_shared(
+        &three,
+        0,
+        Some("lanes"),
+        json!({"lanes":6,"fire_ticks":24}),
+    ));
+    let note = r.notes.iter().find(|n| n.contains("lane count")).unwrap();
+    assert!(note.contains("total of 25 and 25 pieces/s"), "{note}");
+    // A parameter that does not own a changed field, or an unknown one, is refused.
+    let bad = v1_shared(&s, 0, Some("lanes"), json!({"capacity":6}));
+    assert!(error(read_record(&bad)).contains("does not write capacity"));
+    let bad = v1_shared(&s, 0, Some("launch"), json!({"capacity":6}));
+    assert!(error(read_record(&bad)).contains("Unknown version 1 parameter launch"));
+}
+
 /// SYNTHETIC numbers for two analysis edge cases.
 #[test]
 fn sweep_analysis_names_a_peak_and_never_emits_non_finite_gains() {
