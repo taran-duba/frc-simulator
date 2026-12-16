@@ -862,9 +862,10 @@ const first = (...tests: ((r: Robot) => string | null)[]) => (r: Robot) => {
   }
   return null;
 };
-/** A driver profile with a field that changes behaviour (src/sim/driver.rs `behavioural`): anything but its label. */
-export const behavioural = (r: Robot) => Object.entries(r.driver ?? {}).some(([k, v]) => k !== "label" && v !== undefined && v !== null);
+/** The driver fields that change behaviour: every field but `label` (src/sim/driver.rs `behavioural`). */
 const DRIVER_KEYS = ["reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk"];
+/** A driver profile with a field that changes behaviour (src/sim/driver.rs `behavioural`). */
+export const behavioural = (r: Robot) => DRIVER_KEYS.some((k) => (r.driver as Record<string, unknown> | null | undefined)?.[k] != null);
 /** The note both implementations give when a driver field would also switch the profiled behaviour on. */
 export const profileCaveat = (r: Robot) =>
   r.bot && !behavioural(r)

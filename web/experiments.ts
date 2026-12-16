@@ -617,7 +617,12 @@ export const caveatOf = (p: Setting, r: Robot) => (isFidelity(p) ? p.caveat(r) :
 export type Planned = { ok: true; value: number; robot: Robot; effective: Effective } | { ok: false; reason: string };
 /** Checks one value in display units, as the engine will: availability, range, quantization, no-op. */
 export function planFor(p: Setting, r: Robot, entered: number, u: UnitSystem): Planned {
-  return isFidelity(p) ? planFidelity(p, r, entered, u) : plan(p, r, entered, u);
+  const planned = isFidelity(p) ? planFidelity(p, r, entered, u) : plan(p, r, entered, u);
+  // On an unprofiled bot, the absent value of a driver field written explicitly would still
+  // switch on the profiled behaviour (as the core's E_NOCHANGE says): name that, not "the same".
+  if (!planned.ok && caveatOf(p, r) && /already (runs|uses)/.test(planned.reason))
+    return { ok: false, reason: planned.reason + " Writing it would only switch on the profiled bot behaviour, which is not this setting; compare that with a robot build (Archetype) instead." };
+  return planned;
 }
 /** The stored fields a value would move, with A's and B's stored values. Fidelity fields are named by their place in the robot. */
 export function movedFields(p: Setting, r: Robot, base: number): { field: string; a: unknown; b: unknown }[] {

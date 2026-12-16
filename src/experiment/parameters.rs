@@ -983,8 +983,14 @@ impl Parameter {
             .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", self.id))?;
         let (next, effective) = self.quantize(robot, value)?;
         if effective == current {
+            // On an unprofiled bot, writing the absent value of a driver field would still
+            // switch on the profiled behaviour: say so rather than call the arms identical.
+            let profile = match self.caveat(robot) {
+                Some(_) => " Writing it would only switch on the profiled bot behaviour, which is not this parameter; compare that with an Archetype experiment",
+                None => "",
+            };
             bail!(
-                "E_NOCHANGE {}: {value} {unit} is simulated as {effective} {unit}, which is the current setting. Choose a different value",
+                "E_NOCHANGE {}: {value} {unit} is simulated as {effective} {unit}, which is the current setting. Choose a different value.{profile}",
                 self.id,
                 unit = self.kind.unit()
             );

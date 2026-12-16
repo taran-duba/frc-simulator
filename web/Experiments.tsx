@@ -541,7 +541,6 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
   );
 }
 
-/** A version 1 record: one seed, read-only, labelled legacy. */
 /** The focus robot's mechanism failures per match at each swept value, when any trial had one. */
 export function SweepFailures({ points, slot, robot, value }: { points: SweepRecord["points"]; slot: number; robot: string; value: (x: number) => string }) {
   const rows = points.map((p) => ({ p, row: failureRows(p.trials.map((t) => ({ metrics: t.metrics }))).find((x) => x.id === robot) }));
@@ -573,6 +572,7 @@ export function SweepFailures({ points, slot, robot, value }: { points: SweepRec
   );
 }
 
+/** A version 1 record: one seed, read-only, labelled legacy. */
 export function LegacyResult({ record: r, name }: { record: LegacyRecord; name: string }) {
   const m = primaryOf(r.summary);
   return (

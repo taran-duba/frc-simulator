@@ -1186,3 +1186,32 @@ fn list_rebuilds_a_stale_row_and_keeps_the_display_name() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn fidelity_parameters_plan_and_unusable_ones_are_refused_with_the_reason() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab(dir.path()), session());
+    // Robot 0 of the synthetic arena intakes and never misses: intake success can be swept, a
+    // retry delay could change nothing, so neither a sweep nor one setting is planned or started.
+    let ok = json!({"kind":"Sensitivity","slot":0,"seeds":[1,2],"parameter":"intake_success",
+        "values":[1.0,0.8]});
+    let plan = call(&lab, &shared, "experiment_plan", ok)?;
+    assert_eq!(plan["effective"], json!([1.0, 0.8]));
+    for data in [
+        json!({"kind":"Sensitivity","slot":0,"seeds":[1,2],"parameter":"intake_retry",
+            "values":[0.0,0.5]}),
+        json!({"kind":"SingleVariable","slot":0,"seeds":[1,2],"parameter":"intake_retry",
+            "value":0.5}),
+    ] {
+        for op in ["experiment_plan", "experiment_start"] {
+            let e = err(call(&lab, &shared, op, data.clone()));
+            assert!(
+                e.contains("E_UNAVAILABLE intake_retry") && e.contains("never miss"),
+                "{op} {data}: {e}"
+            );
+        }
+    }
+    // Nothing was started.
+    assert!(lab.status(&Value::Null)?.is_null());
+    Ok(())
+}

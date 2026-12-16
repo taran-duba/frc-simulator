@@ -102,6 +102,17 @@ describe("the workspace offers every fidelity parameter", () => {
     expect(profileCaveat(r)).toMatch(/^B1 has no driver profile yet, so B also switches on the profiled bot behaviour/);
     expect(profileCaveat({ ...r, driver: { label: "Scouted" } })).not.toBeNull();
     expect(profileCaveat({ ...r, driver: { execution: 0.9 } })).toBeNull();
+    // Only the engine's behavioural fields count (src/sim/driver.rs `behavioural`), not unknown keys.
+    expect(profileCaveat({ ...r, driver: { label: "Scouted", note: 1 } as unknown as Robot["driver"] })).not.toBeNull();
+    expect(profileCaveat({ ...r, driver: { align_delay: 5 } as unknown as Robot["driver"] })).toBeNull();
+    // Writing the absent value (risk 0.5) is refused as the core refuses it, and the reason says
+    // that it would still switch the profiled behaviour on.
+    const same = ask({ ...emptyForm(0), question: "Q", parameter: "risk", value: "0.5" });
+    expect(same.request).toBeNull();
+    expect(same.errors[0]).toMatch(/which is what A already runs\. Enter a value that changes it\. Writing it would only switch on the profiled bot behaviour/);
+    // On a profiled bot the plain refusal stays.
+    const profiled = { ...r, driver: { execution: 0.9 } };
+    expect(ask({ ...emptyForm(0), question: "Q", parameter: "risk", value: "0.5" }, [profiled]).errors[0]).not.toMatch(/profiled bot behaviour/);
     expect(setting("intake_success")!.available(r).ok && "caveat" in setting("intake_success")! && fidelityParameter("intake_success")!.caveat(r)).toBeNull();
   });
   it("moves only the owned fields and names them by their place in the robot", () => {
