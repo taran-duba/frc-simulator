@@ -1,5 +1,6 @@
 import { fit, guess, partById, systems, type Spec, type System } from "./library";
 import { can, quantize, show, values, withValues, type UnitSystem } from "./parameters";
+import { fidelityPatch, readDraft, settled, type Draft } from "./fidelity";
 import type { Robot } from "./types";
 
 /** Shooter geometry the sim does not store, remembered per robot slot. */
@@ -80,6 +81,37 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
     },
     arm: q.arm ? { reach: q.arm_reach, height: q.arm_height, lift: q.lift, ticks: q.arm_ticks } : null,
   };
+}
+/**
+ * Everything Apply writes for the builder's two halves: the spec sheet and the fidelity draft.
+ * An unchanged spec writes none of its fields, so applying only a fidelity change leaves the
+ * rest of the robot exactly as stored, and applying nothing leaves the robot byte-identical.
+ * Removed fidelity blocks are listed with the value undefined; `merge` drops those keys.
+ * Spin-up time lives in the equipment block: a robot without one gets the block the spec
+ * sheet would write.
+ */
+export function applied(r: Robot, s: Spec, specChanged: boolean, d: Draft): Partial<Robot> {
+  const spin = settled(d).spinup_ticks,
+    spun = spin !== readDraft(r).spinup_ticks,
+    out: Partial<Robot> = specChanged || (spun && !r.equipment) ? fromSpec(r, s) : {};
+  Object.assign(out, fidelityPatch(r, d));
+  if (spun) {
+    const equipment = { ...(out.equipment ?? r.equipment)! };
+    if (spin === undefined) delete equipment.spinup_ticks;
+    else equipment.spinup_ticks = spin;
+    out.equipment = equipment;
+  }
+  return out;
+}
+/**
+ * The robot with a patch applied. A key the patch sets to undefined is removed, at the top level
+ * and inside the equipment block, so optional fields are omitted rather than stored as null.
+ */
+export function merge(r: Robot, patch: Partial<Robot>): Robot {
+  const out: Record<string, unknown> = { ...r, ...patch };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  if (patch.equipment) out.equipment = Object.fromEntries(Object.entries(patch.equipment).filter(([, v]) => v !== undefined));
+  return out as Robot;
 }
 const needs: Record<Robot["route"][number]["action"], (s: Spec) => string | null> = {
   Idle: () => null,

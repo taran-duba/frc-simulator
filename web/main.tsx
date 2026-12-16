@@ -26,8 +26,9 @@ import {
 } from "./controls";
 import { Plan, Perspective, pieceColor } from "./Field";
 import { Builder } from "./Builder";
+import { merge } from "./robots";
 import type { UnitSystem } from "./units";
-import type { Frame, Info, Entry, Project, Waypoint } from "./types";
+import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
 import "./style.css";
 const call = <T,>(op: string, data: unknown = null) =>
@@ -469,11 +470,12 @@ function App() {
   function apply(changes: Partial<Project>) {
     void op("apply", { ...p, ...changes });
   }
-  function changeRobot(patch: object) {
+  function changeRobot(patch: Partial<Robot>) {
     apply({
       season: {
         ...s,
-        robots: s.robots.map((a, i) => (i === slot ? { ...a, ...patch } : a)),
+        // merge drops keys the patch sets to undefined, so a removed optional block is omitted.
+        robots: s.robots.map((a, i) => (i === slot ? merge(a, patch) : a)),
       },
     });
   }
