@@ -40,7 +40,7 @@ names the record otherwise). Focus robot. Then per kind:
   quantization, and every engine field the setting moves. The value is sent in base units with
   the **core** parameter id (`handoff` is sent as `transfer_time`; the intake batch has no core
   parameter and is not offered; reliability and driver parameters are not offered, see
-  limitations).
+  limitations; **fixed in stage experiment-fidelity**: all are offered now).
 - *Robot archetype*: B rebuilds the focus robot from a library robot (`robots.ts` presets, the
   library's estimates), a build saved in the builder (`archetypes()`), or another project
   robot's build. The robot keeps its id, alliance, start, route and bot policy. Route
@@ -85,7 +85,7 @@ Verdict wording (`headline` in `web/experiments.ts`):
 |---|---|---|---|
 | FavorsVariant / FavorsBaseline | "Direct points: favors B" / "… favors A" | "B − A averaged +60 points per match, 95% interval +48 to +72 points, over 5 paired seeds." and the better/same/worse counts | below 30 seeds or not Complete: "Provisional: a direction from 5 seeds can reverse with more. Run 30 seeds before acting on it." |
 | NoDifference | "…: no difference" | every seed identical; the change does not reach this metric in the model | check the change matters, or read another metric |
-| Inconclusive | "…: inconclusive" | the difference and interval, "The interval includes zero … That is a valid answer: inside this model the difference is smaller than the seed-to-seed noise." (one seed: no interval; fewer than 5: never a direction) | "Run 30 seeds to narrow the interval." or, at 30 seeds, "Even with 30 seeds the difference is smaller than the noise. Treat A and B as equivalent on this metric, or test a larger change." |
+| Inconclusive | "…: inconclusive" | the difference and interval, "The interval includes zero … That is a valid answer: inside this model the difference is smaller than the seed-to-seed noise." (one seed: no interval; fewer than 5: never a direction) | "Run 30 seeds to narrow the interval." or, at 30 seeds, "Even with 30 seeds the difference is smaller than the noise. Treat A and B as equivalent on this metric, or test a larger change." **Fixed in stage fix-experiments (final-review experiment-4):** the body now adds that the interval does not show A and B are alike and states the range it allows ("anywhere from X worse to Y better"); the 30-seed step says A and B can be treated as alike only if a difference that large would not matter to the team. |
 
 Partial, cancelled and running summaries get a prefix ("Partial ·", "Cancelled ·", "So far ·")
 and a first sentence stating what they cover. All four verdicts use the same block (same element,
@@ -226,7 +226,11 @@ table cells and units repeated after labels. It is not a test of the running des
    `aim_error` have no definition in `web/parameters.ts` (owned by another engineer), and the
    engine-stage notes say the reliability and driver fields are not simulated by the engine in
    this branch, so offering them would produce misleading NoDifference results. Records that use
-   them still render (values in the core unit).
+   them still render (values in the core unit). **Fixed in stage experiment-fidelity:** every
+   core parameter (35, including reliability, driver, drivetrain response and launch speed) is
+   offered, grouped Robot / Drivetrain response / Mechanism reliability / Bot and driver; the
+   engine simulates the reliability and driver fields since the reliability and driver-bots
+   stages merged.
 2. **Sweep metric choice** is limited to six metrics (focus direct points, credited entries and
    pickups; alliance score and ranking points; margin). The core accepts any summarized metric.
 3. **Version 1 form kept inside the lesson**, see decision 4 (the brief allowed keeping it only
@@ -238,6 +242,8 @@ table cells and units repeated after labels. It is not a test of the running des
   a test.** The test environment has no DOM (only server-side rendering), so the tests cover
   every rendered piece and the command helpers with a mocked `invoke`, but not the hook wiring.
   It has not been run inside the desktop app in this stage either (no display in the container).
+  **Partly addressed in stage experiment-fidelity:** the polling schedule (`nextPoll`) and job
+  pick-up (`pickUp`) are pure functions with tests; the hook wiring is still not run in the app.
 - **Select triggers render empty in server-side markup** (Radix fills them on the client); the
   tests read the options and surrounding text instead.
 - **Archetype sources apply the builder's spec conversion** (`toSpec`/`fromSpec`): library robots
@@ -247,7 +253,9 @@ table cells and units repeated after labels. It is not a test of the running des
 - **Exported files carry the record's own name**, not a display name given by rename (a desktop
   stage limitation).
 - **Arm labels from the core** (for example "A: 3.4 m/s") are shown verbatim in SI even when the
-  viewer uses imperial units; the parameter sentence and sweep values are converted.
+  viewer uses imperial units; the parameter sentence and sweep values are converted. **Fixed in
+  stage experiment-fidelity:** labels written from the parameter are rebuilt in the viewer's
+  units.
 - **No measurement on Apple Silicon or with an official season**; the fixtures are synthetic.
 
 ## Adversarial review (same stage, second engineer)
@@ -277,7 +285,8 @@ workspace"):
 4. **Overclaim on Uncertain inputs.** The label said reliability or driver variation "is
    modeled"; in this branch the engine treats those fields as data only
    (docs/fidelity/experiment-engine.md, known limitations). It now says the robot "carries
-   reliability or driver settings", which is what the core's label means.
+   reliability or driver settings", which is what the core's label means. **Superseded in stage
+   experiment-fidelity:** the merged engine simulates those fields, and the label now says so.
 5. **Reversal title overclaimed** ("The answer depends on the value chosen") when the core's own
    note says the flip may be seed-to-seed noise. Now "may depend", matching the core.
 6. **Seed counts without the simulated-outcomes note.** The headline states how many seeds B did
@@ -321,6 +330,10 @@ Still open after the review:
 - Status polling, open-on-finish and the job pick-up on page open are only exercised in the
   desktop app, which was not run here (no display). If `experiment_status` errors once while a
   job runs, polling stops and the panel keeps its last state until the page is reopened.
+  **Fixed in stage experiment-fidelity:** polling backs off (to 5 s) and continues after an
+  error, with a visible alert after 3 failures in a row; still not run in the desktop app.
 - Core arm labels stay in SI (unchanged from above).
 - The export overwrite flow opens the save dialog twice (a desktop op design; a UI-only fix
-  is not possible without changing `desktop/`, which this stage does not own).
+  is not possible without changing `desktop/`, which this stage does not own). **Fixed in stage
+  experiment-fidelity:** a confirmed replace writes to the remembered destination without a
+  second dialog (`E_REPLACE_READY`).

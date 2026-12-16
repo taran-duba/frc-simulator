@@ -45,7 +45,7 @@ pub enum Provenance {
 ///
 /// Where the engine field is a [`Variation`](crate::model::Variation) (transfer delay, jam
 /// time, placement time) the spread becomes the per-attempt distribution: `Range` a uniform
-/// draw between `low` and `high`, `Sd` a normal draw truncated at two standard deviations.
+/// draw between `low` and `high`, `Sd` a normal draw clamped at two standard deviations.
 /// Elsewhere it is recorded and reported but the engine field holds one value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

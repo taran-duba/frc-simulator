@@ -506,7 +506,10 @@ under `desktop/`. Reading them:
   yet (another track owns `src/sim*`). Until that lands, such an experiment will report
   NoDifference while labelling its inputs Uncertain. The parameter notes say so. No test here
   shows a reliability parameter changing an outcome or a failure kind coming from the engine;
-  the failure counting is tested on hand-written synthetic ledger lines only.
+  the failure counting is tested on hand-written synthetic ledger lines only. **Fixed by the
+  merge of the reliability and driver-bots stages:** the engine simulates these fields, and
+  stage experiment-fidelity ran them end to end on the synthetic Arena season (intake misses rose
+  from 0 to 11.9 per match at `intake_success` 0.8).
 - **`diminishing_returns` and `best` are heuristics on means.** The flag needs a detectable
   best-versus-worst difference but applies no multiple-comparison correction, and it compares
   only the last step with the best step.
@@ -536,7 +539,8 @@ under `desktop/`. Reading them:
   still use the version 1 single-seed flow; wiring them to this engine (section 7 commands) is
   the desktop and web tracks' work. Recommended: build single-variable specs with
   `experiment::single_variable` rather than in TypeScript, so the recorded effective values are
-  the engine's own.
+  the engine's own. **Fixed in stages experiment-jobs and experiment-workspace:** the desktop runs
+  version 2 jobs on this engine and the Compare page is the multi-seed workspace.
 - **No Ctrl-C handling in the CLI.**
 - **No JSON Schema is emitted for record types.** The shapes above and the serde structs are the
   contract.

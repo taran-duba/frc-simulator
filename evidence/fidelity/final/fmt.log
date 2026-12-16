@@ -1,0 +1,4 @@
+# cargo fmt --all -- --check
+# date: 2026-12-16T08:43:05Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 1.75 1.33 0.94
+# exit: 0  wall: 0.6 s  load after: 1.75 1.33 0.94

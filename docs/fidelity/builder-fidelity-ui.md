@@ -272,7 +272,9 @@ and an unchanged spec therefore writes nothing.
   unapplied change already shows there; the CHANGES tag says it is not applied yet.
 - `risk` has no stated absent value in the contract, so the shared `risk` parameter reads `NaN`
   on a robot without it. The comparison form is not wired to the fidelity parameters yet; when it
-  is, it must show that as "not set" rather than print the number.
+  is, it must show that as "not set" rather than print the number. **Fixed in stage
+  experiment-fidelity:** the workspace offers the fidelity parameters and shows an absent `risk`
+  as not set, run by the engine as 0.5, with the reason; nothing reads NaN.
 - Not checked visually in the desktop app in this session; checked by type checks, the
   production build and server-side render tests only.
 

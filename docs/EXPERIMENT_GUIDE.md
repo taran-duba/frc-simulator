@@ -8,18 +8,35 @@ docs/FIDELITY_SPEC.md section 6 and described in detail in docs/fidelity/experim
 ## 1. What an experiment is
 
 An experiment runs the same simulated match twice per seed: once with the baseline
-configuration (A) and once with the variant (B). The seed fixes every random draw in the engine,
-so A and B face the same small disturbances in the same order. The difference B minus A for one
-seed is a **paired difference**. Fieldlab summarizes the paired differences over all seeds.
+configuration (A) and once with the variant (B). The difference B minus A for one seed is a
+**paired difference**. Fieldlab summarizes the paired differences over all seeds.
 
-Pairing matters. Two configurations compared on different seeds mix the effect you care about
-with seed-to-seed noise. Paired on the same seeds, much of that noise cancels.
+What pairing shares, and what it does not. Each robot's mechanism and driver draws come from
+its own seeded streams, so the k-th intake attempt (jam, shot, driver decision) of a robot gets
+the same random number in A and B. The engine's older draws (bot steering noise, launch spread,
+outlet choice) depend on the tick and the piece instead. As soon as B's robot does something
+different, the two matches diverge, usually within seconds: robots meet in different places,
+pieces land elsewhere, and A and B no longer see the same disturbances.
+
+So pairing on the same seeds often removes little seed-to-seed noise in this simulation. In the
+project's own synthetic example records (five seeds each, web/fixtures), the spread of the
+paired differences was often about as large as, or larger than, what two independent runs would
+give: the standard deviation of B − A divided by √(sd A² + sd B²) was 1.36 for the archetype
+record's focus direct points and 1.26 for the alliance record's match margin. Over the five
+records that have a difference (the no-difference record has none) and every metric except time
+to first credit, the ratio ranged from 0.55 to 1.37; the lowest values were 0.55 and 0.60
+(alliance credited entries and alliance score in the inconclusive single-setting record) and 0.56
+(opponent score in the archetype record). A ratio of 1 is what independent runs would give, and
+with five seeds each ratio is itself rough. Pairing removes much of the noise only when the change rarely alters the
+match: changing a driver's execution from 0.9 to 0.75 gave identical direct points in 22 of 30
+seeds. Either way the interval is computed from the paired differences, so it already shows how
+much pairing helped. More seeds, not pairing, is what narrows it.
 
 ## 2. The four kinds of comparison
 
 | Kind | What changes | What it can answer | What it cannot answer |
 |---|---|---|---|
-| One setting (`SingleVariable`) | Exactly one parameter of one robot, written through the shared parameter definition | "Within this model, does this one setting move the result?" | Whether the setting is achievable on the real robot, or what else would change with it |
+| One setting (`SingleVariable`) | Exactly one parameter of one robot, written through the shared parameter definition. The picker groups the settings as Robot, Drivetrain response, Mechanism reliability and Bot and driver; a setting the robot cannot use stays listed, switched off, with the reason | "Within this model, does this one setting move the result?" | Whether the setting is achievable on the real robot, or what else would change with it |
 | Robot archetype (`Archetype`) | Any set of fields of one robot (a different design) | "Does design X do better than design Y in this match setup?" | Which of the changed fields caused the difference. Many things change at once |
 | Alliance (`Alliance`) | Robots in several slots of the focus robot's alliance | "Does this alliance composition do better?" | The cause, for the same reason. The focus robot stays on its alliance |
 | Sensitivity sweep (`Sensitivity`) | One parameter over 2 to 9 values on matched seeds | "How does the result change as this setting grows? Where do the gains flatten?" | Interactions with other settings that the sweep holds fixed |
@@ -33,27 +50,34 @@ change list is longer than you expected, the comparison is not the one you think
 ### The verdict
 
 Each summarized metric gets one of four verdicts. The rule is fixed and documented in
-`src/stats.rs`:
+`src/stats.rs`. The workspace shows the label in the second column; records store the name in
+the first.
 
-| Verdict | When |
-|---|---|
-| `FavorsVariant` / `FavorsBaseline` | At least 5 seeds finished in both arms, and the 95% interval of the mean paired difference excludes zero |
-| `NoDifference` | At least 2 seeds, and every paired difference is exactly zero |
-| `Inconclusive` | Everything else, including any run with fewer than 5 seeds |
+| Verdict (record) | Shown as | When |
+|---|---|---|
+| `FavorsVariant` / `FavorsBaseline` | "Favors B" / "Favors A" | At least 5 seeds finished in both arms, and the 95% interval of the mean paired difference excludes zero |
+| `NoDifference` | "No difference" | At least 2 seeds, and every paired difference is exactly zero |
+| `Inconclusive` | "Inconclusive" | Everything else, including any run with fewer than 5 seeds |
+
+The headline answers the question with the primary metric only (focus direct points for one
+setting, match margin for an archetype or alliance comparison). A direction is always printed
+with its interval and seed count, and below 30 seeds it says it is provisional. An inconclusive
+headline is shown just as prominently.
 
 **Inconclusive is a valid answer.** It means: in this model, with these inputs and this many
 seeds, the difference is not distinguishable from seed-to-seed variation. Possible next steps:
 
 - run more seeds (10, then 30);
-- read the interval: it is not evidence that A and B are alike. The result page says how much
-  worse or better B could be; only if a difference that large would not matter to the team can
-  the change be treated as unimportant for this match setup;
+- read the interval: it is not evidence that A and B are alike. The headline says B could be
+  "anywhere from X worse to Y better" than A per match; only if a difference that large would
+  not matter to the team can the change be treated as unimportant for this match setup;
 - check the change list: if the setting cannot matter (for example a shooter change on a robot
   that rarely shoots), no number of seeds will help.
 
-A direction found with 5 or 10 seeds is provisional. During development a 10-seed run on the
-synthetic arena season favored the baseline and the 30-seed run of the same question was
-inconclusive. Confirm a direction with 30 seeds before acting on it.
+A direction found with 5 or 10 seeds is provisional. During development a 10-seed run on a
+synthetic six-bot season used for timing runs (`arena-long`, not `seasons/arena.json`) favored the
+baseline and the 30-seed run of the same question was inconclusive
+(docs/fidelity/experiment-engine.md). Confirm a direction with 30 seeds before acting on it.
 
 ### The numbers
 
@@ -71,6 +95,16 @@ did better, equal or worse.
 - **Wins, ties, losses** count seeds, not real matches. "B won 7 of 10 seeds" is not "B wins 70%
   of real matches".
 
+### Mechanism failures
+
+When any trial had a failure, an experiment shows a "Mechanism failures per match" table: for
+every robot, the mean intake misses, feed jams, failed placements and climb slips in A and in B
+over the trials each arm finished. Sweeps show the focus robot's failures at each value. When no
+trial had one, a single line says so. Read it to check that a reliability setting actually
+reached the simulation: more misses with no change in points usually means the robot was not
+limited by that mechanism in this setup. Failed trials (a run that stopped with an error) are a
+different thing and are listed separately, with seed and error.
+
 ### Simulated rates are not real probabilities
 
 Every rate, share or count in a record comes from simulated matches. A simulated frequency is
@@ -87,8 +121,9 @@ New experiments are **nominal** unless a robot has reliability or driver setting
   recovery direction and tie-breaks). The spread therefore understates real variability, and
   intervals look tighter than they would on a real field.
 - **Uncertain**: at least one robot has reliability (intake misses, jams, placement and climb
-  failures, shot scatter) or a driver profile. The spread is wider and more realistic in shape,
-  but only as good as the numbers entered. Uncalibrated values are illustrative.
+  failures, shot scatter) or a driver profile. The spread is wider because it now includes
+  mechanism and driver variation, but it is only as good as the numbers entered; whether it
+  resembles a real field has not been measured. Uncalibrated values are illustrative.
 
 Each record lists, per robot, whether its inputs are nominal or uncertain and its calibration
 status (`Uncalibrated`, `Estimated`, `Partial`, `Calibrated`, plus `synthetic` when the profile
@@ -103,9 +138,10 @@ A sweep runs one parameter at several values on the same seeds. The first value 
 reference; every other value is compared against it.
 
 - **Gains** are differences of matched means between neighboring values, also per unit.
-- **Diminishing returns** is flagged only when the swept range has a detectable effect (best
-  versus worst value gives a direction by the verdict rule) and the last improving step is less
-  than half the best step. Without a detectable effect the flag stays off and a note says why.
+- **Diminishing returns** is flagged only with at least three values, when the swept range has a
+  detectable effect (best versus worst value gives a direction by the verdict rule) and, walking
+  the values in the direction that improves the metric, the last step's gain per unit is less
+  than half the best step's. Without a detectable effect the flag stays off and a note says why.
 - **Reversal** is flagged when the paired difference against the reference changes sign across
   values, or when one value's interval excludes zero and another's does not. The note says when
   this may be seed-to-seed noise. A reference in the middle of the range usually triggers the

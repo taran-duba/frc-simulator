@@ -1,0 +1,7 @@
+# cargo clippy --release --locked --workspace --all-targets -j 3 -- -D warnings
+# date: 2026-12-16T08:43:06Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 1.75 1.33 0.94
+    Checking frc-sim v0.1.0 (/home/user/fieldlab-tracks/fix)
+    Checking desktop v0.1.0 (/home/user/fieldlab-tracks/fix/desktop)
+    Finished `release` profile [optimized] target(s) in 11.78s
+# exit: 0  wall: 11.9 s  load after: 1.79 1.35 0.95
