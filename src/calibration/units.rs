@@ -105,8 +105,17 @@ pub const HZ: f64 = 100.;
 const _: () = assert!(crate::DT == 0.01);
 
 /// Seconds to whole engine ticks, rounding half away from zero.
+///
+/// A decimal half tick is often not exact in binary (0.145 s × 100 is 14.499999999999998), so a
+/// value within 1e-9 tick of a half tick counts as the half tick and rounds away from zero.
 pub fn ticks(seconds: f64) -> f64 {
-    (seconds * HZ).round()
+    let x = seconds * HZ;
+    let whole = x.abs().floor();
+    if (x.abs() - whole - 0.5).abs() <= 1e-9 {
+        (whole + 1.).copysign(x)
+    } else {
+        x.round()
+    }
 }
 
 #[cfg(test)]
@@ -129,5 +138,23 @@ mod tests {
         assert_eq!(ticks(0.063), 6.);
         assert_eq!(ticks(0.005), 1.); // half a tick rounds away from zero
         assert_eq!(ticks(0.25), 25.);
+    }
+    #[test]
+    fn decimal_half_ticks_round_away_from_zero() {
+        // 0.145 × 100 is 14.499999999999998 in binary; the documented rule gives 15.
+        for (s, t) in [
+            (0.145, 15.),
+            (0.285, 29.),
+            (0.015, 2.),
+            (0.005, 1.),
+            (1.005, 101.),
+        ] {
+            assert_eq!(ticks(s), t, "{s} s");
+            assert_eq!(ticks(-s), -t, "-{s} s");
+        }
+        assert_eq!(ticks(145. * 0.001), 15.);
+        assert_eq!(ticks(0.1449), 14.);
+        assert_eq!(ticks(0.1451), 15.);
+        assert_eq!(ticks(0.0), 0.);
     }
 }

@@ -540,3 +540,157 @@ fn file_size_and_row_limits_are_enforced() {
     let e = telemetry::read_drive(rows.as_bytes(), None).unwrap_err();
     assert!(e.to_string().contains("E_TEL_CSV line 22"), "{e}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Final-review fixes (docs/fidelity/final-review-fixes.md, section fix-calibration). Every
+// input here is SYNTHETIC: generated logs or padding built in the test.
+
+/// calibration-7, files-2: comment lines are kept up to a bound, each cut short, while every
+/// one of them is still scanned for the SYNTHETIC mark.
+#[test]
+fn comment_lines_are_bounded_and_still_scanned_for_synthetic() {
+    let mut csv = String::new();
+    for i in 0..100_000 {
+        csv.push_str(&format!("# padding comment {i} {}\n", "x".repeat(300)));
+    }
+    csv.push_str("# SYNTHETIC mark after the kept comments\n");
+    // The generator's own comment lines (which carry its SYNTHETIC mark) are left out.
+    for line in drive_csv(&TRUTH, CALIBRATION_SEED).lines() {
+        if !line.starts_with('#') {
+            csv.push_str(line);
+            csv.push('\n');
+        }
+    }
+    let log = telemetry::read_drive(csv.as_bytes(), None).unwrap();
+    assert!(
+        log.synthetic,
+        "a SYNTHETIC mark past the kept comments still counts"
+    );
+    assert_eq!(log.comments.len(), telemetry::MAX_COMMENTS);
+    assert!(log
+        .comments
+        .iter()
+        .all(|c| c.len() <= telemetry::MAX_COMMENT_BYTES));
+    assert!(log.comments_omitted > 100_000 - telemetry::MAX_COMMENTS);
+    // The data rows are the same as without the padding.
+    assert_eq!(log.t, drive(CALIBRATION_SEED).t);
+    let events = format!("# a\n# b\n{}", events_csv(&MECHANISMS, CALIBRATION_SEED));
+    let log = telemetry::read_events(events.as_bytes(), None).unwrap();
+    assert_eq!(log.comments_omitted, 0);
+    assert!(log.comments.len() >= 2);
+}
+
+/// calibration-7, files-2: a 60 MiB line of commas (as a header, or as one data row) and a
+/// 60 MiB run of comment lines are refused or read within a 512 MiB address-space limit. Before
+/// the fix every comma became a `String` (about 1.5 GB) and every comment line was kept (about
+/// 2.5 GB). Linux only: it relies on `ulimit -v` in a child shell.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_wide_line_or_many_comments_stay_within_bounded_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let size = 60 << 20;
+    let run = |name: &str, body: &[u8]| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, body).unwrap();
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("ulimit -v 524288 && exec \"$0\" calibration fit --drive \"$1\" --id bounded")
+            .arg(env!("CARGO_BIN_EXE_frc-sim"))
+            .arg(&path)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let header = vec![b','; size];
+    let (code, err) = run("commas.csv", &header);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("E_TEL_HEADER at most 1024 columns"), "{err}");
+    let mut row = b"timestamp_s,vx_mps\n0,1\n".to_vec();
+    row.extend(std::iter::repeat_n(b',', size));
+    let (code, err) = run("row.csv", &row);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("E_TEL_CSV line 3"), "{err}");
+    let mut comments = b"#a\n".repeat(size / 3);
+    comments.extend(drive_csv(&TRUTH, CALIBRATION_SEED).bytes());
+    let (code, err) = run("comments.csv", &comments);
+    assert_eq!(code, Some(0), "{err}");
+}
+
+/// calibration-7, files-2 (review of the fix): the early stop in the CSV split keeps the exact
+/// limits. A header of exactly MAX_COLUMNS columns and rows of exactly the header width are
+/// read; one cell more is refused with the line number; a short row still reports its count.
+/// Comments are cut at a character boundary. All input is SYNTHETIC, built here.
+#[test]
+fn the_bounded_split_keeps_the_exact_column_and_row_limits() {
+    let extra: Vec<String> = (1..telemetry::MAX_COLUMNS)
+        .map(|k| {
+            if k == 1 {
+                "vx_mps".into()
+            } else {
+                format!("c{k}")
+            }
+        })
+        .collect();
+    let header = format!("timestamp_s,{}\n", extra.join(","));
+    let row = |t: usize| format!("{t},{}\n", vec!["1"; telemetry::MAX_COLUMNS - 1].join(","));
+    let mut csv = header.clone();
+    for t in 0..12 {
+        csv.push_str(&row(t));
+    }
+    let log = telemetry::read_drive(csv.as_bytes(), None).unwrap();
+    assert_eq!(log.t.len(), 12);
+    // One more header column is refused.
+    let wide = format!(
+        "timestamp_s,{},c{}\n0\n",
+        extra.join(","),
+        telemetry::MAX_COLUMNS
+    );
+    let e = telemetry::read_drive(wide.as_bytes(), None).unwrap_err();
+    assert!(
+        e.to_string().contains(&format!(
+            "E_TEL_HEADER at most {} columns",
+            telemetry::MAX_COLUMNS
+        )),
+        "{e}"
+    );
+    // A row one cell wider than the header, and one narrower.
+    let e = telemetry::read_drive(b"timestamp_s,vx_mps\n0,1\n1,2,3\n", None).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("E_TEL_CSV line 3: more than 2 cells for 2 columns"),
+        "{e}"
+    );
+    let e = telemetry::read_drive(b"timestamp_s,vx_mps\n0,1\n1\n", None).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("E_TEL_CSV line 3: 1 cells for 2 columns"),
+        "{e}"
+    );
+    // A quoted cell with a comma is one cell, so it does not count against the width.
+    let e = telemetry::read_drive(b"timestamp_s,vx_mps\n0,\"1,5\"\n", None);
+    assert!(e.is_err_and(|e| !e.to_string().contains("more than")));
+    // Quote errors keep their meaning, now with the line number for a data row.
+    let e = telemetry::read_drive(b"timestamp_s,vx_mps\n0,\"1\n", None).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("E_TEL_CSV line 2: unterminated quote"),
+        "{e}"
+    );
+    let e = telemetry::read_drive(b"timestamp_s,\"vx_mps\n", None).unwrap_err();
+    assert!(e.to_string().contains("unterminated quote"), "{e}");
+    // A long multi-byte comment is cut to at most MAX_COMMENT_BYTES at a character boundary.
+    let mut csv = format!("# SYNTHETIC {}\n", "\u{e9}".repeat(400));
+    csv.push_str(&header);
+    for t in 0..12 {
+        csv.push_str(&row(t));
+    }
+    let log = telemetry::read_drive(csv.as_bytes(), None).unwrap();
+    let c = &log.comments[0];
+    assert!(log.synthetic);
+    assert!(c.len() <= telemetry::MAX_COMMENT_BYTES, "{}", c.len());
+    assert!(c.len() >= telemetry::MAX_COMMENT_BYTES - 1, "{}", c.len());
+    assert!(c.starts_with("SYNTHETIC \u{e9}") && c.ends_with('\u{e9}'));
+}
