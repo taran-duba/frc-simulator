@@ -2,6 +2,7 @@ mod bot;
 pub mod drivetrain;
 mod navigation;
 pub mod random;
+pub mod reliability;
 mod source;
 mod station;
 use crate::rules::{Change, Context, Effect, State, Trigger};
@@ -79,6 +80,14 @@ pub struct RobotState {
     /// for robots with `equipment.spinup_ticks`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spinup_remaining: Option<u32>,
+    /// Ticks until a jammed feed may release again. Present only for robots with
+    /// `reliability.jam_chance`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jam_remaining: Option<u32>,
+    /// Ticks until the arm may start a placement or climb again after a failed one. Present
+    /// only for robots with `reliability.place_success` or `reliability.climb_success`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_remaining: Option<u32>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -142,6 +151,7 @@ struct Driver {
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
     spin: drivetrain::Spinup,
+    mech: reliability::Mechanism,
 }
 enum Life {
     Reserve(usize),
@@ -267,6 +277,7 @@ impl Game {
                 credited_stations: Vec::new(),
                 task: None,
                 spin: Default::default(),
+                mech: Default::default(),
             })
         }
         let gates = source::stage(&season, &mut balls);
@@ -773,6 +784,16 @@ impl Game {
                     spinup_remaining: d
                         .spin
                         .remaining(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
+                    jam_remaining: r
+                        .reliability
+                        .as_ref()
+                        .and_then(|x| x.jam_chance)
+                        .map(|_| d.mech.jam_until.saturating_sub(self.tick)),
+                    recovery_remaining: r
+                        .reliability
+                        .as_ref()
+                        .filter(|x| x.place_success.is_some() || x.climb_success.is_some())
+                        .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
                 })
                 .collect(),
             free: self
@@ -1043,9 +1064,12 @@ impl Game {
                 let start = *d.arrived.get_or_insert(self.tick);
                 cmd.place = w.action == Action::Place;
                 cmd.climb = w.action == Action::Climb;
-                // One command on arrival. A shooter still spinning up keeps it until it releases.
-                cmd.fire =
-                    w.action == Action::Fire && (self.tick == start || d.spin.waiting(self.tick));
+                // One command on arrival. A shooter still spinning up, or clearing a jam, keeps
+                // it until it releases.
+                cmd.fire = w.action == Action::Fire
+                    && (self.tick == start
+                        || d.spin.waiting(self.tick)
+                        || d.mech.jammed(self.tick));
             }
             return cmd;
         }
@@ -1380,6 +1404,7 @@ impl Game {
         let r = &self.season.robots[i];
         let side = r.side;
         let p = &r.profile;
+        let rel = r.reliability.as_ref();
         self.world.drive(
             d.body,
             p,
@@ -1398,6 +1423,15 @@ impl Game {
             && self.tick >= d.fire
             && !d.inventory.is_empty()
         {
+            // One shot attempt: a tick on which the feed would release. A jam releases
+            // nothing, keeps the piece and blocks every lane until it clears.
+            if let Some(block) = rel.and_then(|x| d.mech.jam(x, self.seed, i)) {
+                d.fire = self.tick + block;
+                d.mech.jam_until = d.fire;
+                let piece = d.inventory.front().copied();
+                self.log("Feed jam".into(), Some(i), piece, side, 0);
+                return;
+            }
             let lanes = p.lanes.unwrap_or(1);
             let from = *b.position();
             let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
@@ -1426,8 +1460,15 @@ impl Game {
                     let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
-                let velocity =
-                    drift + aim * vector![launch * elevation.cos(), 0., launch * elevation.sin()];
+                // Shot-to-shot scatter of the exit speed and the horizontal direction.
+                let (speed, swing) =
+                    rel.map_or((launch, 0.), |x| d.mech.scatter(x, self.seed, i, launch));
+                let mut exit = aim * vector![speed * elevation.cos(), 0., speed * elevation.sin()];
+                if swing != 0. {
+                    exit = rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), swing)
+                        * exit;
+                }
+                let velocity = drift + exit;
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
@@ -1459,7 +1500,10 @@ impl Game {
         {
             let batch = p.pickup_batch.unwrap_or(1) as usize;
             let (at, turn) = (*b.translation(), *b.rotation());
-            let mut picked = Vec::new();
+            // Each piece the intake reaches for is one attempt, in piece order, and takes one
+            // place of the batch whether or not it is acquired.
+            let mut tried = Vec::new();
+            let mut missed = false;
             for (id, ball) in self.balls.iter_mut().enumerate() {
                 let Life::Free(handle) = ball.life else {
                     continue;
@@ -1500,21 +1544,57 @@ impl Game {
                             .is_some_and(|height| v.z + p.size[2] / 2. <= height)))
                     && v.z + p.size[2] / 2. >= 0.
                 {
-                    self.world.remove(handle);
-                    ball.life = Life::Held(
-                        self.tick + r.equipment.as_ref().map_or(0, |e| e.transfer_ticks),
-                    );
-                    d.inventory.push_back(id);
-                    d.pickup = self.tick + p.pickup_ticks;
-                    picked.push(id);
-                    if picked.len() >= batch || d.inventory.len() >= p.capacity {
+                    let success = rel.and_then(|x| x.intake_success);
+                    if d.mech.succeeds(success, self.seed, random::INTAKE, i) {
+                        self.world.remove(handle);
+                        let handoff = d.mech.delay(
+                            rel.and_then(|x| x.transfer_delay.as_ref()),
+                            self.seed,
+                            random::TRANSFER,
+                            i,
+                        );
+                        ball.life = Life::Held(
+                            self.tick
+                                + r.equipment.as_ref().map_or(0, |e| e.transfer_ticks)
+                                + handoff,
+                        );
+                        d.inventory.push_back(id);
+                        if !missed {
+                            d.pickup = self.tick + p.pickup_ticks;
+                        }
+                        tried.push((id, true));
+                    } else {
+                        // The piece stays a free body, pushed off the intake edge.
+                        let normal = match r.intake_edge() {
+                            Edge::Front => Vector::x(),
+                            Edge::Rear => -Vector::x(),
+                            Edge::Left => Vector::y(),
+                            Edge::Right => -Vector::y(),
+                        };
+                        let away = turn * normal;
+                        if let Some(dir) = vector![away.x, away.y, 0.].try_normalize(0.001) {
+                            let body = &mut self.world.bodies[handle];
+                            body.apply_impulse(dir * (reliability::NUDGE * body.mass()), true);
+                        }
+                        missed = true;
+                        d.pickup = self.tick
+                            + p.pickup_ticks
+                            + rel.and_then(|x| x.intake_retry_ticks).unwrap_or(0)
+                            + reliability::recovery(r);
+                        tried.push((id, false));
+                    }
+                    if tried.len() >= batch || d.inventory.len() >= p.capacity {
                         break;
                     }
                 }
             }
-            for id in picked {
-                self.log("Pickup".into(), Some(i), Some(id), side, 0);
-                self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+            for (id, picked) in tried {
+                if picked {
+                    self.log("Pickup".into(), Some(i), Some(id), side, 0);
+                    self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+                } else {
+                    self.log("Intake miss".into(), Some(i), Some(id), side, 0);
+                }
             }
         }
     }

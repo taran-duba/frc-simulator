@@ -598,6 +598,11 @@ fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
     )
 }
 impl Robot {
+    /// Uncertain robots draw from seeded streams: any `reliability` or `driver` block. A robot
+    /// with neither is nominal. See docs/FIDELITY_SPEC.md section 2.2.
+    pub fn uncertain(&self) -> bool {
+        self.reliability.is_some() || self.driver.is_some()
+    }
     pub fn can(&self, action: Action) -> bool {
         let e = self.equipment.as_ref();
         match action {
