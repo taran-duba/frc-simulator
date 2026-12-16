@@ -22,9 +22,12 @@ So pairing on the same seeds often removes little seed-to-seed noise in this sim
 project's own synthetic example records (five seeds each, web/fixtures), the spread of the
 paired differences was often about as large as, or larger than, what two independent runs would
 give: the standard deviation of B − A divided by √(sd A² + sd B²) was 1.36 for the archetype
-record's focus direct points and 1.26 for the alliance record's match margin, and the lowest
-values, 0.55 and 0.60, were for alliance credited entries and alliance score in one
-single-setting record. Pairing removes much of the noise only when the change rarely alters the
+record's focus direct points and 1.26 for the alliance record's match margin. Over the five
+records that have a difference (the no-difference record has none) and every metric except time
+to first credit, the ratio ranged from 0.55 to 1.37; the lowest values were 0.55 and 0.60
+(alliance credited entries and alliance score in the inconclusive single-setting record) and 0.56
+(opponent score in the archetype record). A ratio of 1 is what independent runs would give, and
+with five seeds each ratio is itself rough. Pairing removes much of the noise only when the change rarely alters the
 match: changing a driver's execution from 0.9 to 0.75 gave identical direct points in 22 of 30
 seeds. Either way the interval is computed from the paired differences, so it already shows how
 much pairing helped. More seeds, not pairing, is what narrows it.

@@ -445,4 +445,4 @@ The version 1 ops (`experiment_run`, `experiment_load`, `experiment_delete` with
 | Every parameter in experiments | [experiment-fidelity.md](fidelity/experiment-fidelity.md) |
 | Burst handoff, free firing pose, speed, determinism | [sim-polish.md](fidelity/sim-polish.md) |
 | Final independent review and fixes | [final-review-fixes.md](fidelity/final-review-fixes.md), [fix-experiments.md](fidelity/fix-experiments.md) |
-| This record, report, ledgers | [docs.md](fidelity/docs.md), [FIDELITY_REPORT.md](FIDELITY_REPORT.md) |
+| This record, report, ledgers, final regression | [docs-finish.md](fidelity/docs-finish.md), [FIDELITY_REPORT.md](FIDELITY_REPORT.md) |
