@@ -359,7 +359,7 @@ against the code. Items that contradicted the text of sections 1 to 7 are also c
 | D39 | 6 | `NoDifference` needs at least two pairs | "n = 1: no interval" | experiment-engine 6 |
 | D40 | 6 | `jam_chance` also writes `jam_ticks` (100 ticks) when absent; `speed` also owns `/route/*/speed` | Validation requires both | experiment-engine 7 |
 | D41 | 6 | Archetype keeps the replaced robot, Alliance the focus robot, on its alliance; SingleVariable requires the variant to be exactly the parameter's result; `arm_time` is refused on an arm that neither places nor climbs | Metrics are read from the focus side | experiment-engine 8; final-review experiment-6 |
-| D42 | 6 | 35 parameters: the original 19 (`PARAMETERS`, the default CLI listing) plus 16 in `FIDELITY_PARAMETERS`; `experiment parameters --all` lists all 35; `max_force` is unavailable on a fitted-curve robot (new experiments only) | Stored records and the CLI listing keep their shape | experiment-fidelity 1, 2; docs stage |
+| D42 | 6 | 35 parameters: the original 19 (`PARAMETERS`, the default CLI listing) plus 16 in `FIDELITY_PARAMETERS`; `experiment parameters --all` lists all 35; `max_force` is unavailable on a fitted-curve robot (new experiments only) | Stored records and the CLI listing keep their shape | experiment-fidelity 1, 2; docs-finish |
 | D43 | 6 | New sweeps refuse `focus.first_credit_s` and `focus.auto_completed_s`; on a tie for the best mean the record's `best` names the first tied value and the views and limitations say no value is best | Optional metrics dropped whole seeds; stored records must still verify | final-review experiment-3, experiment-7 |
 | D44 | 6 | Version 1 records gained optional `changes` and `parameter`; a version 1 record with `changes` reads as the setting that changed | The P0 form writes 12 settings | p0-experiment-correctness; final-review legacy-1 |
 | D45 | 6 | The zero-point entry count includes entries into the opponent's target (the match view counts those as own goals) | Hashed into stored records; disclosed instead of changed | final-review legacy-3 |
@@ -408,7 +408,7 @@ request", "Plan", "Status" and "List row", and docs/fidelity/calibration.md sect
 | op | data | reply |
 |---|---|---|
 | `experiment_plan` | same as `experiment_start` | the plan (explicit diff, held constant, trial count) without running, plus `threads`, `threads_max` |
-| `experiment_start` | `{kind: SingleVariable / Archetype / Alliance / Sensitivity, …}` built from the current project | job status (`queued` or `running`) plus `plan`; returns at once. `E_BUSY` while a job runs, `E_LESSON` in the lesson |
+| `experiment_start` | `{kind: SingleVariable / Archetype / Alliance / Sensitivity, …}` built from the current project | job status (`queued` or `running`) plus `plan`; returns at once. `E_BUSY` while a job runs, `E_LESSON` in the lesson, `E_BENCHMARK` during a performance run, `E_STALE` when the request's project `epoch` is no longer current (also for `experiment_plan`) |
 | `experiment_status` | `{job}` or `null` (newest job) | status with progress and partial summary, or `null` |
 | `experiment_cancel` | `{job}` or `null` | status with `cancel_requested: true`; idempotent |
 | `experiment_list` | `null` | list rows, newest first |

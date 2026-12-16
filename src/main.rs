@@ -977,6 +977,42 @@ mod tests {
             }
         ));
     }
+    /// The help text of `experiment parameters` names the row counts and the first and last
+    /// default ids; it must follow the tables if a parameter is ever added.
+    #[test]
+    fn parameters_help_text_matches_the_parameter_tables() {
+        use clap::CommandFactory;
+        let cli = Cli::command();
+        let cmd = cli
+            .find_subcommand("experiment")
+            .and_then(|c| c.find_subcommand("parameters"))
+            .unwrap();
+        let about = cmd
+            .get_long_about()
+            .or(cmd.get_about())
+            .unwrap()
+            .to_string();
+        let (first, last) = (
+            parameters::PARAMETERS.first().unwrap().id,
+            parameters::PARAMETERS.last().unwrap().id,
+        );
+        let (default, every) = (parameters::PARAMETERS.len(), parameters::all().count());
+        assert!(
+            about.contains(&format!("original {default} rows ({first} to {last})")),
+            "{about}"
+        );
+        assert!(about.contains(&format!("lists all {every}")), "{about}");
+        let flag = cmd
+            .get_arguments()
+            .find(|a| a.get_id() == "all")
+            .and_then(|a| a.get_help())
+            .unwrap()
+            .to_string();
+        assert!(
+            flag.contains(&format!("({every}), not only the original {default}")),
+            "{flag}"
+        );
+    }
     /// files-3: a missing or unusable folder is refused before anything runs, with E_WRITE.
     #[test]
     fn new_paths_need_a_folder_that_takes_a_new_file() {

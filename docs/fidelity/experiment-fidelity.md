@@ -262,7 +262,7 @@ Observations on synthetic data (not claims about real robots):
 
 1. `frc-sim experiment parameters` (src/main.rs, not owned) still lists the original 19; the
    35-row listing is `parameters::list_all`. `compare`/`sweep`/`run` accept all 35 ids. Its
-   help text still says "every experiment parameter". **Fixed in stage docs:** the help text says
+   help text still says "every experiment parameter". **Fixed in stage docs-finish:** the help text says
    it lists the original 19 by default, and `--all` prints all 35 (test
    `parameters_lists_the_original_rows_and_all_with_the_flag` in src/main.rs). Its rows gain the optional `min`, `max`
    and `caveat` fields (omitted when absent), and `max_force` on a fitted-curve robot now lists
@@ -366,4 +366,4 @@ with `experiment verify --record` and was not committed.
 - `groupOf` puts shooter spin-up under "Mechanism reliability". This only affects how the
   picker is grouped.
 - docs/fidelity/experiment-workspace.md (not owned) still lists the items this stage fixed as
-  open. **Fixed in stage docs:** those items are now marked fixed there, with this stage's name.
+  open. **Fixed in stage docs-finish:** those items are now marked fixed there, with this stage's name.

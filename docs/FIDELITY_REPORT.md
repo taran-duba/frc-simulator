@@ -86,7 +86,7 @@ The full deviation list (48 items) with reasons is FIDELITY_SPEC section 12.2.
 | Legacy ledgers of the five bundled seasons, seed 42, pinned from the 812fab1 binary | Pass (in the test suite and again by the CLI: all five ledger hashes equal the pins) | `tests/fidelity_contract.rs` `LEGACY`; evidence/fidelity/final/smoke.log |
 | `seasons/arena.json` ledgers at seeds 1, 2, 3, 42, 43, recorded with the 812fab1 binary on Linux x86_64 (season SHA-256 ec4cbfe2…) | Pass; seed 42 by the CLI: 302–297, 1,162 events, ledger ca40bc17… equal to the pin | `tests/arena_baseline.rs` `PINS`; smoke.log |
 | `tests/engine.rs` unchanged in substance | `git diff 812fab1 -- tests/engine.rs` adds exactly two lines, both `spinup_ticks: None,` in `Equipment` struct literals (the struct gained an optional field; no assertion changed); 60 of 60 pass | git |
-| Other existing tests | No existing Rust test file other than `tests/engine.rs` changed (`git diff --numstat 812fab1 -- tests` has no deletions). One frontend expectation changed: `web/library.test.ts`, `intakeTiming(35)` from `{batch 7, 20 ticks}` to `{batch 6, 17 ticks}`, because the shared conversion now picks the smallest batch within 2% (documented in p0-experiment-correctness.md "Existing test changed"). This changes what the builder writes for a newly entered 35 pieces/s, not any stored robot | git, p0 notes |
+| Other existing tests | No other test file that existed at 812fab1 changed: `git diff --stat 812fab1 --` over every file under `tests/` at 812fab1 lists only `tests/engine.rs` (2 insertions), and no `#[test]` or assertion line was removed from the in-source tests in `src/` and `desktop/src/`. One frontend expectation changed: `web/library.test.ts`, `intakeTiming(35)` from `{batch 7, 20 ticks}` to `{batch 6, 17 ticks}`, because the shared conversion now picks the smallest batch within 2% (documented in p0-experiment-correctness.md "Existing test changed"). This changes what the builder writes for a newly entered 35 pieces/s, not any stored robot | git, p0 notes |
 | Baseline suite at 812fab1 | 73 Rust tests (8 desktop, 5 library, 60 engine) and 29 frontend tests, all passing | evidence/fidelity/baseline/ |
 | Mixed worlds | A legacy robot beside a force-model robot is bit-identical to the legacy arithmetic | `tests/fidelity_physics.rs` `a_legacy_robot_is_bit_identical_beside_a_force_model_robot` |
 | Official REBUILT and REEFSCAPE ledgers (draft14, study1) | **Not verified.** The `reference` and `reefscape` suites compile but were not run: the official assets under `work/` are absent on this machine | features-no-run.log |
@@ -196,8 +196,15 @@ docs/fidelity/final-review-fixes.md and docs/fidelity/fix-experiments.md: web-1 
 calibration-1, 2, 4, 5, 7, 8, 9, 10, 11, files-1 to files-5, sim-1 to sim-5, legacy-1 to
 legacy-3, experiment-1 to experiment-7, docs-2 and docs-5 (36 ids). This stage handled docs-3
 (stale README and READINESS passages) and docs-4 (the pairing claim in EXPERIMENT_GUIDE, now
-replaced by measured ratios from the synthetic records). Each fix was written test-first where a
+replaced by measured ratios from the synthetic records). That traces 38 ids; if the summary's
+count of 39 confirmed is right, one confirmed finding is not recorded by id anywhere in the
+repository (the ids calibration-3, calibration-6 and docs-1 appear in no note), and this report
+cannot say what it was or whether it was handled. Each fix was written test-first where a
 test applies, and each group was re-reviewed by a second engineer.
+
+The last sim-3 follow-up (the `src/calibration.rs` doc comment on `Uncertainty::Sd` said
+"truncated at two standard deviations" where the engine clamps) was corrected in the review of
+this stage; it was a comment only.
 
 Fixed by disclosure or left, with the reason:
 
@@ -209,7 +216,6 @@ Fixed by disclosure or left, with the reason:
 | calibration (limitation 10) | Merged calibration counts may overstate, never understate; the label names the last profile | A `CalibrationRef` holds counts, not the fields they cover; changing that needs a model field |
 | sim-5 | Some heading overshoot remains with a turn response delay at low `yaw_accel` (1.58 to 1.91 rad peaks for a 1.5 rad turn) | A delay-aware error term stalled bots tracking a moving heading |
 | files-4, files-5 | FAT/exFAT export fallback and the build hash through a symbolic link were not exercised on macOS or a real FAT volume | Linux container |
-| sim-3 follow-up | `src/calibration.rs` line 48 doc comment still says "truncated at two standard deviations" (the engine clamps; the guide, schema, spec and `apply.rs` say clamped) | Outside the fix stage's ownership; comment only |
 
 ## 10. Known limitations and fidelity compromises
 
@@ -278,7 +284,8 @@ Fixed by disclosure or left, with the reason:
 7. `tools/bench_fidelity.sh` on the M4. Its engine-speed part should run; the compare timing uses
    `date +%s.%N`, a GNU extension: if BSD `date` on the Mac prints a literal `N`, the wall-time
    table fails (bc and awk get no number). Check the output, and time the compare by hand with
-   `/usr/bin/time -p` if needed. The script also reads `/proc/cpuinfo` and `nproc`, with `sysctl`
+   `/usr/bin/time -p` if needed. On macOS `uptime` prints "load averages:", which the script's
+   `sed` does not strip, so the load lines show the whole `uptime` output (cosmetic). The script also reads `/proc/cpuinfo` and `nproc`, with `sysctl`
    fallbacks for macOS.
 8. Real gamepad still unaffected (`web/controls.ts` is unchanged since 812fab1, but the controller was not re-checked).
 9. A real AdvantageScope CSV export through the column map (`frc-sim calibration fit`), then the
@@ -295,4 +302,4 @@ Fixed by disclosure or left, with the reason:
 | P1 | Refreeze the kit bundle (kit documents changed) before any further kickoff rehearsal |
 | P2 | `reproduce` from the desktop; job persistence across restarts; a queue |
 | P2 | Bot reactions to mechanism state; perception limits for profiled drivers; calibrated driver presets from match video |
-| P2 | Fix the `src/calibration.rs` "truncated" doc comment; a model field that records which calibration fields each profile wrote |
+| P2 | A model field that records which calibration fields each profile wrote |
