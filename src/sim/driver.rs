@@ -501,3 +501,34 @@ impl Game {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gains_keep_the_legacy_value_without_lag_and_bound_gain_times_lag() {
+        for k in [2., 4., 5.] {
+            assert_eq!(gain(k, 0.), k);
+            assert_eq!(gain(k, 0.05), k);
+            for lag in [0.2, 0.25, 0.5, 0.55] {
+                assert!(gain(k, lag) * lag <= LOOP_LAG + 1e-6);
+                assert!(gain(k, lag) <= k);
+            }
+        }
+        assert_eq!(gain(4., 0.5), 1.);
+    }
+    #[test]
+    fn traffic_counts_only_robots_ahead_within_the_radius() {
+        let at = |x: f32| vector![x, 0., 0.];
+        let others = [(0, at(0.)), (1, at(1.)), (2, at(5.))];
+        // Robot 0 at 0 looking at a point at 2: robot 1 is ahead (1 m away), robot 2 is 3 m out.
+        let t = traffic(&others, 0, at(0.), at(2.), 1.5);
+        assert!((t - (1. - 1. / 1.5)).abs() < 1e-6, "{t}");
+        // Robot 1 sees robot 0 behind it: no traffic.
+        assert_eq!(traffic(&others, 1, at(1.), at(2.), 1.5), 0.);
+        // Equal distance: the lower index is ahead.
+        let pair = [(0, at(1.)), (1, at(3.))];
+        assert!(traffic(&pair, 1, at(3.), at(2.), 1.5) > 0.);
+        assert_eq!(traffic(&pair, 0, at(1.), at(2.), 1.5), 0.);
+    }
+}

@@ -1108,3 +1108,38 @@ fn a_human_on_a_profiled_robot_drives_exactly_as_before() {
         assert_eq!(drive(None, cmd), drive(Some(full.clone()), cmd));
     }
 }
+
+// (18) Driver attempt counters survive phase boundaries (the bot memory does not): across two
+// Drive phases the k-th decision still uses the k-th DRIVER_REACTION draw. The decision the
+// boundary forces early is the only gap that differs.
+#[test]
+fn driver_draws_continue_across_phases() {
+    let mut s = cycle(8);
+    s.phases[0].ticks = 700;
+    let mut second = s.phases[0].clone();
+    second.id = "second".into();
+    s.phases.push(second);
+    s.robots[0].driver = profile(json!({"reaction_jitter": 6}));
+    let mut g = Game::new(s, 42, None).unwrap();
+    let mut decisions = vec![];
+    while !g.done() {
+        let r = report(&g, 0);
+        if decisions.last() != Some(&r.decided) {
+            decisions.push(r.decided);
+        }
+        step(&mut g);
+    }
+    audit(&g);
+    let boundary = decisions.iter().position(|&t| t == 700).unwrap();
+    assert!(boundary > 40);
+    for (k, w) in decisions.windows(2).enumerate() {
+        let u = random::unit(42, random::DRIVER_REACTION, 0, k as u32);
+        let hold = 10 + ((u * 7.) as u32).min(6);
+        if k + 1 == boundary {
+            assert!(w[1] - w[0] <= hold, "the boundary only cuts a hold short");
+        } else {
+            assert_eq!(w[1] - w[0], hold, "decision {k}");
+        }
+    }
+    assert!(decisions.len() > boundary + 40);
+}
