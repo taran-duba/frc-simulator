@@ -126,7 +126,10 @@ Found and fixed (commits ac21ac4 and the one after it):
 1. **One confirmed review finding is untraced.** The fix notes record 36 ids and this stage two
    more, 38 of the 39 confirmed; the report implied full coverage. It now says one confirmed
    finding is not recorded by id anywhere (calibration-3, calibration-6 and docs-1 appear in no
-   note) and that the report cannot say what it was.
+   note) and that the report cannot say what it was. *Resolved by the lead after this stage:* the
+   lead stored the review's full finding list in evidence/fidelity/final-review-findings.json. The
+   39th confirmed id is docs-1 (the missing deliverables), which the documentation stages handled;
+   calibration-3, calibration-6 and docs-6 are the three refuted findings. The report says so.
 2. **Stale doc comment fixed instead of listed.** `src/calibration.rs` (`Uncertainty`) said `Sd`
    is "truncated at two standard deviations"; the engine clamps. Changed the word (comment only,
    outside the stage's ownership: the smallest possible change; no generated schema contains

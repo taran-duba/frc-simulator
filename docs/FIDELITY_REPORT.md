@@ -193,17 +193,16 @@ comparison (60 matches of 150 s) took 34.2 s at 3 threads under load average abo
 ## 9. Final independent review
 
 An independent adversarial review of the whole extension (diff 812fab1..HEAD) ran before the fix
-stages. Its summary, as given to this stage, counted **42 findings: 39 confirmed, 3 refuted**. The
-review's own finding list is not stored in the repository, so the counts cannot be re-derived
-here. The fix stages recorded the confirmed findings they handled, by id, in
-docs/fidelity/final-review-fixes.md and docs/fidelity/fix-experiments.md: web-1 to web-5,
-calibration-1, 2, 4, 5, 7, 8, 9, 10, 11, files-1 to files-5, sim-1 to sim-5, legacy-1 to
-legacy-3, experiment-1 to experiment-7, docs-2 and docs-5 (36 ids). This stage handled docs-3
-(stale README and READINESS passages) and docs-4 (the pairing claim in EXPERIMENT_GUIDE, now
-replaced by measured ratios from the synthetic records). That traces 38 ids; if the summary's
-count of 39 confirmed is right, one confirmed finding is not recorded by id anywhere in the
-repository (the ids calibration-3, calibration-6 and docs-1 appear in no note), and this report
-cannot say what it was or whether it was handled. Each fix was written test-first where a
+stages. It counted **42 findings: 39 confirmed, 3 refuted**. The full list, with each
+skeptic's verdict and reasoning, is in evidence/fidelity/final-review-findings.json. The fix stages
+recorded the confirmed findings they handled, by id, in docs/fidelity/final-review-fixes.md and
+docs/fidelity/fix-experiments.md: web-1 to web-5, calibration-1, 2, 4, 5, 7, 8, 9, 10, 11, files-1
+to files-5, sim-1 to sim-5, legacy-1 to legacy-3, experiment-1 to experiment-7, docs-2 and docs-5
+(36 ids). The documentation stages handled docs-1 (the missing deliverables: this report, the
+STATUS.md entry and the ACCEPTANCE.md extension section), docs-3 (stale README and READINESS
+passages) and docs-4 (the pairing claim in EXPERIMENT_GUIDE, now replaced by measured ratios from
+the synthetic records). That accounts for all 39. The refuted findings were calibration-3,
+calibration-6 and docs-6. Each fix was written test-first where a
 test applies, and each group was re-reviewed by a second engineer.
 
 The last sim-3 follow-up (the `src/calibration.rs` doc comment on `Uncertainty::Sd` said
