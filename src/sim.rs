@@ -911,7 +911,8 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
-        let align = (self.human == Some(i))
+        // Auto align is standard on any placing arm; only an explicit false opts out.
+        let align = (self.human == Some(i) && self.season.robots[i].auto_align != Some(false))
             .then(|| self.align(i, input))
             .flatten();
         let landing = self.shuttle(i);

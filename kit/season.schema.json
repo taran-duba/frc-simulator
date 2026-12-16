@@ -1661,6 +1661,12 @@
             "null"
           ]
         },
+        "auto_align": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "bot": {
           "anyOf": [
             {

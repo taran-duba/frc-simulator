@@ -460,6 +460,7 @@ record!(Robot {
     preload_type: Option<String>,
     bot:Option<Bot>,
     auto_aim: Option<bool>,
+    #[serde(default, skip_serializing_if="Option::is_none")] auto_align:Option<bool>,
     arm: Option<Arm>,
     id: String,
     side: usize,
@@ -1120,6 +1121,7 @@ impl Season {
                         && (0.0..=0.25).contains(&e.elevation_spread)
                         && e.intake_width.is_none_or(|w| w > 0. && w <= width)
                         && (e.shooter || a.auto_aim != Some(true))
+                        && (e.place || a.auto_align != Some(true))
                         && (a.arm.is_some() || !(e.climb || e.place)),
                     "E_EQUIPMENT /robots/{i}"
                 );

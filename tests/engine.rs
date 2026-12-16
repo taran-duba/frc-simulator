@@ -288,6 +288,17 @@ fn holding_place_auto_aligns_from_out_of_reach() {
     let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
     run(&mut g, 400, cmd);
     assert_eq!(g.snapshot().score, [9, 0]);
+    // Switched off, holding place does not move the robot onto the slot.
+    let mut off = s.clone();
+    off.robots[0].auto_align = Some(false);
+    let mut g = Game::new(off, 42, Some(0)).unwrap();
+    run(&mut g, 400, cmd);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    let pos = g.snapshot().robots[0].pose.pos;
+    assert!(
+        (pos[0] - 0.6).abs() < 0.02 && (pos[1] - 3.2).abs() < 0.02,
+        "{pos:?}"
+    );
     // Without a held piece there is nothing to align for, so the robot stays put.
     s.robots[0].preload = 0;
     let mut g = Game::new(s, 42, Some(0)).unwrap();
