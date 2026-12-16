@@ -585,5 +585,1249 @@
    "pickup_ticks": 1,
    "effective": 400
   }
- ]
+ ],
+ "vocabulary": {
+  "note": "Shared parameter vocabulary of the experiment engine (src/experiment/parameters.rs) and the web workspace (web/parameters.ts, web/experiments.ts). SYNTHETIC robots derived from the synthetic Arena robot B1; not measurements. Expected values are typed from docs/FIDELITY_SPEC.md and the Rust validators. Values are in the core unit (SI, seconds, fractions). Durations are stored as round(seconds * 100) ticks, half away from zero. changes: JSON pointer of every leaf of the robot that differs from the robot as given, with the stored value; an absent lanes or pickup_batch reads as 1 (the engine's default spelling). refused: 'same' means the engine would run the value exactly as it runs the robot now; 'range' means it is outside the validated range. unavailable: a word the reason must contain on both sides. caveat: parameters whose change on that robot also switches on the profiled driver behaviour.",
+  "robots": {
+   "legacy": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 58,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": true,
+     "place": false,
+     "climb": false,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    }
+   },
+   "full": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 50,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": true,
+     "place": true,
+     "climb": true,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    },
+    "arm": {
+     "reach": 0.6,
+     "height": 1.0,
+     "lift": 0.3,
+     "ticks": 120
+    },
+    "drivetrain": {
+     "max_force": 350
+    },
+    "reliability": {
+     "intake_success": 0.9
+    },
+    "driver": {
+     "execution": 0.9
+    }
+   },
+   "fitted": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 50,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": true,
+     "place": true,
+     "climb": true,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    },
+    "arm": {
+     "reach": 0.6,
+     "height": 1.0,
+     "lift": 0.3,
+     "ticks": 120
+    },
+    "drivetrain": {
+     "max_force": 350,
+     "accel_curve": [
+      [
+       0,
+       6
+      ],
+      [
+       4,
+       1
+      ]
+     ],
+     "reference_mass": 50
+    },
+    "reliability": {
+     "intake_success": 0.9
+    },
+    "driver": {
+     "execution": 0.9
+    }
+   },
+   "plain": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 58,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": null,
+    "bot": null
+   },
+   "noshooter": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 58,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": false,
+     "place": false,
+     "climb": false,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    }
+   },
+   "jammy": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 58,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": true,
+     "place": false,
+     "climb": false,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    },
+    "reliability": {
+     "jam_chance": 0.1,
+     "jam_ticks": {
+      "Fixed": {
+       "value": 100
+      }
+     }
+    }
+   },
+   "labelled": {
+    "id": "B1",
+    "side": 0,
+    "start": [
+     1.6,
+     2.0,
+     0.0
+    ],
+    "preload": 8,
+    "route": [],
+    "profile": {
+     "drive": "Differential",
+     "size": [
+      0.8,
+      0.8,
+      0.5
+     ],
+     "mass": 58,
+     "speed": 3.4,
+     "accel": 5,
+     "yaw_rate": 4.5,
+     "grip": 1,
+     "capacity": 12,
+     "intake": 0.3,
+     "pickup_ticks": 12,
+     "outlet": [
+      0.2,
+      0,
+      0.42
+     ],
+     "launch": 7.2,
+     "elevation": 1.05,
+     "fire_ticks": 24,
+     "lanes": 3,
+     "pickup_batch": 3
+    },
+    "equipment": {
+     "intake": true,
+     "shooter": true,
+     "place": false,
+     "climb": false,
+     "intake_edge": "Front",
+     "transfer_ticks": 0,
+     "elevation_spread": 0.12
+    },
+    "bot": {
+     "role": "Scorer",
+     "speed_scale": 0.9,
+     "reaction_ticks": 8,
+     "steering_noise": 0.02
+    },
+    "driver": {
+     "label": "Scouted"
+    }
+   }
+  },
+  "parameters": [
+   {
+    "id": "max_force",
+    "unit": "N",
+    "min": 10,
+    "max": 5000,
+    "owns": [
+     "/drivetrain/max_force"
+    ]
+   },
+   {
+    "id": "brake_decel",
+    "unit": "m/s^2",
+    "min": 0.1,
+    "max": 30,
+    "owns": [
+     "/drivetrain/brake_decel"
+    ]
+   },
+   {
+    "id": "yaw_accel",
+    "unit": "rad/s^2",
+    "min": 0.5,
+    "max": 100,
+    "owns": [
+     "/drivetrain/yaw_accel"
+    ]
+   },
+   {
+    "id": "response_delay",
+    "unit": "s",
+    "min": 0,
+    "max": 0.5,
+    "owns": [
+     "/drivetrain/response_ticks"
+    ]
+   },
+   {
+    "id": "spinup",
+    "unit": "s",
+    "min": 0,
+    "max": 6,
+    "owns": [
+     "/equipment/spinup_ticks"
+    ]
+   },
+   {
+    "id": "intake_success",
+    "unit": "probability",
+    "min": 0,
+    "max": 1,
+    "owns": [
+     "/reliability/intake_success"
+    ]
+   },
+   {
+    "id": "intake_retry",
+    "unit": "s",
+    "min": 0,
+    "max": 6,
+    "owns": [
+     "/reliability/intake_retry_ticks"
+    ]
+   },
+   {
+    "id": "jam_chance",
+    "unit": "probability",
+    "min": 0,
+    "max": 0.5,
+    "owns": [
+     "/reliability/jam_chance",
+     "/reliability/jam_ticks"
+    ]
+   },
+   {
+    "id": "shot_speed_sd",
+    "unit": "fraction",
+    "min": 0,
+    "max": 0.2,
+    "owns": [
+     "/reliability/shot_speed_sd"
+    ]
+   },
+   {
+    "id": "shot_yaw_sd",
+    "unit": "rad",
+    "min": 0,
+    "max": 0.2,
+    "owns": [
+     "/reliability/shot_yaw_sd"
+    ]
+   },
+   {
+    "id": "place_success",
+    "unit": "probability",
+    "min": 0,
+    "max": 1,
+    "owns": [
+     "/reliability/place_success"
+    ]
+   },
+   {
+    "id": "climb_success",
+    "unit": "probability",
+    "min": 0,
+    "max": 1,
+    "owns": [
+     "/reliability/climb_success"
+    ]
+   },
+   {
+    "id": "recovery_time",
+    "unit": "s",
+    "min": 0,
+    "max": 10,
+    "owns": [
+     "/reliability/recovery_ticks"
+    ]
+   },
+   {
+    "id": "reaction_time",
+    "unit": "s",
+    "min": 0.01,
+    "max": 0.5,
+    "owns": [
+     "/bot/reaction_ticks"
+    ]
+   },
+   {
+    "id": "speed_scale",
+    "unit": "fraction",
+    "min": 0.1,
+    "max": 1,
+    "owns": [
+     "/bot/speed_scale"
+    ]
+   },
+   {
+    "id": "steering_noise",
+    "unit": "1",
+    "min": 0,
+    "max": 0.25,
+    "owns": [
+     "/bot/steering_noise"
+    ]
+   },
+   {
+    "id": "aim_error",
+    "unit": "rad",
+    "min": 0,
+    "max": 0.2,
+    "owns": [
+     "/driver/aim_error"
+    ]
+   },
+   {
+    "id": "execution",
+    "unit": "probability",
+    "min": 0.05,
+    "max": 1,
+    "owns": [
+     "/driver/execution"
+    ]
+   },
+   {
+    "id": "reconsider_time",
+    "unit": "s",
+    "min": 0,
+    "max": 10,
+    "owns": [
+     "/driver/reconsider_ticks"
+    ]
+   },
+   {
+    "id": "congestion_awareness",
+    "unit": "1",
+    "min": 0,
+    "max": 1,
+    "owns": [
+     "/driver/congestion_awareness"
+    ]
+   },
+   {
+    "id": "risk",
+    "unit": "1",
+    "min": 0,
+    "max": 1,
+    "owns": [
+     "/driver/risk"
+    ]
+   },
+   {
+    "id": "throttle_variation",
+    "unit": "fraction",
+    "min": 0,
+    "max": 0.5,
+    "owns": [
+     "/driver/throttle_variation"
+    ]
+   },
+   {
+    "id": "reaction_jitter",
+    "unit": "s",
+    "min": 0,
+    "max": 0.5,
+    "owns": [
+     "/driver/reaction_jitter"
+    ]
+   },
+   {
+    "id": "launch_speed",
+    "unit": "m/s",
+    "min": 0.1,
+    "max": 30,
+    "owns": [
+     "/profile/launch"
+    ]
+   }
+  ],
+  "unavailable": {
+   "legacy": {
+    "max_force": "drivetrain",
+    "brake_decel": "drivetrain",
+    "yaw_accel": "drivetrain",
+    "response_delay": "drivetrain",
+    "intake_retry": "never miss",
+    "recovery_time": "can fail",
+    "place_success": "placement arm",
+    "climb_success": "climber"
+   },
+   "full": {},
+   "fitted": {
+    "max_force": "fitted acceleration curve"
+   },
+   "plain": {
+    "max_force": "drivetrain",
+    "brake_decel": "drivetrain",
+    "yaw_accel": "drivetrain",
+    "response_delay": "drivetrain",
+    "intake_retry": "never miss",
+    "recovery_time": "can fail",
+    "place_success": "placement arm",
+    "climb_success": "climber",
+    "reaction_time": "bot policy",
+    "speed_scale": "bot policy",
+    "steering_noise": "bot policy",
+    "aim_error": "bot policy",
+    "execution": "bot policy",
+    "reconsider_time": "bot policy",
+    "congestion_awareness": "bot policy",
+    "risk": "bot policy",
+    "throttle_variation": "bot policy",
+    "reaction_jitter": "bot policy",
+    "spinup": "equipment block"
+   },
+   "noshooter": {
+    "max_force": "drivetrain",
+    "brake_decel": "drivetrain",
+    "yaw_accel": "drivetrain",
+    "response_delay": "drivetrain",
+    "intake_retry": "never miss",
+    "recovery_time": "can fail",
+    "place_success": "placement arm",
+    "climb_success": "climber",
+    "spinup": "shooter",
+    "jam_chance": "shooter",
+    "shot_speed_sd": "shooter",
+    "shot_yaw_sd": "shooter",
+    "launch_speed": "shooter"
+   },
+   "jammy": {
+    "max_force": "drivetrain",
+    "brake_decel": "drivetrain",
+    "yaw_accel": "drivetrain",
+    "response_delay": "drivetrain",
+    "intake_retry": "never miss",
+    "place_success": "placement arm",
+    "climb_success": "climber"
+   },
+   "labelled": {
+    "max_force": "drivetrain",
+    "brake_decel": "drivetrain",
+    "yaw_accel": "drivetrain",
+    "response_delay": "drivetrain",
+    "intake_retry": "never miss",
+    "recovery_time": "can fail",
+    "place_success": "placement arm",
+    "climb_success": "climber"
+   }
+  },
+  "caveat": {
+   "legacy": [
+    "aim_error",
+    "execution",
+    "reconsider_time",
+    "congestion_awareness",
+    "risk",
+    "throttle_variation",
+    "reaction_jitter"
+   ],
+   "full": [],
+   "fitted": [],
+   "plain": [],
+   "noshooter": [
+    "aim_error",
+    "execution",
+    "reconsider_time",
+    "congestion_awareness",
+    "risk",
+    "throttle_variation",
+    "reaction_jitter"
+   ],
+   "jammy": [
+    "aim_error",
+    "execution",
+    "reconsider_time",
+    "congestion_awareness",
+    "risk",
+    "throttle_variation",
+    "reaction_jitter"
+   ],
+   "labelled": [
+    "aim_error",
+    "execution",
+    "reconsider_time",
+    "congestion_awareness",
+    "risk",
+    "throttle_variation",
+    "reaction_jitter"
+   ]
+  },
+  "baseline": {
+   "legacy": {
+    "spinup": 0,
+    "jam_chance": 0,
+    "shot_speed_sd": 0,
+    "shot_yaw_sd": 0,
+    "reaction_time": 0.08,
+    "speed_scale": 0.9,
+    "steering_noise": 0.02,
+    "aim_error": 0,
+    "execution": 1,
+    "reconsider_time": 0,
+    "congestion_awareness": 0,
+    "risk": 0.5,
+    "throttle_variation": 0,
+    "reaction_jitter": 0,
+    "launch_speed": 7.2,
+    "intake_success": 1
+   },
+   "full": {
+    "spinup": 0,
+    "jam_chance": 0,
+    "shot_speed_sd": 0,
+    "shot_yaw_sd": 0,
+    "reaction_time": 0.08,
+    "speed_scale": 0.9,
+    "steering_noise": 0.02,
+    "aim_error": 0,
+    "execution": 0.9,
+    "reconsider_time": 0,
+    "congestion_awareness": 0,
+    "risk": 0.5,
+    "throttle_variation": 0,
+    "reaction_jitter": 0,
+    "launch_speed": 7.2,
+    "intake_success": 0.9,
+    "max_force": 350,
+    "brake_decel": 7,
+    "yaw_accel": 12,
+    "response_delay": 0,
+    "intake_retry": 0,
+    "place_success": 1,
+    "climb_success": 1,
+    "recovery_time": 0
+   },
+   "fitted": {
+    "brake_decel": 6,
+    "yaw_accel": 12
+   },
+   "plain": {
+    "intake_success": 1,
+    "jam_chance": 0,
+    "launch_speed": 7.2
+   },
+   "jammy": {
+    "jam_chance": 0.1,
+    "recovery_time": 0
+   },
+   "labelled": {
+    "risk": 0.5,
+    "execution": 1
+   }
+  },
+  "cases": [
+   {
+    "robot": "full",
+    "id": "max_force",
+    "value": 500,
+    "changes": {
+     "/drivetrain/max_force": 500
+    },
+    "effective": 500
+   },
+   {
+    "robot": "full",
+    "id": "brake_decel",
+    "value": 5,
+    "changes": {
+     "/drivetrain/brake_decel": 5
+    },
+    "effective": 5
+   },
+   {
+    "robot": "full",
+    "id": "brake_decel",
+    "value": 7,
+    "refused": "same"
+   },
+   {
+    "robot": "fitted",
+    "id": "brake_decel",
+    "value": 4.5,
+    "changes": {
+     "/drivetrain/brake_decel": 4.5
+    },
+    "effective": 4.5
+   },
+   {
+    "robot": "fitted",
+    "id": "brake_decel",
+    "value": 6,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "yaw_accel",
+    "value": 12,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "yaw_accel",
+    "value": 20,
+    "changes": {
+     "/drivetrain/yaw_accel": 20
+    },
+    "effective": 20
+   },
+   {
+    "robot": "full",
+    "id": "response_delay",
+    "value": 0.235,
+    "changes": {
+     "/drivetrain/response_ticks": 24
+    },
+    "effective": 0.24
+   },
+   {
+    "robot": "full",
+    "id": "response_delay",
+    "value": 0.6,
+    "refused": "range"
+   },
+   {
+    "robot": "full",
+    "id": "response_delay",
+    "value": 0.004,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "spinup",
+    "value": 0.295,
+    "changes": {
+     "/equipment/spinup_ticks": 30
+    },
+    "effective": 0.3
+   },
+   {
+    "robot": "full",
+    "id": "spinup",
+    "value": 0.357,
+    "changes": {
+     "/equipment/spinup_ticks": 36
+    },
+    "effective": 0.36
+   },
+   {
+    "robot": "full",
+    "id": "intake_success",
+    "value": 0.8,
+    "changes": {
+     "/reliability/intake_success": 0.8
+    },
+    "effective": 0.8
+   },
+   {
+    "robot": "full",
+    "id": "intake_success",
+    "value": 0.9,
+    "refused": "same"
+   },
+   {
+    "robot": "legacy",
+    "id": "intake_success",
+    "value": 0.8,
+    "changes": {
+     "/reliability/intake_success": 0.8
+    },
+    "effective": 0.8
+   },
+   {
+    "robot": "legacy",
+    "id": "intake_success",
+    "value": 1,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "intake_retry",
+    "value": 0.5,
+    "changes": {
+     "/reliability/intake_retry_ticks": 50
+    },
+    "effective": 0.5
+   },
+   {
+    "robot": "legacy",
+    "id": "jam_chance",
+    "value": 0.05,
+    "changes": {
+     "/reliability/jam_chance": 0.05,
+     "/reliability/jam_ticks/Fixed/value": 100
+    },
+    "effective": 0.05
+   },
+   {
+    "robot": "jammy",
+    "id": "jam_chance",
+    "value": 0.2,
+    "changes": {
+     "/reliability/jam_chance": 0.2
+    },
+    "effective": 0.2
+   },
+   {
+    "robot": "full",
+    "id": "jam_chance",
+    "value": 0.6,
+    "refused": "range"
+   },
+   {
+    "robot": "full",
+    "id": "shot_speed_sd",
+    "value": 0.05,
+    "changes": {
+     "/reliability/shot_speed_sd": 0.05
+    },
+    "effective": 0.05
+   },
+   {
+    "robot": "full",
+    "id": "shot_yaw_sd",
+    "value": 0.01,
+    "changes": {
+     "/reliability/shot_yaw_sd": 0.01
+    },
+    "effective": 0.01
+   },
+   {
+    "robot": "full",
+    "id": "place_success",
+    "value": 0.75,
+    "changes": {
+     "/reliability/place_success": 0.75
+    },
+    "effective": 0.75
+   },
+   {
+    "robot": "full",
+    "id": "place_success",
+    "value": 1,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "climb_success",
+    "value": 0.6,
+    "changes": {
+     "/reliability/climb_success": 0.6
+    },
+    "effective": 0.6
+   },
+   {
+    "robot": "full",
+    "id": "recovery_time",
+    "value": 1.045,
+    "changes": {
+     "/reliability/recovery_ticks": 105
+    },
+    "effective": 1.05
+   },
+   {
+    "robot": "jammy",
+    "id": "recovery_time",
+    "value": 2,
+    "changes": {
+     "/reliability/recovery_ticks": 200
+    },
+    "effective": 2
+   },
+   {
+    "robot": "full",
+    "id": "reaction_time",
+    "value": 0.123,
+    "changes": {
+     "/bot/reaction_ticks": 12
+    },
+    "effective": 0.12
+   },
+   {
+    "robot": "full",
+    "id": "reaction_time",
+    "value": 0.084,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "speed_scale",
+    "value": 0.75,
+    "changes": {
+     "/bot/speed_scale": 0.75
+    },
+    "effective": 0.75
+   },
+   {
+    "robot": "full",
+    "id": "speed_scale",
+    "value": 0.05,
+    "refused": "range"
+   },
+   {
+    "robot": "full",
+    "id": "steering_noise",
+    "value": 0.1,
+    "changes": {
+     "/bot/steering_noise": 0.1
+    },
+    "effective": 0.1
+   },
+   {
+    "robot": "legacy",
+    "id": "aim_error",
+    "value": 0.05,
+    "changes": {
+     "/driver/aim_error": 0.05
+    },
+    "effective": 0.05
+   },
+   {
+    "robot": "full",
+    "id": "execution",
+    "value": 0.6,
+    "changes": {
+     "/driver/execution": 0.6
+    },
+    "effective": 0.6
+   },
+   {
+    "robot": "full",
+    "id": "execution",
+    "value": 0.9,
+    "refused": "same"
+   },
+   {
+    "robot": "legacy",
+    "id": "execution",
+    "value": 1,
+    "refused": "same"
+   },
+   {
+    "robot": "full",
+    "id": "reconsider_time",
+    "value": 2.5,
+    "changes": {
+     "/driver/reconsider_ticks": 250
+    },
+    "effective": 2.5
+   },
+   {
+    "robot": "full",
+    "id": "congestion_awareness",
+    "value": 0.4,
+    "changes": {
+     "/driver/congestion_awareness": 0.4
+    },
+    "effective": 0.4
+   },
+   {
+    "robot": "full",
+    "id": "risk",
+    "value": 0.8,
+    "changes": {
+     "/driver/risk": 0.8
+    },
+    "effective": 0.8
+   },
+   {
+    "robot": "full",
+    "id": "risk",
+    "value": 0.5,
+    "refused": "same"
+   },
+   {
+    "robot": "legacy",
+    "id": "risk",
+    "value": 0.5,
+    "refused": "same"
+   },
+   {
+    "robot": "labelled",
+    "id": "risk",
+    "value": 0.2,
+    "changes": {
+     "/driver/risk": 0.2
+    },
+    "effective": 0.2
+   },
+   {
+    "robot": "full",
+    "id": "throttle_variation",
+    "value": 0.1,
+    "changes": {
+     "/driver/throttle_variation": 0.1
+    },
+    "effective": 0.1
+   },
+   {
+    "robot": "full",
+    "id": "reaction_jitter",
+    "value": 0.07,
+    "changes": {
+     "/driver/reaction_jitter": 7
+    },
+    "effective": 0.07
+   },
+   {
+    "robot": "legacy",
+    "id": "launch_speed",
+    "value": 8,
+    "changes": {
+     "/profile/launch": 8
+    },
+    "effective": 8
+   },
+   {
+    "robot": "legacy",
+    "id": "launch_speed",
+    "value": 7.2,
+    "refused": "same"
+   },
+   {
+    "robot": "legacy",
+    "id": "lanes",
+    "value": 4,
+    "changes": {
+     "/profile/lanes": 4
+    },
+    "effective": 4
+   },
+   {
+    "robot": "legacy",
+    "id": "capacity",
+    "value": 10,
+    "changes": {
+     "/profile/capacity": 10
+    },
+    "effective": 10
+   },
+   {
+    "robot": "legacy",
+    "id": "speed",
+    "value": 3,
+    "changes": {
+     "/profile/speed": 3
+    },
+    "effective": 3
+   },
+   {
+    "robot": "legacy",
+    "id": "mass",
+    "value": 60,
+    "changes": {
+     "/profile/mass": 60
+    },
+    "effective": 60
+   },
+   {
+    "robot": "legacy",
+    "id": "shot_rate",
+    "value": 10,
+    "changes": {
+     "/profile/fire_ticks": 30
+    },
+    "effective": 10
+   },
+   {
+    "robot": "legacy",
+    "id": "intake_rate",
+    "value": 10,
+    "changes": {
+     "/profile/pickup_ticks": 10,
+     "/profile/pickup_batch": 1
+    },
+    "effective": 10
+   },
+   {
+    "robot": "full",
+    "id": "transfer_time",
+    "value": 0.585,
+    "changes": {
+     "/equipment/transfer_ticks": 59
+    },
+    "effective": 0.59
+   },
+   {
+    "robot": "full",
+    "id": "arm_time",
+    "value": 1.5,
+    "changes": {
+     "/arm/ticks": 150
+    },
+    "effective": 1.5
+   }
+  ]
+ }
 }

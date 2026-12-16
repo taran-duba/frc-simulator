@@ -10,6 +10,9 @@ use frc_sim::experiment as xp;
 use std::sync::OnceLock;
 
 static LAB: OnceLock<Lab> = OnceLock::new();
+/// Marks an `E_EXISTS` export refusal whose destination the app kept: the UI confirms and sends
+/// `{"id", "replace": true}`, which writes there without a second save dialog.
+pub(crate) const REPLACE_READY: &str = "E_REPLACE_READY";
 /// The app's library in `~/.fieldlab-frc/experiments` and its job table.
 fn lab() -> Result<&'static Lab> {
     if let Some(lab) = LAB.get() {
@@ -103,10 +106,26 @@ pub(crate) fn run(
         }
         "experiment_export" => {
             let id = id(data)?;
+            if data["replace"] == true {
+                // The confirmed second step of an export that found a file at the chosen
+                // destination: no second dialog, and only that destination.
+                let dest = lab.take_export(id).context(
+                    "E_EXPORT nothing is waiting to be replaced for this experiment. Export it again",
+                )?;
+                lab.store.export(id, &dest, true)?;
+                return Ok(json!({"id":id,"path":dest}));
+            }
             let overwrite = data["overwrite"] == true;
+            lab.hold_export(None);
             let dest = pick(true, &format!("experiment-{id}.json"))?;
-            lab.store.export(id, &dest, overwrite)?;
-            Ok(json!({"id":id,"path":dest}))
+            match lab.store.export(id, &dest, overwrite) {
+                Ok(()) => Ok(json!({"id":id,"path":dest})),
+                Err(e) if !overwrite && format!("{e:#}").starts_with("E_EXISTS") => {
+                    lab.hold_export(Some((id.to_string(), dest)));
+                    bail!("{e:#} [{REPLACE_READY}]")
+                }
+                Err(e) => Err(e),
+            }
         }
         "experiment_import" => {
             let src = if data["comparison"] == true {

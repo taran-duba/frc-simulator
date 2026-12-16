@@ -6,14 +6,28 @@ import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./Select";
 import type { Info, Robot, Season } from "./types";
 import { archetypes, type Archetype } from "./robots";
-import { changedFields, displayBounds, distinct, phrase, text, unit, unitLabel, parameter as webParameter, type UnitSystem } from "./parameters";
+import { changedFields, displayBounds, distinct, phrase, text, unit, type UnitSystem } from "./parameters";
 import {
   ROLES,
   SEED_NOTE,
   SEED_PRESETS,
   SIMULATED_NOTE,
   MAX_SWEEP_VALUES,
+  FAILURE_KINDS,
+  anyFailures,
+  armLabels,
+  caveatOf,
   changeRows,
+  failureLabels,
+  failureRows,
+  firstPoll,
+  movedFields,
+  parameterOptions,
+  nextPoll,
+  pickUp,
+  setting,
+  type FailureRow,
+  type Poll,
   check,
   coverage,
   emptyForm,
@@ -34,7 +48,6 @@ import {
   metricLabels,
   metricUnits,
   num,
-  offered,
   parameterText,
   parseValues,
   primaryOf,
@@ -292,10 +305,58 @@ function Facts({ children }: { children: ReactNode }) {
 }
 const seedList = (s: number[]) => (s.length > 12 ? `${s.slice(0, 12).join(", ")}, …` : s.join(", "));
 
+/**
+ * Mechanism failures per match for every robot in each arm, from the per-trial counts the core
+ * stored (failures.intake_miss and the rest). Shown whenever any trial had one.
+ */
+export function FailureTable({ rows, labels }: { rows: FailureRow[]; labels: [string, string] }) {
+  if (!anyFailures(rows)) return <p className="note">Mechanism failures: none in any trial (intake misses, feed jams, failed placements, climb slips).</p>;
+  const cell = (c: FailureRow["a"], k: (typeof FAILURE_KINDS)[number]) => (c ? num(c[k]) : "—");
+  return (
+    <>
+      <h4>Mechanism failures per match</h4>
+      <table className="failures" data-testid="failures">
+        <thead>
+          <tr>
+            <th>Robot</th>
+            {FAILURE_KINDS.map((k) => (
+              <th key={k} colSpan={2}>
+                {failureLabels[k]}
+              </th>
+            ))}
+          </tr>
+          <tr>
+            <th />
+            {FAILURE_KINDS.map((k) => [
+              <th key={k + "a"} title={labels[0]}>
+                A
+              </th>,
+              <th key={k + "b"} title={labels[1]}>
+                B
+              </th>,
+            ])}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <th>
+                <span className={"chip " + (r.side ? "red" : "blue")}>{r.id}</span>
+              </th>
+              {FAILURE_KINDS.map((k) => [<td key={k + "a"}>{cell(r.a, k)}</td>, <td key={k + "b"}>{cell(r.b, k)}</td>])}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="note">Mean events per simulated match over the seeds each arm finished, as the engine logged them. {SIMULATED_NOTE}</p>
+    </>
+  );
+}
+
 export function ExperimentResult({ record: r, name, units }: { record: ExperimentRecord; name: string; units: UnitSystem }) {
   const m = primaryOf(r.summary),
     s = r.spec,
-    labels: [string, string] = [s.baseline.label, s.variant.label],
+    labels = armLabels(s, units),
     diffs = m ? seedDifferences(r.trials, s.slot, m.key) : [];
   return (
     <article className="result" data-testid="result">
@@ -352,6 +413,7 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
       <HeldConstant items={r.held_constant} />
       <h4>All metrics</h4>
       <MetricTable summary={r.summary} labels={labels} />
+      <FailureTable rows={failureRows(r.trials)} labels={labels} />
       <MatchResults summary={r.summary} />
       <h4>Where the numbers come from</h4>
       <p className="note">{inputsLabel[r.provenance.inputs]}.</p>
@@ -457,6 +519,7 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
           {n}
         </p>
       ))}
+      <SweepFailures points={r.points} slot={r.spec.slot} robot={r.parameter.robot} value={v} />
       <h4>Where the numbers come from</h4>
       <p className="note">{inputsLabel[r.inputs]}. Held constant: everything except {r.parameter.label.toLowerCase()} on {r.parameter.robot}; every value runs the same seeds.</p>
       <Provenance robots={r.provenance} />
@@ -475,6 +538,37 @@ export function SweepResult({ record: r, name, units }: { record: SweepRecord; n
       <h4>Model limitations (from the record)</h4>
       <Limitations items={r.limitations} />
     </article>
+  );
+}
+
+/** The focus robot's mechanism failures per match at each swept value, when any trial had one. */
+export function SweepFailures({ points, slot, robot, value }: { points: SweepRecord["points"]; slot: number; robot: string; value: (x: number) => string }) {
+  const rows = points.map((p) => ({ p, row: failureRows(p.trials.map((t) => ({ metrics: t.metrics }))).find((x) => x.id === robot) }));
+  if (!rows.some(({ row }) => row && anyFailures([row]))) return null;
+  return (
+    <>
+      <h4>Mechanism failures of {robot} per match</h4>
+      <table className="failures" data-testid="sweep-failures" data-slot={slot}>
+        <thead>
+          <tr>
+            <th>Value</th>
+            {FAILURE_KINDS.map((k) => (
+              <th key={k}>{failureLabels[k]}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ p, row }, i) => (
+            <tr key={i}>
+              <th>{value(p.effective)}</th>
+              {FAILURE_KINDS.map((k) => (
+                <td key={k}>{row?.a ? num(row.a[k]) : "—"}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -512,7 +606,7 @@ export function ResultView({ opened, units }: { opened: Opened; units: UnitSyste
 
 // --- Jobs ---------------------------------------------------------------------------------
 
-export function JobPanel({ status: j, cancel }: { status: JobStatus; cancel: () => void }) {
+export function JobPanel({ status: j, cancel, units = "metric", trouble = null }: { status: JobStatus; cancel: () => void; units?: UnitSystem; trouble?: string | null }) {
   const live = j.state === "queued" || j.state === "running";
   const m = j.partial ? primaryOf(j.partial) : undefined;
   return (
@@ -536,10 +630,15 @@ export function JobPanel({ status: j, cancel }: { status: JobStatus; cancel: () 
         </p>
       )}
       {j.message && <p>{j.message}</p>}
+      {trouble && (
+        <p className="alert" role="alert">
+          {trouble}
+        </p>
+      )}
       {live && j.partial && m && (
         <div className="stacked">
           <VerdictBlock metric={m} verdict={m.paired?.verdict ?? "Inconclusive"} cov={{ status: "Running", requested: j.partial.requested, pairs: j.partial.pairs }} />
-          <MetricTable summary={j.partial} labels={(j.plan && "labels" in j.plan && j.plan.labels) || ["A", "B"]} />
+          <MetricTable summary={j.partial} labels={j.plan && "labels" in j.plan ? armLabels(j.plan, units) : ["A", "B"]} />
         </div>
       )}
     </section>
@@ -704,8 +803,9 @@ export function NewExperiment({
 }) {
   const r = robots[f.slot],
     checked = check(f, robots, units, saved),
-    p = webParameter(f.parameter),
-    usable = r && p ? p.available(r) : { ok: false as const, reason: "" };
+    p = setting(f.parameter),
+    usable = r && p ? p.available(r) : { ok: false as const, reason: "" },
+    caveat = r && p && usable.ok ? caveatOf(p, r) : null;
   const patch = (x: Partial<Form>) => set({ ...f, ...x });
   const options = r ? sources(robots, saved, f.slot) : [];
   const group = (list: typeof options) =>
@@ -731,13 +831,15 @@ export function NewExperiment({
       const typed = f.value.trim() === "" ? null : Number(f.value),
         next = typed !== null && Number.isFinite(typed) ? p.preview(r, typed / unit(p.kind, units).k, units) : null,
         [ta, tb] = next ? distinct(p, now.value, next.value, units) : [text(p, now.value, units), ""],
-        moved = next ? changedFields(r, p.write(r, typed! / unit(p.kind, units).k)) : [];
+        moved = next ? movedFields(p, r, typed! / unit(p.kind, units).k) : [];
       preview = (
         <p className="m explain" data-testid="variant-effect">
           A runs {phrase(p, now, units, ta)}. Allowed {limits.min} to {limits.max}
           {limits.unit ? " " + limits.unit : ""}
           {limits.minReason ? ` (minimum: ${limits.minReason})` : ""}.{next && !checked.errors.length ? ` B will run ${phrase(p, next, units, tb)}.` : ""}
-          {next && moved.length > 1 && !checked.errors.length ? ` It changes ${moved.length} engine settings together: ${moved.map((x) => `${x.field} ${x.a} → ${x.b}`).join(", ")}.` : ""}
+          {next && moved.length > 1 && !checked.errors.length
+            ? ` It changes ${moved.length} engine settings together: ${moved.map((x) => `${x.field} ${show(x.a)} → ${show(x.b)}`).join(", ")}.`
+            : ""}
           {now.notes.map((n) => ` ${n[0].toUpperCase() + n.slice(1)}.`).join("")}
         </p>
       );
@@ -791,17 +893,23 @@ export function NewExperiment({
           <label>
             {f.kind === "SingleVariable" ? "Change" : "Sweep"}
             <Select value={f.parameter} onValueChange={(v) => patch({ parameter: v, value: "", values: "" })}>
-              {offered().map((x) => {
-                const can = x.available(r);
-                return (
-                  <option key={x.id} value={x.id} disabled={!can.ok}>
-                    {x.label + (unitLabel(x, units) ? ` (${unitLabel(x, units)})` : "") + (can.ok ? "" : ` · ${can.reason}`)}
-                  </option>
-                );
-              })}
+              {parameterOptions(r, units).map(({ group, options }) => (
+                <optgroup key={group} label={group}>
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id} disabled={o.disabled}>
+                      {o.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </Select>
           </label>
           {!usable.ok && <p className="review">{usable.reason}. Choose another setting.</p>}
+          {caveat && (
+            <p className="review" data-testid="caveat">
+              {caveat}.
+            </p>
+          )}
           {f.kind === "SingleVariable" ? (
             <label>
               B's value
@@ -933,6 +1041,9 @@ export function NewExperiment({
   );
 }
 
+/** A stored value in a sentence: numbers as written, a variation as its JSON, absent as "absent". */
+const show = (v: unknown) => (v === undefined || v === null ? "absent" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
 // --- The workspace ------------------------------------------------------------------------
 
 export function Workspace({ info, slot, select, units, call = desktop }: { info: Info; slot: number; select: (i: number) => void; units: UnitSystem; call?: Invoke }) {
@@ -946,7 +1057,8 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
     [opened, setOpened] = useState<Opened | null>(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [poll, setPoll] = useState<Poll>(firstPoll);
   const live = job?.state === "queued" || job?.state === "running";
   const request = check(form, robots, units, saved, info.epoch).request;
   const key = JSON.stringify(request);
@@ -973,13 +1085,12 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   }
   useEffect(() => {
     void refresh();
-    // A job started earlier in this session may still be running.
-    void call("experiment_status", null)
-      .then((s) => {
-        const j = s as JobStatus | null;
-        if (j && (j.state === "queued" || j.state === "running")) setJob(j);
-      })
-      .catch(() => {});
+    // A job started earlier in this session may still be running: follow it. Transient errors
+    // are retried; if the desktop never answers, say so instead of showing no job.
+    void pickUp(call).then(({ job: running, error: trouble }) => {
+      if (running) setJob(running);
+      if (trouble) setError(trouble);
+    });
   }, []);
   // The engine's own preview (diff and held-constant list) of the current request.
   useEffect(() => {
@@ -988,28 +1099,43 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
     if (!request) return;
     return requestPlan(call, request, setPlan, setPlanError);
   }, [key]);
-  // Poll a running job; open its record when it is saved.
+  // Poll a running job on the `nextPoll` schedule (backing off on errors, with a visible error
+  // after repeated failures); open its record when it is saved.
   useEffect(() => {
     if (!live || !job) return;
     timer.current = window.setTimeout(async () => {
+      let s: JobStatus;
       try {
-        const s = (await call("experiment_status", { job: job.job })) as JobStatus;
-        setJob({ ...s, plan: job.plan });
-        if (s.state !== "queued" && s.state !== "running") {
-          await refresh();
-          if (s.record) await show(s.record.id);
-        }
+        s = (await call("experiment_status", { job: job.job })) as JobStatus;
       } catch (e) {
-        setError(errorText(e));
+        setPoll((p) => nextPoll(p, { ok: false, error: String(e instanceof Error ? e.message : e) }));
+        return;
       }
-    }, 400);
+      setPoll(firstPoll);
+      setJob({ ...s, plan: job.plan });
+      if (s.state !== "queued" && s.state !== "running") {
+        await refresh();
+        if (s.record) await show(s.record.id);
+      }
+    }, poll.delay);
     return () => window.clearTimeout(timer.current);
-  }, [job]);
+  }, [job, poll]);
   async function run() {
     if (!request) return;
     await attempt(async () => {
       setOpened(null);
-      setJob((await call("experiment_start", request)) as JobStatus);
+      setPoll(firstPoll);
+      try {
+        setJob((await call("experiment_start", request)) as JobStatus);
+      } catch (e) {
+        // One job at a time: a job started elsewhere (another window, before a reload) is
+        // followed here instead of leaving the page without it.
+        if (!/E_BUSY/.test(String(e instanceof Error ? e.message : e))) throw e;
+        const { job: running } = await pickUp(call);
+        if (!running) throw e;
+        setJob(running);
+        setNotice(`Another experiment (${running.name}) is still running, so yours was not started. It is shown below; start yours when it finishes or after cancelling it.`);
+      }
     });
   }
   return (
@@ -1028,7 +1154,14 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
           {notice}
         </p>
       )}
-      {job && <JobPanel status={job} cancel={() => void attempt(async () => setJob({ ...((await call("experiment_cancel", { job: job.job })) as JobStatus), plan: job.plan }))} />}
+      {job && (
+        <JobPanel
+          status={job}
+          units={units}
+          trouble={live ? poll.error : null}
+          cancel={() => void attempt(async () => setJob({ ...((await call("experiment_cancel", { job: job.job })) as JobStatus), plan: job.plan }))}
+        />
+      )}
       {opened && (
         <>
           <ResultView opened={opened} units={units} />

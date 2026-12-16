@@ -517,6 +517,11 @@ where
     F: Fn(&Season, u32, usize, &AtomicBool, bool) -> Result<Run, Stop> + Sync,
 {
     let plan = spec.plan()?;
+    // A new sweep is also refused when no value could reach the simulation; stored sweeps are
+    // only checked against what `plan` checks, so they verify as before.
+    let p = parameters::parameter(&spec.parameter)?;
+    p.available(&spec.season.robots[spec.slot])
+        .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", p.id))?;
     ensure!(
         options.keep_events.is_none(),
         "E_OPTION a sweep does not keep event lists"

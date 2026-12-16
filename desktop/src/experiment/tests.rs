@@ -620,6 +620,60 @@ fn export_never_clobbers_without_the_overwrite_flag() -> Result<()> {
 }
 
 #[test]
+fn replacing_an_existing_export_asks_for_the_destination_once() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab(dir.path()), session());
+    let id = finished_id(&lab, &shared, speed_request(json!([1])));
+    let stored = fs::read(record_file(&lab, &id))?;
+    let out = dir.path().join("taken.json");
+    fs::write(&out, b"keep me")?;
+    let dialogs = std::sync::atomic::AtomicUsize::new(0);
+    let pick = |_: bool, _: &str| -> Result<PathBuf> {
+        dialogs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(out.clone())
+    };
+    let export = |data: Value| ops::run(&lab, &shared, "experiment_export", &data, &pick);
+    // The first step is still a no-clobber refusal, and it says the destination is kept.
+    let e = err(export(json!({ "id": id })));
+    assert!(
+        e.contains("E_EXISTS") && e.contains(ops::REPLACE_READY),
+        "{e}"
+    );
+    assert_eq!(fs::read(&out)?, b"keep me");
+    // A replace for another record, or with nothing pending, writes nothing.
+    let e = err(export(
+        json!({"id":"20261216-000000-000-00000000","replace":true}),
+    ));
+    assert!(e.contains("E_EXPORT"), "{e}");
+    assert_eq!(fs::read(&out)?, b"keep me");
+    // The confirmed replace writes to the kept destination without a second dialog.
+    let e = err(export(json!({ "id": id })));
+    assert!(e.contains(ops::REPLACE_READY), "{e}");
+    let reply = export(json!({"id":id,"replace":true}))?;
+    assert_eq!(reply["path"], json!(out));
+    assert_eq!(fs::read(&out)?, stored);
+    assert_eq!(dialogs.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // It is used once.
+    let e = err(export(json!({"id":id,"replace":true})));
+    assert!(e.contains("E_EXPORT"), "{e}");
+    // A cancelled dialog forgets an earlier refusal.
+    fs::write(&out, b"again")?;
+    err(export(json!({ "id": id })));
+    let cancelled = |_: bool, _: &str| -> Result<PathBuf> { anyhow::bail!("Cancelled") };
+    err(ops::run(
+        &lab,
+        &shared,
+        "experiment_export",
+        &json!({ "id": id }),
+        &cancelled,
+    ));
+    let e = err(export(json!({"id":id,"replace":true})));
+    assert!(e.contains("E_EXPORT"), "{e}");
+    assert_eq!(fs::read(&out)?, b"again");
+    Ok(())
+}
+
+#[test]
 fn import_stores_a_new_copy_and_rejects_invalid_records() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (lab, shared) = (lab(dir.path()), session());
@@ -1130,5 +1184,34 @@ fn list_rebuilds_a_stale_row_and_keeps_the_display_name() -> Result<()> {
         row["error"].as_str().unwrap().contains("E_CHECKSUM"),
         "{row}"
     );
+    Ok(())
+}
+
+#[test]
+fn fidelity_parameters_plan_and_unusable_ones_are_refused_with_the_reason() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab(dir.path()), session());
+    // Robot 0 of the synthetic arena intakes and never misses: intake success can be swept, a
+    // retry delay could change nothing, so neither a sweep nor one setting is planned or started.
+    let ok = json!({"kind":"Sensitivity","slot":0,"seeds":[1,2],"parameter":"intake_success",
+        "values":[1.0,0.8]});
+    let plan = call(&lab, &shared, "experiment_plan", ok)?;
+    assert_eq!(plan["effective"], json!([1.0, 0.8]));
+    for data in [
+        json!({"kind":"Sensitivity","slot":0,"seeds":[1,2],"parameter":"intake_retry",
+            "values":[0.0,0.5]}),
+        json!({"kind":"SingleVariable","slot":0,"seeds":[1,2],"parameter":"intake_retry",
+            "value":0.5}),
+    ] {
+        for op in ["experiment_plan", "experiment_start"] {
+            let e = err(call(&lab, &shared, op, data.clone()));
+            assert!(
+                e.contains("E_UNAVAILABLE intake_retry") && e.contains("never miss"),
+                "{op} {data}: {e}"
+            );
+        }
+    }
+    // Nothing was started.
+    assert!(lab.status(&Value::Null)?.is_null());
     Ok(())
 }

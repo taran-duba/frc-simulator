@@ -2630,3 +2630,357 @@ fn cli_bounds_the_seed_count_and_never_replaces_a_file() {
         assert!(!fresh.exists());
     }
 }
+
+// ---- Shared vocabulary (tests/fixtures/parameters.json, section "vocabulary") ----
+//
+// The same cases run in web/vocabulary.test.ts against web/parameters.ts, so the core and the
+// workspace cannot drift on ids, units, bounds, availability, baselines or quantization. The
+// robots are SYNTHETIC (derived from the synthetic Arena robot B1).
+
+fn vocabulary() -> Value {
+    let all: Value = serde_json::from_str(include_str!("fixtures/parameters.json")).unwrap();
+    all["vocabulary"].clone()
+}
+fn fixture_robot(name: &str) -> frc_sim::model::Robot {
+    serde_json::from_value(vocabulary()["robots"][name].clone()).unwrap()
+}
+/// Every leaf of a robot as a JSON pointer, read through text as the season file shows it. An
+/// absent lane or batch count is the engine's 1 (the default spelling `validate` accepts).
+fn leaves(robot: &frc_sim::model::Robot) -> std::collections::BTreeMap<String, Value> {
+    fn walk(at: String, v: &Value, out: &mut std::collections::BTreeMap<String, Value>) {
+        match v {
+            Value::Object(m) => m
+                .iter()
+                .for_each(|(k, x)| walk(format!("{at}/{k}"), x, out)),
+            Value::Array(a) => a
+                .iter()
+                .enumerate()
+                .for_each(|(i, x)| walk(format!("{at}/{i}"), x, out)),
+            Value::Null => {}
+            _ => {
+                out.insert(at, v.clone());
+            }
+        }
+    }
+    let v: Value = serde_json::from_slice(&serde_json::to_vec(robot).unwrap()).unwrap();
+    let mut out = std::collections::BTreeMap::new();
+    walk(String::new(), &v, &mut out);
+    for key in ["/profile/lanes", "/profile/pickup_batch"] {
+        out.entry(key.into()).or_insert(json!(1));
+    }
+    out
+}
+fn same_number(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.)
+}
+
+#[test]
+fn vocabulary_ids_units_bounds_and_owned_fields_match_the_shared_fixture() {
+    let v = vocabulary();
+    let listed = v["parameters"].as_array().unwrap();
+    let ids: Vec<&str> = listed.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    // Every fidelity parameter of the core is in the shared list, and every listed id exists.
+    for p in parameters::FIDELITY_PARAMETERS {
+        assert!(ids.contains(&p.id), "{} is missing from the fixture", p.id);
+    }
+    assert_eq!(parameters::all().count(), 35);
+    for row in listed {
+        let id = row["id"].as_str().unwrap();
+        let p = parameter(id).unwrap();
+        assert_eq!(p.kind.unit(), row["unit"], "{id} unit");
+        let (lo, hi) = p.range.unwrap_or_else(|| panic!("{id} has no range"));
+        assert!(
+            same_number(lo, row["min"].as_f64().unwrap())
+                && same_number(hi, row["max"].as_f64().unwrap()),
+            "{id} range {lo} to {hi}"
+        );
+        let owns: Vec<&str> = row["owns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o.as_str().unwrap())
+            .collect();
+        assert_eq!(p.owns, owns.as_slice(), "{id} owns");
+    }
+    // The original listing keeps its 19 rows; the full listing has all 35 with their ranges.
+    let robot = fixture_robot("full");
+    assert_eq!(parameters::list(&robot).len(), PARAMETERS.len());
+    let rows = parameters::list_all(&robot);
+    assert_eq!(rows.len(), 35);
+    let risk = rows.iter().find(|r| r.id == "risk").unwrap();
+    assert_eq!(
+        (risk.value, risk.min, risk.max, risk.unit.as_str()),
+        (Some(0.5), Some(0.), Some(1.), "1")
+    );
+}
+
+#[test]
+fn vocabulary_availability_caveats_and_baselines_match_the_shared_fixture() {
+    let v = vocabulary();
+    let ids: Vec<String> = v["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_string())
+        .collect();
+    let robots = v["robots"].as_object().unwrap();
+    assert!(robots.len() >= 7);
+    for name in robots.keys() {
+        let robot = fixture_robot(name);
+        let off = &v["unavailable"][name];
+        let warned: Vec<&str> = v["caveat"][name]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap())
+            .collect();
+        for id in &ids {
+            let p = parameter(id).unwrap();
+            match (p.available(&robot), off[id].as_str()) {
+                (Ok(()), None) => {
+                    assert_eq!(
+                        p.caveat(&robot).is_some(),
+                        warned.contains(&id.as_str()),
+                        "{name} {id} caveat"
+                    );
+                    if let Some(x) = v["baseline"][name][id].as_f64() {
+                        let got = p.get(&robot).unwrap();
+                        assert!(same_number(got, x), "{name} {id} baseline {got}, want {x}");
+                    }
+                }
+                (Err(reason), Some(word)) => assert!(
+                    reason.to_lowercase().contains(word),
+                    "{name} {id}: {reason:?} should mention {word:?}"
+                ),
+                (got, want) => panic!("{name} {id}: available {got:?}, fixture says {want:?}"),
+            }
+        }
+        // Every baseline listed is for an available parameter.
+        for (id, _) in v["baseline"][name].as_object().into_iter().flatten() {
+            assert!(off[id].is_null(), "{name} {id}");
+        }
+    }
+    // Stored records are only checked for where a value is stored, so a peak force recorded
+    // on a robot with a fitted curve still reads, although a new experiment refuses it.
+    let fitted = fixture_robot("fitted");
+    assert_eq!(parameter("max_force").unwrap().get(&fitted).unwrap(), 350.);
+    let mut robot = fitted.clone();
+    let refused = error(parameter("max_force").unwrap().set(&mut robot, 400.));
+    assert!(refused.contains("E_UNAVAILABLE max_force") && refused.contains("fitted"));
+}
+
+#[test]
+fn vocabulary_quantization_cases_build_the_same_single_variable_spec_as_the_workspace() {
+    let v = vocabulary();
+    let cases = v["cases"].as_array().unwrap();
+    assert!(cases.len() >= 50);
+    for c in cases {
+        let (name, id, value) = (
+            c["robot"].as_str().unwrap(),
+            c["id"].as_str().unwrap(),
+            c["value"].as_f64().unwrap(),
+        );
+        let mut s = arena_json();
+        s["robots"][0] = v["robots"][name].clone();
+        let s = season(&s);
+        let made = single_variable(&s, 0, id, value, seeds(2), None, None);
+        match c["refused"].as_str() {
+            Some(why) => {
+                let e = error(made);
+                let want = if why == "same" {
+                    "E_NOCHANGE"
+                } else {
+                    "E_PARAMETER"
+                };
+                assert!(e.contains(want), "{name} {id} {value}: {e}");
+                if why == "range" {
+                    assert!(e.contains("outside"), "{e}");
+                }
+            }
+            None => {
+                let spec = made.unwrap_or_else(|e| panic!("{name} {id} {value}: {e:#}"));
+                let (a, b) = (
+                    leaves(&spec.baseline.season.robots[0]),
+                    leaves(&spec.variant.season.robots[0]),
+                );
+                let mut changed: std::collections::BTreeMap<String, Value> = b
+                    .iter()
+                    .filter(|(k, x)| a.get(*k) != Some(x))
+                    .map(|(k, x)| (k.clone(), x.clone()))
+                    .collect();
+                for k in a.keys().filter(|k| !b.contains_key(*k)) {
+                    changed.insert(k.clone(), Value::Null);
+                }
+                let want = c["changes"].as_object().unwrap();
+                assert_eq!(
+                    changed.keys().collect::<Vec<_>>(),
+                    want.keys().collect::<Vec<_>>(),
+                    "{name} {id} {value}"
+                );
+                for (k, x) in want {
+                    assert!(
+                        same_number(changed[k].as_f64().unwrap(), x.as_f64().unwrap()),
+                        "{name} {id} {value} {k}: {} vs {x}",
+                        changed[k]
+                    );
+                }
+                let change = spec.parameter.as_ref().unwrap();
+                assert!(
+                    same_number(change.variant_effective, c["effective"].as_f64().unwrap()),
+                    "{name} {id} {value}: effective {}",
+                    change.variant_effective
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn new_sweeps_refuse_parameters_that_cannot_reach_the_simulation() {
+    let mut s = arena_json();
+    s["robots"][0] = vocabulary()["robots"]["fitted"].clone();
+    let spec = SweepSpec {
+        version: VERSION,
+        name: "fitted force".into(),
+        question: "Does peak force matter with a fitted curve?".into(),
+        season: season(&s),
+        slot: 0,
+        parameter: "max_force".into(),
+        values: vec![350., 500.],
+        seeds: seeds(2),
+        metric: "focus.direct_points".into(),
+    };
+    // The plan alone (what stored sweeps are verified against) still reads it.
+    assert_eq!(spec.plan().unwrap().len(), 2);
+    let cancel = AtomicBool::new(false);
+    let e = error(run_sweep(&spec, &Options::new(&cancel)));
+    assert!(e.contains("E_UNAVAILABLE max_force"), "{e}");
+}
+
+/// One match of `s` per seed, with every robot's metrics and the event list, as JSON.
+fn runs(s: &Season, seeds: &[u32]) -> Vec<Value> {
+    let cancel = AtomicBool::new(false);
+    seeds
+        .iter()
+        .map(|&seed| match simulate(s, seed, 0, &cancel, true) {
+            Ok(run) => json!({"metrics": run.metrics, "events": run.events}),
+            Err(_) => panic!("seed {seed} did not finish"),
+        })
+        .collect()
+}
+
+#[test]
+fn documented_baselines_of_absent_fields_are_what_the_engine_runs() {
+    // Independent of how the vocabulary reads a field: write the documented "absent reads as"
+    // value explicitly into the SYNTHETIC fixture robot (a profiled bot, so no driver field
+    // switches the profiled behaviour on) and require the engine to run the match identically.
+    // brake_decel is left out on purpose: its absent value uses the loaded mass, which the
+    // vocabulary approximates with the empty robot (documented limitation).
+    let v = vocabulary();
+    let base_robot = v["robots"]["full"].clone();
+    let mut base = arena_json();
+    base["robots"][0] = base_robot.clone();
+    let baseline = runs(&season(&base), &[1, 2]);
+    let robot = fixture_robot("full");
+    // (parameter, block, key, stored spelling of the documented value)
+    let explicit: [(&str, &str, &str, Value); 15] = [
+        ("yaw_accel", "drivetrain", "yaw_accel", json!(12.0)),
+        ("response_delay", "drivetrain", "response_ticks", json!(0)),
+        ("spinup", "equipment", "spinup_ticks", json!(0)),
+        (
+            "intake_retry",
+            "reliability",
+            "intake_retry_ticks",
+            json!(0),
+        ),
+        ("shot_speed_sd", "reliability", "shot_speed_sd", json!(0.0)),
+        ("shot_yaw_sd", "reliability", "shot_yaw_sd", json!(0.0)),
+        ("place_success", "reliability", "place_success", json!(1.0)),
+        ("climb_success", "reliability", "climb_success", json!(1.0)),
+        ("recovery_time", "reliability", "recovery_ticks", json!(0)),
+        ("aim_error", "driver", "aim_error", json!(0.0)),
+        ("reconsider_time", "driver", "reconsider_ticks", json!(0)),
+        (
+            "congestion_awareness",
+            "driver",
+            "congestion_awareness",
+            json!(0.0),
+        ),
+        ("risk", "driver", "risk", json!(0.5)),
+        (
+            "throttle_variation",
+            "driver",
+            "throttle_variation",
+            json!(0.0),
+        ),
+        ("reaction_jitter", "driver", "reaction_jitter", json!(0)),
+    ];
+    for (id, block, key, stored) in explicit {
+        assert!(
+            base_robot[block].get(key).is_none(),
+            "{id}: the fixture robot must leave {block}.{key} absent"
+        );
+        // The vocabulary reports the documented value for the absent field ...
+        let p = parameter(id).unwrap();
+        let want = if p.kind == parameters::UnitKind::Time {
+            stored.as_f64().unwrap() / 100.
+        } else {
+            stored.as_f64().unwrap()
+        };
+        assert!(
+            same_number(p.get(&robot).unwrap(), want),
+            "{id}: vocabulary baseline {}",
+            p.get(&robot).unwrap()
+        );
+        // ... and the engine runs that value exactly as it runs the absent field.
+        let mut s = base.clone();
+        s["robots"][0][block][key] = stored;
+        assert_eq!(runs(&season(&s), &[1, 2]), baseline, "{id}");
+    }
+}
+
+#[test]
+fn a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field() {
+    // The caveat both vocabularies give: on a bot with no behavioural driver field, writing
+    // even the documented baseline (risk 0.5) switches on the profiled behaviour of
+    // docs/fidelity/driver-bots.md section 3. Whether that changes a match depends on the
+    // season and seed: on the SYNTHETIC seasons/arena.json it changes B1's seed-1 match (and
+    // in a 10-seed run 4 of 10 seeds, docs/fidelity/experiment-fidelity.md), so the parameter
+    // "reads" 0.5 in both arms while the simulation differs. single_variable therefore refuses
+    // risk 0.5 as no change, and the workspace warns before any other value.
+    let arena: Value = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    assert!(arena["robots"][0].get("driver").is_none() && arena["robots"][0]["bot"].is_object());
+    let base = season(&arena);
+    let risk = parameter("risk").unwrap();
+    assert_eq!(risk.get(&base.robots[0]).unwrap(), 0.5);
+    assert!(risk.caveat(&base.robots[0]).is_some());
+    let mut profiled = arena.clone();
+    profiled["robots"][0]["driver"] = json!({"risk": 0.5});
+    let profiled = season(&profiled);
+    assert_eq!(risk.get(&profiled.robots[0]).unwrap(), 0.5);
+    assert!(risk.caveat(&profiled.robots[0]).is_none());
+    assert_ne!(
+        runs(&profiled, &[1]),
+        runs(&base, &[1]),
+        "a profile holding only risk 0.5 switches on the profiled behaviour"
+    );
+    let refused = error(single_variable(&base, 0, "risk", 0.5, seeds(2), None, None));
+    assert!(
+        refused.contains("E_NOCHANGE risk") && refused.contains("profiled bot behaviour"),
+        "{refused}"
+    );
+    // On the profiled robot the same value is a plain no-change.
+    let plain = error(single_variable(
+        &profiled,
+        0,
+        "risk",
+        0.5,
+        seeds(2),
+        None,
+        None,
+    ));
+    assert!(
+        plain.contains("E_NOCHANGE risk") && !plain.contains("profiled"),
+        "{plain}"
+    );
+}

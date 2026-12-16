@@ -65,6 +65,12 @@ const labelled = (printed: string, p: { kind: Kind; noun?: string }, u: UnitSyst
 
 /** Seconds per engine tick. */
 export const TICK = 0.01;
+/**
+ * Whole ticks for a time in seconds: round(seconds × 100), as the core rounds it
+ * (src/experiment/parameters.rs `ticks`). Dividing by 0.01 instead can round the other way
+ * at a half tick (0.235 s ÷ 0.01 is 23.4999…), so the preview and the engine would disagree.
+ */
+export const toTicks = (seconds: number) => Math.round(seconds * 100);
 export const G = 9.81;
 /** Yaw acceleration of the legacy drivetrain, rad/s² (src/physics.rs). */
 export const LEGACY_YAW_ACCEL = 12;
@@ -292,7 +298,7 @@ const duration = (field: Field) => ({
   fields: [field],
   range: () => [RANGE[field][0] * TICK, RANGE[field][1] * TICK] as const,
   get: (v: Values) => v[field] * TICK,
-  set: (_: Values, x: number): Partial<Values> => ({ [field]: x / TICK }),
+  set: (_: Values, x: number): Partial<Values> => ({ [field]: toTicks(x) }),
   detail: (v: Values) => ticks(v[field]),
 });
 const definitions: Definition[] = [
@@ -498,6 +504,17 @@ function define(d: Definition): Parameter {
   };
 }
 export const parameters: Parameter[] = definitions.map(define);
+/**
+ * Shooter lanes as the experiment engine varies them: the volley interval is held, so the total
+ * shot rate scales with the lane count (src/experiment/parameters.rs `lanes`). The builder's
+ * `lanes` keeps the total rate instead; a comparison uses this one so its preview is what the
+ * engine runs.
+ */
+export const engineLanes: Parameter = define({
+  ...definitions.find((d) => d.id === "lanes")!,
+  fields: ["lanes"],
+  set: (_, x) => ({ lanes: clamp(Math.round(x), RANGE.lanes) }),
+});
 export const parameter = (id: ParameterId | (string & {})) => parameters.find((p) => p.id === id);
 /** Shorthand for the builder: read and write a parameter on any object with the engine field names. */
 export const on = <S extends Values>(id: ParameterId) => {
@@ -770,12 +787,23 @@ export type FidelityId =
   | "risk"
   | "throttle_variation"
   | "reaction_jitter";
+/** Where a fidelity-style parameter is stored: an opt-in block, or the profile (launch speed). */
+type Home = Block | "profile";
 type FidelityDefinition = {
-  id: FidelityId;
+  id: FidelityId | "launch_speed";
   label: string;
   kind: Kind;
-  block: Block;
+  block: Home;
   key: string;
+  /** The unit the core records the value in (src/experiment/parameters.rs `UnitKind::unit`). */
+  unit: string;
+  /** Validated range for a field outside FIDELITY_RANGE. */
+  range?: readonly [number, number];
+  /**
+   * What the engine runs when the field is absent and the contract states no value for it, with
+   * the reason. Only `risk` has one: the legacy thresholds equal risk 0.5.
+   */
+  engine?: { value: number; note: string };
   /**
    * What the engine runs when the field is absent, in the base unit. Null where the contract
    * states no value for an absent field; such a parameter reads NaN until the field is set.
@@ -787,7 +815,9 @@ type FidelityDefinition = {
 };
 /** One change to a robot: a JSON pointer and the stored value. */
 export type FidelityChanges = Record<string, number | Variation>;
-export type FidelityParameter = Omit<FidelityDefinition, "absent" | "needs" | "notes"> & {
+export type FidelityParameter = Omit<FidelityDefinition, "absent" | "needs" | "notes" | "engine" | "range" | "block" | "id"> & {
+  id: FidelityId;
+  block: Block;
   /** JSON pointers into the robot this parameter can write. */
   owns: string[];
   /** True when the value is stored as whole ticks, so only multiples of 0.01 s are exact. */
@@ -798,13 +828,21 @@ export type FidelityParameter = Omit<FidelityDefinition, "absent" | "needs" | "n
   stored: (r: Robot) => number | undefined;
   /** The value the engine runs in the base unit: the stored value, else what an absent field means. */
   read: (r: Robot) => number;
+  /**
+   * What the engine runs, never NaN for an available parameter: `read`, or for a field the
+   * contract leaves undefined when absent, the engine's own default (risk: 0.5). This is what a
+   * comparison's A side runs and what the core reports as the baseline.
+   */
+  baseline: (r: Robot) => number;
+  /** What else a change on this robot changes, when something does. */
+  caveat: (r: Robot) => string | null;
   /** A copy of the robot with the field set, creating its optional block when needed. */
   write: (r: Robot, x: number) => Robot;
   changes: (r: Robot, x: number) => FidelityChanges;
   effective: (r: Robot, u?: UnitSystem) => Effective;
   preview: (r: Robot, x: number, u?: UnitSystem) => Effective;
 };
-const block = (r: Robot, b: Block) => r[b] as Record<string, unknown> | null | undefined;
+const block = (r: Robot, b: Home) => r[b] as Record<string, unknown> | null | undefined;
 const failures = (x: Reliability | undefined) =>
   !!x && ((x.intake_success ?? 1) < 1 || (x.jam_chance ?? 0) > 0 || (x.place_success ?? 1) < 1 || (x.climb_success ?? 1) < 1);
 const need = {
@@ -824,15 +862,25 @@ const first = (...tests: ((r: Robot) => string | null)[]) => (r: Robot) => {
   }
   return null;
 };
-const reliability = (id: FidelityId, label: string, kind: Kind, key: keyof Reliability, absent: number, needs: (r: Robot) => string | null) =>
-  ({ id, label, kind, block: "reliability", key, absent, needs }) satisfies FidelityDefinition;
-const driver = (id: FidelityId, label: string, kind: Kind, key: string, absent: number | null) =>
-  ({ id, label, kind, block: "driver", key, absent, needs: need.bot }) satisfies FidelityDefinition;
+/** The driver fields that change behaviour: every field but `label` (src/sim/driver.rs `behavioural`). */
+const DRIVER_KEYS = ["reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk"];
+/** A driver profile with a field that changes behaviour (src/sim/driver.rs `behavioural`). */
+export const behavioural = (r: Robot) => DRIVER_KEYS.some((k) => (r.driver as Record<string, unknown> | null | undefined)?.[k] != null);
+/** The note both implementations give when a driver field would also switch the profiled behaviour on. */
+export const profileCaveat = (r: Robot) =>
+  r.bot && !behavioural(r)
+    ? `${r.id} has no driver profile yet, so B also switches on the profiled bot behaviour (objective choice, abandoning and traffic handling) as well as this setting. Apply a driver preset to both arms first to compare this setting alone`
+    : null;
+const reliability = (id: FidelityId, label: string, kind: Kind, unit: string, key: keyof Reliability, absent: number, needs: (r: Robot) => string | null) =>
+  ({ id, label, kind, unit, block: "reliability", key, absent, needs }) satisfies FidelityDefinition;
+const driver = (id: FidelityId, label: string, kind: Kind, unit: string, key: string, absent: number | null) =>
+  ({ id, label, kind, unit, block: "driver", key, absent, needs: need.bot }) satisfies FidelityDefinition;
 const fidelityDefinitions: FidelityDefinition[] = [
   {
     id: "max_force",
     label: "Peak drive force",
     kind: "force",
+    unit: "N",
     block: "drivetrain",
     key: "max_force",
     absent: null,
@@ -853,6 +901,7 @@ const fidelityDefinitions: FidelityDefinition[] = [
     id: "brake_decel",
     label: "Braking deceleration",
     kind: "accel",
+    unit: "m/s^2",
     block: "drivetrain",
     key: "brake_decel",
     // Absent: the drive acceleration available at standstill.
@@ -863,55 +912,67 @@ const fidelityDefinitions: FidelityDefinition[] = [
       return [`braking is also held to traction, ${show(cap, "accel", u)} before the season's surface grip`];
     },
   },
-  { id: "yaw_accel", label: "Yaw acceleration", kind: "spin", block: "drivetrain", key: "yaw_accel", absent: LEGACY_YAW_ACCEL, needs: need.force },
-  { id: "response_delay", label: "Drive response delay", kind: "seconds", block: "drivetrain", key: "response_ticks", absent: 0, needs: need.force },
+  { id: "yaw_accel", label: "Yaw acceleration", kind: "spin", unit: "rad/s^2", block: "drivetrain", key: "yaw_accel", absent: LEGACY_YAW_ACCEL, needs: need.force },
+  { id: "response_delay", label: "Drive response delay", kind: "seconds", unit: "s", block: "drivetrain", key: "response_ticks", absent: 0, needs: need.force },
   {
     id: "spinup",
     label: "Shooter spin-up time",
     kind: "seconds",
+    unit: "s",
     block: "equipment",
     key: "spinup_ticks",
     absent: 0,
     needs: first(missing.shooter, missing.equipment),
   },
-  reliability("intake_success", "Intake success", "percent", "intake_success", 1, need.intake),
+  reliability("intake_success", "Intake success", "percent", "probability", "intake_success", 1, need.intake),
   reliability(
     "intake_retry",
     "Intake retry delay",
     "seconds",
+    "s",
     "intake_retry_ticks",
     0,
     first(need.intake, (r) => ((r.reliability?.intake_success ?? 1) < 1 ? null : `${r.id}'s pickups never miss, so a retry delay would change nothing; set intake success below 100% first`)),
   ),
-  reliability("jam_chance", "Feed jam chance", "percent", "jam_chance", 0, need.shooter),
-  reliability("shot_speed_sd", "Exit speed scatter", "percent", "shot_speed_sd", 0, need.shooter),
-  reliability("shot_yaw_sd", "Shot direction scatter", "angle", "shot_yaw_sd", 0, need.shooter),
-  reliability("place_success", "Placement success", "percent", "place_success", 1, need.place),
-  reliability("climb_success", "Climb success", "percent", "climb_success", 1, need.climb),
-  reliability("recovery_time", "Recovery time", "seconds", "recovery_ticks", 0, (r) =>
+  reliability("jam_chance", "Feed jam chance", "percent", "probability", "jam_chance", 0, need.shooter),
+  reliability("shot_speed_sd", "Exit speed scatter", "percent", "fraction", "shot_speed_sd", 0, need.shooter),
+  reliability("shot_yaw_sd", "Shot direction scatter", "angle", "rad", "shot_yaw_sd", 0, need.shooter),
+  reliability("place_success", "Placement success", "percent", "probability", "place_success", 1, need.place),
+  reliability("climb_success", "Climb success", "percent", "probability", "climb_success", 1, need.climb),
+  reliability("recovery_time", "Recovery time", "seconds", "s", "recovery_ticks", 0, (r) =>
     failures(r.reliability) ? null : `nothing on ${r.id} can fail yet, so a recovery time would change nothing; set a success or jam chance first`,
   ),
-  { id: "reaction_time", label: "Bot reaction time", kind: "seconds", block: "bot", key: "reaction_ticks", absent: null, needs: need.bot },
-  { id: "speed_scale", label: "Bot speed scale", kind: "percent", block: "bot", key: "speed_scale", absent: null, needs: need.bot },
-  { id: "steering_noise", label: "Bot steering noise", kind: "ratio", block: "bot", key: "steering_noise", absent: null, needs: need.bot },
-  driver("aim_error", "Driver aim error", "angle", "aim_error", 0),
-  driver("execution", "Driver execution", "percent", "execution", 1),
-  driver("reconsider_time", "Driver commitment time", "seconds", "reconsider_ticks", 0),
-  driver("congestion_awareness", "Driver congestion awareness", "ratio", "congestion_awareness", 0),
-  // The contract gives no value for an absent risk; it reads NaN until a profile sets it.
-  driver("risk", "Driver risk", "ratio", "risk", null),
-  driver("throttle_variation", "Driver throttle variation", "percent", "throttle_variation", 0),
-  driver("reaction_jitter", "Driver reaction jitter", "seconds", "reaction_jitter", 0),
+  { id: "reaction_time", label: "Bot reaction time", kind: "seconds", unit: "s", block: "bot", key: "reaction_ticks", absent: null, needs: need.bot },
+  { id: "speed_scale", label: "Bot speed scale", kind: "percent", unit: "fraction", block: "bot", key: "speed_scale", absent: null, needs: need.bot },
+  { id: "steering_noise", label: "Bot steering noise", kind: "ratio", unit: "1", block: "bot", key: "steering_noise", absent: null, needs: need.bot },
+  driver("aim_error", "Driver aim error", "angle", "rad", "aim_error", 0),
+  driver("execution", "Driver execution", "percent", "probability", "execution", 1),
+  driver("reconsider_time", "Driver commitment time", "seconds", "s", "reconsider_ticks", 0),
+  driver("congestion_awareness", "Driver congestion awareness", "ratio", "1", "congestion_awareness", 0),
+  // The contract gives no value for an absent risk, so `read` is NaN. The engine then uses its
+  // legacy trigger thresholds, which are exactly the tolerances of risk 0.5 (src/sim/driver.rs
+  // `tolerance`), so the baseline a comparison runs is 0.5.
+  {
+    ...driver("risk", "Driver risk", "ratio", "1", "risk", null),
+    engine: { value: 0.5, note: "not set on this robot: the engine then uses its legacy trigger thresholds, which are exactly those of risk 0.5" },
+  },
+  driver("throttle_variation", "Driver throttle variation", "percent", "fraction", "throttle_variation", 0),
+  driver("reaction_jitter", "Driver reaction jitter", "seconds", "s", "reaction_jitter", 0),
 ];
-function defineFidelity(d: FidelityDefinition): FidelityParameter {
-  const whole = FIDELITY_TICKS[d.block].includes(d.key),
-    [lo, hi] = (FIDELITY_RANGE[d.block] as Record<string, readonly [number, number]>)[d.key],
+/** A parameter shaped like the fidelity ones but stored in the profile (launch speed). */
+export type ProfileParameter = Omit<FidelityParameter, "block" | "id"> & { id: "launch_speed"; block: "profile" };
+type AnyFidelity = Omit<FidelityParameter, "block" | "id"> & { id: FidelityId | "launch_speed"; block: Home };
+function defineFidelity(d: FidelityDefinition): AnyFidelity {
+  const whole = (FIDELITY_TICKS[d.block] ?? []).includes(d.key),
+    [lo, hi] = d.range ?? (FIDELITY_RANGE[d.block as Block] as Record<string, readonly [number, number]>)[d.key],
     k = whole ? TICK : 1,
     pointer = `/${d.block}/${d.key}`;
   const raw = (r: Robot) => block(r, d.block)?.[d.key] as number | undefined;
   const stored = (r: Robot) => (raw(r) === undefined ? undefined : raw(r)! * k);
   const read = (r: Robot) => stored(r) ?? (typeof d.absent === "function" ? d.absent(r) : (d.absent ?? NaN));
-  const hold = (x: number) => clamp(whole ? Math.round(x / TICK) : x, [lo, hi]);
+  const baseline = (r: Robot) => (raw(r) === undefined && d.absent === null && d.engine ? d.engine.value : read(r));
+  // Durations round as the core rounds them: round(seconds × 100).
+  const hold = (x: number) => clamp(whole ? toTicks(x) : x, [lo, hi]);
   const write = (r: Robot, x: number): Robot => {
     // Reliability and driver blocks are created on first use. A drivetrain, bot policy or
     // equipment block cannot be invented from one number, so without one the robot is unchanged.
@@ -924,15 +985,17 @@ function defineFidelity(d: FidelityDefinition): FidelityParameter {
     return { ...r, [d.block]: next };
   };
   const effective = (r: Robot, u: UnitSystem = "metric"): Effective => {
-    const value = read(r),
+    const value = baseline(r),
       notes = !d.needs(r) && d.notes ? d.notes(r, u) : [];
     if (raw(r) === undefined && d.absent !== null) notes.unshift("not set on this robot, which the engine runs as this value");
+    else if (raw(r) === undefined && d.engine) notes.unshift(d.engine.note);
     return { value, simulated: value, detail: whole && raw(r) !== undefined ? ticks(raw(r)!) : "", notes };
   };
   return {
     id: d.id,
     label: d.label,
     kind: d.kind,
+    unit: d.unit,
     block: d.block,
     key: d.key,
     owns: d.id === "jam_chance" ? [pointer, "/reliability/jam_ticks"] : [pointer],
@@ -944,6 +1007,8 @@ function defineFidelity(d: FidelityDefinition): FidelityParameter {
     bounds: () => ({ min: lo * k, max: hi * k }),
     stored,
     read,
+    baseline,
+    caveat: (r) => (d.block === "driver" ? profileCaveat(r) : null),
     write,
     changes: (r, x) => {
       const next = write(r, x),
@@ -956,8 +1021,26 @@ function defineFidelity(d: FidelityDefinition): FidelityParameter {
     preview: (r, x, u) => effective(write(r, x), u),
   };
 }
-export const fidelityParameters: FidelityParameter[] = fidelityDefinitions.map(defineFidelity);
+export const fidelityParameters = fidelityDefinitions.map(defineFidelity) as FidelityParameter[];
 export const fidelityParameter = (id: FidelityId | (string & {})) => fidelityParameters.find((p) => p.id === id);
+/**
+ * Launch speed: the full exit speed of a shot, `profile.launch`, 0.1 to 30 m/s
+ * (Season::validate). The builder edits it in its own form; the experiment engine and the
+ * workspace vary it as `launch_speed`. Kept out of `fidelityParameters`, whose list is the
+ * opt-in fields only.
+ */
+export const launchSpeed = defineFidelity({
+  id: "launch_speed",
+  label: "Launch speed",
+  kind: "speed",
+  unit: "m/s",
+  block: "profile",
+  key: "launch",
+  range: [0.1, 30],
+  absent: null,
+  needs: missing.shooter,
+  notes: () => ["aimed shots may leave slower than the full launch speed"],
+}) as ProfileParameter;
 /** Every comparable setting: the engine fields first, then the opt-in fidelity fields. */
 export const settings: (Parameter | FidelityParameter)[] = [...parameters, ...fidelityParameters];
 
@@ -969,7 +1052,7 @@ export type FidelityPlan =
  * is. Refuses a parameter the robot cannot use, a value outside the validated range and a value
  * the engine would run exactly as it runs the robot now.
  */
-export function planFidelity(p: FidelityParameter, r: Robot, entered: number, u: UnitSystem): FidelityPlan {
+export function planFidelity(p: FidelityParameter | ProfileParameter, r: Robot, entered: number, u: UnitSystem): FidelityPlan {
   const usable = p.available(r);
   if (!usable.ok) return { ok: false, reason: usable.reason + "." };
   if (!Number.isFinite(entered)) return { ok: false, reason: "Enter a number." };
@@ -981,7 +1064,7 @@ export function planFidelity(p: FidelityParameter, r: Robot, entered: number, u:
   const held = clamp(entered / unit(p.kind, u).k, [b.min, b.max]),
     robot = p.write(r, held),
     next = p.effective(robot, u);
-  if (p.read(robot) === p.read(r))
+  if (p.baseline(robot) === p.baseline(r))
     return {
       ok: false,
       reason: `${text(p, held, u)} is stored as ${text(p, next.value, u)}${next.detail ? " (" + next.detail + ")" : ""}, which is what A already runs. Enter a value that changes it.`,
