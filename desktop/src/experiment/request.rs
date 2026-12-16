@@ -385,6 +385,8 @@ pub(crate) fn plan(req: &Request, season: &Season) -> Result<Plan> {
                 .clone()
                 .context("E_PARAMETER choose the parameter to sweep")?;
             let p = parameters::parameter(&id)?;
+            p.available(&season.robots[req.slot])
+                .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {id}: {reason}"))?;
             let values = req
                 .values
                 .clone()

@@ -10,7 +10,14 @@
 //! smallest batch (1 to 8) whose interval gives the requested rate within 2%, see
 //! [`intake_setting`]. Both are tested against tests/fixtures/parameters.json, the same cases
 //! the TypeScript builder uses.
+//!
+//! [`PARAMETERS`] is the original vocabulary of 19, kept as it was so stored records and the
+//! CLI listing keep their shape. [`FIDELITY_PARAMETERS`] adds the remaining fidelity fields the
+//! web workspace can vary (docs/FIDELITY_SPEC.md 2.1 to 2.3). [`parameter`] and [`list_all`]
+//! see both. The `vocabulary` section of tests/fixtures/parameters.json pins ids, units,
+//! bounds, availability, baselines and quantization for the Rust and TypeScript sides alike.
 use crate::model::{Action, DriverProfile, Reliability, Robot, Variation};
+use crate::sim::driver::behavioural;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +35,10 @@ pub enum UnitKind {
     Time,
     Probability,
     Angle,
+    /// Yaw acceleration, rad/s^2.
+    Spin,
+    /// A dimensionless share such as a scatter or a speed scale.
+    Fraction,
 }
 impl UnitKind {
     /// SI unit text for the stored value.
@@ -44,6 +55,8 @@ impl UnitKind {
             UnitKind::Time => "s",
             UnitKind::Probability => "probability",
             UnitKind::Angle => "rad",
+            UnitKind::Spin => "rad/s^2",
+            UnitKind::Fraction => "fraction",
         }
     }
 }
@@ -61,10 +74,33 @@ pub struct Parameter {
     pub owns: &'static [&'static str],
     /// What else a reader must know to interpret a change.
     pub note: &'static str,
+    /// Whether the robot has what the parameter is stored in. A stored record is only ever
+    /// checked against this, so records made before [`Parameter::useful`] rules existed verify.
     available: fn(&Robot) -> Result<(), String>,
     get: fn(&Robot) -> f64,
     set: fn(&mut Robot, f64) -> Result<()>,
+    /// Why a change could not reach the simulation on this robot (for example peak force on a
+    /// robot whose fitted curve replaces it). Checked when a new experiment or sweep is built.
+    useful: fn(&Robot) -> Result<(), String>,
+    /// Validated range in the parameter's unit, when it does not depend on the robot.
+    pub range: Option<(f64, f64)>,
+    /// What else a change on this robot changes, when something does.
+    caveat: fn(&Robot) -> Option<String>,
 }
+/// Defaults for the fields most parameters share.
+const BASE: Parameter = Parameter {
+    id: "",
+    label: "",
+    kind: UnitKind::Ratio,
+    owns: &[],
+    note: "",
+    available: always,
+    get: |_| 0.,
+    set: |_, _| Ok(()),
+    useful: always,
+    range: None,
+    caveat: |_| None,
+};
 
 /// The exact decimal the season file shows for an `f32` field, as `f64`.
 fn real(v: f32) -> f64 {
@@ -148,6 +184,83 @@ fn driver(r: &mut Robot) -> &mut DriverProfile {
     })
 }
 
+fn force_limited(r: &Robot) -> Result<(), String> {
+    match r.drivetrain {
+        Some(_) => Ok(()),
+        None => Err(format!(
+            "Robot {} uses the legacy acceleration cap and has no force-limited drivetrain block",
+            r.id
+        )),
+    }
+}
+fn fitted_curve(r: &Robot) -> Result<(), String> {
+    match r.drivetrain.as_ref().and_then(|d| d.accel_curve.as_ref()) {
+        None => Ok(()),
+        Some(_) => Err(format!(
+            "Robot {}'s fitted acceleration curve replaces peak force, so a change would not reach the simulation",
+            r.id
+        )),
+    }
+}
+fn misses(r: &Robot) -> Result<(), String> {
+    if r.reliability
+        .as_ref()
+        .and_then(|x| x.intake_success)
+        .is_some_and(|p| p < 1.)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "Robot {}'s pickups never miss, so a retry delay would change nothing. Set intake success below 1 first",
+            r.id
+        ))
+    }
+}
+/// True when some mechanism of the robot can fail (docs/FIDELITY_SPEC.md 2.2).
+fn can_fail(r: &Robot) -> Result<(), String> {
+    let x = r.reliability.as_ref();
+    let below = |p: Option<f32>| p.is_some_and(|p| p < 1.);
+    if x.is_some_and(|x| {
+        below(x.intake_success)
+            || x.jam_chance.is_some_and(|p| p > 0.)
+            || below(x.place_success)
+            || below(x.climb_success)
+    }) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Nothing on robot {} can fail yet, so a recovery time would change nothing. Set a success below 1 or a jam chance first",
+            r.id
+        ))
+    }
+}
+/// A driver field on a bot whose profile drives nothing yet also switches the profiled
+/// behaviour on (docs/fidelity/driver-bots.md section 1).
+fn profile_caveat(r: &Robot) -> Option<String> {
+    (r.bot.is_some() && !r.driver.as_ref().is_some_and(behavioural)).then(|| {
+        format!(
+            "Robot {} has no driver profile yet, so B also switches on the profiled bot behaviour (objective choice, abandoning and traffic handling, docs/fidelity/driver-bots.md section 3) as well as this setting. Apply a driver preset to both arms first to compare this setting alone",
+            r.id
+        )
+    })
+}
+/// Acceleration available at standstill on the empty robot, before the traction cap: what the
+/// engine uses for braking when `brake_decel` is absent (src/sim/drivetrain.rs `brake_accel`).
+/// Computed in `f64` from the decimals the season file shows, as the web builder does.
+fn standstill(r: &Robot) -> f64 {
+    let Some(d) = &r.drivetrain else { return 0. };
+    let mass = real(r.profile.mass);
+    match (&d.accel_curve, d.reference_mass) {
+        (Some(points), Some(reference)) => {
+            points.first().map_or(0., |p| real(p[1])) * real(reference) / mass
+        }
+        _ => real(d.max_force) / mass,
+    }
+}
+fn ticks_of(n: Option<u32>) -> f64 {
+    f64::from(n.unwrap_or(0)) / 100.
+}
+
 /// Shot interval for a total rate in pieces per second across `lanes`. Returns
 /// `(fire_ticks, effective rate)`.
 pub fn shot_setting(lanes: u32, rate: f64) -> Result<(u32, f64)> {
@@ -222,6 +335,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.capacity = n;
             Ok(())
         },
+        range: Some((1.0, 200.0)),
+        ..BASE
     },
     Parameter {
         id: "speed",
@@ -239,6 +354,8 @@ pub const PARAMETERS: &[Parameter] = &[
             }
             Ok(())
         },
+        range: Some((0.1, 12.0)),
+        ..BASE
     },
     Parameter {
         id: "accel",
@@ -258,6 +375,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.accel = within("accel", v, 0.1, 30., "m/s^2")?;
             Ok(())
         },
+        range: Some((0.1, 30.0)),
+        ..BASE
     },
     Parameter {
         id: "max_force",
@@ -278,6 +397,9 @@ pub const PARAMETERS: &[Parameter] = &[
             r.drivetrain.as_mut().context("E_PARAMETER max_force: no drivetrain")?.max_force = q;
             Ok(())
         },
+        range: Some((10.0, 5000.0)),
+        useful: fitted_curve,
+        ..BASE
     },
     Parameter {
         id: "mass",
@@ -291,6 +413,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.mass = within("mass", v, 1., 200., "kg")?;
             Ok(())
         },
+        range: Some((1.0, 200.0)),
+        ..BASE
     },
     Parameter {
         id: "yaw_rate",
@@ -304,6 +428,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.yaw_rate = within("yaw_rate", v, 0.1, 20., "rad/s")?;
             Ok(())
         },
+        range: Some((0.1, 20.0)),
+        ..BASE
     },
     Parameter {
         id: "grip",
@@ -317,6 +443,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.grip = within("grip", v, 0.1, 3., "(coefficient)")?;
             Ok(())
         },
+        range: Some((0.1, 3.0)),
+        ..BASE
     },
     Parameter {
         id: "shot_rate",
@@ -330,6 +458,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.fire_ticks = shot_setting(r.profile.lanes.unwrap_or(1), v)?.0;
             Ok(())
         },
+        range: None,
+        ..BASE
     },
     Parameter {
         id: "lanes",
@@ -346,6 +476,8 @@ pub const PARAMETERS: &[Parameter] = &[
             }
             Ok(())
         },
+        range: Some((1.0, 8.0)),
+        ..BASE
     },
     Parameter {
         id: "intake_rate",
@@ -365,6 +497,8 @@ pub const PARAMETERS: &[Parameter] = &[
             }
             Ok(())
         },
+        range: None,
+        ..BASE
     },
     Parameter {
         id: "launch_speed",
@@ -378,6 +512,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.profile.launch = within("launch_speed", v, 0.1, 30., "m/s")?;
             Ok(())
         },
+        range: Some((0.1, 30.0)),
+        ..BASE
     },
     Parameter {
         id: "transfer_time",
@@ -401,6 +537,8 @@ pub const PARAMETERS: &[Parameter] = &[
             r.equipment.as_mut().context("E_PARAMETER transfer_time: no equipment")?.transfer_ticks = n;
             Ok(())
         },
+        range: Some((0.0, 60.0)),
+        ..BASE
     },
     Parameter {
         id: "arm_time",
@@ -418,52 +556,60 @@ pub const PARAMETERS: &[Parameter] = &[
             r.arm.as_mut().context("E_PARAMETER arm_time: no arm")?.ticks = n;
             Ok(())
         },
+        range: Some((0.01, 60.0)),
+        ..BASE
     },
     Parameter {
         id: "intake_success",
         label: "Intake success",
         kind: UnitKind::Probability,
         owns: &["/reliability/intake_success"],
-        note: "Chance one pickup attempt acquires a piece in reach. Makes the robot's inputs uncertain. Takes effect only in an engine build that implements reliability.",
+        note: "Chance one pickup attempt acquires a piece in reach. Makes the robot's inputs uncertain.",
         available: |r| can(r, Action::Intake, "intake"),
         get: |r| r.reliability.as_ref().and_then(|x| x.intake_success).map_or(1., real),
         set: |r, v| {
             reliability(r).intake_success = Some(within("intake_success", v, 0., 1., "(probability)")?);
             Ok(())
         },
+        range: Some((0.0, 1.0)),
+        ..BASE
     },
     Parameter {
         id: "place_success",
         label: "Placement success",
         kind: UnitKind::Probability,
         owns: &["/reliability/place_success"],
-        note: "Chance a placement that reaches its seat actually seats. Makes the robot's inputs uncertain. Takes effect only in an engine build that implements reliability.",
+        note: "Chance a placement that reaches its seat actually seats. Makes the robot's inputs uncertain.",
         available: |r| can(r, Action::Place, "placement arm"),
         get: |r| r.reliability.as_ref().and_then(|x| x.place_success).map_or(1., real),
         set: |r, v| {
             reliability(r).place_success = Some(within("place_success", v, 0., 1., "(probability)")?);
             Ok(())
         },
+        range: Some((0.0, 1.0)),
+        ..BASE
     },
     Parameter {
         id: "climb_success",
         label: "Climb success",
         kind: UnitKind::Probability,
         owns: &["/reliability/climb_success"],
-        note: "Chance a climb attempt latches. Makes the robot's inputs uncertain. Takes effect only in an engine build that implements reliability.",
+        note: "Chance a climb attempt latches. Makes the robot's inputs uncertain.",
         available: |r| can(r, Action::Climb, "climber"),
         get: |r| r.reliability.as_ref().and_then(|x| x.climb_success).map_or(1., real),
         set: |r, v| {
             reliability(r).climb_success = Some(within("climb_success", v, 0., 1., "(probability)")?);
             Ok(())
         },
+        range: Some((0.0, 1.0)),
+        ..BASE
     },
     Parameter {
         id: "jam_chance",
         label: "Feed jam chance",
         kind: UnitKind::Probability,
         owns: &["/reliability/jam_chance", "/reliability/jam_ticks"],
-        note: "Chance per shot attempt that the feed jams. If the robot has no jam duration, a fixed 1 s default is written with it and shown in the changes. Takes effect only in an engine build that implements reliability.",
+        note: "Chance per shot attempt that the feed jams. If the robot has no jam duration, a fixed 1 s default is written with it and shown in the changes.",
         available: |r| can(r, Action::Fire, "shooter"),
         get: |r| r.reliability.as_ref().and_then(|x| x.jam_chance).map_or(0., real),
         set: |r, v| {
@@ -475,6 +621,8 @@ pub const PARAMETERS: &[Parameter] = &[
             }
             Ok(())
         },
+        range: Some((0.0, 0.5)),
+        ..BASE
     },
     Parameter {
         id: "reaction_time",
@@ -489,30 +637,318 @@ pub const PARAMETERS: &[Parameter] = &[
             r.bot.as_mut().context("E_PARAMETER reaction_time: no bot")?.reaction_ticks = n;
             Ok(())
         },
+        range: Some((0.01, 0.5)),
+        ..BASE
     },
     Parameter {
         id: "aim_error",
         label: "Driver aim error",
         kind: UnitKind::Angle,
         owns: &["/driver/aim_error"],
-        note: "Heading error drawn per aim or alignment attempt. Makes the robot's inputs uncertain. Takes effect only in an engine build that implements driver profiles.",
+        note: "Heading error drawn per aim or alignment attempt. Makes the robot's inputs uncertain.",
         available: has_bot,
         get: |r| r.driver.as_ref().and_then(|d| d.aim_error).map_or(0., real),
         set: |r, v| {
             driver(r).aim_error = Some(within("aim_error", v, 0., 0.2, "rad")?);
             Ok(())
         },
+        range: Some((0.0, 0.2)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+];
+
+/// The fidelity fields beyond [`PARAMETERS`], with the ids, units, ranges and availability the
+/// web workspace uses (web/parameters.ts `fidelityParameters`). An absent field reads as what
+/// the engine runs without it; each note names that value.
+pub const FIDELITY_PARAMETERS: &[Parameter] = &[
+    Parameter {
+        id: "brake_decel",
+        label: "Braking deceleration",
+        kind: UnitKind::Accel,
+        owns: &["/drivetrain/brake_decel"],
+        note: "Peak deceleration when the command opposes the motion, force-limited drivetrain only. Not set: the drive acceleration available at standstill (peak force or the fitted curve at 0, over the empty robot's mass). Traction still limits it.",
+        available: force_limited,
+        get: |r| match r.drivetrain.as_ref().and_then(|d| d.brake_decel) {
+            Some(v) => real(v),
+            None => standstill(r),
+        },
+        set: |r, v| {
+            let q = within("brake_decel", v, 0.1, 30., "m/s^2")?;
+            r.drivetrain.as_mut().context("E_PARAMETER brake_decel: no drivetrain")?.brake_decel = Some(q);
+            Ok(())
+        },
+        range: Some((0.1, 30.)),
+        ..BASE
+    },
+    Parameter {
+        id: "yaw_accel",
+        label: "Yaw acceleration",
+        kind: UnitKind::Spin,
+        owns: &["/drivetrain/yaw_accel"],
+        note: "Peak yaw acceleration, force-limited drivetrain only. Not set: 12 rad/s^2, the legacy constant.",
+        available: force_limited,
+        get: |r| r.drivetrain.as_ref().and_then(|d| d.yaw_accel).map_or(12., real),
+        set: |r, v| {
+            let q = within("yaw_accel", v, 0.5, 100., "rad/s^2")?;
+            r.drivetrain.as_mut().context("E_PARAMETER yaw_accel: no drivetrain")?.yaw_accel = Some(q);
+            Ok(())
+        },
+        range: Some((0.5, 100.)),
+        ..BASE
+    },
+    Parameter {
+        id: "response_delay",
+        label: "Drive response delay",
+        kind: UnitKind::Time,
+        owns: &["/drivetrain/response_ticks"],
+        note: "Pure delay between a translation command and the drivetrain acting on it, force-limited drivetrain only. Not set: none. The turn delay is a separate field and is not changed.",
+        available: force_limited,
+        get: |r| ticks_of(r.drivetrain.as_ref().and_then(|d| d.response_ticks)),
+        set: |r, v| {
+            let n = ticks("response_delay", v, 0, 50)?;
+            r.drivetrain.as_mut().context("E_PARAMETER response_delay: no drivetrain")?.response_ticks = Some(n);
+            Ok(())
+        },
+        range: Some((0., 0.5)),
+        ..BASE
+    },
+    Parameter {
+        id: "spinup",
+        label: "Shooter spin-up time",
+        kind: UnitKind::Time,
+        owns: &["/equipment/spinup_ticks"],
+        note: "Nominal delay from idle before the first release. Not set: none.",
+        available: |r| {
+            can(r, Action::Fire, "shooter")?;
+            match r.equipment {
+                Some(_) => Ok(()),
+                None => Err(format!(
+                    "Robot {} has no equipment block, where the spin-up time is stored. Add one in the robot builder first",
+                    r.id
+                )),
+            }
+        },
+        get: |r| ticks_of(r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
+        set: |r, v| {
+            let n = ticks("spinup", v, 0, 600)?;
+            r.equipment.as_mut().context("E_PARAMETER spinup: no equipment")?.spinup_ticks = Some(n);
+            Ok(())
+        },
+        range: Some((0., 6.)),
+        ..BASE
+    },
+    Parameter {
+        id: "intake_retry",
+        label: "Intake retry delay",
+        kind: UnitKind::Time,
+        owns: &["/reliability/intake_retry_ticks"],
+        note: "Extra wait after a missed pickup before the intake tries again. Not set: none. Makes the robot's inputs uncertain.",
+        available: |r| can(r, Action::Intake, "intake"),
+        get: |r| ticks_of(r.reliability.as_ref().and_then(|x| x.intake_retry_ticks)),
+        set: |r, v| {
+            reliability(r).intake_retry_ticks = Some(ticks("intake_retry", v, 0, 600)?);
+            Ok(())
+        },
+        useful: misses,
+        range: Some((0., 6.)),
+        ..BASE
+    },
+    Parameter {
+        id: "shot_speed_sd",
+        label: "Exit speed scatter",
+        kind: UnitKind::Fraction,
+        owns: &["/reliability/shot_speed_sd"],
+        note: "Shot-to-shot exit speed scatter, standard deviation as a fraction of the commanded speed. Not set: none. Makes the robot's inputs uncertain.",
+        available: |r| can(r, Action::Fire, "shooter"),
+        get: |r| r.reliability.as_ref().and_then(|x| x.shot_speed_sd).map_or(0., real),
+        set: |r, v| {
+            reliability(r).shot_speed_sd = Some(within("shot_speed_sd", v, 0., 0.2, "(fraction)")?);
+            Ok(())
+        },
+        range: Some((0., 0.2)),
+        ..BASE
+    },
+    Parameter {
+        id: "shot_yaw_sd",
+        label: "Shot direction scatter",
+        kind: UnitKind::Angle,
+        owns: &["/reliability/shot_yaw_sd"],
+        note: "Shot-to-shot horizontal direction scatter, standard deviation. Not set: none. Makes the robot's inputs uncertain.",
+        available: |r| can(r, Action::Fire, "shooter"),
+        get: |r| r.reliability.as_ref().and_then(|x| x.shot_yaw_sd).map_or(0., real),
+        set: |r, v| {
+            reliability(r).shot_yaw_sd = Some(within("shot_yaw_sd", v, 0., 0.2, "rad")?);
+            Ok(())
+        },
+        range: Some((0., 0.2)),
+        ..BASE
+    },
+    Parameter {
+        id: "recovery_time",
+        label: "Recovery time",
+        kind: UnitKind::Time,
+        owns: &["/reliability/recovery_ticks"],
+        note: "Time the affected mechanism is unavailable after any failed attempt. Not set: none. Makes the robot's inputs uncertain.",
+        get: |r| ticks_of(r.reliability.as_ref().and_then(|x| x.recovery_ticks)),
+        set: |r, v| {
+            reliability(r).recovery_ticks = Some(ticks("recovery_time", v, 0, 1000)?);
+            Ok(())
+        },
+        useful: can_fail,
+        range: Some((0., 10.)),
+        ..BASE
+    },
+    Parameter {
+        id: "speed_scale",
+        label: "Bot speed scale",
+        kind: UnitKind::Fraction,
+        owns: &["/bot/speed_scale"],
+        note: "Share of top speed the bot policy drives at.",
+        available: has_bot,
+        get: |r| r.bot.as_ref().map_or(0., |b| real(b.speed_scale)),
+        set: |r, v| {
+            let q = within("speed_scale", v, 0.1, 1., "(fraction)")?;
+            r.bot.as_mut().context("E_PARAMETER speed_scale: no bot")?.speed_scale = q;
+            Ok(())
+        },
+        range: Some((0.1, 1.)),
+        ..BASE
+    },
+    Parameter {
+        id: "steering_noise",
+        label: "Bot steering noise",
+        kind: UnitKind::Ratio,
+        owns: &["/bot/steering_noise"],
+        note: "Amplitude of the uniform noise the bot policy adds to its turn command.",
+        available: has_bot,
+        get: |r| r.bot.as_ref().map_or(0., |b| real(b.steering_noise)),
+        set: |r, v| {
+            let q = within("steering_noise", v, 0., 0.25, "(coefficient)")?;
+            r.bot.as_mut().context("E_PARAMETER steering_noise: no bot")?.steering_noise = q;
+            Ok(())
+        },
+        range: Some((0., 0.25)),
+        ..BASE
+    },
+    Parameter {
+        id: "execution",
+        label: "Driver execution",
+        kind: UnitKind::Probability,
+        owns: &["/driver/execution"],
+        note: "Chance per decision that a ready mechanism action is actually triggered. Not set: 1. Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| r.driver.as_ref().and_then(|d| d.execution).map_or(1., real),
+        set: |r, v| {
+            driver(r).execution = Some(within("execution", v, 0.05, 1., "(probability)")?);
+            Ok(())
+        },
+        range: Some((0.05, 1.)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+    Parameter {
+        id: "reconsider_time",
+        label: "Driver commitment time",
+        kind: UnitKind::Time,
+        owns: &["/driver/reconsider_ticks"],
+        note: "Minimum time a chosen objective is kept unless it becomes unavailable. Not set: none. Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| ticks_of(r.driver.as_ref().and_then(|d| d.reconsider_ticks)),
+        set: |r, v| {
+            driver(r).reconsider_ticks = Some(ticks("reconsider_time", v, 0, 1000)?);
+            Ok(())
+        },
+        range: Some((0., 10.)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+    Parameter {
+        id: "congestion_awareness",
+        label: "Driver congestion awareness",
+        kind: UnitKind::Ratio,
+        owns: &["/driver/congestion_awareness"],
+        note: "0 ignores traffic; higher values prefer objectives away from other robots and yield earlier. Not set: 0. Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| r.driver.as_ref().and_then(|d| d.congestion_awareness).map_or(0., real),
+        set: |r, v| {
+            driver(r).congestion_awareness = Some(within("congestion_awareness", v, 0., 1., "(coefficient)")?);
+            Ok(())
+        },
+        range: Some((0., 1.)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+    Parameter {
+        id: "risk",
+        label: "Driver risk",
+        kind: UnitKind::Ratio,
+        owns: &["/driver/risk"],
+        note: "0 conservative, 1 aggressive: every trigger tolerance is multiplied by 2^(2(risk - 0.5)). Not set: 0.5, because the engine then uses the legacy thresholds, which are exactly the tolerances of risk 0.5 (src/sim/driver.rs `tolerance`). Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| r.driver.as_ref().and_then(|d| d.risk).map_or(0.5, real),
+        set: |r, v| {
+            driver(r).risk = Some(within("risk", v, 0., 1., "(coefficient)")?);
+            Ok(())
+        },
+        range: Some((0., 1.)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+    Parameter {
+        id: "throttle_variation",
+        label: "Driver throttle variation",
+        kind: UnitKind::Fraction,
+        owns: &["/driver/throttle_variation"],
+        note: "Per decision the speed scale is multiplied by 1 minus a uniform draw up to this share. Not set: none. Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| r.driver.as_ref().and_then(|d| d.throttle_variation).map_or(0., real),
+        set: |r, v| {
+            driver(r).throttle_variation = Some(within("throttle_variation", v, 0., 0.5, "(fraction)")?);
+            Ok(())
+        },
+        range: Some((0., 0.5)),
+        caveat: profile_caveat,
+        ..BASE
+    },
+    Parameter {
+        id: "reaction_jitter",
+        label: "Driver reaction jitter",
+        kind: UnitKind::Time,
+        owns: &["/driver/reaction_jitter"],
+        note: "Uniform extra time added to the bot reaction time per decision. Not set: none. Makes the robot's inputs uncertain.",
+        available: has_bot,
+        get: |r| ticks_of(r.driver.as_ref().and_then(|d| d.reaction_jitter)),
+        set: |r, v| {
+            driver(r).reaction_jitter = Some(ticks("reaction_jitter", v, 0, 50)?);
+            Ok(())
+        },
+        range: Some((0., 0.5)),
+        caveat: profile_caveat,
+        ..BASE
     },
 ];
 
 impl Parameter {
-    /// Whether this robot can use the parameter, with the reason when it cannot.
+    /// Whether this robot can use the parameter in a new experiment, with the reason when it
+    /// cannot: it has what the parameter is stored in, and a change would reach the simulation.
     pub fn available(&self, robot: &Robot) -> Result<(), String> {
+        (self.available)(robot)?;
+        (self.useful)(robot)
+    }
+    /// Whether the robot has what the parameter is stored in. This is all a stored record is
+    /// checked against ([`Parameter::get`]), so it never tightens for existing parameters.
+    pub fn stored_in(&self, robot: &Robot) -> Result<(), String> {
         (self.available)(robot)
     }
-    /// Current effective value in physical units.
+    /// What else a change of this parameter on this robot changes, when something does.
+    pub fn caveat(&self, robot: &Robot) -> Option<String> {
+        (self.caveat)(robot)
+    }
+    /// Current effective value in physical units: the stored value, or what the engine runs
+    /// when the field is absent.
     pub fn get(&self, robot: &Robot) -> Result<f64> {
-        self.available(robot)
+        self.stored_in(robot)
             .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", self.id))?;
         Ok((self.get)(robot))
     }
@@ -543,6 +979,8 @@ impl Parameter {
     /// would simulate exactly like the current one.
     pub fn set(&self, robot: &mut Robot, value: f64) -> Result<f64> {
         let current = self.get(robot)?;
+        (self.useful)(robot)
+            .map_err(|reason| anyhow::anyhow!("E_UNAVAILABLE {}: {reason}", self.id))?;
         let (next, effective) = self.quantize(robot, value)?;
         if effective == current {
             bail!(
@@ -565,15 +1003,15 @@ impl Parameter {
         })
     }
 }
+/// Every parameter: [`PARAMETERS`], then [`FIDELITY_PARAMETERS`].
+pub fn all() -> impl Iterator<Item = &'static Parameter> {
+    PARAMETERS.iter().chain(FIDELITY_PARAMETERS)
+}
 pub fn parameter(id: &str) -> Result<&'static Parameter> {
-    PARAMETERS.iter().find(|p| p.id == id).with_context(|| {
+    all().find(|p| p.id == id).with_context(|| {
         format!(
             "E_PARAMETER unknown parameter {id}. Known: {}",
-            PARAMETERS
-                .iter()
-                .map(|p| p.id)
-                .collect::<Vec<_>>()
-                .join(", ")
+            all().map(|p| p.id).collect::<Vec<_>>().join(", ")
         )
     })
 }
@@ -593,24 +1031,38 @@ pub struct ParameterInfo {
     pub reason: Option<String>,
     /// Current effective value. Absent when unavailable.
     pub value: Option<f64>,
+    /// Validated range in `unit`, when it does not depend on the robot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    /// What else a change on this robot changes, when something does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caveat: Option<String>,
 }
-/// Every parameter with its availability and current effective value on `robot`.
+/// The original parameters ([`PARAMETERS`]) with their availability and current effective
+/// value on `robot`. [`list_all`] includes the fidelity parameters.
 pub fn list(robot: &Robot) -> Vec<ParameterInfo> {
-    PARAMETERS
-        .iter()
-        .map(|p| {
-            let reason = p.available(robot).err();
-            ParameterInfo {
-                id: p.id.into(),
-                label: p.label.into(),
-                kind: p.kind,
-                unit: p.kind.unit().into(),
-                owns: p.owns.iter().map(|s| s.to_string()).collect(),
-                note: p.note.into(),
-                available: reason.is_none(),
-                value: reason.is_none().then(|| (p.get)(robot)),
-                reason,
-            }
-        })
-        .collect()
+    PARAMETERS.iter().map(|p| info(p, robot)).collect()
+}
+/// Every parameter, [`PARAMETERS`] then [`FIDELITY_PARAMETERS`], on `robot`.
+pub fn list_all(robot: &Robot) -> Vec<ParameterInfo> {
+    all().map(|p| info(p, robot)).collect()
+}
+fn info(p: &Parameter, robot: &Robot) -> ParameterInfo {
+    let reason = p.available(robot).err();
+    ParameterInfo {
+        id: p.id.into(),
+        label: p.label.into(),
+        kind: p.kind,
+        unit: p.kind.unit().into(),
+        owns: p.owns.iter().map(|s| s.to_string()).collect(),
+        note: p.note.into(),
+        available: reason.is_none(),
+        value: reason.is_none().then(|| (p.get)(robot)),
+        min: p.range.map(|r| r.0),
+        max: p.range.map(|r| r.1),
+        caveat: reason.is_none().then(|| p.caveat(robot)).flatten(),
+        reason,
+    }
 }
