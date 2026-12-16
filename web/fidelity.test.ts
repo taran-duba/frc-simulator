@@ -76,15 +76,17 @@ const loaded: Robot = {
 const roundTrip = (r: Robot) => merge(r, applied(r, toSpec(r), false, readDraft(r)));
 
 group("legacy robots round trip untouched", () => {
-  test("the five bundled seasons are the ones on disk", () => {
-    expect(seasons.map((s) => s.name).sort()).toEqual(["range.json", "relay.json", "slots.json", "sorting.json", "stack.json"]);
+  test("the bundled seasons are the ones on disk", () => {
+    // arena.json is the synthetic six-robot season (docs/fidelity/arena-season.md); its robots carry bot policies.
+    expect(seasons.map((s) => s.name).sort()).toEqual(["arena.json", "range.json", "relay.json", "slots.json", "sorting.json", "stack.json"]);
   });
   test("applying an unchanged spec and draft leaves every bundled robot byte-identical", () => {
     let robots = 0;
     for (const { name, season } of seasons)
       for (const r of season.robots) {
         robots++;
-        expect(readDraft(r), name).toEqual({});
+        // The draft holds exactly the opt-in blocks the stored robot already has (only a bot policy in the bundled seasons).
+        expect(readDraft(r), name).toEqual(r.bot ? { bot: r.bot } : {});
         expect(applied(r, toSpec(r), false, readDraft(r)), name).toEqual({});
         expect(JSON.stringify(roundTrip(r)), name).toBe(JSON.stringify(r));
         // The whole season serializes the same too, with the robot replaced the way the app does it.
