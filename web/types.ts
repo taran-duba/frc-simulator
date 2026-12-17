@@ -105,7 +105,10 @@ export type Robot = {
   auto_aim?: boolean | null;
   /** Absent or true: holding place steers a placing arm onto the open slot. */
   auto_align?: boolean | null;
-  arm?: { reach: number; height: number; lift: number; ticks: number } | null;
+  /** `stroke`: how far one pull brings the hook down; with it the robot climbs bar by bar. */
+  arm?: { reach: number; height: number; lift: number; ticks: number; stroke?: number } | null;
+  /** Bumpers and battery, for the season's robot limits. Absent means typical ones (src/limits.rs). */
+  build?: { bumper: number; bumper_mass: number; battery_mass: number; estimated?: boolean };
   profile: {
     size: XYZ;
     drive: string;
@@ -127,6 +130,8 @@ export type Piece = {
   /** Absent keeps 0. */
   linear_damping?: number;
 };
+export type Limit = { max: number; source: string };
+export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper", Limit>> & { one_side?: string };
 export type Season = {
   id: string;
   revision: string;
@@ -137,6 +142,10 @@ export type Season = {
   /** Multiplier on robot traction for force-limited drivetrains, 0.2 to 1.5. Absent means 1. */
   surface_grip?: number;
   driver_station_y?: number[][] | null;
+  /** A robot's box must overlap one of its alliance's zones at the start. Absent means anywhere. */
+  /** Construction limits every robot must meet (src/limits.rs). Absent means none. */
+  robot_limits?: RobotLimits;
+  start_zones?: { side: number; source: string; min: XYZ; max: XYZ }[];
   cad_rotation: XYZ;
   cad_offset: XYZ;
   robots: Robot[];

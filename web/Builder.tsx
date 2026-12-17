@@ -4,15 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
-import { fit, owns, partById, systems, type Spec, type System } from "./library";
+import { owns, partById, systems, type Spec, type System } from "./library";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./FidelityControls";
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { assists, applied as patchOf, build, fitting, identify, intakeEdge, latching, presetDraft, remember, review, saveArchetype, toSpec, type Fitted } from "./robots";
+import { assists, applied as patchOf, fitPart, fitting, identify, intakeEdge, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Project, Robot, Season } from "./types";
+import { FrameTab } from "./FrameTab";
+import { illegal, TYPICAL_BUILD } from "./limits";
+import { weigh } from "./weights";
 import { Icon, Modal, Switch, Tip } from "./ui";
 import "./builder.css";
 
@@ -59,8 +62,12 @@ export function Builder({
   const r = season.robots[slot];
   const stored = useMemo(() => fitting(season.id, r.id), [season.id, r.id]);
   const base = useMemo(() => toSpec(r, stored.wheel), [r, stored]);
-  const [spec, setSpec] = useState(base);
+  const [raw, setSpec] = useState(base);
   const [fitted, setFitted] = useState<Fitted>(() => identify(base, stored.parts));
+  // An estimated weight follows the parts and the frame, whichever tab changed them.
+  const spec = useMemo(() => weigh(raw, fitted), [raw, fitted]);
+  // What fitting a library part changed to meet this game's limits.
+  const [trimmed, setTrimmed] = useState<string[]>([]);
   const [name, setName] = useState(stored.name ?? "");
   // The fidelity settings (response model, reliability, bot policy, driver profile) are edited next to the spec sheet.
   const baseDraft = useMemo(() => readDraft(r), [r]);
@@ -109,38 +116,47 @@ export function Builder({
     field: season.field[0],
     targetZ: target ? target.center[2] : null,
     // The engine measures the outlet from the robot's middle, which rides half the chassis height up.
-    outletZ: r.profile.size[2] / 2 + ((r.profile.outlet as number[])[2] ?? 0.4),
+    outletZ: spec.height + ((r.profile.outlet as number[])[2] ?? 0.4) - r.profile.size[2] / 2,
     outletX: (r.profile.outlet as number[])[0] ?? 0,
-    centerZ: r.profile.size[2] / 2,
+    centerZ: spec.height / 2,
     yawAccel: draft.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
     botScale: draft.bot?.speed_scale ?? 1,
     force: draft.drivetrain ? { drivetrain: draft.drivetrain, surface: season.surface_grip ?? 1 } : null,
   };
-  const size = r.profile.size;
   // Without a saved name, describe the build by its drivetrain and main scorer.
   const scorer = spec.shooter ? fitted.shooter : spec.arm && spec.place ? fitted.arm : fitted.intake;
   const label = name || [fitted.drive, scorer].map((id) => partById(id ?? "")?.short).filter(Boolean).join(" · ");
   function setPart(system: System, id: string) {
+    const made = fitPart(spec, id, season.robot_limits, (r.build ?? TYPICAL_BUILD).bumper, units);
     setFitted((f) => ({ ...f, [system]: id }));
-    setSpec((s) => fit(s, partById(id)!));
+    // The game file's weight described other parts, so the estimate takes over; a typed one stays.
+    setSpec({ ...made.spec, mass_auto: made.spec.mass_auto ?? (season.robot_limits ? true : null) });
+    setTrimmed(made.notes);
     browse(null);
   }
   // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
   const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
-  const tabs: { id: Area; label: string }[] = [...systems.filter((x) => placing || x.id !== "arm"), { id: "driver", label: "Driver" }];
+  const tabs: { id: Area; label: string }[] = [
+    { id: "frame", label: "Frame" },
+    // A robot built for another game can bring a placing arm; show it so it can be taken off.
+    ...systems.filter((x) => placing || x.id !== "arm" || (spec.arm && spec.place)),
+    { id: "driver", label: "Driver" }];
   // Three tabs a row; four when the Driver tab makes seven, so there are never more than two rows.
   const columns = tabs.length > 6 ? 4 : 3,
     lastRow = Math.floor((tabs.length - 1) / columns) * columns;
-  const system = step === "driver" ? null : step;
+  const system = step === "driver" || step === "frame" ? null : step;
   // With the Arm tab hidden, the Endgame tab carries the climbing mount's reach, height and time.
-  const rows = !system ? [] : system === "shooter" ? shooterParams : system === "endgame" && !placing ? [...params.endgame, ...mountParams] : params[system];
+  const rows = !system ? [] : system === "shooter" ? shooterParams : system === "endgame" && !placing ? [...params.endgame, ...mountParams] : params[system].filter((p) => p.id !== "mass");
   // What Apply writes, and what it would do beyond the rows the user edited.
   const applied = placing ? spec : { ...spec, place: false, arm: spec.climb };
   const checked = review(r, applied, units),
-    notices = checked.notices,
+    // Judged with everything that is fitted, including an arm this game has no use for.
+    built = merge(r, patchOf(r, spec, specChanged, draft)),
+    broken = illegal(season.robot_limits, built, units),
+    notices = [...trimmed, ...checked.notices],
     // Anything the engine would reject in the fidelity settings blocks Apply, with the reason.
-    blocks = [...checked.blocks, ...problems(draft, units).map((x) => x.reason)];
-  const edge = intakeEdge(size, spec.intake_edge);
+    blocks = [...broken, ...checked.blocks, ...problems(draft, units).map((x) => x.reason)];
+  const edge = intakeEdge(built.profile.size, spec.intake_edge);
   const rungs = spec.climb ? latching(r, spec, season.stations ?? [], units) : [];
   const current = system ? partById(fitted[system] ?? "") : undefined;
   // The extra arm time sits on the Arm tab only when that tab shows a placing arm. In climb-only
@@ -152,9 +168,11 @@ export function Builder({
     (edited.has(id) && (id !== "arm" || armRows)) ||
     // When the Endgame tab carries the arm's rows, their edits mark it.
     (id === "endgame" && !armRows && edited.has("arm")) ||
-    (id !== "driver" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
+    (id === "frame" && (["length", "width", "height", "mass", "mass_auto"] as const).some((k) => spec[k] !== base[k])) ||
+    (id !== "driver" && id !== "frame" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
+  const inch = (v: number) => Math.round(v / 0.0254);
   const subtitle = (id: Area) =>
-    id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
+    id === "frame" ? (broken.length ? "Over limit" : `${inch(spec.length)}×${inch(spec.width)} in`) : id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
   return (
     <div className="builder bleed">
       <div className="slots" role="group" aria-label="Robot slot">
@@ -180,7 +198,7 @@ export function Builder({
           <p>{label || "Custom build"}</p>
           <small className="m">
             {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · {show(spec.mass, "mass", units).toUpperCase()} ·{" "}
-            {Math.round(size[0] * unit("length", units).k)}×{Math.round(size[1] * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
+            {Math.round(spec.length * unit("length", units).k)}×{Math.round(spec.width * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
           </small>
           <Provenance robot={draft} calibration={r.calibration} modified={modifiedSince(engineLabel)} />
         </div>
@@ -209,11 +227,13 @@ export function Builder({
       {browsing === "builds" ? (
         <BuildPicker
           units={units}
+          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, presetSpec(r, spec, p, season, units).spec, true, draft)), units)}
           close={() => browse(null)}
           pick={(parts, n, saved, preset) => {
-            const next = saved ?? build(spec, parts);
+            const made = preset ? presetSpec(r, spec, preset, season, units) : savedSpec(r, saved!, season.robot_limits, units);
             setFitted({ ...fitted, ...parts });
-            setSpec(next);
+            setSpec(made.spec);
+            setTrimmed(made.notes);
             setName(n);
             if (preset) {
               // A famous robot arrives fully set up: force-limited drivetrain, driver profile and assists.
@@ -262,7 +282,9 @@ export function Builder({
               </button>
             ))}
           </div>
-          {!system ? (
+          {step === "frame" ? (
+            <FrameTab season={season} robot={r} spec={spec} base={base} fitted={fitted} built={built} ctx={ctx} locked={locked} set={setSpec} />
+          ) : !system ? (
             <DriverPanel id={r.id} draft={draft} base={baseDraft} speed={spec.speed} units={units} locked={locked} set={setDraft} />
           ) : (
           <fieldset className="sheet" disabled={locked} role="tabpanel">

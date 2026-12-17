@@ -278,6 +278,11 @@ export function Plan({
       }
       const start = draftStart ?? s.robots[selected].start;
       if (draftStart) {
+        for (const z of s.start_zones ?? [])
+          if (z.side === s.robots[selected].side) {
+            ctx.fillStyle = textColors[z.side];
+            ctx.fillRect(z.min[0], z.min[1], z.max[0] - z.min[0], z.max[1] - z.min[1]);
+          }
         // Ghost of where the robot will start, with its nose marked.
         const [a, b] = s.robots[selected].profile.size;
         ctx.save();

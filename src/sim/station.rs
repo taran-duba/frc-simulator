@@ -144,7 +144,7 @@ impl Game {
         let yaw = b.rotation().euler_angles().2;
         let delta = Vector::from(station.center) - b.translation();
         delta.x.hypot(delta.y) <= arm.reach
-            && delta.z.abs() <= arm.height
+            && self.in_height(i, station, b.translation().z)
             && angle(delta.y.atan2(delta.x) - yaw).abs() <= station.tolerance
             && (station.kind != Task::Place
                 || station.socket.as_ref().is_none_or(|socket| {
@@ -252,8 +252,8 @@ impl Game {
         let phase = &self.season.phases[self.phase];
         let driver = &self.drivers[i];
         let eligible = move |station: &&Station| {
-            let Some(arm) = &r.arm else { return false };
-            station.side == side
+            r.arm.is_some()
+                && station.side == side
                 // An arm recovering from a failed attempt starts nothing, nor while its robot is
                 // still coming down from a slipped climb.
                 && self.tick >= driver.mech.arm_until
@@ -272,7 +272,7 @@ impl Game {
                                     == Some(self.balls[id].kind)
                             })
                     }
-                    Task::Climb => r.can(Action::Climb) && cmd.climb && station.lift <= arm.lift,
+                    Task::Climb => r.can(Action::Climb) && cmd.climb && self.scales(i, station),
                 }
         };
         stations.iter().enumerate().filter(move |(j, s)| {
@@ -317,7 +317,7 @@ impl Game {
         };
         let d = &mut self.drivers[i];
         let Some(j) = choice else {
-            d.task = None;
+            (d.task, d.ascent) = (None, None);
             return false;
         };
         let st = &stations[j];
@@ -327,6 +327,7 @@ impl Game {
         d.task = Some((j, start, latched));
         // A new attempt draws its own extra arm travel.
         if existing.is_none_or(|(n, _, _)| n != j) {
+            (d.ascent, d.hold) = (None, None);
             d.mech.slipped = false;
             d.mech.arm_extra = d.mech.delay(
                 r.reliability.as_ref().and_then(|x| x.arm_delay.as_ref()),
@@ -337,10 +338,25 @@ impl Game {
         }
         let travel = arm.ticks + d.mech.arm_extra;
         let elapsed = self.tick - start;
+        let path = (st.kind == Task::Climb && !latched)
+            .then(|| climb::bars(r, stations, st))
+            .flatten()
+            .map(|p| (p, st.clone()));
+        let ladder = path.map(|(p, st)| self.ascend(i, &st, &p, travel));
+        let r = &self.season.robots[i];
+        let stations = self.season.stations.as_ref().unwrap();
+        let st = &stations[j];
+        let phase = &self.season.phases[self.phase];
+        let arm = r.arm.as_ref().unwrap();
+        let d = &mut self.drivers[i];
         let b = &mut self.world.bodies[d.body];
         let height = r.profile.size[2] / 2.;
         if st.kind == Task::Climb {
-            let goal = height + st.lift * ((elapsed as f32 / travel as f32).min(1.));
+            let (goal, pulled) = ladder.unwrap_or((
+                d.hold
+                    .unwrap_or(height + st.lift * ((elapsed as f32 / travel as f32).min(1.))),
+                elapsed >= travel,
+            ));
             let mut correction = Vector::from(st.center) - b.translation();
             let dist = correction.x.hypot(correction.y);
             if latched
@@ -363,7 +379,7 @@ impl Game {
             let torque = (swing * (b.mass() * 0.8)).cap_magnitude(b.mass() * 1.5);
             b.apply_torque_impulse(torque * crate::DT, true);
             if latched
-                || elapsed < travel
+                || !pulled
                 || b.translation().z < goal - 0.03
                 || b.linvel().norm() > 0.25
                 || (b.rotation() * Vector::z()).z < 0.95
@@ -375,7 +391,7 @@ impl Game {
             // back on the floor.
             let hold = r.reliability.as_ref().and_then(|x| x.climb_success);
             if !d.mech.succeeds(hold, self.seed, random::CLIMB, i) {
-                d.task = None;
+                (d.task, d.ascent) = (None, None);
                 d.mech.arm_until = self.tick + reliability::recovery(r);
                 d.mech.slipped = true;
                 self.log("Climb slip".into(), Some(i), None, side, 0);

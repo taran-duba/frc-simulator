@@ -12,7 +12,7 @@ export function names(r: ExperimentRecord, units: UnitSystem): [string, string] 
   return [a === "current project" ? `Current ${id}` : a, b === "variant" ? `New ${id}` : b];
 }
 export type StatRow = { label: string; a: string; b: string; better: "a" | "b" | null };
-export type Summed = { title: string; lead: string; foul: string | null; stats: StatRow[]; why: string[]; means: [number, number] | null };
+export type Summed = { title: string; lead: string; foul: string | null; stats: StatRow[]; why: string[]; means: [number, number] | null; /** Clearly ahead on points: 0 for A, 1 for B. */ winner: 0 | 1 | null };
 
 const percent = (v: number) => Math.round(v * 100) + "%";
 const round = (v: number) => num(Math.round(v));
@@ -23,7 +23,7 @@ export function summed(r: ExperimentRecord, units: UnitSystem): Summed {
     get = (k: string) => r.summary.metrics.find((m) => m.key === k),
     lead = get(key),
     p = lead?.paired;
-  if (!lead?.baseline || !lead.variant || !p) return { title: "No finished matches to compare", lead: "", foul: null, stats: [], why: [], means: null };
+  if (!lead?.baseline || !lead.variant || !p) return { title: "No finished matches to compare", lead: "", foul: null, stats: [], why: [], means: null, winner: null };
   const [a, b] = [lead.baseline.mean, lead.variant.mean],
     decided = p.verdict === "FavorsVariant" || p.verdict === "FavorsBaseline",
     win = b > a,
@@ -78,13 +78,12 @@ export function summed(r: ExperimentRecord, units: UnitSystem): Summed {
     if (climbs[w] - climbs[l] >= 0.1) why.push(`${W} climbed in ${percent(climbs[w])} of matches, ${L} in ${percent(climbs[l])}.`);
     if (!why.length) why.push("No single stat stands out. Open Build differences to see what changed.");
   }
-  return { title, lead: leadText, foul, stats, why, means: [a, b] };
+  return { title, lead: leadText, foul, stats, why, means: [a, b], winner: decided ? (win ? 1 : 0) : null };
 }
 
 export function CompareSummary({ record: r, units }: { record: ExperimentRecord; units: UnitSystem }) {
   const s = summed(r, units),
     [A, B] = names(r, units),
-    top = Math.max(...(s.means ?? [0]), 1),
     lead = r.summary.metrics.find((m) => m.key === leadKey(r.spec.kind)),
     matches = seedDifferences(r.trials, r.spec.slot, leadKey(r.spec.kind)),
     cov = coverage(r),
@@ -97,17 +96,20 @@ export function CompareSummary({ record: r, units }: { record: ExperimentRecord;
         <p className="lead">{s.lead}</p>
       </div>
       {s.means && (
-        <div className="versus">
+        <div className="scoreboard compare-board" role="group" aria-label="Average points a match">
           {[A, B].map((name, i) => (
-            <div key={i} className={s.means![i] === Math.max(...s.means!) ? "ahead" : undefined}>
-              <b>{name}</b>
-              <span className="big m">{round(s.means![i])}</span>
-              <span className="track" aria-hidden="true">
-                <i style={{ width: `${(Math.max(0, s.means![i]) / top) * 100}%` }} />
-              </span>
-              <small>points a match</small>
+            <div key={i} className={i ? "red" : "blue"}>
+              <span className="side-name">{name}</span>
+              <span className="pts m">{round(s.means![i])}</span>
+              {s.winner === i && <span className="live m">HIGHER</span>}
             </div>
           ))}
+          <div className="clock m">
+            <span>AVG POINTS</span>
+            <span>
+              {r.summary.pairs} {r.summary.pairs === 1 ? "MATCH" : "MATCHES"}
+            </span>
+          </div>
         </div>
       )}
       {s.foul && <p className="review">{s.foul}</p>}
@@ -116,8 +118,8 @@ export function CompareSummary({ record: r, units }: { record: ExperimentRecord;
           <thead>
             <tr>
               <th>Average per match</th>
-              <th>{A}</th>
-              <th>{B}</th>
+              <th className="side-a">{A}</th>
+              <th className="side-b">{B}</th>
             </tr>
           </thead>
           <tbody>
@@ -125,7 +127,7 @@ export function CompareSummary({ record: r, units }: { record: ExperimentRecord;
               <tr key={x.label}>
                 <th>{x.label}</th>
                 {(["a", "b"] as const).map((k) => (
-                  <td key={k} className={"m" + (x.better === k ? " best" : "")}>
+                  <td key={k} className={"m" + (x.better === k ? ` best side-${k}` : "")}>
                     {x[k]}
                     {x.better === k && <span className="sr-only"> (better)</span>}
                   </td>
@@ -158,8 +160,8 @@ export function CompareSummary({ record: r, units }: { record: ExperimentRecord;
             <thead>
               <tr>
                 <th>Match</th>
-                <th>{A}</th>
-                <th>{B}</th>
+                <th className="side-a">{A}</th>
+                <th className="side-b">{B}</th>
                 <th>Scored more</th>
               </tr>
             </thead>
@@ -169,7 +171,7 @@ export function CompareSummary({ record: r, units }: { record: ExperimentRecord;
                   <th>{m.seed}</th>
                   <td className="m">{num(m.a)}</td>
                   <td className="m">{num(m.b)}</td>
-                  <td>{m.d === 0 ? "Even" : `${m.d > 0 ? B : A} by ${num(Math.abs(m.d))}`}</td>
+                  <td className={m.d === 0 ? undefined : m.d > 0 ? "side-b" : "side-a"}>{m.d === 0 ? "Even" : `${m.d > 0 ? B : A} by ${num(Math.abs(m.d))}`}</td>
                 </tr>
               ))}
             </tbody>

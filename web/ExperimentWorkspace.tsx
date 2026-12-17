@@ -49,6 +49,7 @@ import {
   metricLabels,
   metricNotes,
   bestOf,
+  startProblem,
   metricUnits,
   num,
   parameterText,
@@ -91,6 +92,7 @@ import {
 } from "./experiments";
 import { Bars, Icon, Modal, Stat, Tip } from "./ui";
 import { CompareSummary } from "./CompareSummary";
+import { StartPicker } from "./StartPicker";
 import "./experiment.css";
 
 const desktop: Invoke = (op, data = null) => invoke("command", { op, data });
@@ -850,12 +852,15 @@ export function NewExperiment({
 }) {
   const on = (n: number) => step === undefined || step === n;
   const r = robots[f.slot],
-    checked = check(f, robots, units, saved),
+    checked = check(f, robots, units, saved, undefined, season),
     p = setting(f.parameter),
     usable = r && p ? p.available(r) : { ok: false as const, reason: "" },
     caveat = r && p && usable.ok ? caveatOf(p, r) : null;
   const patch = (x: Partial<Form>) => set({ ...f, ...x });
-  const options = r ? sources(robots, saved, f.slot) : [];
+  // "robot:n" builds are listed relative to the slot, so they do not carry over to another one.
+  const choose = (slot: number) => patch({ slot, value: "", values: "", source: keep(f.source), sourceA: keep(f.sourceA), start: null });
+  const keep = (key: string) => (key.startsWith("robot:") ? "" : key);
+  const options = r ? sources(robots, saved, f.slot, season, units) : [];
   const group = (list: typeof options) =>
     (["Famous robots", "Saved builds", "Other robots here"] as const).map((g) =>
       list.some((o) => o.group === g) ? (
@@ -863,7 +868,7 @@ export function NewExperiment({
           {list
             .filter((o) => o.group === g)
             .map((o) => (
-              <option key={o.key} value={o.key}>
+              <option key={o.key} value={o.key} disabled={!!o.illegal}>
                 {o.label}
               </option>
             ))}
@@ -902,7 +907,7 @@ export function NewExperiment({
       );
     }
   }
-  const built = r && f.kind === "Archetype" && f.source ? rebuild(robots, saved, f.slot, f.source, units) : null;
+  const built = r && f.kind === "Archetype" && f.source ? rebuild(robots, saved, f.slot, f.source, units, season) : null;
   const late = stepErrors(checked.errors);
   return (
     <section className="new-experiment" data-testid="form">
@@ -927,7 +932,7 @@ export function NewExperiment({
         <>
           <label>
             {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : f.kind === "Archetype" ? "Starting spot" : "Focus robot"}
-            <Select value={f.slot} onValueChange={(v) => patch({ slot: +v, value: "", values: "", source: "", sourceA: "" })}>
+            <Select value={f.slot} onValueChange={(v) => choose(+v)}>
               {robots.map((x, i) => (
                 <option key={x.id + i} value={i}>
                   {x.id}
@@ -935,6 +940,16 @@ export function NewExperiment({
               ))}
             </Select>
           </label>
+          {f.kind === "Archetype" && r && (
+            <>
+              <StartPicker season={season} robots={robots} slot={f.slot} start={f.start} set={(start) => patch({ start })} pick={choose} />
+              {step === 2 && startProblem(planError) && (
+                <p className="alert" role="alert">
+                  {startProblem(planError)!.replace(/\.$/, "")}. Move {r.id}.
+                </p>
+              )}
+            </>
+          )}
           {(f.kind === "SingleVariable" || f.kind === "Sensitivity") && r && (
             <>
               <label>
@@ -1007,8 +1022,20 @@ export function NewExperiment({
                   <option value="Full">Full 3v3 match</option>
                 </Select>
               </label>
+              {r.bot && (
+                <label>
+                  Both play as
+                  <Select value={f.role} onValueChange={(v) => patch({ role: v })}>
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
               <p className="note">
-                Both builds start in {r.id}'s spot. A full match fills empty places with the game's own robots, the same ones for A and B. {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
+                A Hybrid defends while its goal is inactive, so it scores less in a full match. A full match fills empty places with the game's own robots, the same ones for A and B. {r.id} keeps its id, alliance, start, route and other bot settings, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
                 come from the build. Library robots use library estimates, never team figures.
               </p>
               {built && (
@@ -1044,7 +1071,7 @@ export function NewExperiment({
                       <td>
                         <Select value={c.source} onValueChange={(v) => put({ source: v })}>
                           <option value="">Unchanged</option>
-                          {group(sources(robots, saved, i))}
+                          {group(sources(robots, saved, i, season, units))}
                         </Select>
                       </td>
                       <td>
@@ -1233,7 +1260,7 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
     [error, setError] = useState(""),
     [poll, setPoll] = useState<Poll>(firstPoll);
   const live = job?.state === "queued" || job?.state === "running";
-  const request = check(form, robots, units, saved, info.epoch).request;
+  const request = check(form, robots, units, saved, info.epoch, info.project.season).request;
   const key = JSON.stringify(request);
   const timer = useRef<number>(undefined),
     reading = useRef<Opened | null>(null);
@@ -1330,9 +1357,9 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   const [wizard, showWizard] = useState(false),
     [step, setStep] = useState(1),
     [history, showHistory] = useState(false);
-  const checked = check(form, robots, units, saved, info.epoch),
+  const checked = check(form, robots, units, saved, info.epoch, info.project.season),
     late = stepErrors(checked.errors);
-  const blocked = step === 2 ? late.setup.length > 0 : step === 3 ? late.question.length > 0 : false;
+  const blocked = step === 2 ? late.setup.length > 0 || (form.kind === "Archetype" && !!startProblem(planError)) : step === 3 ? late.question.length > 0 : false;
   const canRun = !!checked.request && !!plan && !planError && !live;
   return (
     <div className={"experiment workspace" + (opened ? " full" : "")}>

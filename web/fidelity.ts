@@ -68,7 +68,7 @@ export function describeVariation(v: Variation): string {
 
 // --- Fields ------------------------------------------------------------------------------
 
-export type Area = "drive" | "intake" | "storage" | "shooter" | "arm" | "endgame" | "driver";
+export type Area = "frame" | "drive" | "intake" | "storage" | "shooter" | "arm" | "endgame" | "driver";
 type Block = keyof typeof FIDELITY_RANGE;
 /** One optional number the builder edits: where it lives, how it is shown and what leaving it unset means. */
 export type FieldDef = {
@@ -283,6 +283,7 @@ const areaOf = (path: string): Area => {
 /** Builder tabs holding a fidelity change that is not applied yet. */
 export const touched = (r: Robot, d: Draft) => new Set(changedPaths(r, d).map(areaOf));
 const groups: Record<Area, string[]> = {
+  frame: [],
   drive: [],
   driver: [],
   intake: ["intake_success", "intake_retry_ticks"],

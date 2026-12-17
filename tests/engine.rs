@@ -238,6 +238,7 @@ fn station_fixture(kind: Task) -> Season {
         height: 1.5,
         lift: 0.7,
         ticks: 60,
+        stroke: None,
     });
     s.stations = Some(vec![Station {
         bot_phases: None,
@@ -1763,4 +1764,38 @@ fn bot_footprint_never_grazes_a_barred_zone_at_any_grid_offset() {
     assert!(bad.is_empty(), "{} fouled: {bad:?}", bad.len());
     // The zone against the y=0 wall leaves an open lane on the far side at every offset.
     assert_eq!(scored, 24, "bots must still route around and score");
+}
+
+/// A season may declare a starting line per alliance: bumpers must overlap it, and an alliance
+/// without one starts anywhere.
+#[test]
+fn robots_start_over_their_starting_line() {
+    let at = |x: f32, heading: f32, side: usize| {
+        let mut s = range();
+        let y = s.field[1] / 2.;
+        s.blocks.clear();
+        s.piece.spawns.clear();
+        s.robots.truncate(1);
+        s.robots[0].start = [x, y, heading];
+        s.robots[0].profile.size = [0.8, 0.6, 0.4];
+        s.start_zones = serde_json::from_value(serde_json::json!([
+            {"side": side, "source": "G1", "min": [3., 0., 0.], "max": [3.05, s.field[1], 2.]}
+        ]))
+        .unwrap();
+        s.validate().map_err(|e| format!("{e:#}"))
+    };
+    let side = range().robots[0].side;
+    for x in [2.61, 3., 3.44] {
+        assert_eq!(at(x, 0., side), Ok(()), "{x}");
+    }
+    for x in [2.59, 3.46] {
+        let e = at(x, 0., side).unwrap_err();
+        assert!(
+            e.starts_with("E_START /robots/0") && e.contains("(G1)"),
+            "{e}"
+        );
+    }
+    // Turned sideways the chassis reaches less far.
+    assert!(at(2.61, std::f32::consts::FRAC_PI_2, side).is_err());
+    assert_eq!(at(1.5, 0., 1 - side), Ok(()));
 }

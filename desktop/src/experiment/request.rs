@@ -258,12 +258,31 @@ pub(crate) fn line_up(req: &mut Request, season: &mut Season, stock: &[Robot]) -
         Some(Field::Full) => {
             let on = |robots: &[Robot], side| robots.iter().filter(|r| r.side == side).count();
             for r in stock {
-                let taken = season.robots.iter().any(|x| {
-                    x.id == r.id || (x.start[0] - r.start[0]).hypot(x.start[1] - r.start[1]) < 0.8
-                });
-                if !taken && on(&season.robots, r.side) < on(stock, r.side) {
-                    season.robots.push(r.clone());
+                if season.robots.iter().any(|x| x.id == r.id)
+                    || on(&season.robots, r.side) >= on(stock, r.side)
+                {
+                    continue;
                 }
+                // Its own place, or a teammate's the focus robot moved away from.
+                let place = std::iter::once(r)
+                    .chain(stock.iter().filter(|o| o.side == r.side))
+                    .map(|o| o.start)
+                    .find(|p| {
+                        season
+                            .robots
+                            .iter()
+                            .all(|x| (x.start[0] - p[0]).hypot(x.start[1] - p[1]) >= 0.8)
+                    })
+                    .with_context(|| {
+                        format!(
+                            "E_SEASON the robots here leave no free starting place for {} (E_OVERLAP)",
+                            r.id
+                        )
+                    })?;
+                season.robots.push(Robot {
+                    start: place,
+                    ..r.clone()
+                });
             }
             ensure!(
                 (0..2).all(|side| on(&season.robots, side) > 0),

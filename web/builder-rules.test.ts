@@ -217,13 +217,18 @@ group("library matching and fitting", () => {
   test("the Endgame tab says which structures the mount can latch (BLD-04)", () => {
     // Synthetic rungs at three heights; the robot's middle rides 0.225 m up and bots stop 0.515 m out.
     const rungs = [0.69, 1.14, 1.6].map((z, i) => ({ id: "rung" + (i + 1), kind: "Climb", side: 0, center: [3, 2, z], lift: 0.1 + i * 0.4 }));
-    const short = fit(toSpec(robot), partById("traversal-rung-climber")!);
+    const climber = fit(toSpec(robot), partById("traversal-rung-climber")!),
+      short = { ...climber, stroke: null };
     const report = latching(robot, short, [...rungs, { id: "theirs", kind: "Climb", side: 1, center: [9, 2, 0.69], lift: 0.1 }, { id: "peg", kind: "Place", side: 0, center: [1, 1, 1] }], "metric");
     expect(report.map((t) => t.id)).toEqual(["rung1", "rung2", "rung3"]);
     expect(report[0].lacks).toEqual(["bots stop 51.5 cm from it and the hook reach is 35 cm"]);
     expect(report[1].lacks[0]).toBe("its bar is 91.5 cm from the robot's middle and the hook height is 50 cm");
     const long = { ...short, arm_reach: 0.6, arm_height: 1.4, lift: 0.5 };
     expect(latching(robot, long, rungs, "metric").map((t) => t.lacks)).toEqual([[], [], ["it asks for a 90 cm lift and this climber gives 50 cm"]]);
+    // Going rung by rung, the same low hook cannot even start; a taller one spans 0.46 m gaps with a 0.5 m pull.
+    expect(latching(robot, { ...climber, arm_height: 0.4, arm_reach: 0.6 }, rungs, "metric")[2].lacks[0]).toContain("the lowest bar is");
+    expect(latching(robot, { ...climber, arm_height: 0.5, arm_reach: 0.6, height: 0.45 }, rungs.map((t, i) => ({ ...t, lift: 0.2 + i * 0.46 })), "metric").map((t) => t.lacks)).toEqual([[], [], []]);
+    expect(latching(robot, { ...climber, arm_height: 0.5, arm_reach: 0.6, stroke: 0.4 }, rungs, "metric")[2].lacks[0]).toContain("one pull is");
   });
   test("a turret robot is recognised as the turret, not the identical fixed-hood part (LIB-02)", () => {
     const turret = fit(toSpec(robot), partById("turreted-shooter")!);

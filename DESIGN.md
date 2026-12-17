@@ -16,7 +16,7 @@ Students and mentors around one laptop in a lit shop, classroom or gym, often of
 | `--line` | `#D9D9D2` | 1px row hairlines, slider track (decorative only) |
 | `--edge` | `#878882` | Input, number box and dropdown borders (3.6:1, meets the 3:1 control rule) |
 | `--muted` | `#5C5D58` | Hints, explanation lines (≥ 6:1 on sheet) |
-| `--blue` / `--red` | `#1F5FB5` / `#C8232A` | Alliance only: score blocks, bumper band, chips, field robots |
+| `--blue` / `--red` | `#1F5FB5` / `#C8232A` | Alliance, and A (blue) against B (red) on a comparison result: score blocks, bumper band, chips, field robots |
 | `--blue-tint` / `--red-tint` | `#D6E1F2` / `#F4D6D7` | Unselected bumper chips, with `--blue-ink` / `--red-ink` text |
 | `--carpet` | `#2E312E` | Field stage (2D and 3D floor) |
 | `--hl` | `#F5D63D` | Highlighter: changed values, edited-system dot, game pieces |

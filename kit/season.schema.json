@@ -34,6 +34,14 @@
           "format": "float",
           "type": "number"
         },
+        "stroke": {
+          "description": "How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`\ncan stay legal; absent means it goes from the floor to the station in one lift.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "ticks": {
           "format": "uint32",
           "minimum": 0,
@@ -175,6 +183,37 @@
         "speed_scale",
         "reaction_ticks",
         "steering_noise"
+      ],
+      "type": "object"
+    },
+    "Build": {
+      "additionalProperties": false,
+      "properties": {
+        "battery_mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "bumper": {
+          "description": "How far the bumpers stick out from the frame on each side, m.",
+          "format": "float",
+          "type": "number"
+        },
+        "bumper_mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "estimated": {
+          "description": "True when profile.mass is a library estimate from the fitted parts, not a weighed robot.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "bumper",
+        "bumper_mass",
+        "battery_mass"
       ],
       "type": "object"
     },
@@ -1222,6 +1261,24 @@
       ],
       "type": "object"
     },
+    "Limit": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "format": "float",
+          "type": "number"
+        },
+        "source": {
+          "description": "The manual rule this comes from, shown when a robot breaks it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "max",
+        "source"
+      ],
+      "type": "object"
+    },
     "Outlet": {
       "additionalProperties": false,
       "properties": {
@@ -1713,6 +1770,17 @@
             }
           ]
         },
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Build"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bumper and battery figures for the season's robot limits. Absent means typical ones."
+        },
         "calibration": {
           "anyOf": [
             {
@@ -1809,6 +1877,96 @@
         "preload",
         "route"
       ],
+      "type": "object"
+    },
+    "RobotLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "bumper": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Farthest bumpers may stick out from the frame, m."
+        },
+        "extension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Farthest anything may reach past the frame, without bumpers, m."
+        },
+        "height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tallest the robot may ever be, m from the floor it stands on."
+        },
+        "one_side": {
+          "description": "Rule that only one side may be extended at a time. Shown to builders, not checked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "perimeter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest way round the frame, without bumpers, m."
+        },
+        "start_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tallest starting configuration, m from the floor."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Heaviest robot without bumpers and battery, kg."
+        },
+        "weight_with_bumpers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Heaviest robot with bumpers and without battery, kg."
+        }
+      },
       "type": "object"
     },
     "Role": {
@@ -1987,6 +2145,45 @@
         "interval",
         "phases",
         "open"
+      ],
+      "type": "object"
+    },
+    "StartZone": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "description": "The manual rule this comes from, shown when a robot breaks it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "side",
+        "source",
+        "min",
+        "max"
       ],
       "type": "object"
     },
@@ -2616,6 +2813,17 @@
     "revision": {
       "type": "string"
     },
+    "robot_limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RobotLimits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Construction limits every robot must meet. Absent means none are checked."
+    },
     "robots": {
       "items": {
         "$ref": "#/$defs/Robot"
@@ -2634,6 +2842,16 @@
     "sources": {
       "items": {
         "$ref": "#/$defs/Source"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "start_zones": {
+      "description": "Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance\nwith none may start anywhere.",
+      "items": {
+        "$ref": "#/$defs/StartZone"
       },
       "type": [
         "array",

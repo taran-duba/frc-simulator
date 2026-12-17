@@ -14,6 +14,13 @@ export const systems: { id: System; label: string }[] = [
 ];
 /** Flat, editable view of everything the builder controls on a robot. */
 export type Spec = {
+  /** Frame without bumpers, m. Length runs front to back. */
+  length: number;
+  width: number;
+  /** Height of the robot from the floor with everything folded, m. */
+  height: number;
+  /** True: mass follows the parts (weights.ts). False: typed in. Null: the game file's number. */
+  mass_auto: boolean | null;
   drive: "Swerve" | "Differential";
   speed: number;
   accel: number;
@@ -52,6 +59,8 @@ export type Spec = {
   place: boolean;
   climb: boolean;
   lift: number;
+  /** How far one pull brings the hook down, m. Null climbs in a single lift. */
+  stroke: number | null;
 };
 /** Which Spec keys each system owns; swapping a part only touches these. */
 export const owns: Record<System, (keyof Spec)[]> = {
@@ -60,7 +69,7 @@ export const owns: Record<System, (keyof Spec)[]> = {
   storage: ["capacity", "transfer_ticks"],
   shooter: ["shooter", "rps", "wheel_d", "transfer", "elevation", "fire_ticks", "lanes", "elevation_spread", "shoot_on_move"],
   arm: ["arm", "arm_reach", "arm_height", "arm_ticks", "place"],
-  endgame: ["climb", "lift"],
+  endgame: ["climb", "lift", "stroke"],
 };
 export type Glyph =
   | "swerve" | "tank" | "mecanum" | "omni" | "tread"
@@ -114,6 +123,7 @@ const defaults: Partial<Record<System, Partial<Spec>>> = {
   // A shooter part that does not name its width is single-lane.
   shooter: { lanes: 1, shoot_on_move: false },
   intake: { pickup_batch: 1 },
+  endgame: { stroke: null },
 };
 /** Overlay a part onto a spec, giving the endgame an arm when it needs one. */
 export function fit(spec: Spec, p: Part): Spec {

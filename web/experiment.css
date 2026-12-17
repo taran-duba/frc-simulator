@@ -467,8 +467,9 @@ main:has(.workspace.full) > aside {
 }
 .workspace.full {
   width: 100%;
-  max-width: 1080px;
+  max-width: 1112px;
   margin-inline: auto;
+  padding-inline: 16px;
   padding-top: 16px;
 }
 .workspace .result-bar {
@@ -492,40 +493,42 @@ main:has(.workspace.full) > aside {
   color: var(--muted);
   margin-top: 4px;
 }
-.workspace .versus {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  border-block: 2px solid var(--ink);
-  padding: 16px 0;
+/* The match scoreboard, larger: A is blue, B is red. */
+.workspace .compare-board {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  height: auto;
+  min-height: 112px;
 }
-.workspace .versus > div {
-  display: flex;
+.workspace .compare-board > div {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px 12px;
+  padding: 12px 20px;
+}
+.workspace .compare-board .side-name {
+  flex-basis: 100%;
+  font-size: 17px;
+}
+.workspace .compare-board .red {
+  order: 3;
+  text-align: right;
+}
+.workspace .compare-board .red .live {
+  order: -1;
+}
+.workspace .compare-board .red .side-name {
+  order: -2;
+}
+.workspace .compare-board .clock {
+  order: 2;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+  flex-wrap: nowrap;
+  justify-content: center;
 }
-.workspace .versus b {
-  font-size: 15px;
-}
-.workspace .versus .big {
+.workspace .compare-board .pts {
   font-size: 58px;
   line-height: 1.1;
   font-weight: 700;
-}
-.workspace .versus .track {
-  height: 12px;
-  border-radius: 3px;
-  background: var(--paper);
-  overflow: hidden;
-}
-.workspace .versus .track i {
-  display: block;
-  height: 100%;
-  background: var(--edge);
-}
-.workspace .versus .ahead .track i {
-  background: var(--ink);
 }
 .workspace .compare-columns {
   display: grid;
@@ -540,14 +543,25 @@ main:has(.workspace.full) > aside {
 .workspace .key-stats td.m {
   font-size: 13px;
 }
+.workspace .key-stats :is(th, td).side-a {
+  color: var(--blue-ink);
+}
+.workspace .key-stats :is(th, td).side-b {
+  color: var(--red-ink);
+}
 .workspace .key-stats .best {
-  background: var(--hl);
   font-weight: 700;
+}
+.workspace .key-stats .best.side-a {
+  background: var(--blue-tint);
+}
+.workspace .key-stats .best.side-b {
+  background: var(--red-tint);
 }
 .workspace .why h4 {
   margin-top: 0;
 }
-.workspace .compare-summary :is(h3, h4, b, li, td, .big) {
+.workspace .compare-summary :where(h3, h4, li, td) {
   color: var(--ink);
 }
 .workspace .why ul {
@@ -558,4 +572,73 @@ main:has(.workspace.full) > aside {
   .workspace .compare-columns {
     grid-template-columns: 1fr;
   }
+}
+/* The start picker: a small field in the wizard with one draggable robot. */
+.start-picker {
+  display: grid;
+  gap: 10px;
+}
+.start-picker svg {
+  display: block;
+  width: 100%;
+  background: var(--carpet);
+  border-radius: 4px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.start-picker .block {
+  fill: #5a605a;
+}
+.start-picker .block.blue,
+.start-picker .bot.blue {
+  fill: var(--blue);
+}
+.start-picker .block.red,
+.start-picker .bot.red {
+  fill: var(--red);
+}
+.start-picker .zone.blue {
+  fill: #8db4f0;
+}
+.start-picker .zone.red {
+  fill: #f4999c;
+}
+.start-picker .line {
+  stroke: #fff;
+  stroke-opacity: 0.45;
+  stroke-width: 0.04;
+  stroke-dasharray: 0.16 0.12;
+}
+.start-picker .bot {
+  cursor: pointer;
+  opacity: 0.6;
+}
+.start-picker .bot.on {
+  cursor: grab;
+  opacity: 1;
+  stroke: #fff;
+  stroke-width: 0.06;
+}
+.start-picker .bot .nose {
+  fill: #fff;
+  stroke: none;
+}
+.start-picker .bot text {
+  fill: #fff;
+  stroke: none;
+  font: 700 0.36px var(--sans);
+  text-anchor: middle;
+}
+.start-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.start-numbers input {
+  width: 68px;
+}
+.start-numbers button {
+  margin-left: auto;
 }

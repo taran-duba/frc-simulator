@@ -234,7 +234,7 @@ group("the builder with the fidelity controls", () => {
   test("an untouched legacy robot shows the Driver tab, the response model and nominal provenance, with nothing pending", () => {
     const html = renderToStaticMarkup(<Builder season={season} slot={0} select={none} locked={false} units="metric" setUnits={none} apply={none} dirty={none} />);
     expect(html).toContain('class="steps four"');
-    expect(html.match(/role="tab"/g)).toHaveLength(7);
+    expect(html.match(/role="tab"/g)).toHaveLength(8);
     const p = page(robot);
     expect(p).toContain("Driver Scorer bot");
     expect(p).toContain("Response model");
@@ -250,7 +250,6 @@ group("the builder with the fidelity controls", () => {
     const p = page({ ...robot, drivetrain: { max_force: 378 } });
     expect(p).toContain("Peak force");
     expect(p).toContain("not used: the force-limited model takes acceleration from peak force and weight");
-    expect(p).toContain("weight now changes acceleration");
   });
   test("an uncertain robot says so in the band and the Driver tab names its profile", () => {
     const r = { ...robot, ...{ reliability: { climb_success: 0.8 }, driver: withPreset(readDraft(robot), "experienced").driver } };

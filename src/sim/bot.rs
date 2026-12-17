@@ -90,7 +90,7 @@ impl Game {
     // requires contact, alignment and time in station().
     pub(super) fn climb_choice(&self, i: usize) -> Option<usize> {
         let r = &self.season.robots[i];
-        let arm = r.arm.as_ref()?;
+        r.arm.as_ref()?;
         let phase = &self.season.phases[self.phase];
         let stations = self.season.stations.as_ref()?;
         let eligible = |t: &Station| {
@@ -123,7 +123,7 @@ impl Game {
                 }
                 let choice = sites
                     .iter()
-                    .filter(|(j, t)| !used.contains(j) && t.lift <= bot.arm.as_ref().unwrap().lift)
+                    .filter(|(j, t)| !used.contains(j) && self.scales(k, t))
                     .min_by(|(_, a), (_, b)| {
                         let cost = |t: &Station| {
                             (flat(t.center) - flat(bot.start)).norm() - t.points as f32
@@ -143,7 +143,7 @@ impl Game {
         stations
             .iter()
             .enumerate()
-            .filter(|(_, t)| eligible(t) && t.lift <= arm.lift)
+            .filter(|(_, t)| eligible(t) && self.scales(i, t))
             .filter(|(_, t)| {
                 !self.season.robots.iter().enumerate().any(|(j, other)| {
                     j != i
@@ -151,13 +151,11 @@ impl Game {
                         && other.side == r.side
                         && other.bot.is_some()
                         && other.can(Action::Climb)
-                        && other.arm.as_ref().is_some_and(|a| {
-                            stations.iter().any(|u| {
-                                eligible(u)
-                                    && u.lift <= a.lift
-                                    && (u.points > t.points || (u.points == t.points && j < i))
-                                    && (flat(t.center) - flat(u.center)).norm() < r.profile.size[1]
-                            })
+                        && stations.iter().any(|u| {
+                            eligible(u)
+                                && self.scales(j, u)
+                                && (u.points > t.points || (u.points == t.points && j < i))
+                                && (flat(t.center) - flat(u.center)).norm() < r.profile.size[1]
                         })
                 })
             })
@@ -280,7 +278,7 @@ impl Game {
     /// attachment (as in `climb_choice`). None when every other site is taken.
     pub(super) fn climb_fallback(&self, i: usize) -> Option<usize> {
         let r = &self.season.robots[i];
-        let arm = r.arm.as_ref()?;
+        r.arm.as_ref()?;
         let phase = &self.season.phases[self.phase];
         let stations = self.season.stations.as_ref()?;
         // Sites teammates use: the legacy assignment of each teammate bot that has not
@@ -312,7 +310,7 @@ impl Game {
             .filter(|(j, t)| {
                 t.kind == Task::Climb
                     && t.side == r.side
-                    && t.lift <= arm.lift
+                    && self.scales(i, t)
                     && t.bot_phases
                         .as_ref()
                         .unwrap_or(&t.phases)

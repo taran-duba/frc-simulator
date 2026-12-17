@@ -111,15 +111,15 @@ Columns: **ID** is the stable key used in code; **Since** is the first season th
 |---|---|---|---|---|---|
 | `rope-climber-ratchet-winch` | Rope climber (spool winch) | 2017 | high | A spinning drum on the robot catches a hanging rope and winds it in, hauling the robot up until it presses a touchpad. | `climb=true`, `lift=0.572` |
 | `telescoping-hook-climber` | Telescoping hook climber | 2020 | medium | Nested tubes slide out like a telescope to lift a hook above a bar, then a winch pulls them back in so the robot hangs. | `climb=true`, `lift=0.508` |
-| `traversal-rung-climber` | Rung-to-rung traversal climber | 2022 | high | A climber that hangs on one bar, then reaches up or swings to grab the next higher bar, repeating rung to rung. | `climb=true`, `lift=1.524` |
+| `traversal-rung-climber` | Rung-to-rung traversal climber | 2022 | high | A climber that hangs on one bar, then reaches up or swings to grab the next higher bar, repeating rung to rung. | `climb=true`, `lift=1.524`, `stroke=0.5` |
 | `hab-stilts-lift` | Stilt lift (climbing legs) | 2019 | medium | Legs push down from the robot's frame to jack the whole robot up to a raised platform, then small wheels roll it on. | `climb=true`, `lift=0.559` |
 | `elevator-driven-hab-lift` | Elevator-powered lift | 2019 | medium | The robot locks a climbing foot to its scoring elevator, then runs the elevator 'down' so it pushes the whole robot up onto a platform. | `climb=true`, `lift=0.559` |
 | `buddy-climb-forks` | Buddy-climb forks, ramps, or bar | 2018 | medium | One climbing robot drops forks or ramps, or adds a bar, so its alliance partners get lifted or can hang alongside it. | `climb=true`, `lift=0.394` |
 | `chain-hook-climber-trap` | Chain hook climber with Trap scorer | 2024 | high | Hooks reach over a sagging chain and a winch pulls them down so the robot hangs, often high enough to drop a note into the Trap above. | `climb=true`, `lift=0.406` |
 | `cage-claw-climber` | Cage claw climber (deep and shallow cage) | 2025 | high | A claw grabs a hanging metal cage and a winch swings it to drag the robot up off the floor; the deep cage hangs almost to the carpet, so the robot must lift further. | `climb=true`, `lift=0.254` |
 | `drive-on-balance-platform` | Drive-on balance platform | 2012 | medium | The robot drives up onto a see-saw platform and stops where it sits level; skilled driving or gyro code does the work, not a lifting mechanism. | `climb=false` |
-| `pyramid-ladder-climber` | Pyramid ladder climber | 2013 | medium | The robot climbs the slanted corner of a steel pyramid rung by rung, like a ladder, for up to 30 points at the top level. | `climb=true`, `lift=1.524` |
-| `tower-rung-climber` | Tower rung climber | 2026 | medium | The robot hooks the rungs of a short ladder built into its alliance wall; just getting off the floor scores, and climbing higher scores more. | `climb=true`, `lift=1.163` |
+| `pyramid-ladder-climber` | Pyramid ladder climber | 2013 | medium | The robot climbs the slanted corner of a steel pyramid rung by rung, like a ladder, for up to 30 points at the top level. | `climb=true`, `lift=1.524`, `stroke=0.5` |
+| `tower-rung-climber` | Tower rung climber | 2026 | medium | The robot hooks the rungs of a short ladder built into its alliance wall; just getting off the floor scores, and climbing higher scores more. | `climb=true`, `lift=1.3`, `stroke=0.5` |
 
 ## "None" choices (not researched)
 

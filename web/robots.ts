@@ -1,7 +1,10 @@
 import { fit, guess, partById, systems, type Spec, type System } from "./library";
 import { can, quantize, show, values, withValues, type UnitSystem } from "./parameters";
 import { fidelityPatch, readDraft, setBot, settled, withPreset, type Draft } from "./fidelity";
-import type { Drivetrain, Robot } from "./types";
+import { climberMount, trim, TYPICAL_BUILD } from "./limits";
+import { bumperMass, weigh } from "./weights";
+import type { XYZ } from "./geometry";
+import type { Drivetrain, Robot, RobotLimits, Season } from "./types";
 
 /** Shooter geometry the sim does not store, remembered per robot slot. */
 export type Wheel = { wheel_d: number; transfer: number };
@@ -13,11 +16,24 @@ export function fitWidth(s: Spec, size: readonly number[]): Spec {
   const edge = intakeEdge(size, s.intake_edge);
   return s.intake_width != null && s.intake_width > edge ? { ...s, intake_width: edge } : s;
 }
+/**
+ * A start pose moved so the front bumper stays where it was when the robot's length changes: the
+ * robot keeps its place on the starting line and off what is in front of it.
+ */
+export function flush([x, y, h]: XYZ, from: readonly number[], to: readonly number[]): XYZ {
+  const d = (from[0] - to[0]) / 2;
+  return Math.abs(d) < 1e-6 ? [x, y, h] : [+(x + d * Math.cos(h)).toFixed(4), +(y + d * Math.sin(h)).toFixed(4), h];
+}
 export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
   const p = r.profile as unknown as Record<string, number> & { drive: Spec["drive"] },
     e = r.equipment,
-    a = r.arm;
+    a = r.arm,
+    { bumper } = r.build ?? TYPICAL_BUILD;
   return {
+    length: r.profile.size[0] - 2 * bumper,
+    width: r.profile.size[1] - 2 * bumper,
+    height: r.profile.size[2],
+    mass_auto: r.build?.estimated ?? null,
     // speed, accel, yaw_rate, grip, mass, capacity, the shot and intake timings and handoff time.
     ...values(r),
     drive: p.drive,
@@ -40,6 +56,7 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     place: !!a && e?.place !== false,
     climb: !!a && e?.climb !== false,
     lift: a?.lift ?? 0.4,
+    stroke: a?.stroke ?? null,
   };
 }
 /**
@@ -59,15 +76,36 @@ export const assists = {
   align: (r: Robot) => !!r.arm && (r.equipment?.place ?? true) && r.auto_align !== false,
 };
 /**
+ * The spec with a new frame size. Arm and hook settings are measured from the robot's middle, so
+ * they move the other way: the mechanism keeps its height off the floor and its reach past the frame.
+ */
+export function resize(s: Spec, to: Partial<Pick<Spec, "length" | "width" | "height">>): Spec {
+  const next = { ...s, ...to };
+  return { ...next, arm_reach: Math.max(0.05, s.arm_reach + (next.length - s.length) / 2), arm_height: Math.max(0.05, s.arm_height - (next.height - s.height) / 2) };
+}
+/**
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
  * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter, except that
  * an explicit `auto_aim: false` on a robot that keeps its shooter stays off.
  */
 export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
-  const q = quantize(fitWidth(s, r.profile.size));
+  const b = r.build ?? TYPICAL_BUILD,
+    old = r.profile.size,
+    size = [s.length + 2 * b.bumper, s.width + 2 * b.bumper, s.height].map((v, i) => (Math.abs(v - old[i]) < 1e-6 ? old[i] : +v.toFixed(4))) as XYZ,
+    resized = size.some((v, i) => v !== old[i]),
+    q = quantize(fitWidth(s, size)),
+    outlet = r.profile.outlet as XYZ | undefined;
   return {
+    // A robot the season left alone keeps no build block; one that was sized or weighed here says so.
+    ...(r.build || resized || q.mass !== r.profile.mass || q.mass_auto !== null
+      ? { build: { ...b, ...(resized || !r.build ? { bumper_mass: +bumperMass(q.length, q.width).toFixed(3) } : {}), estimated: q.mass_auto ?? undefined } }
+      : {}),
+    ...(resized ? { start: flush(r.start, old, size) } : {}),
     profile: {
       ...withValues(r, q).profile,
+      size,
+      // Shots leave just above the robot, so the outlet rises with the roof.
+      ...(outlet && resized ? { outlet: [outlet[0], outlet[1], +(outlet[2] + (size[2] - old[2]) / 2).toFixed(4)] as XYZ } : {}),
       drive: q.drive,
       intake: q.reach,
       // Validated range is 0.1-30 m/s.
@@ -91,7 +129,7 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       elevation_spread: q.elevation_spread,
       shoot_on_move: q.shooter && q.shoot_on_move ? true : undefined,
     },
-    arm: q.arm ? { reach: q.arm_reach, height: q.arm_height, lift: q.lift, ticks: q.arm_ticks } : null,
+    arm: q.arm ? { reach: q.arm_reach, height: q.arm_height, lift: q.lift, ticks: q.arm_ticks, ...(q.stroke == null || !q.climb ? {} : { stroke: q.stroke }) } : null,
   };
 }
 /**
@@ -122,6 +160,7 @@ export function applied(r: Robot, s: Spec, specChanged: boolean, d: Draft): Part
 export function merge(r: Robot, patch: Partial<Robot>): Robot {
   const out: Record<string, unknown> = { ...r, ...patch };
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  if (out.build) out.build = Object.fromEntries(Object.entries(out.build).filter(([, v]) => v !== undefined));
   if (patch.equipment) out.equipment = Object.fromEntries(Object.entries(patch.equipment).filter(([, v]) => v !== undefined));
   return out as Robot;
 }
@@ -166,15 +205,22 @@ export const STATION_STANDOFF = 0.14;
  * hook reach. A person driving can close the distance by hand, so reach is reported as a bot limit.
  */
 export function latching(r: Robot, s: Spec, stations: readonly { id: string; kind: string; side: number; center: readonly number[]; lift?: number }[], u: UnitSystem) {
-  const stop = r.profile.size[0] / 2 + STATION_STANDOFF,
-    middle = r.profile.size[2] / 2;
+  const stop = s.length / 2 + (r.build ?? TYPICAL_BUILD).bumper + STATION_STANDOFF,
+    middle = s.height / 2;
   return stations
     .filter((t) => t.kind === "Climb" && t.side === r.side)
     .map((t) => {
       const lacks: string[] = [],
         above = Math.abs(t.center[2] - middle);
       if ((t.lift ?? 0) > s.lift) lacks.push(`it asks for a ${show(t.lift ?? 0, "length", u)} lift and this climber gives ${show(s.lift, "length", u)}`);
-      if (above > s.arm_height) lacks.push(`its bar is ${show(above, "length", u)} from the robot's middle and the hook height is ${show(s.arm_height, "length", u)}`);
+      if (s.stroke != null) {
+        const bars = [...new Set(stations.filter((o) => o.kind === "Climb" && o.side === t.side && Math.hypot(o.center[0] - t.center[0], o.center[1] - t.center[1]) < 0.1 && o.center[2] <= t.center[2] + 0.001).map((o) => o.center[2]))].sort((a, b) => a - b);
+        const hang = t.center[2] - middle - (t.lift ?? 0),
+          gap = Math.max(0, ...bars.slice(1).map((z, i) => (bars[i + 1] - middle <= s.arm_height ? 0 : z - bars[i])));
+        if (!bars.length || bars[0] - middle > s.arm_height) lacks.push(`the lowest bar is ${show(bars[0] ?? t.center[2], "length", u)} up and the hook tops out at ${show(s.arm_height + middle, "length", u)}`);
+        else if (gap > s.stroke - 0.02) lacks.push(`the bars are ${show(gap, "length", u)} apart and one pull is ${show(s.stroke, "length", u)}`);
+        else if (hang < s.arm_height - s.stroke) lacks.push("the hook cannot pull down far enough to hold the robot that high");
+      } else if (above > s.arm_height) lacks.push(`its bar is ${show(above, "length", u)} from the robot's middle and the hook height is ${show(s.arm_height, "length", u)}`);
       if (stop > s.arm_reach) lacks.push(`bots stop ${show(stop, "length", u)} from it and the hook reach is ${show(s.arm_reach, "length", u)}`);
       return { id: t.id, lacks };
     });
@@ -290,9 +336,59 @@ export function build(spec: Spec, chosen: Fitted): Spec {
     return p ? fit(acc, p) : acc;
   }, spec);
 }
-/** Fitted parts, falling back to the closest library match per system. */
+/** A part fitted from the library: its estimated reaches are held to the season's limits. */
+export function fitPart(s: Spec, id: string, limits: RobotLimits | undefined, bumper: number, u: UnitSystem): { spec: Spec; notes: string[] } {
+  const p = partById(id)!,
+    fitted = fit(s, p);
+  return trim(p.system === "endgame" ? climberMount(fitted, limits, bumper) : fitted, limits, bumper, u);
+}
+/**
+ * A famous robot on this slot. Its intake reach and climber mount are library estimates, so they are
+ * held to the season's limits. Its scoring arm is what the robot was, and may be illegal here,
+ * unless it played this very season and so passed inspection.
+ */
+export function presetSpec(r: Robot, from: Spec, p: Preset, season: Pick<Season, "robot_limits" | "manual"> | undefined, u: UnitSystem): { spec: Spec; notes: string[] } {
+  const { bumper } = r.build ?? TYPICAL_BUILD,
+    limits = season?.robot_limits,
+    made = climberMount(build({ ...from, mass_auto: limits ? true : from.mass_auto }, p.parts), limits, bumper),
+    out = trim(made, limits, bumper, u, !!season?.manual.includes(String(p.year)));
+  return { ...out, spec: weigh(out.spec, p.parts) };
+}
+/**
+ * A saved build on this slot. Settings older builds lack come from the robot. A reach that is still
+ * the library's estimate is held to the limits; one that was typed in is left as it is.
+ */
+export function savedSpec(r: Robot, a: Archetype, limits: RobotLimits | undefined, u: UnitSystem): { spec: Spec; notes: string[] } {
+  const spec = { ...toSpec(r), ...a.spec };
+  if (!limits || spec.reach !== partById(a.parts.intake ?? "")?.set.reach) return { spec, notes: [] };
+  const out = trim(spec, limits, (r.build ?? TYPICAL_BUILD).bumper, u);
+  return { spec: { ...spec, reach: out.spec.reach }, notes: out.notes.filter((n) => n.startsWith("Intake reach")) };
+}
+/** The switch that says whether a system is on the robot. The arm is left out: a climber keeps one as its mount. */
+const switches = { intake: "intake", shooter: "shooter", endgame: "climb" } as const;
+const onSwitch = (id: System) => (id in switches ? switches[id as keyof typeof switches] : null);
+/** False when a part says its system is there and the spec says it is not, or the reverse. */
+function agrees(spec: Spec, system: System, part: string | undefined) {
+  const key = onSwitch(system),
+    said = key && partById(part ?? "")?.set[key];
+  return !key || said === undefined || said === spec[key];
+}
+/**
+ * Fitted parts, falling back to the closest library match per system. A remembered part that
+ * contradicts the robot (it changed since) is dropped, so the builder never hides a mechanism.
+ */
 export const identify = (spec: Spec, known: Fitted = {}): Fitted =>
-  Object.fromEntries(systems.map(({ id }) => [id, known[id] ?? guess(spec, id)?.id]));
+  Object.fromEntries(systems.map(({ id }) => [id, (agrees(spec, id, known[id]) ? known[id] : undefined) ?? guess(spec, id)?.id]));
+/** A saved build runs the parts it lists: a mechanism listed as left out is switched off. */
+export function consistent(a: Archetype): Archetype {
+  const spec = { ...a.spec };
+  for (const { id } of systems) {
+    const key = onSwitch(id);
+    if (key && partById(a.parts[id] ?? "")?.set[key] === false) spec[key] = false;
+  }
+  if (a.parts.arm === "no-arm" && !spec.climb) Object.assign(spec, { arm: false, place: false });
+  return { ...a, spec };
+}
 
 export type Archetype = { name: string; spec: Spec; parts: Fitted };
 const archetypeKey = "fieldlab.archetypes",
@@ -311,7 +407,7 @@ function write(key: string, value: unknown) {
     // Storage blocked or full: the robot itself is still applied.
   }
 }
-export const archetypes = () => read<Archetype[]>(archetypeKey, []);
+export const archetypes = () => read<Archetype[]>(archetypeKey, []).map(consistent);
 export function saveArchetype(a: Archetype) {
   write(archetypeKey, [...archetypes().filter((x) => x.name !== a.name), a]);
 }

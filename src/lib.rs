@@ -1,6 +1,8 @@
 pub mod calibration;
 pub mod experiment;
+#[macro_use]
 pub mod model;
+pub mod limits;
 pub mod package;
 pub mod sim;
 pub const DT: f32 = 0.01;

@@ -1,4 +1,5 @@
 mod bot;
+mod climb;
 pub mod driver;
 pub mod drivetrain;
 mod fouls;
@@ -157,6 +158,9 @@ struct Driver {
     climbed: bool,
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
+    ascent: Option<climb::Ascent>,
+    /// Height a robot caught part way up a climb holds until it is judged.
+    hold: Option<f32>,
     spin: drivetrain::Spinup,
     mech: reliability::Mechanism,
     drive: driver::State,
@@ -291,6 +295,8 @@ impl Game {
                 climbed: false,
                 credited_stations: Vec::new(),
                 task: None,
+                ascent: None,
+                hold: None,
                 spin: Default::default(),
                 mech: Default::default(),
                 drive: Default::default(),
@@ -1219,7 +1225,7 @@ impl Game {
                         && match t.kind {
                             Task::Climb => {
                                 r.can(Action::Climb)
-                                    && t.lift <= arm.lift
+                                    && climb::scales(r, stations, t)
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
@@ -2166,6 +2172,7 @@ impl Game {
                     d.arrived = None;
                 }
             }
+            self.hang();
             if !self.assessed {
                 self.assess_latches();
             }

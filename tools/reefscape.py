@@ -7,6 +7,7 @@ import argparse, hashlib, json
 parser = argparse.ArgumentParser()
 parser.add_argument('--root',type=Path,default=Path('work/reef'))
 parser.add_argument('--revision',default='study1')
+parser.add_argument('--limits',action='store_true',help='Add the construction limits and starting line, with robots that meet them')
 parser.add_argument('--shallow',nargs='*',choices=['B1','B2','B3','R1','R2','R3'],default=[])
 args=parser.parse_args()
 root=args.root
@@ -138,4 +139,20 @@ for name,when,points in [
     ('coralRP',dict(Any=[dict(All=levels),dict(All=[has('coop',1),dict(Any=[dict(All=list(c)) for c in combinations(levels,3)])])]),1),
     ('bargeRP',has('barge',16),1),('win','Winning',3),('tie','Tied',1)]:
     rule(name,'Finish',when,[dict(Rank=points)])
+if args.limits:
+    # Manual 8.1 and 8.4 (R103, R104, R105, R403, R408) and 5.2, 7.3 (G303 D). No rule caps height once extended.
+    lb,inch=.45359237,.0254
+    limit=lambda value,unit,source: dict(max=round(value*unit,5),source=source)
+    s['robot_limits']=dict(weight=limit(115,lb,'R103'),weight_with_bumpers=limit(135,lb,'R408'),perimeter=limit(120,inch,'R104'),
+        start_height=limit(42,inch,'R104'),extension=limit(18,inch,'R105'),bumper=limit(4,inch,'R403'))
+    s['start_zones']=[]
+    for side in range(2):
+        line=next(r['start'][0] for r in s['robots'] if r['side']==side)
+        s['start_zones'].append(dict(side=side,source='G303',min=[round(line-.025,5),0,0],max=[round(line+.025,5),W,2]))
+    for robot in s['robots']:
+        robot['build']=dict(bumper=.0826,bumper_mass=6.8,battery_mass=5.85)
+        robot['profile'].update(mass=60,intake=.37)
+        robot['arm']['reach']=.754
+    cover('R103–R105 R403 R408','Weight, frame perimeter, starting height and reach are refused above the limit. Weights may be parts estimates. R101, R102 and other construction rules are not checked.')
+    cover('G303','A setup is refused unless each chassis box overlaps its starting line. Inspection and preload are not checked.')
 (root/'season.json').write_text(json.dumps(s,indent=2)+'\n')

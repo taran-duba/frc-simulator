@@ -70,6 +70,7 @@ fn station_fixture(kind: Task, z: f32) -> Season {
         height: 1.5,
         lift: 0.7,
         ticks: 60,
+        stroke: None,
     });
     s.stations = Some(vec![Station {
         bot_phases: None,

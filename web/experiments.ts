@@ -22,7 +22,8 @@ import {
   type ProfileParameter,
   type UnitSystem,
 } from "./parameters";
-import { build, fromSpec, presets, review, toSpec, type Archetype } from "./robots";
+import { flush, fromSpec, merge, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
+import { illegal } from "./limits";
 
 // --- Record shapes -----------------------------------------------------------------------
 
@@ -716,14 +717,22 @@ export const anyFailures = (rows: FailureRow[]) => rows.some((r) => FAILURE_KIND
 
 // --- Variant robots (archetype and alliance) ---------------------------------------------
 
-export type Source = { key: string; label: string; group: "Famous robots" | "Saved builds" | "Other robots here" };
+export type Source = { key: string; label: string; group: "Famous robots" | "Saved builds" | "Other robots here"; /** The first limit of this game the robot breaks. */ illegal?: string };
+/** The parts of a season that decide whether a robot is legal in it. */
+export type Rules = Pick<Season, "robot_limits" | "manual">;
 /** Robots a slot can be rebuilt as: library robots, builds saved in the builder, the project's other robots. */
-export function sources(robots: Robot[], saved: Archetype[], slot: number): Source[] {
-  return [
+export function sources(robots: Robot[], saved: Archetype[], slot: number, season?: Rules, units: UnitSystem = "metric"): Source[] {
+  const all: Source[] = [
     ...presets.map((p) => ({ key: "library:" + p.id, label: `${p.team} ${p.name} (${p.year}) · library estimates`, group: "Famous robots" as const })),
     ...saved.map((a) => ({ key: "saved:" + a.name, label: a.name, group: "Saved builds" as const })),
     ...robots.flatMap((r, i) => (i === slot ? [] : [{ key: "robot:" + i, label: `${r.id}'s build`, group: "Other robots here" as const }])),
   ];
+  if (!season?.robot_limits) return all;
+  return all.map((s) => {
+    const made = rebuild(robots, saved, slot, s.key, units, season),
+      broken = made && illegal(season.robot_limits, made.robot, units)[0];
+    return broken ? { ...s, label: `${s.label} · not legal here (${/\(([^()]*)\)\.$/.exec(broken)?.[1]})`, illegal: broken } : s;
+  });
 }
 /** Short name of a source for titles and columns. */
 export function sourceName(robots: Robot[], key: string): string {
@@ -772,25 +781,18 @@ export function keptBlocks(r: Robot, built: Robot, u: UnitSystem = "metric"): st
  * The robot in `slot` rebuilt as a source. Its id, alliance, start, route, bot policy and any
  * fidelity blocks stay (see [`keptBlocks`]); mechanisms and their numbers come from the source.
  */
-export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: string, units: UnitSystem = "metric"): { robot: Robot; blocks: string[]; notices: string[] } | null {
+export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: string, units: UnitSystem = "metric", season?: Rules): { robot: Robot; blocks: string[]; notices: string[] } | null {
   const r = robots[slot];
   if (!r) return null;
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-  const spec =
-    kind === "library"
-      ? (() => {
-          const p = presets.find((x) => x.id === id);
-          return p ? build(toSpec(r), p.parts) : null;
-        })()
-      : kind === "saved"
-        ? (saved.find((a) => a.name === id)?.spec ?? null)
-        : kind === "robot" && robots[Number(id)]
-          ? toSpec(robots[Number(id)])
-          : null;
-  if (!spec) return null;
-  const { blocks, notices } = review(r, spec, units);
-  const robot = { ...r, ...fromSpec(r, spec) };
-  return { robot, blocks, notices: [...notices, ...keptBlocks(r, robot, units)] };
+  const p = kind === "library" ? presets.find((x) => x.id === id) : undefined,
+    a = kind === "saved" ? saved.find((x) => x.name === id) : undefined,
+    other = kind === "robot" ? robots[Number(id)] : undefined;
+  const made = p ? presetSpec(r, toSpec(r), p, season, units) : a ? savedSpec(r, a, season?.robot_limits, units) : other ? { spec: toSpec(other), notes: [] } : null;
+  if (!made) return null;
+  const { blocks, notices } = review(r, made.spec, units);
+  const robot = merge(r, fromSpec(r, made.spec));
+  return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(r, robot, units)] };
 }
 
 // --- The new-experiment form -------------------------------------------------------------
@@ -816,6 +818,10 @@ export type Form = {
   sourceA: string;
   /** Archetype: the robot alone, a full match, or one run of each. */
   field: "Solo" | "Full" | "Both";
+  /** Archetype: the bot role both builds play, whatever role the starting spot has. */
+  role: string;
+  /** Archetype: where both builds start, [x, y, heading]; null keeps the spot the robot has. */
+  start: Robot["start"] | null;
   /** Alliance: per slot, a source key or "" and a bot role or "". */
   slots: Record<number, SlotChange>;
 };
@@ -832,6 +838,8 @@ export const emptyForm = (slot = 0): Form => ({
   source: "",
   sourceA: "",
   field: "Both",
+  role: "Scorer",
+  start: null,
   slots: {},
 });
 export type StartRequest = Record<string, unknown> & { kind: Kind; slot: number; seeds: number };
@@ -847,7 +855,7 @@ export const parseValues = (s: string) =>
  * Every rule the core enforces is enforced again there; these checks give the reason in the
  * team's words before anything runs.
  */
-export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archetype[] = [], epoch?: number): Checked {
+export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archetype[] = [], epoch?: number, season?: Rules): Checked {
   const errors: string[] = [],
     notes: string[] = [],
     r = robots[f.slot];
@@ -902,12 +910,20 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
       }
     }
   } else if (r && f.kind === "Archetype") {
-    const built = f.source ? rebuild(robots, saved, f.slot, f.source, units) : null,
-      first = f.sourceA ? rebuild(robots, saved, f.slot, f.sourceA, units) : { robot: r, blocks: [], notices: [] };
+    const play = (x: Robot): Robot => ({
+      ...x,
+      // Both builds keep their front bumper on the chosen spot, whatever their length.
+      ...(f.start ? { start: flush(f.start, r.profile.size, x.profile.size) } : {}),
+      ...(x.bot ? { bot: { ...x.bot, role: f.role as NonNullable<Robot["bot"]>["role"] } } : {}),
+    });
+    const built = f.source ? rebuild(robots, saved, f.slot, f.source, units, season) : null,
+      first = f.sourceA ? rebuild(robots, saved, f.slot, f.sourceA, units, season) : { robot: r, blocks: [], notices: [] };
     if (!f.source) errors.push("Choose the build B uses for " + r.id + ".");
     else if (!built || !first) errors.push("That build is no longer available. Choose another.");
     else {
       errors.push(...new Set([...first.blocks, ...built.blocks]));
+      for (const [name, x] of [[picked(f.sourceA), first], [picked(f.source), built]] as const)
+        errors.push(...illegal(season?.robot_limits, x.robot, units).map((e) => `${name} is not legal in this game. ${e}`));
       notes.push(...new Set([...first.notices, ...built.notices]));
       const same = JSON.stringify(built.robot) === JSON.stringify(first.robot);
       if (same) errors.push(f.sourceA ? "Those two builds run the same robot. Choose another." : `That build is what ${r.id} already is. Choose another.`);
@@ -916,10 +932,10 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
           ...base,
           name: f.name.trim() || `${picked(f.sourceA)} vs ${picked(f.source)}`,
           labels: [picked(f.sourceA), picked(f.source)],
-          ...(f.sourceA ? { baseline: first.robot } : {}),
+          baseline: play(first.robot),
           // The full match is the stricter setup, so the plan checks that one.
           field: f.field === "Solo" ? "Solo" : "Full",
-          robots: [{ slot: f.slot, robot: built.robot }],
+          robots: [{ slot: f.slot, robot: play(built.robot) }],
         };
     }
   } else if (r && f.kind === "Alliance") {
@@ -930,10 +946,10 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
         robot = robots[i];
       if (!robot) return;
       if (c.source) {
-        const built = rebuild(robots, saved, i, c.source, units);
+        const built = rebuild(robots, saved, i, c.source, units, season);
         if (!built) errors.push(`The build chosen for ${robot.id} is no longer available.`);
         else {
-          errors.push(...built.blocks);
+          errors.push(...built.blocks, ...illegal(season?.robot_limits, built.robot, units).map((e) => `The build chosen for ${robot.id} is not legal in this game. ${e}`));
           notes.push(...built.notices);
           if (JSON.stringify(built.robot) !== JSON.stringify(robot)) replaced.push({ slot: i, robot: built.robot });
         }
@@ -1064,5 +1080,8 @@ export function requestPlan(call: Invoke, request: StartRequest, done: (plan: Pl
     clearTimeout(t);
   };
 }
+/** Why the engine refused a plan's starting spots, or null when that is not what it refused. */
+export const startProblem = (planError: string): string | null =>
+  /E_OVERLAP/.test(planError) ? "A robot cannot start there: it overlaps another robot, a game piece or part of the field." : (/E_START \S+ (.+)/.exec(planError)?.[1] ?? null);
 /** Readable text for a command error: the code is dropped, the instruction kept. */
 export const errorText = (e: unknown) => message(e).replace(/^(Error: )?E_[A-Z_]+ /, "").replace(/^./, (c) => c.toUpperCase());

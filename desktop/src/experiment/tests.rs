@@ -785,6 +785,23 @@ fn version_one_records_open_through_the_legacy_path() -> Result<()> {
     Ok(())
 }
 
+fn head_to_head(
+    project: &Season,
+    a: &Value,
+    b: &Value,
+    field: &str,
+    stock: &[Robot],
+) -> Result<Value> {
+    let mut req = request::parse(&json!({"kind":"Archetype","slot":0,"seeds":5,
+        "question":"A or B?","baseline":a,"field":field,"robots":[{"slot":0,"robot":b}]}))?;
+    let mut season = project.clone();
+    request::line_up(&mut req, &mut season, stock)?;
+    let request::Plan::Experiment { spec, .. } = request::plan(&req, &season)? else {
+        panic!("not an experiment")
+    };
+    Ok(json!(spec))
+}
+
 /// A named build against a named build, alone or with the installed game's other robots: both
 /// arms share the field and only the focus robot differs.
 #[test]
@@ -795,18 +812,8 @@ fn a_head_to_head_request_sets_both_builds_and_the_field() -> Result<()> {
     let (mut a, mut b) = (json!(stock[1]), json!(stock[1]));
     a["profile"]["speed"] = json!(2.);
     b["profile"]["speed"] = json!(3.);
-    let lined = |field: &str, stock: &[Robot]| -> Result<Value> {
-        let mut req = request::parse(&json!({"kind":"Archetype","slot":0,"seeds":5,
-            "question":"A or B?","baseline":a,"field":field,"robots":[{"slot":0,"robot":b}]}))?;
-        let mut season = project.clone();
-        request::line_up(&mut req, &mut season, stock)?;
-        let request::Plan::Experiment { spec, .. } = request::plan(&req, &season)? else {
-            panic!("not an experiment")
-        };
-        Ok(json!(spec))
-    };
     for (field, robots) in [("Solo", 1), ("Full", stock.len())] {
-        let spec = lined(field, &stock)?;
+        let spec = head_to_head(&project, &a, &b, field, &stock)?;
         let arm = |k: &str| spec[k]["season"]["robots"].as_array().unwrap().clone();
         let (base, variant) = (arm("baseline"), arm("variant"));
         assert_eq!((base.len(), variant.len()), (robots, robots), "{field}");
@@ -818,7 +825,31 @@ fn a_head_to_head_request_sets_both_builds_and_the_field() -> Result<()> {
         ids.dedup();
         assert_eq!(ids.len(), robots);
     }
-    let alone = lined("Full", &[]).unwrap_err().to_string();
+    // Moved onto a teammate's place, the teammate takes the one it left: still a full match.
+    let mate = stock
+        .iter()
+        .find(|r| r.side == stock[1].side && r.id != stock[1].id)
+        .unwrap();
+    for r in [&mut a, &mut b] {
+        r["start"] = json!(mate.start);
+    }
+    let moved = head_to_head(&project, &a, &b, "Full", &stock)?;
+    let robots = moved["baseline"]["season"]["robots"].as_array().unwrap();
+    assert_eq!(robots.len(), stock.len());
+    assert_eq!(robots[0]["start"], json!(mate.start));
+    assert!(robots[1..]
+        .iter()
+        .any(|r| r["start"] == json!(stock[1].start)));
+    // On an opponent's place that opponent has nowhere to go, and the request says so.
+    let foe = stock.iter().find(|r| r.side != stock[1].side).unwrap();
+    for r in [&mut a, &mut b] {
+        r["start"] = json!(foe.start);
+    }
+    let full = head_to_head(&project, &a, &b, "Full", &stock).unwrap_err();
+    assert!(full.to_string().contains("E_OVERLAP"), "{full}");
+    let alone = head_to_head(&project, &a, &b, "Full", &[])
+        .unwrap_err()
+        .to_string();
     assert!(alone.starts_with("E_OPPONENTS"), "{alone}");
     Ok(())
 }

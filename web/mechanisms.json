@@ -3207,7 +3207,8 @@
   "notes": "climbSec is 254's design target (<10 s), not a measured or field-typical time. liftIn is null because the robot hangs from the traversal rung at a height that depends on its geometry, and the rules only forbid touching lower rungs. The 1640 document is a student write-up with a 2025 date on its title page, but it describes the 2022 robot.",
   "set": {
    "climb": true,
-   "lift": 1.524
+   "lift": 1.524,
+   "stroke": 0.5
   },
   "limits": "The rules only require leaving the carpet; 60 in of lift is a typical estimate."
  },
@@ -3825,7 +3826,8 @@
   "notes": "liftIn assumes Level 3 means the robot's lowest point is above the 60 in rung; the manual defines levels in Figure 3-4, which could not be extracted, so treat 60 as approximate. No climb time was verified. The manual came from a team-hosted mirror.",
   "set": {
    "climb": true,
-   "lift": 1.524
+   "lift": 1.524,
+   "stroke": 0.5
   },
   "limits": null
  },
@@ -3927,7 +3929,8 @@
   "notes": "liftIn is derived for L3: mid rung center 45.0 in plus half the 1.66 in OD gives about 45.8 in minimum bumper height (L2 would be about 27.8 in; L1 just off the floor). climbSec is 254's L3 design goal. 254's binder lists a rear 'Windmill' L3 climber as an alternative it did not select and gives no final climber details, so 254 is not listed as an example. No 2026 team with a verified, competition-proven L3 climber and its timing was found.",
   "set": {
    "climb": true,
-   "lift": 1.163
+   "lift": 1.3,
+   "stroke": 0.5
   },
   "limits": null
  },

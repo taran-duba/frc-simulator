@@ -1,0 +1,390 @@
+{
+ "note": "Synthetic construction limits, not a real game. Checked by tests/limits.rs and web/limits.test.ts.",
+ "limits": {
+  "short": {
+   "weight": {
+    "max": 52.16312,
+    "source": "A1"
+   },
+   "weight_with_bumpers": {
+    "max": 61.23497,
+    "source": "A2"
+   },
+   "perimeter": {
+    "max": 2.794,
+    "source": "A3"
+   },
+   "start_height": {
+    "max": 0.762,
+    "source": "A4"
+   },
+   "height": {
+    "max": 0.762,
+    "source": "A5"
+   },
+   "extension": {
+    "max": 0.3048,
+    "source": "A6"
+   },
+   "bumper": {
+    "max": 0.1016,
+    "source": "A7"
+   }
+  },
+  "tall": {
+   "weight": {
+    "max": 56.69905,
+    "source": "B1"
+   },
+   "perimeter": {
+    "max": 3.048,
+    "source": "B2"
+   },
+   "start_height": {
+    "max": 1.0668,
+    "source": "B3"
+   },
+   "extension": {
+    "max": 0.4572,
+    "source": "B4"
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "legal",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "legal in the other game",
+   "limits": "tall",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "too heavy bare",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 65,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A1"
+   ]
+  },
+  {
+   "name": "the other game allows that weight",
+   "limits": "tall",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 65,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "heavy bumpers break only the second weight",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 68,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 12,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A2"
+   ]
+  },
+  {
+   "name": "frame perimeter over",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.95,
+     0.92,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A3"
+   ]
+  },
+  {
+   "name": "tall frame breaks both heights",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.9
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A4",
+    "A5"
+   ]
+  },
+  {
+   "name": "tall frame fits the other game",
+   "limits": "tall",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.9
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "arm too high and too far",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": {
+     "reach": 0.8,
+     "height": 0.6
+    },
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A5",
+    "A6"
+   ]
+  },
+  {
+   "name": "arm inside the other game",
+   "limits": "tall",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": {
+     "reach": 0.8,
+     "height": 0.6
+    },
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "intake reach over",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.254,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A6"
+   ]
+  },
+  {
+   "name": "intake reach allowed at 18 in",
+   "limits": "tall",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.254,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": []
+  },
+  {
+   "name": "station intake too high",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": 1.016,
+    "arm": null,
+    "build": {
+     "bumper": 0.0826,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A5"
+   ]
+  },
+  {
+   "name": "thick bumpers",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.15,
+    "intake_height": null,
+    "arm": null,
+    "build": {
+     "bumper": 0.11,
+     "bumper_mass": 6.8,
+     "battery_mass": 5.85
+    }
+   },
+   "over": [
+    "A7"
+   ]
+  },
+  {
+   "name": "no build block uses typical bumpers and battery",
+   "limits": "short",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": null
+   },
+   "over": []
+  }
+ ]
+}

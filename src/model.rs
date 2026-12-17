@@ -72,6 +72,9 @@ record!(Arm {
     reach: f32,
     height: f32,
     lift: f32,
+    /// How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`
+    /// can stay legal; absent means it goes from the floor to the station in one lift.
+    #[serde(default, skip_serializing_if="Option::is_none")] stroke:Option<f32>,
     ticks: u32
 });
 choice!(Status {
@@ -455,6 +458,8 @@ record!(Robot {
     #[serde(default, skip_serializing_if="Option::is_none")] reliability:Option<Reliability>,
     #[serde(default, skip_serializing_if="Option::is_none")] driver:Option<DriverProfile>,
     #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
+    /// Bumper and battery figures for the season's robot limits. Absent means typical ones.
+    #[serde(default, skip_serializing_if="Option::is_none")] build:Option<crate::limits::Build>,
     equipment:Option<Equipment>,
     allowed_pieces: Option<Vec<String>>,
     preload_type: Option<String>,
@@ -497,7 +502,19 @@ record!(Pinning {
     /// Separation, or travel from where the pin began, that pauses the count (m).
     distance: f32
 });
+record!(StartZone {
+    side: usize,
+    /// The manual rule this comes from, shown when a robot breaks it.
+    source: String,
+    min: V,
+    max: V
+});
 record!(Season {
+    /// Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance
+    /// with none may start anywhere.
+    #[serde(skip_serializing_if="Option::is_none")] start_zones:Option<Vec<StartZone>>,
+    /// Construction limits every robot must meet. Absent means none are checked.
+    #[serde(skip_serializing_if="Option::is_none")] robot_limits:Option<crate::limits::RobotLimits>,
     /// How pins are counted for `Pin` rules. Absent means pins are not watched.
     #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
@@ -705,6 +722,16 @@ impl Season {
                     "E_RANGE /driver_station_y"
                 );
             }
+        }
+        let starts = self.start_zones.as_deref().unwrap_or_default();
+        ensure!(starts.len() <= 16, "E_LIMIT /start_zones");
+        for (i, z) in starts.iter().enumerate() {
+            ensure!(
+                z.side < 2
+                    && (1..=64).contains(&z.source.len())
+                    && (0..3).all(|k| z.min[k] >= 0. && z.min[k] < z.max[k] && z.max[k] < 100.),
+                "E_RANGE /start_zones/{i}"
+            );
         }
         ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
@@ -1087,6 +1114,7 @@ impl Season {
                     (0.1..=3.).contains(&arm.reach)
                         && (0.1..=4.).contains(&arm.height)
                         && (0.0..=3.).contains(&arm.lift)
+                        && arm.stroke.is_none_or(|s| (0.05..=3.).contains(&s))
                         && (1..=6000).contains(&arm.ticks),
                     "E_ARM /robots/{i}"
                 )
@@ -1198,6 +1226,25 @@ impl Season {
                     "E_OVERLAP /robots/{i}"
                 );
             }
+            let mut legal = starts.iter().filter(|z| z.side == a.side).peekable();
+            if let Some(source) = legal.peek().map(|z| &z.source) {
+                let mut inside = false;
+                for z in legal {
+                    let (lo, hi) = (Vector3::from(z.min), Vector3::from(z.max));
+                    inside |= intersection_test(
+                        &pos,
+                        &shape,
+                        &Isometry3::from((lo + hi) * 0.5),
+                        &Cuboid::new((hi - lo) * 0.5),
+                    )
+                    .map_err(|_| anyhow::anyhow!("intersection"))?;
+                }
+                ensure!(
+                    inside,
+                    "E_START /robots/{i} {} must start with its bumpers over its alliance's starting line ({source})",
+                    a.id
+                );
+            }
             ensure!(
                 a.route.len() <= 256,
                 "E_ROUTE /robots/{i}/route has more than 256 waypoints"
@@ -1272,6 +1319,7 @@ impl Season {
                 }
             }
         }
+        crate::limits::validate(self)?;
         crate::registration::validate(self)?;
         crate::rules::validate(self)
     }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Glyph } from "./Glyph";
-import { parts, partById, type Part, type Spec, type System } from "./library";
+import { parts, partById, type Part, type System } from "./library";
 import { archetypes, deleteArchetype, driveEstimate, motorDrivetrain, presets, type Archetype, type Fitted, type Preset } from "./robots";
 import { intakeRate, shotRate } from "./parameters";
 import { num, show, type UnitSystem } from "./units";
@@ -175,11 +175,14 @@ export function PartPicker({
 }
 export function BuildPicker({
   units,
+  broken,
   pick,
   close,
 }: {
   units: UnitSystem;
-  pick: (parts: Fitted, name: string, spec?: Spec, preset?: Preset) => void;
+  /** The limits of this game a famous robot breaks. */
+  broken: (p: Preset) => string[];
+  pick: (parts: Fitted, name: string, saved?: Archetype, preset?: Preset) => void;
   close: () => void;
 }) {
   const [saved, setSaved] = useState<Archetype[]>(archetypes);
@@ -211,7 +214,7 @@ export function BuildPicker({
                     </span>
                   </span>
                   <span className="actions">
-                    <button onClick={() => pick(a.parts, a.name, a.spec)}>Use</button>
+                    <button onClick={() => pick(a.parts, a.name, a)}>Use</button>
                     <button
                       className="quiet"
                       aria-label={"Delete " + a.name}
@@ -259,6 +262,11 @@ export function BuildPicker({
                     );
                   })()}
                 </span>
+                {broken(p).map((b) => (
+                  <span className="review" key={b}>
+                    Not legal in this game. {b}
+                  </span>
+                ))}
                 <span className="why">
                   {p.note}{" "}
                   <Source url={p.source.url}>{p.source.title}</Source>
