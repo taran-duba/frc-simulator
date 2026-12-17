@@ -685,8 +685,10 @@ input[type="range"]:disabled {
 .band .tag {
   align-self: flex-start;
 }
-.slots {
-  padding: 16px 0 12px;
+/* The selected chip's 4 px ring needs room: inset the row so it lines up with the band's edge, and open the gaps around it. */
+.builder > .slots {
+  gap: 10px;
+  padding: 16px 4px 16px;
 }
 .chip[aria-pressed="true"] {
   outline: 0;
