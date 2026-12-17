@@ -530,6 +530,21 @@
         },
         {
           "additionalProperties": false,
+          "description": "On Pin: full periods counted so far, 1 on the first.",
+          "properties": {
+            "PinPeriodsAtLeast": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "PinPeriodsAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "EntriesAtLeast": {
               "format": "uint32",
@@ -1343,6 +1358,27 @@
         "friction",
         "bounce",
         "spawns"
+      ],
+      "type": "object"
+    },
+    "Pinning": {
+      "additionalProperties": false,
+      "properties": {
+        "distance": {
+          "description": "Separation, or travel from where the pin began, that pauses the count (m).",
+          "format": "float",
+          "type": "number"
+        },
+        "ticks": {
+          "description": "Ticks in one counting period, also how long the robots must stay apart to end a count.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ticks",
+        "distance"
       ],
       "type": "object"
     },
@@ -2261,22 +2297,36 @@
       "type": "object"
     },
     "Trigger": {
-      "enum": [
-        "RobotEnter",
-        "OpponentContact",
-        "OpponentInteraction",
-        "PhaseStart",
-        "PhaseEnd",
-        "RobotPhaseEnd",
-        "Pickup",
-        "Release",
-        "Entry",
-        "Placement",
-        "Dislodged",
-        "Climb",
-        "Finish"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "RobotEnter",
+            "OpponentContact",
+            "OpponentInteraction",
+            "PhaseStart",
+            "PhaseEnd",
+            "RobotPhaseEnd",
+            "Pickup",
+            "Release",
+            "Entry",
+            "Placement",
+            "Dislodged",
+            "Climb",
+            "Finish"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "Pin",
+          "description": "A robot has held an opponent against the field for another full period of `pinning.ticks`.",
+          "type": "string"
+        },
+        {
+          "const": "Catch",
+          "description": "A robot took a piece a target released before it touched anything else.",
+          "type": "string"
+        }
+      ]
     },
     "Tube": {
       "additionalProperties": false,
@@ -2551,6 +2601,17 @@
     },
     "piece": {
       "$ref": "#/$defs/Piece"
+    },
+    "pinning": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pinning"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How pins are counted for `Pin` rules. Absent means pins are not watched."
     },
     "revision": {
       "type": "string"

@@ -1,6 +1,7 @@
 mod bot;
 pub mod driver;
 pub mod drivetrain;
+mod fouls;
 mod navigation;
 pub mod random;
 pub mod reliability;
@@ -175,6 +176,8 @@ struct Ball {
     last: Option<usize>,
     previous: V,
     release: Option<Isometry<Real>>,
+    /// Put back on the field by a target and not yet in contact with anything but robots.
+    fresh: bool,
 }
 pub struct Game {
     pub season: Season,
@@ -197,6 +200,9 @@ pub struct Game {
     pending: BTreeMap<(u32, usize), (usize, Change)>,
     deactivated: [Option<u32>; 2],
     observed: std::collections::BTreeMap<(usize, usize, Option<usize>), u32>,
+    pins: BTreeMap<(usize, usize), fouls::Pin>,
+    /// Full periods of the pin being dispatched.
+    pin_periods: u32,
     phase: usize,
     end: u32,
     resting_ticks: u32,
@@ -245,6 +251,7 @@ impl Game {
                 last: None,
                 previous: v,
                 release: None,
+                fresh: false,
             }));
         }
         let mut drivers = vec![];
@@ -258,6 +265,7 @@ impl Game {
                     last: None,
                     previous: r.start,
                     release: None,
+                    fresh: false,
                 })
             }
             drivers.push(Driver {
@@ -311,6 +319,8 @@ impl Game {
             pending: Default::default(),
             deactivated: [None; 2],
             observed: Default::default(),
+            pins: Default::default(),
+            pin_periods: 0,
             phase: 0,
             resting_ticks: 0,
             assessed: false,
@@ -361,6 +371,7 @@ impl Game {
             last: None,
             previous: at,
             release: None,
+            fresh: false,
         });
         self.log("Spawn".into(), None, Some(id), 0, 0);
         Ok(())
@@ -392,6 +403,74 @@ impl Game {
     ) {
         self.dispatch_event(on, side, robot, piece, objective, None);
     }
+    /// What a rule condition can see for one event.
+    fn context<'a>(
+        &'a self,
+        on: Trigger,
+        side: usize,
+        robot: Option<usize>,
+        piece: Option<usize>,
+        objective: Option<usize>,
+        opponent: Option<(usize, &'a Contacts)>,
+    ) -> Context<'a> {
+        let driver = robot.map(|i| &self.drivers[i]);
+        let pose = if on == Trigger::Entry {
+            piece.and_then(|i| self.balls[i].release)
+        } else {
+            driver.map(|d| *self.world.bodies[d.body].position())
+        };
+        Context {
+            climbed: driver.is_some_and(|d| d.climbed),
+            opponent_state: &self.rules[1 - side],
+            group: objective.and_then(|j| {
+                if matches!(on, Trigger::Placement | Trigger::Dislodged) {
+                    self.season.stations.as_ref()?[j].group.as_deref()
+                } else {
+                    None
+                }
+            }),
+            opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
+            opponent_station: opponent
+                .and_then(|(j, _)| self.drivers[j].task)
+                .filter(|(_, _, latched)| *latched)
+                .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
+                .filter(|st| st.kind == Task::Climb)
+                .map(|st| st.id.as_str()),
+            opponent_blocks: opponent
+                .into_iter()
+                .flat_map(|(_, contacts)| {
+                    contacts
+                        .blocks
+                        .iter()
+                        .map(|&k| self.season.blocks[k].id.as_str())
+                })
+                .collect(),
+            piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
+            side,
+            phase: &self.season.phases[self.phase].id,
+            objective: objective.map(|t| {
+                if matches!(on, Trigger::Climb | Trigger::Placement | Trigger::Dislodged) {
+                    self.season.stations.as_ref().unwrap()[t].id.as_str()
+                } else {
+                    self.season.targets[t].id.as_str()
+                }
+            }),
+            pos: pose.map(|p| p.translation.vector.into()),
+            footprint: pose
+                .zip(robot)
+                .map(|(p, i)| (p, self.season.robots[i].profile.size)),
+            robot_side: robot.map(|i| self.season.robots[i].side),
+            held: driver.map_or(0, |d| d.inventory.len()),
+            active: self.active()[side],
+            disabled: &self.disabled,
+            credited: false,
+            pin_periods: self.pin_periods,
+            entries: self.entries[side],
+            score: self.score[side],
+            opponent: self.score[1 - side],
+            state: &self.rules[side],
+        }
+    }
     fn dispatch_event(
         &mut self,
         on: Trigger,
@@ -413,75 +492,29 @@ impl Game {
             if rule.on != on {
                 continue;
             }
-            let driver = robot.map(|i| &self.drivers[i]);
-            let pose = if on == Trigger::Entry {
-                piece.and_then(|i| self.balls[i].release)
-            } else {
-                driver.map(|d| *self.world.bodies[d.body].position())
-            };
-            let ctx = Context {
-                climbed: driver.is_some_and(|d| d.climbed),
-                opponent_state: &self.rules[1 - side],
-                group: objective.and_then(|j| {
-                    if matches!(on, Trigger::Placement | Trigger::Dislodged) {
-                        self.season.stations.as_ref()?[j].group.as_deref()
-                    } else {
-                        None
-                    }
-                }),
-                opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
-                opponent_station: opponent
-                    .and_then(|(j, _)| self.drivers[j].task)
-                    .filter(|(_, _, latched)| *latched)
-                    .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
-                    .filter(|st| st.kind == Task::Climb)
-                    .map(|st| st.id.as_str()),
-                opponent_blocks: opponent
-                    .into_iter()
-                    .flat_map(|(_, contacts)| {
-                        contacts
-                            .blocks
-                            .iter()
-                            .map(|&k| self.season.blocks[k].id.as_str())
-                    })
-                    .collect(),
-                piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
-                side,
-                phase: &self.season.phases[self.phase].id,
-                objective: objective.map(|t| {
-                    if matches!(on, Trigger::Climb | Trigger::Placement | Trigger::Dislodged) {
-                        self.season.stations.as_ref().unwrap()[t].id.as_str()
-                    } else {
-                        self.season.targets[t].id.as_str()
-                    }
-                }),
-                pos: pose.map(|p| p.translation.vector.into()),
-                footprint: pose
-                    .zip(robot)
-                    .map(|(p, i)| (p, self.season.robots[i].profile.size)),
-                robot_side: robot.map(|i| self.season.robots[i].side),
-                held: driver.map_or(0, |d| d.inventory.len()),
-                active: self.active()[side],
-                disabled: &self.disabled,
-                credited,
-                entries: self.entries[side],
-                score: self.score[side],
-                opponent: self.score[1 - side],
-                state: &self.rules[side],
-            };
+            let mut ctx = self.context(on, side, robot, piece, objective, opponent);
+            ctx.credited = credited;
             if !rule.when.test(&ctx) {
                 continue;
             }
             // Rising edge per rule, actor and counterpart. A false tick rearms the rule.
             if matches!(
                 on,
-                Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                Trigger::RobotEnter
+                    | Trigger::OpponentContact
+                    | Trigger::OpponentInteraction
+                    | Trigger::Catch
             ) {
+                let gap = if on == Trigger::Catch {
+                    fouls::CATCH_GAP
+                } else {
+                    1
+                };
                 let key = (index, robot.unwrap(), opponent.map(|(i, _)| i));
                 if self
                     .observed
                     .insert(key, self.tick)
-                    .is_some_and(|t| self.tick - t <= 1)
+                    .is_some_and(|t| self.tick - t <= gap)
                 {
                     continue;
                 }
@@ -594,10 +627,11 @@ impl Game {
                 Trigger::OpponentContact | Trigger::OpponentInteraction
             )
         });
-        if !enter && !contact {
+        let pin = self.season.pinning.is_some();
+        if !enter && !contact && !pin {
             return;
         }
-        let contacts: Vec<_> = if contact {
+        let contacts: Vec<_> = if contact || pin {
             self.drivers
                 .iter()
                 .map(|d| self.world.contacts(d.body))
@@ -610,7 +644,7 @@ impl Game {
             if enter {
                 self.dispatch(Trigger::RobotEnter, side, Some(i), None, None);
             }
-            for (j, other) in contacts.iter().enumerate() {
+            for (j, other) in contacts.iter().enumerate().filter(|_| contact) {
                 if self.season.robots[j].side == side {
                     continue;
                 }
@@ -641,6 +675,9 @@ impl Game {
                     );
                 }
             }
+        }
+        if pin {
+            self.observe_pins(&contacts);
         }
     }
     fn boundary(&mut self, trigger: Trigger) {
@@ -872,6 +909,7 @@ impl Game {
     }
     fn plan(&mut self, i: usize, mut input: Input) -> Input {
         let shadow = self.shadow(i);
+        let unpin = self.unpin(i);
         let climb = if self.season.robots[i].bot.is_some()
             && self.season.phases[self.phase].control == Control::Drive
         {
@@ -916,6 +954,18 @@ impl Game {
             .then(|| self.align(i, input))
             .flatten();
         let landing = self.shuttle(i);
+        // A bot that fires on the move holds fire where the shot would be a foul.
+        let bot = &self.season.robots[i];
+        let foul = if bot.bot.is_some()
+            && bot
+                .equipment
+                .as_ref()
+                .is_some_and(|e| e.shoot_on_move == Some(true))
+        {
+            self.release_fouls(i)
+        } else {
+            vec![]
+        };
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         d.grid.set_phase(self.phase);
@@ -1297,15 +1347,27 @@ impl Game {
             let working = profile.as_ref().is_none_or(|_| {
                 d.drive.goal.is_some() && !d.drive.ready && self.tick >= d.drive.hesitate
             });
+            // Long enough to cross the field: a piece still not in hand is being pushed along.
+            let chasing = r.bot.is_some() && d.mode == "Collect" && previous_piece.is_some();
+            d.memory.chase = match d.memory.chase {
+                Some((id, n)) if chasing && previous_piece == Some(id) => Some((id, n + 1)),
+                _ => previous_piece.filter(|_| chasing).map(|id| (id, 0)),
+            };
+            let pushed = d.memory.chase.is_some_and(|(_, n)| n >= 4);
             if self.tick > 0
                 && working
-                && (pos - flat(d.anchor)).norm() < 0.14
+                && (pushed || (pos - flat(d.anchor)).norm() < 0.14)
                 && (d.mode == "Collect"
                     || (r.bot.is_some() && d.mode == "Aim" && !d.memory.command.fire && enabled))
             {
                 d.recover = self.tick + 65;
                 d.memory.retries += 1;
                 if d.mode == "Collect" {
+                    // Stalled again while already avoiding a piece here: the spot is the problem,
+                    // often a corner holding pieces the intake cannot reach. Work elsewhere.
+                    if d.memory.avoid.is_some_and(|(_, until)| self.tick < until) {
+                        d.memory.shun = Some((pos, self.tick.saturating_add(500)));
+                    }
                     d.memory.avoid = previous_piece.map(|id| (id, self.tick.saturating_add(500)));
                 }
             }
@@ -1335,6 +1397,10 @@ impl Game {
                 turn: sign * 0.4,
                 ..Default::default()
             };
+        }
+        if let Some(goal) = unpin {
+            d.mode = "Back off".into();
+            return steer(goal - pos, yaw, p.speed);
         }
         if let Some(goal) = shadow {
             d.mode = "Defend".into();
@@ -1553,7 +1619,7 @@ impl Game {
                         d.aim_angle = Some(elevation);
                         d.aim_speed = Some(speed);
                         d.aim_yaw = Some(offset.map_or(aim, |o| aim + o));
-                        cmd.fire = enabled;
+                        cmd.fire = enabled && !foul.get(j).is_some_and(|f| *f);
                         return cmd;
                     }
                 }
@@ -1760,6 +1826,7 @@ impl Game {
                     )),
                     previous: origin.into(),
                     release: Some(from),
+                    fresh: false,
                 };
                 released.push(id);
                 let gap = ((lane + 1) * p.fire_ticks) / lanes - (lane * p.fire_ticks) / lanes;
@@ -1873,6 +1940,9 @@ impl Game {
                 if picked {
                     self.log("Pickup".into(), Some(i), Some(id), side, 0);
                     self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+                    if std::mem::take(&mut self.balls[id].fresh) {
+                        self.dispatch(Trigger::Catch, side, Some(i), Some(id), None);
+                    }
                 } else {
                     self.log("Intake miss".into(), Some(i), Some(id), side, 0);
                 }
@@ -2040,10 +2110,12 @@ impl Game {
                         ball.previous = pos;
                         ball.last = None;
                         ball.release = None;
+                        ball.fresh = true;
                         self.log("Return".into(), None, Some(i), side, 0)
                     }
                 }
                 Life::Free(id) => {
+                    ball.fresh = ball.fresh && !self.world.touched(id);
                     let pos = (*self.world.bodies[id].translation()).into();
                     let old = std::mem::replace(&mut ball.previous, pos);
                     if let Some((target, t)) =

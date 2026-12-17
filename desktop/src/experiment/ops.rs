@@ -39,7 +39,7 @@ pub(crate) fn handles(op: &str, data: &Value) -> bool {
 }
 
 /// The current project's season, after the checks that make a job meaningful.
-fn season(shared: &Shared, epoch: Option<u64>) -> Result<Season> {
+fn season(shared: &Shared, epoch: Option<u64>) -> Result<(Season, Option<String>)> {
     let s = shared.lock().unwrap_or_else(|e| e.into_inner());
     ensure!(
         s.parked.is_none(),
@@ -55,7 +55,14 @@ fn season(shared: &Shared, epoch: Option<u64>) -> Result<Season> {
             "E_STALE the project changed after this experiment was set up. Review the setup and start again"
         );
     }
-    Ok(s.game.season.clone())
+    Ok((s.game.season.clone(), s.pkg.clone()))
+}
+
+/// The robots the installed game ships with. A bundled season has no package and none to add.
+fn stock(pkg: Option<&str>) -> Result<Vec<Robot>> {
+    let Some(pkg) = pkg else { return Ok(vec![]) };
+    let bytes = read(&installed(pkg)?.join("season.json"), MAX_RECORD)?;
+    Ok(serde_json::from_slice::<Season>(&bytes)?.robots)
 }
 
 fn id(data: &Value) -> Result<&str> {
@@ -75,9 +82,15 @@ pub(crate) fn run(
 ) -> Result<Value> {
     match op {
         "experiment_plan" | "experiment_start" => {
-            let req = request::parse(data)?;
+            let mut req = request::parse(data)?;
             let threads = request::threads(req.threads)?;
-            let season = season(shared, req.epoch)?;
+            let (mut season, pkg) = season(shared, req.epoch)?;
+            let stock = if req.full() {
+                stock(pkg.as_deref())?
+            } else {
+                vec![]
+            };
+            request::line_up(&mut req, &mut season, &stock)?;
             // The project lock is released here: the plan owns its seasons.
             let plan = request::plan(&req, &season)?;
             if op == "experiment_plan" {

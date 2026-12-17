@@ -785,6 +785,44 @@ fn version_one_records_open_through_the_legacy_path() -> Result<()> {
     Ok(())
 }
 
+/// A named build against a named build, alone or with the installed game's other robots: both
+/// arms share the field and only the focus robot differs.
+#[test]
+fn a_head_to_head_request_sets_both_builds_and_the_field() -> Result<()> {
+    let stock = arena().robots;
+    let mut project = arena();
+    project.robots = vec![stock[1].clone()];
+    let (mut a, mut b) = (json!(stock[1]), json!(stock[1]));
+    a["profile"]["speed"] = json!(2.);
+    b["profile"]["speed"] = json!(3.);
+    let lined = |field: &str, stock: &[Robot]| -> Result<Value> {
+        let mut req = request::parse(&json!({"kind":"Archetype","slot":0,"seeds":5,
+            "question":"A or B?","baseline":a,"field":field,"robots":[{"slot":0,"robot":b}]}))?;
+        let mut season = project.clone();
+        request::line_up(&mut req, &mut season, stock)?;
+        let request::Plan::Experiment { spec, .. } = request::plan(&req, &season)? else {
+            panic!("not an experiment")
+        };
+        Ok(json!(spec))
+    };
+    for (field, robots) in [("Solo", 1), ("Full", stock.len())] {
+        let spec = lined(field, &stock)?;
+        let arm = |k: &str| spec[k]["season"]["robots"].as_array().unwrap().clone();
+        let (base, variant) = (arm("baseline"), arm("variant"));
+        assert_eq!((base.len(), variant.len()), (robots, robots), "{field}");
+        assert_eq!(base[0]["profile"]["speed"], 2.);
+        assert_eq!(variant[0]["profile"]["speed"], 3.);
+        assert_eq!(base[1..], variant[1..]);
+        let mut ids: Vec<_> = base.iter().map(|r| r["id"].to_string()).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), robots);
+    }
+    let alone = lined("Full", &[]).unwrap_err().to_string();
+    assert!(alone.starts_with("E_OPPONENTS"), "{alone}");
+    Ok(())
+}
+
 #[test]
 fn archetype_and_alliance_requests_are_validated_and_diffed() -> Result<()> {
     let season = arena();

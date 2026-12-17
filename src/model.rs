@@ -491,7 +491,15 @@ record!(Avoid {
     side: usize,
     #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
 });
+record!(Pinning {
+    /// Ticks in one counting period, also how long the robots must stay apart to end a count.
+    ticks: u32,
+    /// Separation, or travel from where the pin began, that pauses the count (m).
+    distance: f32
+});
 record!(Season {
+    /// How pins are counted for `Pin` rules. Absent means pins are not watched.
+    #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
     /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
     #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,

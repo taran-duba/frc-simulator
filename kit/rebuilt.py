@@ -11,6 +11,7 @@ parser.add_argument('--draft10',action='store_true',help='Reproduce the initial 
 parser.add_argument('--draft11',action='store_true',help='Reproduce fixed-deadline scoring')
 parser.add_argument('--draft12',action='store_true',help='Reproduce the historical unregistered fixture')
 parser.add_argument('--draft14',action='store_true',help='Opt into explicit intermediate delivery')
+parser.add_argument('--draft15',action='store_true',help='Add pin and catch fouls and the manual neutral zone staging box')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -235,5 +236,29 @@ if options.draft14:
     s['revision']='draft14'
     for target in s['targets']:
         target['shuttle']=dict(margin=1,landing_fraction=.5)
-out={'draft14':'delivery.json','draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if options.draft15:
+    if s['revision']!='draft13':
+        parser.error('--draft15 cannot be combined with another revision')
+    s['revision']='draft15'
+    s['pinning']=dict(ticks=300,distance=1.83)
+    for side in range(2):
+        for name,source,on,when,points in [
+            ('pin','G418','Pin',{'Not':{'PinPeriodsAtLeast':2}},5),
+            ('pinHeld','G418','Pin',{'PinPeriodsAtLeast':2},15),
+            ('catch','G408','Catch','Always',5)]:
+            s['rules'].append(dict(id=f'{name}{side}',source=source,on=on,when=dict(All=[dict(Side=side),when]),effects=[dict(OpponentAward=points)]))
+    s['coverage'].extend([
+        dict(source='G418',status='Approximate',required=False,impact='Minor at 3 seconds, then a major every 3 seconds. A pin is an opponent held against a wall or structure below an estimated 0.3 m/s, counted after an estimated half second. A robot sandwiched only by other robots is not counted.'),
+        dict(source='G408',status='Approximate',required=False,impact='Minor when an intake takes FUEL a HUB released before it touched anything else. Catches within an estimated 1 second are one instance. Pushing or redirecting FUEL, and strategic majors and cards, need human review.')])
+    # Manual 6.3.4.1: 5.23 m by 1.83 m box with a 5.08 cm divider. Offset rows, since six
+    # 15 cm pieces do not fit the half depth in a square grid.
+    grid=[v for v in s['piece']['spawns'] if abs(v[0]-L/2)<1.5]
+    if len(grid)!=360:
+        raise ValueError('Expected 360 neutral zone pieces')
+    s['piece']['spawns']=[v for v in s['piece']['spawns'] if v not in grid]+[
+        [round(L/2+sign*(.0254+.076+.1474*column),5),round(W/2+(row-14.5+(.25 if column%2 else -.25))*.1722,5),.076]
+        for sign in (-1,1) for row in range(30) for column in range(6)]
+    next(c for c in s['coverage'] if c['source']=='6.3.4')['impact']='504 total with six robots at 8 preloaded. Neutral zone fills the manual box in fixed rows; real staging is random and varies by about 24. FUEL missing from an absent robot or a smaller preload is not added to the neutral zone. Starts estimated.'
+    next(c for c in s['coverage'] if c['source']=='6.6 and 7')['impact']='Cards, disqualification, and rules that judge intent, damage or safety (G404-G406, G409-G417, G419) and drive team conduct (G401, G402, G421-G426) need a human referee. Apply corrections manually.'
+out={'draft15':'manual.json','draft14':'delivery.json','draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

@@ -123,6 +123,21 @@ impl Physics {
         result
     }
 
+    /// True when a piece touches anything that is not a robot: floor, structure or piece.
+    pub(crate) fn touched(&self, id: RigidBodyHandle) -> bool {
+        let own = self.bodies[id].colliders()[0];
+        self.narrow
+            .contact_pairs_with(own)
+            .filter(|p| p.has_any_active_contact)
+            .any(|p| {
+                let other = &self.colliders[if p.collider1 == own {
+                    p.collider2
+                } else {
+                    p.collider1
+                }];
+                other.parent().is_none() || other.user_data == PIECE
+            })
+    }
     pub fn field(s: &Season) -> Self {
         let mut world = Self {
             surface_grip: s.surface_grip.unwrap_or(1.),

@@ -1,6 +1,9 @@
 //! Optional bot policy. Decisions use current observations and the same input path as drivers.
 use super::*;
 
+/// How far from a repeated stall a bot looks for its next piece (m).
+const SHUN_RADIUS: f32 = 1.5;
+
 #[derive(Default)]
 pub(super) struct Memory {
     pub until: u32,
@@ -9,6 +12,10 @@ pub(super) struct Memory {
     pub piece: Option<usize>,
     pub approach: Option<Vector<f32>>,
     pub avoid: Option<(usize, u32)>,
+    /// The piece being chased and the stall checks (160 ticks apart) it has lasted.
+    pub chase: Option<(usize, u32)>,
+    /// A place to collect nothing near until the tick: the bot stalled there repeatedly.
+    pub shun: Option<(Vector<f32>, u32)>,
     pub retries: usize,
 }
 
@@ -231,6 +238,11 @@ impl Game {
                 continue;
             }
             let delta = flat((*p).into()) - pos;
+            if self.drivers[i].memory.shun.is_some_and(|(at, until)| {
+                self.tick < until && (pos + delta - at).norm() < SHUN_RADIUS
+            }) {
+                continue;
+            }
             if self.drivers[i].grid.barred_at(pos + delta) {
                 continue;
             }
@@ -314,5 +326,23 @@ impl Game {
             })
             .max_by_key(|(_, t)| t.points)
             .map(|(j, _)| j)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shunned_spot_is_skipped_until_it_expires() {
+        let s = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let mut g = Game::new(s, 1, None).unwrap();
+        let pos = vector![2., 2.5, 0.];
+        assert!(g.collect(0, pos).is_some());
+        // The only piece is at (2.6, 2.5).
+        g.drivers[0].memory.shun = Some((vector![2.6, 2.5, 0.], 10));
+        assert!(g.collect(0, pos).is_none());
+        g.tick = 10;
+        assert!(g.collect(0, pos).is_some());
     }
 }

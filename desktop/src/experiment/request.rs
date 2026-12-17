@@ -47,6 +47,19 @@ pub(crate) struct Request {
     /// Archetype and Alliance: arm labels, default "A: current project" and "B: variant".
     #[serde(default)]
     labels: Option<[String; 2]>,
+    /// Archetype: the robot A runs in the focus slot, default the project's.
+    #[serde(default)]
+    baseline: Option<Value>,
+    /// Archetype: who else is on the field, default the project's robots.
+    #[serde(default)]
+    field: Option<Field>,
+}
+#[derive(serde::Deserialize, Clone, Copy, PartialEq)]
+enum Field {
+    /// The focus robot alone.
+    Solo,
+    /// The project's robots, with empty places filled from the installed game.
+    Full,
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -61,6 +74,13 @@ struct Edit {
     /// JSON pointer relative to the robot, for example `/profile/speed`.
     path: String,
     value: Value,
+}
+
+impl Request {
+    /// True when empty places are filled from the installed game.
+    pub(crate) fn full(&self) -> bool {
+        self.field == Some(Field::Full)
+    }
 }
 
 /// What a job will run.
@@ -196,6 +216,65 @@ fn set_pointer(target: &mut Value, path: &str, value: Value) -> Result<()> {
 fn text(field: Option<&String>, what: &str) -> Result<()> {
     ensure!(field.is_none(), "E_REQUEST {what}");
     Ok(())
+}
+
+/// Puts A's robot and the requested field into the season, and points the request at the focus
+/// robot's slot there. `stock` is the installed game's own robots. Both arms get the result, so
+/// partners and opponents are the same in A and B.
+pub(crate) fn line_up(req: &mut Request, season: &mut Season, stock: &[Robot]) -> Result<()> {
+    if req.baseline.is_none() && req.field.is_none() {
+        return Ok(());
+    }
+    ensure!(
+        req.kind == Kind::Archetype,
+        "E_REQUEST only an archetype experiment takes baseline and field"
+    );
+    let focus = season
+        .robots
+        .get_mut(req.slot)
+        .with_context(|| format!("E_SLOT robot slot {} does not exist", req.slot))?;
+    if let Some(robot) = req.baseline.take() {
+        *focus = serde_json::from_value(robot).context("E_ROBOT A's robot is not valid")?;
+    }
+    match req.field {
+        Some(Field::Solo) => {
+            ensure!(
+                req.robots
+                    .iter()
+                    .map(|r| r.slot)
+                    .chain(req.edits.iter().map(|e| e.slot))
+                    .all(|s| s == req.slot),
+                "E_ARCHETYPE a solo experiment changes only the focus robot"
+            );
+            season.robots = vec![season.robots.swap_remove(req.slot)];
+            req.slot = 0;
+            for r in &mut req.robots {
+                r.slot = 0;
+            }
+            for e in &mut req.edits {
+                e.slot = 0;
+            }
+        }
+        Some(Field::Full) => {
+            let on = |robots: &[Robot], side| robots.iter().filter(|r| r.side == side).count();
+            for r in stock {
+                let taken = season.robots.iter().any(|x| {
+                    x.id == r.id || (x.start[0] - r.start[0]).hypot(x.start[1] - r.start[1]) < 0.8
+                });
+                if !taken && on(&season.robots, r.side) < on(stock, r.side) {
+                    season.robots.push(r.clone());
+                }
+            }
+            ensure!(
+                (0..2).all(|side| on(&season.robots, side) > 0),
+                "E_OPPONENTS this project has robots on one alliance only and its game has none to add. Add opponents, or compare the robots alone"
+            );
+        }
+        None => {}
+    }
+    season
+        .validate()
+        .context("E_SEASON the field for this comparison is not a valid configuration")
 }
 
 /// Builds the plan from the request and the current project's season.

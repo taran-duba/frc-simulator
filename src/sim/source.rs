@@ -39,6 +39,7 @@ pub(super) fn stage(season: &Season, balls: &mut Vec<Ball>) -> Vec<Gate> {
                     previous: s.outlet,
                     last: None,
                     release: None,
+                    fresh: false,
                 });
             }
             Gate {

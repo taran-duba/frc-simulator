@@ -505,6 +505,7 @@ fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
             active: true,
             disabled: &Default::default(),
             credited: false,
+            pin_periods: 0,
             entries,
             score,
             opponent,

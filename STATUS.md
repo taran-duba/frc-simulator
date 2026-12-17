@@ -1,5 +1,15 @@
 # Implementation handoff · December 16, 2026
 
+## December 17: comparison accuracy, manual fouls and the Compare result page
+
+- **Cause of the negative numbers.** The owner's saved run (10 seeds, B1 alone) led with score margin, and the turret build gave the opponent 105 to 420 points a match. Replayed seeds 1 and 3 attribute every one to G407: the bot's shoot-on-move branch never checked the zone. A bot now holds fire while an Entry foul rule matches its pose (`src/sim/fouls.rs`). No season or year is named in the engine.
+- **Stuck bots.** Seed 24 wedged in a corner for a whole match. A repeated stall now shuns the spot for 5 s, and one piece chased for 6.4 s counts as a stall. Frozen ledgers are unchanged.
+- **New generic rules.** `pinning` with Trigger Pin and PinPeriodsAtLeast, and Trigger Catch. `kit/rebuilt.py --draft15` uses them for G418 and G408 and stages the neutral zone in the 5.23 m by 1.83 m box of 6.3.4.1. Draft13 output is byte-identical.
+- **Compare.** Two robots can be chosen as A and B, alone, in a full match (empty places filled from the installed game), or both in turn. Results take the full page and lead with points scored, then fouls, key stats and reasons; statistics are folded below. The record format and the stored headline metric are unchanged.
+- **Owner's builds, 30 seeds, draft15.** Alone 190 against 276 direct points; full match 197 against 263. Simulated, uncalibrated.
+- **Audit against manual sections 5 to 7.** Matching: periods, hub shifts and 3 s grace, FUEL and TOWER values, RP thresholds (regional), G403, G407, G420. Still approximate or absent: cards and disqualification; rules judging intent, damage or safety (G404 to G406, G409 to G417, G419); drive team conduct; corral and lower outpost opening; random staging count; FUEL of absent robots moved to the neutral zone; R104 to R107 size limits; district championship thresholds; net, rim and depot lips.
+- **Not run.** The native app and its walkthrough on this change.
+
 ## Library, sheets and Build fixes · December 16
 
 On `claude/upbeat-brahmagupta-4o65ty`, after 816ff62. Owner feedback round on the visual pass.

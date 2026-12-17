@@ -455,3 +455,107 @@ dialog.modal[data-testid="wizard"] .modal-sheet {
 dialog.modal[data-testid="wizard"] .modal-body {
   flex: 1;
 }
+/* A result takes the whole page: the field steps aside until Back to field. */
+main:has(.workspace.full) {
+  grid-template-columns: minmax(0, 1fr);
+}
+main:has(.workspace.full) > .work {
+  display: none;
+}
+main:has(.workspace.full) > aside {
+  border-left: 0;
+}
+.workspace.full {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-top: 16px;
+}
+.workspace .result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.workspace .compare-summary {
+  gap: 16px;
+  color: var(--ink);
+}
+.workspace h3.winner {
+  font-size: 26px;
+  line-height: 1.2;
+  border: 0;
+  padding: 0;
+}
+.workspace .compare-summary .lead {
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.workspace .versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  border-block: 2px solid var(--ink);
+  padding: 16px 0;
+}
+.workspace .versus > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.workspace .versus b {
+  font-size: 15px;
+}
+.workspace .versus .big {
+  font-size: 58px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.workspace .versus .track {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.workspace .versus .track i {
+  display: block;
+  height: 100%;
+  background: var(--edge);
+}
+.workspace .versus .ahead .track i {
+  background: var(--ink);
+}
+.workspace .compare-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
+}
+.workspace .key-stats th,
+.workspace .key-stats td {
+  font-size: 14px;
+  padding: 8px;
+}
+.workspace .key-stats td.m {
+  font-size: 13px;
+}
+.workspace .key-stats .best {
+  background: var(--hl);
+  font-weight: 700;
+}
+.workspace .why h4 {
+  margin-top: 0;
+}
+.workspace .compare-summary :is(h3, h4, b, li, td, .big) {
+  color: var(--ink);
+}
+.workspace .why ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+@media (max-width: 900px) {
+  .workspace .compare-columns {
+    grid-template-columns: 1fr;
+  }
+}

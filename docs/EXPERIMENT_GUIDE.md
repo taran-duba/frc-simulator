@@ -37,7 +37,7 @@ much pairing helped. More seeds, not pairing, is what narrows it.
 | Kind | What changes | What it can answer | What it cannot answer |
 |---|---|---|---|
 | One setting (`SingleVariable`) | Exactly one parameter of one robot, written through the shared parameter definition. The picker groups the settings as Robot, Drivetrain response, Mechanism reliability and Bot and driver; a setting the robot cannot use stays listed, switched off, with the reason | "Within this model, does this one setting move the result?" | Whether the setting is achievable on the real robot, or what else would change with it |
-| Robot archetype (`Archetype`) | Any set of fields of one robot (a different design) | "Does design X do better than design Y in this match setup?" | Which of the changed fields caused the difference. Many things change at once |
+| Two robots (`Archetype`) | Any set of fields of one robot (a different design) | "Does design X do better than design Y in this match setup?" | Which of the changed fields caused the difference. Many things change at once |
 | Alliance (`Alliance`) | Robots in several slots of the focus robot's alliance | "Does this alliance composition do better?" | The cause, for the same reason. The focus robot stays on its alliance |
 | Sensitivity sweep (`Sensitivity`) | One parameter over 2 to 9 values on matched seeds | "How does the result change as this setting grows? Where do the gains flatten?" | Interactions with other settings that the sweep holds fixed |
 

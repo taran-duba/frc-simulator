@@ -13,6 +13,10 @@ pub enum Trigger {
     RobotEnter,
     OpponentContact,
     OpponentInteraction,
+    /// A robot has held an opponent against the field for another full period of `pinning.ticks`.
+    Pin,
+    /// A robot took a piece a target released before it touched anything else.
+    Catch,
     PhaseStart,
     PhaseEnd,
     RobotPhaseEnd,
@@ -34,7 +38,10 @@ pub enum Condition {
     TargetEnabled(String),
     Climbed,
     Group(String),
-    OpponentCounterAtLeast { key: String, value: i32 },
+    OpponentCounterAtLeast {
+        key: String,
+        value: i32,
+    },
     Credited,
     Phase(String),
     Objective(String),
@@ -44,12 +51,23 @@ pub enum Condition {
     OpponentAbove(f32),
     Side(usize),
     RobotSide(usize),
-    Overlaps { min: V, max: V },
+    Overlaps {
+        min: V,
+        max: V,
+    },
     HeldAtLeast(usize),
+    /// On Pin: full periods counted so far, 1 on the first.
+    PinPeriodsAtLeast(u32),
     EntriesAtLeast(u32),
     ScoreAtLeast(i32),
-    CounterAtLeast { key: String, value: i32 },
-    Inside { min: V, max: V },
+    CounterAtLeast {
+        key: String,
+        value: i32,
+    },
+    Inside {
+        min: V,
+        max: V,
+    },
     All(Vec<Condition>),
     Any(Vec<Condition>),
     Not(Box<Condition>),
@@ -104,6 +122,7 @@ pub struct Context<'a> {
     pub active: bool,
     pub disabled: &'a std::collections::BTreeSet<String>,
     pub credited: bool,
+    pub pin_periods: u32,
     pub entries: u32,
     pub score: i32,
     pub opponent: i32,
@@ -175,11 +194,16 @@ impl Condition {
             }
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
             Self::Credited => ensure!(on == Trigger::Entry, "E_CONTEXT Credited needs Entry"),
+            Self::PinPeriodsAtLeast(n) => ensure!(
+                on == Trigger::Pin && *n > 0,
+                "E_CONTEXT PinPeriodsAtLeast needs Pin and at least 1"
+            ),
             Self::PieceType(id) => {
                 ensure!(
                     matches!(
                         on,
                         Trigger::Pickup
+                            | Trigger::Catch
                             | Trigger::Release
                             | Trigger::Entry
                             | Trigger::Placement
@@ -271,6 +295,7 @@ impl Condition {
                 .unwrap_or(false)
             }),
             Self::HeldAtLeast(n) => c.held >= *n,
+            Self::PinPeriodsAtLeast(n) => c.pin_periods >= *n,
             Self::EntriesAtLeast(n) => c.entries >= *n,
             Self::ScoreAtLeast(n) => c.score >= *n,
             Self::CounterAtLeast { key, value } => {
@@ -360,6 +385,16 @@ pub fn validate(s: &Season) -> Result<()> {
             }
         }
     }
+    if let Some(p) = &s.pinning {
+        ensure!(
+            (1..=6000).contains(&p.ticks) && p.distance > 0. && p.distance <= 10.,
+            "E_PINNING ticks 1 to 6000 and distance above 0 to 10 m"
+        );
+    }
+    ensure!(
+        s.pinning.is_some() || rules.iter().all(|r| r.on != Trigger::Pin),
+        "E_PINNING a Pin rule needs the season's pinning block"
+    );
     let avoid = s.bot_avoid.as_deref().unwrap_or_default();
     ensure!(avoid.len() <= 32, "E_LIMIT /bot_avoid");
     for (i, a) in avoid.iter().enumerate() {

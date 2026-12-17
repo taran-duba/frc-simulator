@@ -273,7 +273,7 @@ export const isDamaged = (e: ListEntry): e is Damaged => (e as Damaged).damaged 
 
 export const kindLabel: Record<Kind, string> = {
   SingleVariable: "One setting",
-  Archetype: "Robot archetype",
+  Archetype: "Two robots",
   Alliance: "Alliance",
   Sensitivity: "Sensitivity sweep",
 };
@@ -282,7 +282,7 @@ export const kindHelp: Record<Kind, string> = {
   SingleVariable:
     "Changes one setting on the focus robot and keeps everything else. It cannot tell you about anything you did not change, or how a real robot built that way would perform.",
   Archetype:
-    "Swaps the focus robot for a different build. Many settings change at once, so it can say which build did better here, not which part made the difference.",
+    "Plays two whole builds in the same spot, with the same partners and opponents. Many settings change at once, so it can say which build did better here, not which part made the difference.",
   Alliance:
     "Changes the builds or bot roles of several robots. It shows how the score margin moved, not which single change mattered or how real teams would play.",
   Sensitivity:
@@ -725,6 +725,30 @@ export function sources(robots: Robot[], saved: Archetype[], slot: number): Sour
     ...robots.flatMap((r, i) => (i === slot ? [] : [{ key: "robot:" + i, label: `${r.id}'s build`, group: "Other robots here" as const }])),
   ];
 }
+/** Short name of a source for titles and columns. */
+export function sourceName(robots: Robot[], key: string): string {
+  const id = key.slice(key.indexOf(":") + 1),
+    p = key.startsWith("library:") ? presets.find((x) => x.id === id) : undefined;
+  return p ? `${p.team} ${p.name}` : key.startsWith("robot:") ? `${robots[Number(id)]?.id}'s build` : id;
+}
+const RUNS = { Solo: " · alone", Full: " · full match" } as const;
+/** The jobs a checked request starts, in order: a two-robot comparison names its field, and Both is two jobs. */
+export function runsOf(request: StartRequest, field: Form["field"]): StartRequest[] {
+  if (request.kind !== "Archetype") return [request];
+  return (field === "Both" ? (["Solo", "Full"] as const) : [field]).map((x) => ({ ...request, field: x, name: String(request.name).slice(0, 100) + RUNS[x] }));
+}
+/** The name the other half of a Both run is saved under, and which field this one has. */
+export function otherHalf(name: string): { name: string; field: "Solo" | "Full" } | null {
+  const field = (["Solo", "Full"] as const).find((x) => name.endsWith(RUNS[x]));
+  return field ? { field, name: name.slice(0, -RUNS[field].length) + RUNS[field === "Solo" ? "Full" : "Solo"] } : null;
+}
+/** The saved other half of `opened`, the one nearest in time when a comparison was repeated. */
+export function siblingOf(rows: ListEntry[], opened: { id: string; name: string }): string | null {
+  const other = otherHalf(opened.name),
+    when = (id: string) => Date.parse(rows.find((r) => r.id === id)?.saved ?? "") || 0,
+    far = (r: ListEntry) => Math.abs(when(r.id) - when(opened.id));
+  return rows.filter((r) => !isDamaged(r) && r.name === other?.name).sort((a, b) => far(a) - far(b))[0]?.id ?? null;
+}
 /**
  * What a rebuilt robot keeps from the slot that the build does not describe: its force-limited
  * drivetrain, reliability, driver profile, calibration reference and shooter spin-up. Each is
@@ -786,8 +810,12 @@ export type Form = {
   /** Sensitivity: values in display units, comma separated; the first is the reference. */
   values: string;
   metric: string;
-  /** Archetype: the focus robot's source key. */
+  /** Archetype: B's source key. */
   source: string;
+  /** Archetype: A's source key; "" runs the robot as it is set up now. */
+  sourceA: string;
+  /** Archetype: the robot alone, a full match, or one run of each. */
+  field: "Solo" | "Full" | "Both";
   /** Alliance: per slot, a source key or "" and a bot role or "". */
   slots: Record<number, SlotChange>;
 };
@@ -802,6 +830,8 @@ export const emptyForm = (slot = 0): Form => ({
   values: "",
   metric: "focus.direct_points",
   source: "",
+  sourceA: "",
+  field: "Both",
   slots: {},
 });
 export type StartRequest = Record<string, unknown> & { kind: Kind; slot: number; seeds: number };
@@ -821,7 +851,9 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
   const errors: string[] = [],
     notes: string[] = [],
     r = robots[f.slot];
-  const question = f.question.trim();
+  const picked = (k: string) => (k ? sourceName(robots, k) : `Current ${r?.id}`);
+  // Two robots ask their own question; anything typed replaces it.
+  const question = f.question.trim() || (f.kind === "Archetype" && f.source ? `Which scores more, ${picked(f.sourceA)} or ${picked(f.source)}?` : "");
   if (!question) errors.push("State the question this experiment answers.");
   else if (question.length > MAX_QUESTION) errors.push(`Keep the question under ${MAX_QUESTION} characters.`);
   if (!(SEED_PRESETS as readonly number[]).includes(f.seeds)) errors.push("Choose 5, 10 or 30 seeds.");
@@ -870,14 +902,25 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
       }
     }
   } else if (r && f.kind === "Archetype") {
-    const built = f.source ? rebuild(robots, saved, f.slot, f.source, units) : null;
+    const built = f.source ? rebuild(robots, saved, f.slot, f.source, units) : null,
+      first = f.sourceA ? rebuild(robots, saved, f.slot, f.sourceA, units) : { robot: r, blocks: [], notices: [] };
     if (!f.source) errors.push("Choose the build B uses for " + r.id + ".");
-    else if (!built) errors.push("That build is no longer available. Choose another.");
+    else if (!built || !first) errors.push("That build is no longer available. Choose another.");
     else {
-      errors.push(...built.blocks);
-      notes.push(...built.notices);
-      if (JSON.stringify(built.robot) === JSON.stringify(r)) errors.push(`That build is what ${r.id} already is. Choose another.`);
-      if (!errors.length) request = { ...base, robots: [{ slot: f.slot, robot: built.robot }] };
+      errors.push(...new Set([...first.blocks, ...built.blocks]));
+      notes.push(...new Set([...first.notices, ...built.notices]));
+      const same = JSON.stringify(built.robot) === JSON.stringify(first.robot);
+      if (same) errors.push(f.sourceA ? "Those two builds run the same robot. Choose another." : `That build is what ${r.id} already is. Choose another.`);
+      if (!errors.length)
+        request = {
+          ...base,
+          name: f.name.trim() || `${picked(f.sourceA)} vs ${picked(f.source)}`,
+          labels: [picked(f.sourceA), picked(f.source)],
+          ...(f.sourceA ? { baseline: first.robot } : {}),
+          // The full match is the stricter setup, so the plan checks that one.
+          field: f.field === "Solo" ? "Solo" : "Full",
+          robots: [{ slot: f.slot, robot: built.robot }],
+        };
     }
   } else if (r && f.kind === "Alliance") {
     const replaced: { slot: number; robot: Robot }[] = [],

@@ -56,6 +56,9 @@ import {
   primaryOf,
   rebuild,
   requestPlan,
+  runsOf,
+  otherHalf,
+  siblingOf,
   seedDifferences,
   signed,
   sources,
@@ -81,11 +84,13 @@ import {
   type RobotProvenance,
   type Row,
   type SeedDifference,
+  type StartRequest,
   type Summary,
   type SweepRecord,
   type Verdict,
 } from "./experiments";
 import { Bars, Icon, Modal, Stat, Tip } from "./ui";
+import { CompareSummary } from "./CompareSummary";
 import "./experiment.css";
 
 const desktop: Invoke = (op, data = null) => invoke("command", { op, data });
@@ -366,7 +371,10 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
   return (
     <article className="result" data-testid="result">
       <h3>{name}</h3>
-      <p className="question">{s.question}</p>
+      {!s.question.startsWith("Which scores more, ") && <p className="question">{s.question}</p>}
+      <CompareSummary record={r} units={units} />
+      <details className="section">
+      <summary>Statistics</summary>
       {m ? <VerdictBlock metric={m} verdict={r.summary.verdict} cov={coverage(r)} /> : <p className="review">The headline metric is missing from this record.</p>}
       {m && m.baseline && m.variant && (
         <Bars
@@ -404,8 +412,13 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
           </table>
         </details>
       )}
-      <details className="section" open>
-      <summary>What changed between A and B</summary>
+      <h4>All metrics</h4>
+      <MetricTable summary={r.summary} labels={labels} />
+      <FailureTable rows={failureRows(r.trials)} labels={labels} />
+      <MatchResults summary={r.summary} />
+      </details>
+      <details className="section">
+      <summary>Build differences</summary>
       {s.parameter && (
         <p>
           {s.baseline.season.robots[s.slot]?.id} {forParameter(s.parameter.id)}: A runs {parameterText(s.parameter.id, s.parameter.baseline_effective, s.parameter.unit, units)}, B runs{" "}
@@ -414,7 +427,7 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
       )}
       {s.kind !== "SingleVariable" && (
         <p className="review">
-          {s.kind === "Archetype" ? "A robot archetype" : "An alliance"} comparison changes {r.changes.length} {r.changes.length === 1 ? "field" : "fields"} at once. The result says which
+          {s.kind === "Archetype" ? "A two-robot" : "An alliance"} comparison changes {r.changes.length} {r.changes.length === 1 ? "field" : "fields"} at once. The result says which
           configuration did better here, not which change caused it.
         </p>
       )}
@@ -422,12 +435,6 @@ export function ExperimentResult({ record: r, name, units }: { record: Experimen
       <p className="note">Stored engine values: SI units and 0.01 s ticks.</p>
       <h4>Held constant</h4>
       <HeldConstant items={r.held_constant} />
-      </details>
-      <details className="section">
-      <summary>All metrics</summary>
-      <MetricTable summary={r.summary} labels={labels} />
-      <FailureTable rows={failureRows(r.trials)} labels={labels} />
-      <MatchResults summary={r.summary} />
       </details>
       <details className="section">
       <summary>Where the numbers come from</summary>
@@ -670,10 +677,11 @@ export function JobPanel({ status: j, cancel, units = "metric", trouble = null }
         </p>
       )}
       {live && j.partial && m && (
-        <div className="stacked">
+        <details className="section">
+          <summary>Results so far</summary>
           <VerdictBlock metric={m} verdict={m.paired?.verdict ?? "Inconclusive"} cov={{ status: "Running", requested: j.partial.requested, pairs: j.partial.pairs }} />
           <MetricTable summary={j.partial} labels={j.plan && "labels" in j.plan ? armLabels(j.plan, units) : ["A", "B"]} />
-        </div>
+        </details>
       )}
     </section>
   );
@@ -753,7 +761,7 @@ export function SavedList({
               <p className="m facts">
                 {kindLabel[r.kind]}
                 {r.legacy ? " · legacy" : ""} · {r.seeds === r.covered ? `${r.seeds} ${r.seeds === 1 ? "seed" : "seeds"}` : `covers ${r.covered} of ${r.seeds} seeds`} ·{" "}
-                {statusLabel[r.status]} · {r.verdict ? verdictLabel[r.verdict] : r.best_shared ? "no single best mean" : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
+                {statusLabel[r.status]} · {r.verdict ? (r.primary && r.primary !== "focus.direct_points" ? `${(metricLabels[r.primary] ?? r.primary).toLowerCase()}: ` : "") + verdictLabel[r.verdict] : r.best_shared ? "no single best mean" : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
                 {r.inputs ? ` · ${inputsShort(r.inputs)}` : ""} · saved {r.saved.slice(0, 16).replace("T", " ")} UTC
               </p>
               <p>{r.question}</p>
@@ -809,7 +817,9 @@ export function PlanPreview({ plan, season }: { plan: Plan; season: Season }) {
   );
 }
 
-const KINDS: Kind[] = ["SingleVariable", "Archetype", "Alliance", "Sensitivity"];
+const KINDS: Kind[] = ["Archetype", "SingleVariable", "Alliance", "Sensitivity"];
+/** Jobs waiting for the running one, kept here so leaving the page does not drop them. */
+let waiting: StartRequest[] = [];
 
 /** The form, rendered from its state. `plan` is the engine's preview of the current request. */
 export function NewExperiment({
@@ -916,8 +926,8 @@ export function NewExperiment({
       {on(2) && (
         <>
           <label>
-            {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : "Focus robot"}
-            <Select value={f.slot} onValueChange={(v) => patch({ slot: +v, value: "", values: "", source: "" })}>
+            {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : f.kind === "Archetype" ? "Starting spot" : "Focus robot"}
+            <Select value={f.slot} onValueChange={(v) => patch({ slot: +v, value: "", values: "", source: "", sourceA: "" })}>
               {robots.map((x, i) => (
                 <option key={x.id + i} value={i}>
                   {x.id}
@@ -976,14 +986,29 @@ export function NewExperiment({
           {f.kind === "Archetype" && r && (
             <>
               <label>
-                B rebuilds {r.id} as
+                Robot A
+                <Select value={f.sourceA} onValueChange={(v) => patch({ sourceA: v })}>
+                  <option value="">{r.id} as it is set up now</option>
+                  {group(options)}
+                </Select>
+              </label>
+              <label>
+                Robot B
                 <Select value={f.source} onValueChange={(v) => patch({ source: v })}>
                   <option value="">Choose a build</option>
                   {group(options)}
                 </Select>
               </label>
+              <label>
+                Play
+                <Select value={f.field} onValueChange={(v) => patch({ field: v as Form["field"] })}>
+                  <option value="Both">Alone, then a full 3v3 match</option>
+                  <option value="Solo">Alone on the field</option>
+                  <option value="Full">Full 3v3 match</option>
+                </Select>
+              </label>
               <p className="note">
-                {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
+                Both builds start in {r.id}'s spot. A full match fills empty places with the game's own robots, the same ones for A and B. {r.id} keeps its id, alliance, start, route and bot policy, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
                 come from the build. Library robots use library estimates, never team figures.
               </p>
               {built && (
@@ -1054,7 +1079,7 @@ export function NewExperiment({
       {on(3) && (
         <>
           <fieldset className="seeds">
-            <legend>Seeds</legend>
+            <legend>Matches per robot</legend>
             <div className="seed-picks">
               {SEED_PRESETS.map((n) => (
                 <button key={n} type="button" aria-pressed={f.seeds === n} className={"seed-pick" + (f.seeds === n ? " on" : "")} onClick={() => patch({ seeds: n })}>
@@ -1097,7 +1122,7 @@ export function NewExperiment({
             <>
               {step === 4 && (
                 <div className="stats">
-                  <Stat value={plan.trials} label="simulated matches" />
+                  <Stat value={plan.trials * (f.kind === "Archetype" && f.field === "Both" ? 2 : 1)} label="simulated matches" />
                   <Stat value={plan.seeds.length} label={plan.seeds.length === 1 ? "seed" : "seeds"} />
                   <Stat value={plan.kind === "Sensitivity" ? plan.effective.length : 2} label={plan.kind === "Sensitivity" ? "values" : "versions, A and B"} />
                 </div>
@@ -1122,12 +1147,12 @@ export function NewExperiment({
 /** One short line per kind for the wizard's picture cards; the full caveat shows for the chosen one. */
 const kindShort: Record<Kind, string> = {
   SingleVariable: "Change one number on one robot",
-  Archetype: "Swap in a whole different build",
+  Archetype: "Put two builds head to head",
   Alliance: "Change builds or roles across robots",
   Sensitivity: "Try one setting at several values",
 };
 /** The wizard's steps, in order. */
-export const WIZARD_STEPS = ["Kind", "What changes", "Seeds and question", "Check and run"] as const;
+export const WIZARD_STEPS = ["Kind", "What changes", "Matches and question", "Check and run"] as const;
 /** The form's problems by the wizard step that fixes them: the question and seed count, or the setup. */
 export function stepErrors(errors: string[]) {
   const late = (e: string) => /question|seeds\./i.test(e);
@@ -1196,7 +1221,7 @@ const show = (v: unknown) => (v === undefined || v === null ? "absent" : typeof 
 
 export function Workspace({ info, slot, select, units, call = desktop }: { info: Info; slot: number; select: (i: number) => void; units: UnitSystem; call?: Invoke }) {
   const robots = info.project.season.robots;
-  const [form, setForm] = useState<Form>(() => emptyForm(slot)),
+  const [form, setForm] = useState<Form>(() => ({ ...emptyForm(slot), kind: "Archetype" })),
     [saved] = useState<Archetype[]>(archetypes),
     [plan, setPlan] = useState<Plan | null>(null),
     [planError, setPlanError] = useState(""),
@@ -1210,7 +1235,9 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   const live = job?.state === "queued" || job?.state === "running";
   const request = check(form, robots, units, saved, info.epoch).request;
   const key = JSON.stringify(request);
-  const timer = useRef<number>(undefined);
+  const timer = useRef<number>(undefined),
+    reading = useRef<Opened | null>(null);
+  reading.current = opened;
 
   function change(f: Form) {
     if (f.slot !== form.slot) select(f.slot);
@@ -1237,6 +1264,7 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
     // are retried; if the desktop never answers, say so instead of showing no job.
     void pickUp(call).then(({ job: running, error: trouble }) => {
       if (running) setJob(running);
+      else if (!trouble) void next();
       if (trouble) setError(trouble);
     });
   }, []);
@@ -1263,15 +1291,19 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
       setJob({ ...s, plan: job.plan });
       if (s.state !== "queued" && s.state !== "running") {
         await refresh();
-        if (s.record) await show(s.record.id);
+        // The second half of a pair finishes behind the first one's open result, which links to it.
+        if (s.record && !(reading.current && otherHalf(reading.current.name)?.name === s.record.name)) await show(s.record.id);
+        if (s.state === "complete") await next();
+        else waiting = [];
       }
     }, poll.delay);
     return () => window.clearTimeout(timer.current);
   }, [job, poll]);
-  async function run() {
+  /** Starts the next waiting job, if any. */
+  async function next() {
+    const request = waiting.shift();
     if (!request) return;
     await attempt(async () => {
-      setOpened(null);
       setPoll(firstPoll);
       try {
         setJob((await call("experiment_start", request)) as JobStatus);
@@ -1280,12 +1312,21 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
         // followed here instead of leaving the page without it.
         if (!/E_BUSY/.test(String(e instanceof Error ? e.message : e))) throw e;
         const { job: running } = await pickUp(call);
+        waiting = [];
         if (!running) throw e;
         setJob(running);
         setNotice(`Another experiment (${running.name}) is still running, so yours was not started. It is shown below; start yours when it finishes or after cancelling it.`);
       }
     });
   }
+  async function run() {
+    if (!request) return;
+    setOpened(null);
+    waiting = runsOf(request, form.field);
+    await next();
+  }
+  const pair = opened ? siblingOf(rows, opened) : null,
+    field = opened ? otherHalf(opened.name)?.field : undefined;
   const [wizard, showWizard] = useState(false),
     [step, setStep] = useState(1),
     [history, showHistory] = useState(false);
@@ -1294,8 +1335,41 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   const blocked = step === 2 ? late.setup.length > 0 : step === 3 ? late.question.length > 0 : false;
   const canRun = !!checked.request && !!plan && !planError && !live;
   return (
-    <div className="experiment workspace">
-      <div className="compare-hero">
+    <div className={"experiment workspace" + (opened ? " full" : "")}>
+      {opened && (
+        <div className="result-bar">
+          <button className="with-icon" onClick={() => setOpened(null)}>
+            <Icon name="back" />
+            Back to field
+          </button>
+          {pair && (
+            <span className="segmented" role="group" aria-label="Match setup">
+              {(["Solo", "Full"] as const).map((x) => (
+                <button key={x} className={field === x ? "on" : ""} aria-pressed={field === x} disabled={busy} onClick={() => field !== x && void show(pair)}>
+                  {x === "Solo" ? "Alone" : "Full match"}
+                </button>
+              ))}
+            </span>
+          )}
+          <span className="grow" />
+          <button className="with-icon" onClick={() => showHistory(true)}>
+            <Icon name="history" />
+            History
+          </button>
+          <button
+            className="primary with-icon"
+            disabled={live}
+            onClick={() => {
+              setStep(1);
+              showWizard(true);
+            }}
+          >
+            <Icon name="plus" />
+            New experiment
+          </button>
+        </div>
+      )}
+      {!opened && <div className="compare-hero">
         <svg viewBox="0 0 120 72" aria-hidden="true" className="compare-art">
           <path d="M14 62H106" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           <rect x="30" y="30" width="22" height="32" fill="var(--edge)" />
@@ -1304,12 +1378,12 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
         </svg>
         <div>
           <h2>
-            Compare one change{" "}
+            Compare robots{" "}
             <Tip label="How to read a comparison">
               Every result is a simulated outcome under this model, never a prediction of a real match. A and B play the same seeds, so each seed gives one paired difference; the interval says how sure that difference is.
             </Tip>
           </h2>
-          <p className="lead">Change one thing, keep the rest, and let the engine play both versions many times.</p>
+          <p className="lead">Pick two robots or change one setting, and let the engine play both many times.</p>
           <div className="action-row">
             <button
               className="primary with-icon"
@@ -1329,7 +1403,7 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
             </button>
           </div>
         </div>
-      </div>
+      </div>}
       {error && (
         <p className="alert" role="alert" onClick={() => setError("")}>
           {error}
@@ -1349,15 +1423,12 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
         />
       )}
       {opened ? (
-        <>
-          <ResultView opened={opened} units={units} />
-          <button onClick={() => setOpened(null)}>Close result</button>
-        </>
+        <ResultView opened={opened} units={units} />
       ) : (
         !job && (
           <div className="empty-state">
             <ol className="how">
-              {["Pick what to compare", "Change one thing", "Run many seeds", "Read the chart"].map((t, i) => (
+              {["Pick what to compare", "Choose A and B", "Play many matches", "See who scored more"].map((t, i) => (
                 <li key={t}>
                   <span className="wp-n">{i + 1}</span>
                   {t}

@@ -59,7 +59,7 @@ describe("results", () => {
     expect(text).toContain("One setting · focus B1 · Complete · 5 of 5 seeds (1, 2, 3, 4, 5) × 2 arms · Nominal inputs");
     const arch = JSON.parse(archetypeRaw) as ExperimentRecord;
     const a = page(<ResultView opened={opened(archetypeRaw)} units="metric" />);
-    expect(a).toContain(`A robot archetype comparison changes ${arch.changes.length} fields at once.`);
+    expect(a).toContain(`A two-robot comparison changes ${arch.changes.length} fields at once.`);
     expect(a).toContain(`What changed (${arch.changes.length})`);
     for (const c of arch.changes) expect(a).toContain(c.path.replace("/robots/0/", ""));
     expect(a).toContain("Score margin: favors B");

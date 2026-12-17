@@ -106,6 +106,7 @@ impl Game {
             previous: at,
             last: None,
             release: None,
+            fresh: false,
         };
         let settled = self.balls.iter_mut().enumerate().find_map(|(n, b)| {
             let Life::Placed(k, points) = b.life else {

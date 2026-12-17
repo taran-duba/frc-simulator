@@ -35,7 +35,7 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 - 52px ink top bar: wordmark (goes Home), three jobs with icons (Drive, Build, Compare), then Controls and the game button (the open game's name and, when one is open, the save's name; opens the Library).
 - Home is a hub of four illustrated cards (Drive, Build, Compare, full match) plus the lesson card. Each card is a drawing, a title and one short line.
 - Left: status line (state dot, mode and driver pills, season badge with an info tip), scoreboard (blue | clock | red), view toolbar, field stage with the assist HUD in its top-left corner, transport, key caps (two lines reserved).
-- Right inspector (440–520px, 2px ink left rule; Compare widens to 620px): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
+- Right inspector (440–520px, 2px ink left rule; Compare widens to 620px, and an open result takes the full page, 1080px at most, until Back to field): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
 - Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.
 - Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 7px chips, 12px bumper band.
 
