@@ -853,7 +853,11 @@ fn main() -> Result<()> {
                 "incomplete"
             );
             if let Some(file) = events {
-                ensure!(!file.exists(), "E_EXISTS {} already exists. Choose a new --events file", file.display());
+                ensure!(
+                    !file.exists(),
+                    "E_EXISTS {} already exists. Choose a new --events file",
+                    file.display()
+                );
                 save(&file, &game.ledger)?
             }
             let mut result = json!({"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"final":end.robots.iter().zip(&game.season.robots).map(|(r,d)|json!({"robot":d.id,"pos":r.pose.pos,"heading":r.pose.heading,"held":r.inventory.len()})).collect::<Vec<_>>(),"controls":game.season.driver_controls().into_iter().map(|(id,list)|json!({"robot":id,"driver":list})).collect::<Vec<_>>(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});

@@ -681,10 +681,19 @@ impl Season {
                 };
                 let has = |task: Task| stations.iter().any(|t| t.side == r.side && t.kind == task);
                 let shoot = r.can(Action::Fire)
-                    && self.targets.iter().any(|t| t.side == r.side && fits(&t.piece_type));
+                    && self
+                        .targets
+                        .iter()
+                        .any(|t| t.side == r.side && fits(&t.piece_type));
                 let place = r.can(Action::Place) && has(Task::Place);
-                let levels = stations.iter().any(|t| t.side == r.side && t.socket.is_some());
-                let dump = self.sources.iter().flatten().any(|g| g.side == r.side && g.stock > 0 && !g.open);
+                let levels = stations
+                    .iter()
+                    .any(|t| t.side == r.side && t.socket.is_some());
+                let dump = self
+                    .sources
+                    .iter()
+                    .flatten()
+                    .any(|g| g.side == r.side && g.stock > 0 && !g.open);
                 let offered = [
                     (r.can(Action::Intake), "Intake"),
                     (shoot, "Shoot"),

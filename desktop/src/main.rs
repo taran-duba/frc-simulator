@@ -243,10 +243,16 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
         // A look script saves what it sees (a canvas data URL, page text) beside its log.
         if let (Some(file), Some(text)) = (data["file"].as_str(), data["text"].as_str()) {
             ensure!(
-                !file.starts_with('.') && file.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+                !file.starts_with('.')
+                    && file
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
                 "walkthrough file name"
             );
-            fs::write(PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file), text)?;
+            fs::write(
+                PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file),
+                text,
+            )?;
             return Ok(Value::Null);
         }
         eprintln!("WALK {}", data.as_str().context("message")?);

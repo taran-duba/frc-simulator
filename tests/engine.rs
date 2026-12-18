@@ -38,7 +38,11 @@ fn a_ring_scores_in_a_target_like_a_ball() {
     assert_eq!(g.snapshot().score, [3, 0]);
     assert!(g.ledger.iter().any(|e| e.kind == "Entry basket"));
     s.piece.color = Some("orange".into());
-    assert!(s.validate().unwrap_err().to_string().contains("E_RANGE /piece"));
+    assert!(s
+        .validate()
+        .unwrap_err()
+        .to_string()
+        .contains("E_RANGE /piece"));
 }
 #[test]
 fn a_delayed_counter_change_is_a_timer() {
@@ -67,7 +71,10 @@ fn a_delayed_counter_change_is_a_timer() {
 #[test]
 fn driver_controls_follow_mechanisms_and_objectives() {
     let mut s = range();
-    assert_eq!(s.driver_controls()[0].1, ["Intake", "Shoot", "Drive to shoot"]);
+    assert_eq!(
+        s.driver_controls()[0].1,
+        ["Intake", "Shoot", "Drive to shoot"]
+    );
     // No goal for this alliance: nothing to shoot at, so no shoot control.
     s.targets[0].side = 1;
     assert_eq!(s.driver_controls()[0].1, ["Intake"]);

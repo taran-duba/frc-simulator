@@ -188,8 +188,9 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     } else {
         // A CLI run from the checkout converts with the live script: the copy a bundle leaves
         // in target/release goes stale.
-        Some(bin.join(&name))
-            .filter(|p| p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target")))
+        Some(bin.join(&name)).filter(|p| {
+            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
+        })
     };
     let mut command = if let Some(path) = bundled {
         Command::new(path)
@@ -447,14 +448,20 @@ pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<Stri
         .as_array()
         .context("E_MESH parts")?
         .iter()
-        .filter(|p| !hidden.iter().any(|h| Some(h.as_str()) == p["name"].as_str()))
+        .filter(|p| {
+            !hidden
+                .iter()
+                .any(|h| Some(h.as_str()) == p["name"].as_str())
+        })
         .map(|p| {
             let n = p["count"].as_u64().filter(|&n| n <= 16000000);
             let color = p["color"].as_str().filter(|c| {
                 c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
             });
-            Ok((n.context("E_MESH invalid count")? as u32, color.map(str::to_owned)))
+            Ok((
+                n.context("E_MESH invalid count")? as u32,
+                color.map(str::to_owned),
+            ))
         })
         .collect()
 }
-

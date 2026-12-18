@@ -75,10 +75,19 @@ pub enum Condition {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Change {
-    Target { id: String, enabled: bool },
-    Source { id: String, open: bool },
+    Target {
+        id: String,
+        enabled: bool,
+    },
+    Source {
+        id: String,
+        open: bool,
+    },
     /// Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.
-    Counter { key: String, value: i32 },
+    Counter {
+        key: String,
+        value: i32,
+    },
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
