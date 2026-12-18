@@ -9,7 +9,7 @@ import type { Robot } from "./types";
 const robot = { id: "B1", side: 0, route: [], preload: 0, start: [1, 1, 0], profile: { size: [0.7, 0.7, 0.4] } } as unknown as Robot;
 
 describe("driver assists", () => {
-  it("are on by default and off only when the robot says false", () => {
+  it("are on by default and off only when the robot's data says false", () => {
     expect(assists.aim(robot)).toBe(true);
     expect(assists.aim({ ...robot, auto_aim: false })).toBe(false);
     expect(assists.aim({ ...robot, auto_aim: null })).toBe(true);

@@ -12,7 +12,7 @@ const robot: Robot = {
     capacity: 12, pickup_ticks: 15, intake: 0.28, outlet: [0.25, 0, 0.37], launch: 6.4, elevation: 1.05, fire_ticks: 25,
   },
   bot: { role: "Scorer", speed_scale: 0.92, reaction_ticks: 10, steering_noise: 0 },
-  auto_aim: false,
+  auto_aim: true,
   route: [{ x: 2, y: 2, heading: 0, speed: 2, wait: 0, action: "Fire" }],
   start: [1, 1, 0],
   preload: 8,

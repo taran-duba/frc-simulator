@@ -671,7 +671,14 @@ function App() {
   const placing = (s.stations ?? []).some((t) => t.kind !== "Climb");
   const aimable = !!driver && assists.canAim(driver) && s.targets.length > 0,
     alignable = !!driver && assists.canAlign(driver) && placing;
-  const assist = (name: "aim" | "align", enabled: boolean) => void op(name, { epoch: info.epoch, slot: p.human, enabled });
+  // Assists are always on: a driven robot saved with one switched off gets it back.
+  const aimOff = aimable && driver?.auto_aim === false,
+    alignOff = alignable && driver?.auto_align === false;
+  useEffect(() => {
+    if (busy || f.done) return;
+    if (aimOff) void op("aim", { epoch: info.epoch, slot: p.human, enabled: true });
+    else if (alignOff) void op("align", { epoch: info.epoch, slot: p.human, enabled: true });
+  }, [aimOff, alignOff, busy, f.done, info.epoch, p.human]);
   // Only list what this season and the driven robot can actually do.
   const hints = (() => {
     const e = driver?.equipment,
@@ -892,16 +899,6 @@ function App() {
             <Perspective key={info.epoch + "-" + reset} {...view} />
           ) : (
             <Plan key={info.epoch + "-" + reset} {...view} />
-          )}
-          {driver && (aimable || alignable) && (
-            <div className="hud" role="group" aria-label={"Driver assists for " + driver.id}>
-              {aimable && (
-                <Switch compact icon="target" label="Auto aim" on={assists.aim(driver)} disabled={busy || f.done} title="Turns the robot toward the goal when you shoot" set={(v) => assist("aim", v)} />
-              )}
-              {alignable && (
-                <Switch compact icon="align" label="Auto align" on={assists.align(driver)} disabled={busy || f.done} title="Steers onto the open slot while you hold place" set={(v) => assist("align", v)} />
-              )}
-            </div>
           )}
         </div>
         <div className="transport">
@@ -1425,18 +1422,6 @@ function App() {
                 </label>
               )}
             </div>
-            {driver && (aimable || alignable) && (
-              <div className="card">
-                <div className="card-head">
-                  <h3>Assists for {driver.id}</h3>
-                  <Tip label="About assists">Auto aim turns the robot toward the goal when you shoot. Auto align steers a placing arm onto the open slot while you hold place. Each robot keeps its own setting; the default for both is on.</Tip>
-                </div>
-                <div className="action-row">
-                  {aimable && <Switch icon="target" label="Auto aim" on={assists.aim(driver)} disabled={busy || f.done} set={(v) => assist("aim", v)} />}
-                  {alignable && <Switch icon="align" label="Auto align" on={assists.align(driver)} disabled={busy || f.done} set={(v) => assist("align", v)} />}
-                </div>
-              </div>
-            )}
             <div className="card">
               <div className="card-head">
                 <h3>Robot</h3>
@@ -1490,7 +1475,7 @@ function App() {
                       : f.ready_stations == null
                         ? "Driver control starts in Drive."
                         : pilot.inventory.length
-                          ? "Drive near an open slot and hold " + hold("place") + (assists.align(driver) ? ". Auto align lines the robot up." : ". Auto align is off.")
+                          ? "Drive near an open slot and hold " + hold("place") + ". Auto align lines the robot up."
                           : "Hold " + hold("intake") + " to collect a piece."}
                 </p>
                 {(s.stations ?? [])

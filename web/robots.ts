@@ -60,12 +60,6 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
   };
 }
 /**
- * Auto aim switched off on purpose: an explicit false on a robot that has a shooter. On a robot
- * without one the engine forbids auto aim, so a false there (the builder writes it when the
- * shooter is removed) says nothing about what the user wants once a shooter is fitted again.
- */
-export const aimOff = (r: Robot) => r.auto_aim === false && can.fire(r);
-/**
  * The two driver assists as the engine reads them. Each is on unless the robot switches it off,
  * and exists only with its mechanism: auto aim with a shooter, auto align with a placing arm.
  */
@@ -85,8 +79,7 @@ export function resize(s: Spec, to: Partial<Pick<Spec, "length" | "width" | "hei
 }
 /**
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
- * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter, except that
- * an explicit `auto_aim: false` on a robot that keeps its shooter stays off.
+ * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter.
  */
 export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
   const b = r.build ?? TYPICAL_BUILD,
@@ -121,9 +114,10 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       elevation: q.elevation,
     },
     preload: Math.min(r.preload, q.capacity),
-    auto_aim: q.shooter && !aimOff(r),
-    // The engine rejects auto align switched on without a placing arm; off or absent is kept.
-    auto_align: q.arm && q.place ? r.auto_align : r.auto_align === true ? undefined : r.auto_align,
+    // Assists are always on with their mechanism. The engine forbids auto aim without a shooter
+    // and rejects auto align switched on without a placing arm.
+    auto_aim: q.shooter,
+    auto_align: q.arm && q.place ? undefined : r.auto_align === true ? undefined : r.auto_align,
     equipment: {
       ...r.equipment,
       intake: q.intake,
@@ -196,9 +190,6 @@ export function review(r: Robot, s: Spec, u: UnitSystem): { blocks: string[]; no
   });
   if (r.preload > q.capacity)
     notices.push(`Apply lowers ${r.id}'s preload from ${r.preload} to ${q.capacity} to fit the new capacity. Raising capacity later does not bring it back.`);
-  if (q.shooter && aimOff(r)) notices.push(`Auto aim is switched off for ${r.id} in this season, and Apply keeps it off.`);
-  if (q.shooter && !can.fire(r) && r.auto_aim === false) notices.push(`Apply switches auto aim on for ${r.id}, the default for a robot with a shooter.`);
-  if (!q.shooter && r.auto_aim) notices.push(`Apply switches auto aim off for ${r.id} because the build has no shooter.`);
   const edge = intakeEdge(r.profile.size, q.intake_edge);
   if (q.intake && q.intake_width != null && q.intake_width > edge)
     notices.push(`The intake is ${show(q.intake_width, "length", u)} wide but the ${q.intake_edge.toLowerCase()} edge of this chassis is ${show(edge, "length", u)}. Apply uses ${show(edge, "length", u)}.`);

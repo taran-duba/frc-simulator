@@ -158,25 +158,21 @@ group("apply (fromSpec and review)", () => {
     ]);
     expect(review(robot, { ...toSpec(robot), capacity: 8 }, "metric").notices).toEqual([]);
   });
-  test("an explicit auto_aim false survives Apply, and losing the shooter still switches it off (BLD-08)", () => {
+  test("auto aim is always on with a shooter and off without one (BLD-08)", () => {
     const off: Robot = { ...robot, auto_aim: false };
-    expect(fromSpec(off, { ...toSpec(off), mass: 60 }).auto_aim).toBe(false);
-    expect(review(off, toSpec(off), "metric").notices).toEqual(["Auto aim is switched off for B1 in this season, and Apply keeps it off."]);
+    expect(fromSpec(off, { ...toSpec(off), mass: 60 }).auto_aim).toBe(true);
+    expect(review(off, toSpec(off), "metric").notices).toEqual([]);
     const on: Robot = { ...robot, auto_aim: true };
-    expect(fromSpec(on, toSpec(on)).auto_aim).toBe(true);
     const none = fit(toSpec(on), partById("no-shooter")!);
     expect(fromSpec(on, none).auto_aim).toBe(false);
-    expect(review(on, none, "metric").notices).toEqual(["Apply switches auto aim off for B1 because the build has no shooter."]);
   });
   test("a shooter fitted again after one was removed gets auto aim back", () => {
     // Removing the shooter writes auto_aim false, because the engine forbids auto aim without one.
     const on: Robot = { ...robot, auto_aim: true };
     const removed: Robot = { ...on, ...fromSpec(on, fit(toSpec(on), partById("no-shooter")!)) };
     expect(removed).toMatchObject({ auto_aim: false, equipment: { shooter: false } });
-    // That false is not the user's choice, so it must not outlive the missing shooter.
     const again = fit(toSpec(removed), partById("single-flywheel-adjustable-hood")!);
     expect(fromSpec(removed, again).auto_aim).toBe(true);
-    expect(review(removed, again, "metric").notices).toEqual(["Apply switches auto aim on for B1, the default for a robot with a shooter."]);
     // While the robot stays without a shooter nothing is announced and it stays off.
     expect(fromSpec(removed, { ...toSpec(removed), mass: 60 }).auto_aim).toBe(false);
     expect(review(removed, { ...toSpec(removed), mass: 60 }, "metric").notices).toEqual([]);

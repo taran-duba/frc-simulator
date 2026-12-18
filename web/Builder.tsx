@@ -76,16 +76,9 @@ export function Builder({
   const [browsing, browse] = useState<System | "builds" | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [calibrating, calibrate] = useState(false);
-  // The driver assists, saved on the robot by Apply. Each is on unless switched off.
-  const [aim, setAim] = useState(() => assists.aim(r) || !assists.canAim(r)),
-    [align, setAlign] = useState(() => assists.align(r) || !assists.canAlign(r)),
-    // Set by picking a famous robot: Apply then stores the assists as on, not as an unstated default.
-    [explicitAssists, setExplicitAssists] = useState(false);
-  // The field's assist switches change the stored robot in place; follow them here.
-  useEffect(() => setAim(assists.aim(r) || !assists.canAim(r)), [r.auto_aim]);
-  useEffect(() => setAlign(assists.align(r) || !assists.canAlign(r)), [r.auto_align]);
-  const aimMoved = spec.shooter && aim !== (assists.aim(r) || !assists.canAim(r)),
-    alignMoved = spec.arm && spec.place && align !== (assists.align(r) || !assists.canAlign(r));
+  // Assists are always on: a robot saved with one switched off gets it back on Apply.
+  const aimMoved = spec.shooter && assists.canAim(r) && r.auto_aim === false,
+    alignMoved = spec.arm && spec.place && assists.canAlign(r) && r.auto_align === false;
   const moved = changedPaths(r, draft),
     edited = touched(r, draft),
     specChanged = !equal(spec, base);
@@ -239,11 +232,8 @@ export function Builder({
             setTrimmed(made.notes);
             setName(n);
             if (preset) {
-              // A famous robot arrives fully set up: force-limited drivetrain, driver profile and assists.
+              // A famous robot arrives fully set up: force-limited drivetrain and driver profile.
               setDraft(presetDraft(draft, preset));
-              setAim(true);
-              setAlign(true);
-              setExplicitAssists(true);
             }
             browse(null);
           }}
@@ -383,28 +373,6 @@ export function Builder({
                 </div>
               </div>
             )}
-            {step === "shooter" && spec.shooter && (
-              <div className="spec">
-                <span className="k">
-                  Auto aim
-                  <Tip label="About auto aim">When you drive, holding shoot turns the robot toward the goal and picks the launch angle. Bots always aim.</Tip>
-                </span>
-                <div className="v">
-                  <Switch icon="target" name="Auto aim" label={aim ? "On" : "Off"} on={aim} set={setAim} />
-                </div>
-              </div>
-            )}
-            {step === "arm" && spec.arm && spec.place && placing && (
-              <div className="spec">
-                <span className="k">
-                  Auto align
-                  <Tip label="About auto align">When you drive, holding place steers the robot onto the nearest open slot. Bots always line up.</Tip>
-                </span>
-                <div className="v">
-                  <Switch icon="align" name="Auto align" label={align ? "On" : "Off"} on={align} set={setAlign} />
-                </div>
-              </div>
-            )}
             {step === "drive" && (
               <ResponseModel id={r.id} draft={draft} base={baseDraft} accel={spec.accel} mass={spec.mass} grip={spec.grip} speed={spec.speed} surface={season.surface_grip ?? 1} units={units} set={setDraft} />
             )}
@@ -485,8 +453,8 @@ export function Builder({
               const patch = patchOf(r, applied, specChanged, draft);
               // Assists are written only where the applied robot can use them; a season without
               // placing slots applies the arm without placement, so auto align stays unset there.
-              if ((aimMoved || explicitAssists) && applied.shooter) patch.auto_aim = aim;
-              if ((alignMoved || explicitAssists) && applied.arm && applied.place) patch.auto_align = align;
+              if (aimMoved && applied.shooter) patch.auto_aim = true;
+              if (alignMoved && applied.arm && applied.place) patch.auto_align = true;
               apply(patch);
             }}
           >
