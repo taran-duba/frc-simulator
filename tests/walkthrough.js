@@ -476,7 +476,12 @@
     await click("2D");
     await click("Pause");
     await apply("Reset");
-    await wait("reset", () => document.body.innerText.includes("tick 0 "));
+    // The tick readout left the page; the engine's own snapshot says where the match is.
+    await wait("reset", async () => {
+      const input = { x: 0, y: 0, turn: 0, intake: false, fire: false, place: false, climb: false };
+      const frame = await window.__TAURI_INTERNALS__.invoke("frame", { epoch: (await invoke("info")).epoch, input, sample: null });
+      return frame.snap.tick === 0;
+    });
     await report("PASS");
   } catch (e) {
     await report("FAIL " + String(e));
