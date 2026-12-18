@@ -1056,12 +1056,13 @@ impl Season {
                     && inside(source.outlet, r)
                     && source.velocity.iter().all(|x| x.abs() <= 10.)
                     && (1..=60000).contains(&source.interval)
-                    && (1..=32).contains(&source.phases.len())
+                    // A transfer destination that only collects pieces needs no feeding phase.
+                    && (usize::from(source.stock > 0)..=32).contains(&source.phases.len())
                     && source.phases.iter().all(|id| self
                         .phases
                         .iter()
                         .any(|p| p.id == *id && p.control != Control::Coast)),
-                "E_SOURCE /sources/{i} ({}): unique id, stock up to 1024 (0 only for a transfer_to destination), outlet inside the field by the piece's bounding radius, velocity within 10 m/s, interval 1 to 60000, 1 to 32 non-Coast phases", source.id
+                "E_SOURCE /sources/{i} ({}): unique id, stock up to 1024 (0 only for a transfer_to destination), outlet inside the field by the piece's bounding radius, velocity within 10 m/s, interval 1 to 60000, 1 to 32 non-Coast phases (none needed with stock 0)", source.id
             );
             total += source.stock;
             if let Some(t) = &source.throw {
@@ -1270,7 +1271,7 @@ impl Season {
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
                     && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
-                "E_PROFILE /robots/{i} ({}): check the profile ranges; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
+                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
                 a.id
             );
             let (pos, shape) = footprint(a);

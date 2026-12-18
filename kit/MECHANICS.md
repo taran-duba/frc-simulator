@@ -90,6 +90,8 @@ Reported by independent authors working only from this kit.
 - Station centers must be inside the field. A goal that sits on the boundary is declared just inside it; say so in its coverage impact.
 - Where several default robots share one station (a single placed goal), give them `robot.driver` profiles: bots without one do not take turns and can block each other there for the whole match.
 - A robot without `bot` still collects and scores with basic behavior and ignores bot_avoid.
+- A goal robots place into again and again (a slot, a chute) is one Place station with `transfer_to` naming a source of the same piece type with `stock: 0`, `open: false` and `phases: []`: every placement scores and the piece is stored there. A Place station without `transfer_to` or a socket holds one piece. "Inside the field" for an outlet, spawn or center includes height: z at or above the piece's bounding radius.
+- An open source's pieces can be collected by either alliance. `return_to: null` on a target removes a scored piece from play. Set and Add change the counter of the alliance the event belongs to (the acting robot's), also in a rule that awards the opponent. A rule's `source` must match an Automatic or Approximate coverage entry, never a Manual one. A station's assessment phase must come after its own phases.
 - `field-converter` takes no options or help flag. Run it through `frc-sim prepare-field`.
 - Smoke reports events, counters and scores, not poses. Check staging stability and clearances in the desktop 3D view.
 
