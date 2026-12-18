@@ -186,7 +186,10 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     ) {
         Some(bin.with_file_name("Resources").join(&name))
     } else {
-        Some(bin.join(&name)).filter(|p| p.is_file())
+        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
+        // in target/release goes stale.
+        Some(bin.join(&name))
+            .filter(|p| p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target")))
     };
     let mut command = if let Some(path) = bundled {
         Command::new(path)
