@@ -76,6 +76,7 @@ fn station_fixture(kind: Task, z: f32) -> Season {
         label: None,
         bot_phases: None,
         transfer_to: None,
+        from_climb: None,
         socket: None,
         phase_points: None,
         group: None,

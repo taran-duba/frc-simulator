@@ -209,6 +209,9 @@ impl Game {
         let mut committed = None;
         for (k, ball) in self.balls.iter().enumerate() {
             let Life::Free(id) = ball.life else { continue };
+            if ball.owner.is_some_and(|o| o != r.side) {
+                continue;
+            }
             if self.drivers[i]
                 .memory
                 .avoid

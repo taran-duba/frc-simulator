@@ -2147,6 +2147,13 @@
             "null"
           ]
         },
+        "reserved": {
+          "description": "Only this source's alliance can collect a piece it released, until one of its robots has.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "side": {
           "format": "uint",
           "minimum": 0,
@@ -2258,6 +2265,16 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "from_climb": {
+          "description": "Climb stations a robot must be latched on to place here; it cannot be reached from the floor.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "group": {
           "type": [

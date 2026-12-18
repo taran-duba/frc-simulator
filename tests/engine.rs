@@ -301,6 +301,7 @@ fn station_fixture(kind: Task) -> Season {
         label: None,
         bot_phases: None,
         transfer_to: None,
+        from_climb: None,
         socket: None,
         phase_points: None,
         group: None,
@@ -316,6 +317,64 @@ fn station_fixture(kind: Task) -> Season {
         phases: vec!["practice".into()],
     }]);
     s
+}
+#[test]
+fn a_latched_robot_places_in_a_station_reached_from_its_climb() {
+    let mut s = station_fixture(Task::Climb);
+    let mut trap = s.stations.as_ref().unwrap()[0].clone();
+    trap.id = "trap".into();
+    trap.kind = Task::Place;
+    trap.lift = 0.;
+    trap.points = 5;
+    trap.from_climb = Some(vec!["slot".into()]);
+    s.stations.as_mut().unwrap().push(trap);
+    s.robots[0].preload = 1;
+    let place = Input {
+        place: true,
+        ..Default::default()
+    };
+    // From the floor the station is out of reach, however long the driver holds Place.
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 300, place);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    let climb = Input {
+        climb: true,
+        ..Default::default()
+    };
+    run(&mut g, 210, climb);
+    assert_eq!(g.snapshot().score, [9, 0]);
+    run(&mut g, 59, place);
+    assert_eq!(g.snapshot().score, [9, 0], "one arm travel first");
+    run(&mut g, 5, place);
+    assert_eq!(g.snapshot().score, [14, 0]);
+    assert!(g.ledger.iter().any(|e| e.kind == "Place trap"));
+    s.stations.as_mut().unwrap()[1].from_climb = Some(vec!["nope".into()]);
+    assert!(s.validate().is_err());
+}
+#[test]
+fn a_reserved_source_piece_is_left_to_its_alliance() {
+    for (reserved, picked) in [(None, true), (Some(true), false)] {
+        let mut s = range();
+        s.piece.spawns.clear();
+        s.sources = Some(vec![Source {
+            label: None,
+            piece_type: None,
+            throw: None,
+            reserved,
+            id: "supply".into(),
+            side: 1,
+            stock: 1,
+            outlet: [3., 1., 0.3],
+            velocity: [0.; 3],
+            interval: 30,
+            phases: vec!["practice".into()],
+            open: true,
+        }]);
+        let mut g = Game::new(s, 42, None).unwrap();
+        run(&mut g, 1000, Input::default());
+        assert_eq!(g.ledger.iter().any(|e| e.kind == "Pickup"), picked);
+    }
 }
 #[test]
 fn placement_uses_time_and_single_slot() {
@@ -483,6 +542,7 @@ fn timed_source_respects_phase_and_stock() {
         label: None,
         piece_type: None,
         throw: None,
+        reserved: None,
         id: "supply".into(),
         side: 0,
         stock: 2,
@@ -1798,6 +1858,9 @@ fn avoidance_declarations_are_validated() {
     // A rule that is not an entry penalty is not a region to avoid.
     s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::Pickup;
     assert!(s.validate().is_err());
+    // A contact foul inside a zone is one too.
+    s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::OpponentContact;
+    assert!(s.validate().is_ok());
 }
 // Zone edges at every offset against the 0.24 m grid: the footprint, not just the center, stays out.
 #[test]

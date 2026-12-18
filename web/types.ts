@@ -164,6 +164,7 @@ export type Season = {
         points: number;
         phase_points?: Record<string, number>;
         transfer_to?: string;
+        from_climb?: string[];
         kind: string;
         side: number;
         /** Climb stations: how far the robot must be lifted, meters. */

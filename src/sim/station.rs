@@ -107,6 +107,7 @@ impl Game {
             last: None,
             release: None,
             fresh: false,
+            owner: None,
         };
         let settled = self.balls.iter_mut().enumerate().find_map(|(n, b)| {
             let Life::Placed(k, points) = b.life else {
@@ -198,6 +199,7 @@ impl Game {
             .enumerate()
             .filter(|(j, t)| {
                 t.kind == Task::Place
+                    && t.from_climb.is_none()
                     && t.side == r.side
                     && t.phases.contains(phase)
                     && pooled(*j, t)
@@ -254,6 +256,7 @@ impl Game {
         let eligible = move |station: &&Station| {
             r.arm.is_some()
                 && station.side == side
+                && station.from_climb.is_none()
                 // An arm recovering from a failed attempt starts nothing, nor while its robot is
                 // still coming down from a slipped climb.
                 && self.tick >= driver.mech.arm_until
@@ -298,6 +301,7 @@ impl Game {
         })
     }
     pub(super) fn station(&mut self, i: usize, cmd: Input) -> bool {
+        self.place_from_climb(i, cmd);
         let r = &self.season.robots[i];
         let side = r.side;
         let Some(arm) = &r.arm else { return false };
@@ -446,6 +450,59 @@ impl Game {
         true
     }
 
+    /// A latched robot seats its next piece in a Place station that names its climb station,
+    /// after one arm travel. Bots do it unasked.
+    fn place_from_climb(&mut self, i: usize, cmd: Input) {
+        let r = &self.season.robots[i];
+        let d = &self.drivers[i];
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let phase = &self.season.phases[self.phase].id;
+        let Some((on, _, true)) = d.task else { return };
+        let ready = (cmd.place || r.bot.is_some())
+            && r.can(Action::Place)
+            && self.tick >= d.mech.arm_until
+            && self.transfer_remaining(d) == 0;
+        let goal = d.inventory.front().filter(|_| ready).and_then(|&id| {
+            stations.iter().position(|s| {
+                s.side == r.side
+                    && s.from_climb
+                        .as_ref()
+                        .is_some_and(|v| v.contains(&stations[on].id))
+                    && s.phases.contains(phase)
+                    && self.season.piece_index(s.piece_type.as_deref()) == Some(self.balls[id].kind)
+            })
+        });
+        let free = |j: usize| {
+            !self
+                .balls
+                .iter()
+                .any(|b| matches!(b.life, Life::Placed(n, _) if n == j))
+        };
+        let Some(j) = goal.filter(|&j| free(j)) else {
+            self.drivers[i].reach = None;
+            return;
+        };
+        let travel = r.arm.as_ref().map_or(0, |a| a.ticks);
+        let seats = r.reliability.as_ref().and_then(|x| x.place_success);
+        let side = r.side;
+        let pause = reliability::recovery(r);
+        let value = stations[j].value(phase);
+        let name = stations[j].id.clone();
+        let d = &mut self.drivers[i];
+        if self.tick - *d.reach.get_or_insert(self.tick) < travel {
+            return;
+        }
+        d.reach = None;
+        if !d.mech.succeeds(seats, self.seed, random::PLACE, i) {
+            d.mech.arm_until = self.tick + pause;
+            self.fumble(i, j);
+            return;
+        }
+        let id = d.inventory.pop_front().unwrap();
+        self.balls[id].life = Life::Placed(j, value);
+        self.log(format!("Place {name}"), Some(i), Some(id), side, value);
+        self.dispatch(Trigger::Placement, side, Some(i), Some(id), Some(j));
+    }
     pub(super) fn bottom(&self, i: usize) -> f32 {
         let b = &self.world.bodies[self.drivers[i].body];
         let half = Vector::from(self.season.robots[i].profile.size) * 0.5;

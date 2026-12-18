@@ -415,13 +415,15 @@ pub fn validate(s: &Season) -> Result<()> {
         let rule = rules.iter().find(|r| r.id == a.rule);
         ensure!(
             a.side < 2
-                && rule.is_some_and(|r| r.on == Trigger::RobotEnter
-                    && r.effects
+                && rule.is_some_and(|r| matches!(
+                    r.on,
+                    Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                ) && r.effects
                         .iter()
                         .any(|e| matches!(e, Effect::Penalty(_) | Effect::OpponentAward(_)))
                     && !r.zones().is_empty())
                 && a.phases.iter().flatten().all(|id| s.phases.iter().any(|p| p.id == *id)),
-            "E_AVOID /bot_avoid/{i} needs side 0 or 1, a RobotEnter penalty rule with a zone, and known phases"
+            "E_AVOID /bot_avoid/{i} needs side 0 or 1, a RobotEnter or opponent contact penalty rule with a zone, and known phases"
         );
     }
     Ok(())

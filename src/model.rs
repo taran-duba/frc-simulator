@@ -56,6 +56,8 @@ record!(Station {
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
+    /// Climb stations a robot must be latched on to place here; it cannot be reached from the floor.
+    #[serde(default, skip_serializing_if="Option::is_none")] from_climb:Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
@@ -118,6 +120,8 @@ record!(Source {
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     piece_type: Option<String>,
     throw: Option<Throw>,
+    /// Only this source's alliance can collect a piece it released, until one of its robots has.
+    #[serde(default, skip_serializing_if="Option::is_none")] reserved:Option<bool>,
     id: String,
     side: usize,
     stock: usize,
@@ -859,6 +863,16 @@ impl Season {
             ensure!(
                 t.kind == Task::Place || t.piece_type.is_none(),
                 "E_PIECE /stations/{i}"
+            );
+            ensure!(
+                t.from_climb.as_ref().is_none_or(|ids| t.kind == Task::Place
+                    && t.socket.is_none()
+                    && t.transfer_to.is_none()
+                    && (1..=8).contains(&ids.len())
+                    && ids.iter().all(|id| stations
+                        .iter()
+                        .any(|c| c.kind == Task::Climb && c.side == t.side && c.id == *id))),
+                "E_STATION /stations/{i} ({}): from_climb needs a Place station with no socket or transfer_to and 1 to 8 Climb stations of its own alliance", t.id
             );
             if let Some(a) = &t.assessment {
                 let end = self.phases.iter().position(|p| p.id == a.phase);

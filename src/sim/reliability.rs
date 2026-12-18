@@ -157,6 +157,7 @@ impl Game {
                 previous: at,
                 release: Some(from),
                 fresh: false,
+                owner: None,
             };
         }
         self.log("Placement failed".into(), Some(i), Some(id), side, 0);

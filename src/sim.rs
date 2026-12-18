@@ -158,6 +158,8 @@ struct Driver {
     climbed: bool,
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
+    /// When a latched robot began reaching for a `from_climb` station.
+    reach: Option<u32>,
     ascent: Option<climb::Ascent>,
     /// Height a robot caught part way up a climb holds until it is judged.
     hold: Option<f32>,
@@ -182,6 +184,8 @@ struct Ball {
     release: Option<Isometry<Real>>,
     /// Put back on the field by a target and not yet in contact with anything but robots.
     fresh: bool,
+    /// The alliance a reserved source released this piece to, until that alliance collects it.
+    owner: Option<usize>,
 }
 pub struct Game {
     pub season: Season,
@@ -256,6 +260,7 @@ impl Game {
                 previous: v,
                 release: None,
                 fresh: false,
+                owner: None,
             }));
         }
         let mut drivers = vec![];
@@ -270,6 +275,7 @@ impl Game {
                     previous: r.start,
                     release: None,
                     fresh: false,
+                    owner: None,
                 })
             }
             drivers.push(Driver {
@@ -295,6 +301,7 @@ impl Game {
                 climbed: false,
                 credited_stations: Vec::new(),
                 task: None,
+                reach: None,
                 ascent: None,
                 hold: None,
                 spin: Default::default(),
@@ -378,6 +385,7 @@ impl Game {
             previous: at,
             release: None,
             fresh: false,
+            owner: None,
         });
         self.log("Spawn".into(), None, Some(id), 0, 0);
         Ok(())
@@ -1282,6 +1290,7 @@ impl Game {
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
                             Task::Place => r.can(Action::Place)
+                                && t.from_climb.is_none()
                                 && compatible(&t.piece_type)
                                 && (t.transfer_to.is_none()
                                     || !r.can(Action::Fire)
@@ -1735,7 +1744,7 @@ impl Game {
             .balls
             .iter()
             .filter_map(|ball| {
-                if !r.accepts(&self.season, ball.kind) {
+                if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != r.side) {
                     return None;
                 }
                 if let Life::Free(id) = ball.life {
@@ -1885,6 +1894,7 @@ impl Game {
                     previous: origin.into(),
                     release: Some(from),
                     fresh: false,
+                    owner: None,
                 };
                 released.push(id);
                 let gap = ((lane + 1) * p.fire_ticks) / lanes - (lane * p.fire_ticks) / lanes;
@@ -1914,7 +1924,7 @@ impl Game {
                 let Life::Free(handle) = ball.life else {
                     continue;
                 };
-                if !r.accepts(&self.season, ball.kind) {
+                if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
                     continue;
                 }
                 let piece = self.season.piece_at(ball.kind);
@@ -1965,6 +1975,7 @@ impl Game {
                                 + handoff,
                         );
                         d.inventory.push_back(id);
+                        ball.owner = None;
                         if !missed {
                             d.pickup = self.tick + p.pickup_ticks;
                         }

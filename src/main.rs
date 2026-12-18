@@ -860,7 +860,19 @@ fn main() -> Result<()> {
                 );
                 save(&file, &game.ledger)?
             }
-            let mut result = json!({"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"final":end.robots.iter().zip(&game.season.robots).map(|(r,d)|json!({"robot":d.id,"pos":r.pose.pos,"heading":r.pose.heading,"held":r.inventory.len()})).collect::<Vec<_>>(),"controls":game.season.driver_controls().into_iter().map(|(id,list)|json!({"robot":id,"driver":list})).collect::<Vec<_>>(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});
+            // How often each penalty rule fired, so a draft whose bots foul constantly is seen.
+            let mut fouls = std::collections::BTreeMap::<&str, usize>::new();
+            for e in &game.ledger {
+                let mut words = e.kind.split(' ');
+                if let (Some("Rule"), Some(id), Some(effect)) =
+                    (words.next(), words.next(), words.next())
+                {
+                    if effect.starts_with("Penalty(") || effect.starts_with("OpponentAward(") {
+                        *fouls.entry(id).or_default() += 1;
+                    }
+                }
+            }
+            let mut result = json!({"fouls":fouls,"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"final":end.robots.iter().zip(&game.season.robots).map(|(r,d)|json!({"robot":d.id,"pos":r.pose.pos,"heading":r.pose.heading,"held":r.inventory.len()})).collect::<Vec<_>>(),"controls":game.season.driver_controls().into_iter().map(|(id,list)|json!({"robot":id,"driver":list})).collect::<Vec<_>>(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});
             if let Some(path) = expect {
                 let requirements: serde_json::Value = load(&path)?;
                 let checks = requirements

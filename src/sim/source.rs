@@ -40,6 +40,7 @@ pub(super) fn stage(season: &Season, balls: &mut Vec<Ball>) -> Vec<Gate> {
                     last: None,
                     release: None,
                     fresh: false,
+                    owner: None,
                 });
             }
             Gate {
@@ -183,6 +184,7 @@ impl Game {
             let id = gate.stock.pop_front().unwrap();
             gate.next = self.tick + interval;
             self.balls[id].previous = origin;
+            self.balls[id].owner = source.reserved.unwrap_or(false).then_some(source.side);
             self.balls[id].life = Life::Free(self.world.ball(piece, origin, velocity));
             self.log(
                 format!("{action} {}", source.id),
