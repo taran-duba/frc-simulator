@@ -115,6 +115,21 @@ impl Grid {
         !self.barred_at(pos)
             && self.line_barred(pos, pos + dir.try_normalize(1e-6).unwrap_or_default())
     }
+    /// A drive direction that does not carry a bot outside the barred cells into them within its
+    /// stopping distance: the direction itself, else its slide along either axis, else a stop.
+    pub fn keep_out(&self, pos: Vector<f32>, dir: Vector<f32>) -> Vector<f32> {
+        if !self.bars || self.barred_at(pos) {
+            return dir;
+        }
+        let enters = |v: Vector<f32>| {
+            v.try_normalize(1e-6)
+                .is_some_and(|u| self.line_barred(pos, pos + u * 0.36))
+        };
+        [dir, vector![dir.x, 0., 0.], vector![0., dir.y, 0.]]
+            .into_iter()
+            .find(|v| !enters(*v))
+            .unwrap_or_default()
+    }
     fn walk(&self, i: usize) -> bool {
         self.open[i] && !self.barred[i]
     }
@@ -304,6 +319,27 @@ mod tests {
         let out = g.steer(0, pos, delta);
         assert_ne!(out, delta);
         assert!(out.norm() < 1e-6, "sealed wall: hold, got {out:?}");
+    }
+    #[test]
+    fn keep_out_slides_along_a_barred_band_and_frees_a_robot_already_inside() {
+        let mut g = grid(serde_json::json!(["practice"]));
+        g.set_phase(0);
+        // The band bars x in about 1.67..2.35.
+        let near = vector![1.5, 2.5, 0.];
+        assert!(!g.barred_at(near));
+        assert_eq!(g.keep_out(near, vector![1., 0., 0.]), Vector::zeros());
+        assert_eq!(g.keep_out(near, vector![1., 0.5, 0.]), vector![0., 0.5, 0.]);
+        assert_eq!(
+            g.keep_out(near, vector![-1., 0.5, 0.]),
+            vector![-1., 0.5, 0.]
+        );
+        // Far enough away, heading at the band is still free.
+        let far = vector![1.0, 2.5, 0.];
+        assert_eq!(g.keep_out(far, vector![1., 0., 0.]), vector![1., 0., 0.]);
+        // Already inside (pushed in, or the phase just closed it): any way out is allowed.
+        let inside = vector![2.0, 2.5, 0.];
+        assert!(g.barred_at(inside));
+        assert_eq!(g.keep_out(inside, vector![1., 0., 0.]), vector![1., 0., 0.]);
     }
     #[test]
     fn phase_change_drops_the_cached_waypoint() {

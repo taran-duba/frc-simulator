@@ -2026,6 +2026,15 @@
         "on": {
           "$ref": "#/$defs/Trigger"
         },
+        "rearm": {
+          "description": "Ticks the condition must stay false before this robot (and opponent) can trigger the rule\nagain. For RobotEnter and the opponent triggers; absent means 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "source": {
           "type": "string"
         },

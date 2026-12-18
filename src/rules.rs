@@ -109,6 +109,10 @@ pub struct Rule {
     pub on: Trigger,
     pub when: Condition,
     pub effects: Vec<Effect>,
+    /// Ticks the condition must stay false before this robot (and opponent) can trigger the rule
+    /// again. For RobotEnter and the opponent triggers; absent means 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rearm: Option<u32>,
 }
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct State {
@@ -336,6 +340,14 @@ pub fn validate(s: &Season) -> Result<()> {
     ensure!(rules.len() <= 128, "E_LIMIT /rules");
     let mut ids = HashSet::new();
     for (i, r) in rules.iter().enumerate() {
+        ensure!(
+            r.rearm.is_none_or(|n| (1..=6000).contains(&n)
+                && matches!(
+                    r.on,
+                    Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                )),
+            "E_REARM /rules/{i} ({}): rearm is 1 to 6000 ticks, on a RobotEnter, OpponentContact or OpponentInteraction rule", r.id
+        );
         ensure!(
             valid_id(&r.id)
                 && ids.insert(&r.id)

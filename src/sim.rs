@@ -522,7 +522,7 @@ impl Game {
                 let gap = if on == Trigger::Catch {
                     fouls::CATCH_GAP
                 } else {
-                    1
+                    rule.rearm.unwrap_or(1)
                 };
                 let key = (index, robot.unwrap(), opponent.map(|(i, _)| i));
                 if self
@@ -2120,6 +2120,17 @@ impl Game {
                         cmd.y += f * (diff.y + diff.x);
                     }
                 }
+            }
+            // Whatever chose the command, a bot does not drive itself into a declared zone.
+            // An authored route is the author's choice and is left alone.
+            if self.season.robots[i].bot.is_some()
+                && self.human != Some(i)
+                && self.drivers[i].mode != "Route"
+            {
+                let d = &self.drivers[i];
+                let here = flat((*self.world.bodies[d.body].translation()).into());
+                let kept = d.grid.keep_out(here, vector![cmd.x, cmd.y, 0.]);
+                (cmd.x, cmd.y) = (kept.x, kept.y);
             }
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {

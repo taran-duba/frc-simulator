@@ -1745,6 +1745,55 @@ fn trespass(mut g: Game, zone: [f32; 4], ticks: usize) -> (usize, usize, Game) {
 }
 const MID: [f32; 4] = [4., 1.5, 5., 3.5];
 #[test]
+fn a_rearm_delay_counts_one_foul_for_a_robot_that_bobs_across_a_line() {
+    let count = |rearm: Option<u32>| {
+        let mut s = zone_season(MID, serde_json::json!(null));
+        s.robots[0].bot = None;
+        let [x, y, _] = s.robots[0].start;
+        let lo = x + 0.9;
+        s.rules = Some(
+            serde_json::from_value(serde_json::json!([
+                {"id":"foul","on":"RobotEnter","source":"Exercise 1","rearm":rearm,
+                 "when":{"Inside":{"min":[lo,y-1.0,0],"max":[lo+3.0,y+1.0,3]}},
+                 "effects":[{"OpponentAward":5}]}
+            ]))
+            .unwrap(),
+        );
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        let mut crossings = 0;
+        let mut inside = false;
+        let mut forward = 1.;
+        for _ in 0..900 {
+            let at = g.snapshot().robots[0].pose.pos[0];
+            let now = at >= lo;
+            crossings += (now && !inside) as usize;
+            inside = now;
+            // Drive in until well past the line, then back out, again and again.
+            if at > lo + 0.3 {
+                forward = -1.;
+            } else if at < lo - 0.3 {
+                forward = 1.;
+            }
+            g.step(Input {
+                movement: Movement::Field,
+                x: forward,
+                ..Default::default()
+            });
+        }
+        (crossings, fouls(&g))
+    };
+    let (crossings, plain) = count(None);
+    assert!(
+        crossings >= 3,
+        "the drive must cross more than once: {crossings}"
+    );
+    assert_eq!(plain, crossings);
+    assert_eq!(count(Some(2000)).1, 1);
+    let mut s = zone_season(MID, serde_json::json!(null));
+    s.rules.as_mut().unwrap()[0].rearm = Some(0);
+    assert!(s.validate().is_err());
+}
+#[test]
 fn bot_routes_around_a_barred_zone_and_still_scores() {
     let open = zone_season(MID, serde_json::json!(null));
     let (inside, n, _) = trespass(Game::new(open, 42, None).unwrap(), MID, 1000);
