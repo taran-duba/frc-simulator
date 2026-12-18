@@ -778,6 +778,7 @@ fn station_fixture(kind: Task) -> Season {
         stroke: None,
     });
     s.stations = Some(vec![Station {
+        label: None,
         bot_phases: None,
         transfer_to: None,
         socket: None,

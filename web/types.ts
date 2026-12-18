@@ -154,6 +154,8 @@ export type Season = {
   rules?: unknown[] | null;
   stations?:
     | {
+        /** Name shown instead of the id. */
+        label?: string;
         id: string;
         center: XYZ;
         socket?: { yaw: number; tilt: number; peg_radius: number };
@@ -170,6 +172,7 @@ export type Season = {
       }[]
     | null;
   targets: {
+    label?: string;
     piece_type?: string;
     rectangle?: [number, number];
     sides?: number | null;
@@ -181,6 +184,7 @@ export type Season = {
   }[];
   sources?:
     | {
+        label?: string;
         id: string;
         side: number;
         outlet: XYZ;

@@ -240,6 +240,15 @@ fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Proje
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
+        // A look script saves what it sees (a canvas data URL, page text) beside its log.
+        if let (Some(file), Some(text)) = (data["file"].as_str(), data["text"].as_str()) {
+            ensure!(
+                !file.starts_with('.') && file.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+                "walkthrough file name"
+            );
+            fs::write(PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file), text)?;
+            return Ok(Value::Null);
+        }
         eprintln!("WALK {}", data.as_str().context("message")?);
         return Ok(Value::Null);
     }
@@ -937,8 +946,11 @@ fn main() {
     let builder = builder.on_page_load(|view, event| {
         if walkthrough_enabled() && matches!(event.event(), tauri::webview::PageLoadEvent::Finished)
         {
-            view.eval(include_str!("../../tests/walkthrough.js"))
-                .expect("native walkthrough");
+            // FIELDLAB_WALK_SCRIPT swaps in another script for the same isolated window (tests/look.py).
+            let script = std::env::var_os("FIELDLAB_WALK_SCRIPT")
+                .map(|p| fs::read_to_string(p).expect("walk script"))
+                .unwrap_or_else(|| include_str!("../../tests/walkthrough.js").into());
+            view.eval(script).expect("native walkthrough");
         }
     });
     builder

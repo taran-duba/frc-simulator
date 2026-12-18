@@ -1473,7 +1473,7 @@ function App() {
                     {levels.map(({ t, i }, k) => (
                       <option key={i} value={i}>
                         {hold(("level" + Math.min(k + 1, 4)) as Act)}{k >= 3 && levels.length > 4 ? " cycle" : ""} ·{" "}
-                        {t.group ?? t.id} ·{" "}
+                        {t.label ?? t.group ?? t.id} ·{" "}
                         {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
                       </option>
                     ))}
@@ -1485,7 +1485,7 @@ function App() {
                     : ready.length
                       ? "Ready · " +
                         ready
-                          .map((t) => (t.group ?? t.id) + " (" + hold(t.kind === "Climb" ? "climb" : "place") + ")")
+                          .map((t) => (t.label ?? t.group ?? t.id) + " (" + hold(t.kind === "Climb" ? "climb" : "place") + ")")
                           .join(", ")
                       : f.ready_stations == null
                         ? "Driver control starts in Drive."
@@ -1497,7 +1497,7 @@ function App() {
                   .filter((t) => t.transfer_to && t.side === driver.side)
                   .map((t) => (
                     <p key={t.id} className="hint-line">
-                      {hold("place")} · {t.piece_type} at {t.id} for {t.points} pts
+                      {hold("place")} · {t.piece_type} at {t.label ?? t.id} for {t.points} pts
                       {s.targets.some((a) => a.side === driver.side && a.piece_type === t.piece_type) ? " · " + hold("fire") + " to shoot" : ""}
                     </p>
                   ))}
@@ -1516,8 +1516,8 @@ function App() {
                   const source = s.sources![i];
                   return (
                     <div className="source" key={source.id}>
-                      <strong className={source.side === 0 ? "blue-ink" : "red-ink"}>{source.id}</strong>
-                      <Meter value={gate.remaining} max={source.stock || gate.remaining} label={source.id + " pieces left"} tone={source.side ? "red" : "blue"} />
+                      <strong className={source.side === 0 ? "blue-ink" : "red-ink"}>{source.label ?? source.id}</strong>
+                      <Meter value={gate.remaining} max={source.stock || gate.remaining} label={(source.label ?? source.id) + " pieces left"} tone={source.side ? "red" : "blue"} />
                       <span className="m">
                         {gate.remaining}
                         {source.stock ? "/" + source.stock : " returned"}
@@ -1525,7 +1525,7 @@ function App() {
                       {gate.blocked ? <span className="pill">Blocked</span> : !gate.enabled ? <span className="pill">Idle</span> : null}
                       {gate.remaining ? (
                         <Select release
-                          aria-label={source.id + " human player"}
+                          aria-label={(source.label ?? source.id) + " human player"}
                           value={gate.mode}
                           disabled={busy || f.done}
                           onValueChange={(v) => {

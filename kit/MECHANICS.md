@@ -70,6 +70,7 @@ Registration contains variant, step_sha256 (cache.json source), geometry_sha256 
 
 Reported by independent authors working only from this kit.
 
+- Targets, stations and sources take an optional `label` (1 to 40 characters): the name a person reads on the field and in the human player panel, in the manual's own words (`Speaker`, `Amp`, `Stage chain`, `Source`). Without it the app shows the id, so label every one. Stations that share a `group` and a label are named once.
 - One ID namespace covers blocks, targets, stations, sources, robots, phases and piece types. A cage block and its climb station need different IDs (`E_ID duplicate or invalid NAME`).
 - `Auto` control and counted entries are only accepted before the first phase that stops counting entries, in practice the opening phase. Routes therefore script the opening phase only. Teleop, endgame and climb behaviour comes from bots or a human, so derive those expectations from full-match ledgers or check them by hand in the app.
 - A route holds at most 256 waypoints. Each needs a position at least the chassis radius inside the perimeter, heading within ±7 rad, speed above 0 and at most the profile speed, wait at most 6000 ticks and an action the robot's equipment allows. `E_ROUTE /robots/I/route/J` names the waypoint and the cause.

@@ -2116,6 +2116,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "open": {
           "type": "boolean"
         },
@@ -2264,6 +2271,13 @@
         "kind": {
           "$ref": "#/$defs/Task"
         },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "lift": {
           "format": "float",
           "type": "number"
@@ -2378,6 +2392,13 @@
         },
         "id": {
           "type": "string"
+        },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "outlets": {
           "items": {

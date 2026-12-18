@@ -113,8 +113,16 @@ export function Plan({
         ctx.scale(1 / scale, -1 / scale);
         ctx.font = "800 12px Archivo, system-ui";
         ctx.textAlign = "center";
+        // Keep the whole name on the canvas and readable over whatever is under it.
+        const half = ctx.measureText(v).width / 2 + 3,
+          px = x * scale + view().x,
+          shift = Math.max(half - px, Math.min(0, a.clientWidth - half - px));
+        ctx.lineWidth = 3;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#1B1C1BCC";
+        ctx.strokeText(v, shift, 4);
         ctx.fillStyle = colors.includes(color) ? textColors[colors.indexOf(color)] : color;
-        ctx.fillText(v, 0, 4);
+        ctx.fillText(v, shift, 4);
         ctx.restore();
       };
       const circle = (
@@ -182,7 +190,7 @@ export function Plan({
             ctx.strokeStyle = tint;
             ctx.stroke();
           } else circle(t.center, t.radius, tint + "66", true);
-          label(t.id, t.center[0], t.center[1]);
+          label(t.label ?? t.id, t.center[0], t.center[1]);
         });
       if (zones) {
         const names = new Map<string, () => void>();
@@ -193,13 +201,14 @@ export function Plan({
           }
           circle(t.center, 0.13, colors[t.side]);
           const live = t.phases.includes(s.phases[f.snap.phase].id);
-          const name = t.transfer_to ? t.id : t.kind;
-          const spot = [name, t.center[0], t.center[1]].join();
-          // Stacked levels share one spot in plan view; draw their label once.
+          const name = t.label ?? (t.transfer_to ? t.id : t.kind);
+          // Stacked levels share one spot in plan view, and a named group (the bars of one
+          // structure) one name: draw the label once, above the group.
+          const spot = t.group ? [name, t.side, t.group].join() : [name, t.center[0], t.center[1]].join();
+          const mates = t.group ? (s.stations ?? []).filter((o) => !o.socket && o.side === t.side && o.group === t.group && (o.label ?? (o.transfer_to ? o.id : o.kind)) === name) : [t];
+          const at = [mates.reduce((sum, o) => sum + o.center[0], 0) / mates.length, Math.max(...mates.map((o) => o.center[1]))];
           if (live || !names.has(spot))
-            names.set(spot, () =>
-              label(name, t.center[0], t.center[1] + 0.36, live ? "white" : colors[t.side]),
-            );
+            names.set(spot, () => label(name, at[0], at[1] + 0.36, live ? "white" : colors[t.side]));
         }
         names.forEach((draw) => draw());
       }
@@ -275,11 +284,8 @@ export function Plan({
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         const robot = snap.robots[i];
         if (robot.inventory.length) {
-          circle(
-            [0, 0],
-            0.11,
-            robot.transfer_remaining ? "#FFFFFF" : "#F5D63D",
-          );
+          // Behind the name, toward the rear, so the robot's id stays readable.
+          circle([-a * 0.22, 0], 0.09, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
         }
         if (i === selected) {
           ctx.strokeStyle = "white";

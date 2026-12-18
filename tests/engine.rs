@@ -280,6 +280,7 @@ fn station_fixture(kind: Task) -> Season {
         stroke: None,
     });
     s.stations = Some(vec![Station {
+        label: None,
         bot_phases: None,
         transfer_to: None,
         socket: None,
@@ -461,6 +462,7 @@ fn timed_source_respects_phase_and_stock() {
     countdown.ticks = 5;
     s.phases.insert(0, countdown);
     s.sources = Some(vec![Source {
+        label: None,
         piece_type: None,
         throw: None,
         id: "supply".into(),

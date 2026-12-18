@@ -52,6 +52,8 @@ record!(Socket {
     blocked_by: Option<String>
 });
 record!(Station {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
@@ -112,6 +114,8 @@ record!(Throw {
     spread: f32
 });
 record!(Source {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     piece_type: Option<String>,
     throw: Option<Throw>,
     id: String,
@@ -140,6 +144,8 @@ record!(Shuttle {
     landing_fraction: f32
 });
 record!(Target {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] shuttle:Option<Shuttle>,
     #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
     piece_type: Option<String>,
@@ -576,6 +582,12 @@ record!(Quaternion {
     Y: f32,
     Z: f32
 });
+/// A display name: 1 to 40 printable characters.
+pub fn label_ok(label: &Option<String>) -> bool {
+    label.as_ref().is_none_or(|l| {
+        (1..=40).contains(&l.chars().count()) && l.trim() == l && !l.chars().any(char::is_control)
+    })
+}
 pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -823,6 +835,7 @@ impl Season {
             }
             ensure!(
                 valid_id(&t.id)
+                    && label_ok(&t.label)
                     && ids.insert(&t.id)
                     && t.side < 2
                     && inside(t.center, 0.)
@@ -991,6 +1004,7 @@ impl Season {
             let r = self.check_piece(&source.piece_type)?.extent();
             ensure!(
                 valid_id(&source.id)
+                    && label_ok(&source.label)
                     && ids.insert(&source.id)
                     && source.side < 2
                     && source.stock <= 1024
@@ -1045,6 +1059,7 @@ impl Season {
                     "E_SHUTTLE /targets/{i}/shuttle"
                 );
             }
+            ensure!(label_ok(&t.label), "E_LABEL /targets/{i}");
             // The sensor tests the piece's center, so a tube or ring scores like a sphere.
             let target_piece = self.check_piece(&t.piece_type)?;
             let r = target_piece.radius;
