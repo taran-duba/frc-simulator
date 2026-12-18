@@ -87,6 +87,18 @@ enum Cmd {
         #[arg(long)]
         expect: Option<PathBuf>,
     },
+    /// Plays many seeds at once and summarizes them: scores, fouls, what each robot did and
+    /// when it last acted, and whether a repeated seed gave the identical ledger.
+    Seeds {
+        #[command(flatten)]
+        source: Source,
+        /// Seeds as a list and ranges, for example `1-10,42,43,42`. At most 64.
+        #[arg(long, default_value = "1-10,42,43,42")]
+        seeds: String,
+        /// A new directory to write each seed's ledger into, as ledger-SEED.json.
+        #[arg(long)]
+        events: Option<PathBuf>,
+    },
     /// Multi-seed paired experiments, sensitivity sweeps and record checks.
     Experiment {
         #[command(subcommand)]
@@ -821,6 +833,7 @@ fn main() -> Result<()> {
                 let season: Season = serde_json::from_slice(&bytes)?;
                 let mut report = frc_sim::validation::report(&season);
                 report["inputs"] = json!({"definition":hash(&bytes)});
+                report["robot_limits"] = frc_sim::validation::robot_limits(&season);
                 if !report["valid"].as_bool().unwrap_or(false) {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                     anyhow::bail!("{}", report["error"]);
@@ -860,18 +873,7 @@ fn main() -> Result<()> {
                 );
                 save(&file, &game.ledger)?
             }
-            // How often each penalty rule fired, so a draft whose bots foul constantly is seen.
-            let mut fouls = std::collections::BTreeMap::<&str, usize>::new();
-            for e in &game.ledger {
-                let mut words = e.kind.split(' ');
-                if let (Some("Rule"), Some(id), Some(effect)) =
-                    (words.next(), words.next(), words.next())
-                {
-                    if effect.starts_with("Penalty(") || effect.starts_with("OpponentAward(") {
-                        *fouls.entry(id).or_default() += 1;
-                    }
-                }
-            }
+            let fouls = fouls(&game.ledger);
             let mut result = json!({"fouls":fouls,"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"final":end.robots.iter().zip(&game.season.robots).map(|(r,d)|json!({"robot":d.id,"pos":r.pose.pos,"heading":r.pose.heading,"held":r.inventory.len()})).collect::<Vec<_>>(),"controls":game.season.driver_controls().into_iter().map(|(id,list)|json!({"robot":id,"driver":list})).collect::<Vec<_>>(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});
             if let Some(path) = expect {
                 let requirements: serde_json::Value = load(&path)?;
@@ -901,12 +903,165 @@ fn main() -> Result<()> {
             }
             result
         }
+        Cmd::Seeds {
+            source,
+            seeds,
+            events,
+        } => seeds_command(source.get()?, &seeds, events)?,
         Cmd::Experiment { cmd } => experiment_command(cmd)?,
         Cmd::Calibration { cmd } => calibration_command(cmd)?,
         Cmd::Model { cmd } => model_command(cmd)?,
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
     Ok(())
+}
+/// How often each penalty rule fired, so a draft whose bots foul constantly is seen.
+fn fouls(ledger: &[frc_sim::sim::Event]) -> std::collections::BTreeMap<String, usize> {
+    let mut fouls = std::collections::BTreeMap::new();
+    for e in ledger {
+        let mut words = e.kind.split(' ');
+        if let (Some("Rule"), Some(id), Some(effect)) = (words.next(), words.next(), words.next()) {
+            if effect.starts_with("Penalty(") || effect.starts_with("OpponentAward(") {
+                *fouls.entry(id.to_string()).or_default() += 1;
+            }
+        }
+    }
+    fouls
+}
+fn seed_ranges(text: &str) -> Result<Vec<u32>> {
+    let mut out = vec![];
+    for part in text.split(',') {
+        let (a, b) = part.split_once('-').unwrap_or((part, part));
+        let (a, b): (u32, u32) = (a.trim().parse()?, b.trim().parse()?);
+        ensure!(
+            a <= b && b - a < 64,
+            "E_SEEDS {part}: a range runs low-high"
+        );
+        out.extend(a..=b);
+    }
+    ensure!((1..=64).contains(&out.len()), "E_SEEDS give 1 to 64 seeds");
+    Ok(out)
+}
+fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<serde_json::Value> {
+    let seeds = seed_ranges(text)?;
+    if let Some(dir) = &events {
+        ensure!(
+            !dir.exists(),
+            "E_EXISTS {} already exists. Choose a new --events directory",
+            dir.display()
+        );
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut unique = seeds.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    let play = |seed: u32| -> Result<Game> {
+        let mut game = Game::new(season.clone(), seed, None)?;
+        while !game.done() {
+            game.step(Input::default());
+            ensure!(
+                game.conserved(),
+                "piece conservation seed {seed} tick {}",
+                game.tick
+            )
+        }
+        ensure!(game.snapshot().fault.is_none(), "incomplete seed {seed}");
+        Ok(game)
+    };
+    // Every position in the list is played, so a repeated seed is a real second run.
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let mut games = Vec::with_capacity(seeds.len());
+    for chunk in seeds.chunks(workers) {
+        let done: Vec<Result<Game>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|&seed| scope.spawn(move || play(seed)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("match thread"))
+                .collect()
+        });
+        for game in done {
+            games.push(game?);
+        }
+    }
+    let actions = ["Pickup", "Release", "Place", "Latch", "Climb"];
+    let mut rows = vec![];
+    let mut hashes = std::collections::BTreeMap::<u32, Vec<String>>::new();
+    let mut totals = std::collections::BTreeMap::<String, usize>::new();
+    let (mut wins, mut sum) = ([0usize; 3], [0i64; 2]);
+    let mut idle = std::collections::BTreeSet::new();
+    let duration = season.duration();
+    for (game, &seed) in games.iter().zip(&seeds) {
+        let end = game.snapshot();
+        let digest = hash(&serde_json::to_vec(&game.ledger)?);
+        if let Some(dir) = &events {
+            let file = dir.join(format!("ledger-{seed}.json"));
+            if !file.exists() {
+                save(&file, &game.ledger)?
+            }
+        }
+        let robots: Vec<_> = season
+            .robots
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let mine = || game.ledger.iter().filter(move |e| e.robot == Some(i));
+                let count = |kind: &str| {
+                    mine()
+                        .filter(|e| e.kind.split(' ').next() == Some(kind))
+                        .count()
+                };
+                let last = mine()
+                    .filter(|e| actions.contains(&e.kind.split(' ').next().unwrap_or("")))
+                    .map(|e| e.tick)
+                    .max();
+                // No action in the last third of the match: stuck, sealed in, or out of pieces.
+                if last.is_none_or(|t| t < duration - duration / 3) {
+                    idle.insert(r.id.clone());
+                }
+                json!({"robot":r.id,"points":mine().map(|e| e.delta).sum::<i32>(),
+                    "pickups":count("Pickup"),"shots":count("Release"),"places":count("Place"),
+                    "climbs":count("Climb"),"last_action_tick":last})
+            })
+            .collect();
+        let f = fouls(&game.ledger);
+        for (k, v) in &f {
+            *totals.entry(k.clone()).or_default() += v;
+        }
+        let [a, b] = end.score;
+        wins[if a > b {
+            0
+        } else if b > a {
+            1
+        } else {
+            2
+        }] += 1;
+        sum[0] += i64::from(a);
+        sum[1] += i64::from(b);
+        hashes.entry(seed).or_default().push(digest.clone());
+        rows.push(json!({"seed":seed,"score":end.score,"ranking":[end.rules[0].ranking,end.rules[1].ranking],
+            "fouls":f,"ledger":digest,"robots":robots}));
+    }
+    let repeated: Vec<u32> = hashes
+        .iter()
+        .filter(|(_, v)| v.len() > 1)
+        .map(|(k, _)| *k)
+        .collect();
+    let n = seeds.len() as f64;
+    Ok(json!({
+        "matches":rows,
+        "summary":{
+            "seeds":seeds,"wins":{"blue":wins[0],"red":wins[1],"tie":wins[2]},
+            "mean_score":[sum[0] as f64 / n, sum[1] as f64 / n],
+            "fouls":totals,
+            "idle_robots":idle,
+            "repeated_seeds":repeated,
+            "repeats_identical":hashes.values().all(|v| v.windows(2).all(|w| w[0] == w[1])),
+            "duration_ticks":duration,"unique_seeds":unique.len()
+        }
+    }))
 }
 #[cfg(test)]
 mod tests {

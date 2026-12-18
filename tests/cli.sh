@@ -17,6 +17,17 @@ events=json.load(open(sys.argv[1]))
 assert [e['kind'] for e in events]==['Pickup','Release','Entry basket']
 assert sum(e['delta'] for e in events)==3
 PY
+"$cli" seeds --definition seasons/range.json --seeds 1-2,1 --events "$tmp/seeds" > "$tmp/seeds.json"
+python3 - "$tmp" <<'PY'
+import sys,json,os
+out=json.load(open(sys.argv[1]+'/seeds.json'))
+s=out['summary']
+assert s['seeds']==[1,2,1] and s['repeated_seeds']==[1] and s['repeats_identical'], s
+assert len(out['matches'])==3 and out['matches'][0]['ledger']==out['matches'][2]['ledger']
+assert out['matches'][0]['robots'][0]['shots']>=1
+assert sorted(os.listdir(sys.argv[1]+'/seeds'))==['ledger-1.json','ledger-2.json']
+PY
+must_fail "$cli" seeds --definition seasons/range.json --seeds 5-1
 printf '{"version":7}' > "$tmp/bad.json"
 must_fail "$cli" validate-season --definition "$tmp/bad.json"
 "$cli" import-season --definition work/rebuilt.json --tags work/tags.json --prepared work/prepared --out "$tmp/package"
