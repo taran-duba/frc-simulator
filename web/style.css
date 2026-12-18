@@ -38,11 +38,44 @@
   --ok: #1f6a3a;
   --err-bg: #fbe3e1;
   --err: #9c1c17;
+  --bar: var(--ink);
+  --on-bar: var(--on-ink);
+  --on-bar-muted: var(--on-ink-muted);
+  --hover: #ecece6;
   --sans: Archivo, system-ui, sans-serif;
   --mono: "Martian Mono", ui-monospace, monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --fast: 160ms;
   color-scheme: light;
+}
+/* Night palette: ink and paper swap roles, so ink-filled controls become light-on-dark. */
+:root[data-theme="dark"] {
+  --ink: #e6e6e0;
+  --ink-2: #cfcfc8;
+  --paper: #141416;
+  --sheet: #1d1d20;
+  --line: #34343a;
+  --edge: #77777f;
+  --muted: #a4a49d;
+  --on-ink: #141416;
+  --on-ink-muted: #8d8d86;
+  --blue: #6ea2ec;
+  --blue-tint: #1f3150;
+  --blue-ink: #9bc0f5;
+  --red: #ee6a70;
+  --red-tint: #4a2326;
+  --red-ink: #f4999c;
+  --warn-bg: #3a2f10;
+  --warn: #f0c75a;
+  --ok-bg: #16301f;
+  --ok: #7cd09a;
+  --err-bg: #3d1b19;
+  --err: #f19a94;
+  --bar: #0c0c0e;
+  --on-bar: #e6e6e0;
+  --on-bar-muted: #9a9a93;
+  --hover: #2a2a2f;
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -120,7 +153,7 @@ button {
     color var(--fast) var(--ease);
 }
 button:hover:not(:disabled) {
-  background: #ececE6;
+  background: var(--hover);
 }
 button:active:not(:disabled) {
   transform: translateY(1px);
@@ -356,8 +389,8 @@ main:has(.wide) {
 }
 .top {
   grid-column: 1/-1;
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--bar);
+  color: var(--on-bar);
   display: flex;
   align-items: stretch;
   gap: 24px;
@@ -377,29 +410,41 @@ main:has(.wide) {
   background: none;
   border: 0;
   border-radius: 0;
-  color: var(--on-ink-muted);
+  color: var(--on-bar-muted);
   padding: 0 14px;
   border-bottom: 3px solid transparent;
   border-top: 3px solid transparent;
 }
 .top button:hover:not(:disabled) {
   background: none;
-  color: var(--on-ink);
+  color: var(--on-bar);
 }
 .top button[aria-current="page"] {
-  color: var(--on-ink);
-  border-bottom-color: var(--on-ink);
+  color: var(--on-bar);
+  border-bottom-color: var(--on-bar);
 }
 .top :focus-visible {
-  outline-color: var(--on-ink);
+  outline-color: var(--on-bar);
   outline-offset: -4px;
+}
+.top .theme {
+  display: flex;
+  align-self: center;
+}
+.top .theme button {
+  padding: 6px 8px;
+  border: 0;
+}
+.top .theme button[aria-pressed="true"] {
+  color: var(--on-bar);
+  border-bottom-color: var(--on-bar);
 }
 .top .project {
   align-self: center;
   border: 1px solid #3a3a3e;
   border-radius: 3px;
   padding: 6px 10px;
-  color: var(--on-ink);
+  color: var(--on-bar);
   font: 12px var(--mono);
   font-stretch: 87.5%;
   max-width: 44ch;
@@ -412,7 +457,7 @@ main:has(.wide) {
   font-stretch: 100%;
 }
 .top .project[aria-current="page"] {
-  border-color: var(--on-ink);
+  border-color: var(--on-bar);
 }
 /* Work area */
 .work {
@@ -874,8 +919,8 @@ aside > .subtabs {
   color: var(--on-ink-muted);
 }
 .lesson {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--bar);
+  color: var(--on-bar);
   padding: 14px;
   border-radius: 4px;
 }
@@ -888,18 +933,18 @@ aside > .subtabs {
   margin: 6px 8px 0 0;
   border-color: rgb(255 255 255 / 0.55);
   background: none;
-  color: var(--on-ink);
+  color: var(--on-bar);
 }
 .lesson button:hover:not(:disabled) {
   background: rgb(255 255 255 / 0.1);
 }
 .lesson button.primary {
-  background: var(--on-ink);
-  border-color: var(--on-ink);
-  color: var(--ink);
+  background: var(--on-bar);
+  border-color: var(--on-bar);
+  color: var(--bar);
 }
 .lesson button.primary:hover:not(:disabled) {
-  background: #e4e4de;
+  background: var(--hover-on-bar, #e4e4de);
 }
 .experiment {
   display: flex;
@@ -1113,7 +1158,7 @@ dialog.controls::backdrop {
 
 /* --- Shell additions: wordmark home button, status pills, field HUD, key caps --- */
 .top button.brand {
-  color: var(--on-ink);
+  color: var(--on-bar);
   font-size: 19px;
   font-weight: 800;
   font-stretch: 75%;
@@ -1171,13 +1216,13 @@ aside .pill {
 .hud button.switch {
   background: rgb(23 23 26 / 0.82);
   border-color: rgb(255 255 255 / 0.25);
-  color: var(--on-ink);
+  color: #fff;
 }
 .hud button.switch:hover:not(:disabled) {
   background: rgb(23 23 26 / 0.95);
 }
 .hud button.switch .icon {
-  color: var(--on-ink-muted);
+  color: #b0b0a9;
 }
 .hud button.switch.is-on .icon {
   color: var(--hl);

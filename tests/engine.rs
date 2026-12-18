@@ -1148,6 +1148,8 @@ fn rest_assessment_freezes_only_station_credit_and_respects_deadline() {
 fn route_rotates_before_firing_and_rejects_unknown_actions() {
     let mut s = range();
     s.robots[0].preload = 1;
+    // Aim is on by default and would override the waypoint heading; see the auto-aim test.
+    s.robots[0].auto_aim = Some(false);
     s.phases[0].control = Control::Auto;
     s.robots[0].route.push(Waypoint {
         x: 1.,
@@ -1798,4 +1800,34 @@ fn robots_start_over_their_starting_line() {
     // Turned sideways the chassis reaches less far.
     assert!(at(2.61, std::f32::consts::FRAC_PI_2, side).is_err());
     assert_eq!(at(1.5, 0., 1 - side), Ok(()));
+}
+
+#[test]
+fn route_fire_waypoint_auto_aims_unless_opted_out() {
+    let heading_at_release = |auto_aim: Option<bool>| {
+        let mut s = range();
+        s.robots[0].preload = 1;
+        s.robots[0].auto_aim = auto_aim;
+        s.phases[0].control = Control::Auto;
+        s.robots[0].route.push(Waypoint {
+            x: 1.,
+            y: 2.5,
+            heading: std::f32::consts::FRAC_PI_2,
+            speed: 1.,
+            wait: 2,
+            action: Action::Fire,
+        });
+        let mut game = Game::new(s, 3, Some(0)).unwrap();
+        for _ in 0..400 {
+            game.step(Input::default());
+            let snap = game.snapshot();
+            if snap.robots[0].inventory.is_empty() {
+                return snap.robots[0].pose.heading;
+            }
+        }
+        panic!("never fired")
+    };
+    // The goal is straight ahead, so aiming turns the robot away from the waypoint heading.
+    assert!(heading_at_release(None).abs() < 0.12);
+    assert!((heading_at_release(Some(false)) - std::f32::consts::FRAC_PI_2).abs() < 0.12);
 }

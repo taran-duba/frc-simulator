@@ -1,5 +1,13 @@
 # Implementation handoff · December 16, 2026
 
+## December 17: building a new game with a coding agent, from the app
+
+- **No clone needed.** Add a game → "Make a new game with a coding agent…" walks through four steps. Save kit folder writes the bundled `frc-sim`, `field-converter`, `kit/`, `seasons/` and `NOTICES.md` into a new "Fieldlab season kit" folder (`save_kit`, `write_kit` in `desktop/src/main.rs`). Copy prompt puts `web/agentPrompt.ts` on the clipboard: a short preamble plus `kit/AGENT_PROMPT.md`, so the kit file stays the one source. The agent exports `<id>@<revision>/` and a `.zip` instead of installing.
+- **Zip install.** "Install game .zip…", or drop a .zip on the window. It unpacks with the system `tar` (bsdtar on macOS and Windows 10+, which refuses `..` and absolute entries) into a temp dir and installs the single season folder through the existing `install`. There is no cap on unpacked size.
+- **CLI fix.** `prepare-field` now uses a `field-converter` sitting next to the CLI on every OS, not only Windows, so the saved kit converts STEP on macOS.
+- **Regression.** fmt and clippy clean; `npm run build` passed; vitest 714 passed. `cargo test --workspace` (debug): every suite passes except `a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field` in tests/experiment.rs. That test checks exact simulation results, and src/sim.rs had uncommitted changes from before this work; not confirmed against a clean sim.rs. reefscape and reference run 0 tests without their features.
+- **Tests.** `season_kit_copies_cli_converter_kit_and_seasons`, `zip_without_a_season_folder_is_refused`, and a vitest check on the prompt. Checked by hand: work/draft9 zipped with the folder at the top unpacks and installs in an isolated HOME. Not run: the native app and the release bundle on this change. docs/KICKOFF.md still describes the older clone-based rehearsal.
+
 ## December 17: comparison accuracy, manual fouls and the Compare result page
 
 - **Cause of the negative numbers.** The owner's saved run (10 seeds, B1 alone) led with score margin, and the turret build gave the opponent 105 to 420 points a match. Replayed seeds 1 and 3 attribute every one to G407: the bot's shoot-on-move branch never checked the zone. A bot now holds fire while an Entry foul rule matches its pose (`src/sim/fouls.rs`). No season or year is named in the engine.

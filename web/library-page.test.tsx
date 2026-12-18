@@ -34,3 +34,13 @@ describe("the home lesson card", () => {
     expect(home(true)).not.toContain("instead of the range");
   });
 });
+
+describe("the coding-agent prompt", async () => {
+  const { agentPrompt } = await import("./agentPrompt");
+  it("carries the full kit instructions and asks for an importable export, not an install", () => {
+    expect(agentPrompt).toContain("Manual audit. Do this before authoring");
+    expect(agentPrompt).toContain("export/<id>@<revision>.zip");
+    expect(agentPrompt).toContain("do not install into the app");
+    expect(agentPrompt).not.toMatch(/Install a clearly labeled draft/);
+  });
+});

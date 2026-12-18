@@ -178,14 +178,15 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     let exe = std::env::current_exe()?;
     let bin = exe.parent().context("missing executable directory")?;
     let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
-    // Windows NSIS installs resources beside the executable.
+    // Windows NSIS installs resources beside the executable, and a saved season kit
+    // keeps the converter beside its CLI.
     let bundled = if matches!(
         bin.file_name().and_then(|s| s.to_str()),
         Some("MacOS" | "Resources")
     ) {
         Some(bin.with_file_name("Resources").join(&name))
     } else {
-        Some(bin.join(&name)).filter(|p| cfg!(windows) && p.is_file())
+        Some(bin.join(&name)).filter(|p| p.is_file())
     };
     let mut command = if let Some(path) = bundled {
         Command::new(path)

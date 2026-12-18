@@ -1,6 +1,8 @@
 // The library: games on top (a game is the field, pieces and rules), and the selected game's
 // saves under it (a save is your robots, auto paths and setup for that game).
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { agentPrompt } from "./agentPrompt";
 import { ask } from "./confirm";
 import { Icon, Modal, Tip } from "./ui";
 import type { Info, SaveEntry } from "./types";
@@ -99,7 +101,7 @@ export function GameLibrary({
 }: Props & {
   drops: boolean;
   busy: boolean;
-  ingest: (folder: boolean) => void;
+  ingest: (kind: "folder" | "zip" | "cad") => void;
   refresh: () => void;
 }) {
   // Games can be installed from the command line while the app is open.
@@ -115,7 +117,11 @@ export function GameLibrary({
     list = installed.some((g) => g.id === currentGame) ? installed : [{ id: currentGame, packages: [] as string[] }, ...installed],
     saves = info.saves ?? info.projects.map((name) => ({ name, package: null, season: null, readable: false, modified: null })),
     [picked, pick] = useState(currentGame),
-    [sheet, open] = useState<"add" | "move" | null>(null),
+    [sheet, open] = useState<"add" | "agent" | "move" | null>(null),
+    // A dialog's close event arrives after the next sheet opened; only clear our own sheet.
+    shut = (k: "add" | "agent" | "move") => open((s) => (s === k ? null : s)),
+    [kit, setKit] = useState(""),
+    [copied, setCopied] = useState(false),
     [older, showOlder] = useState(false);
   // Opening a game (or a save of another game) shows that game's saves.
   useEffect(() => pick(currentGame), [currentGame]);
@@ -286,23 +292,76 @@ export function GameLibrary({
           </details>
         )}
       </section>
-      <Modal open={sheet === "add"} close={() => open(null)} title="Add a game" icon="plus" size="small">
+      <Modal open={sheet === "add"} close={() => shut("add")} title="Add a game" icon="plus" size="small">
         <div className="add-options">
-          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest(true))}>
+          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("folder"))}>
             <Icon name="file" size={20} />
             <b>Install game folder…</b>
             <span>A finished season folder</span>
           </button>
-          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest(false))}>
+          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("zip"))}>
+            <Icon name="download" size={20} />
+            <b>Install game .zip…</b>
+            <span>A finished season folder, zipped</span>
+          </button>
+          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("cad"))}>
             <Icon name="build" size={20} />
             <b>Import from CAD…</b>
             <span>The field .step, the season .json and the WPILib tag .json together</span>
           </button>
-          {drops && <p className="note">You can also drop either one on this window.</p>}
-          <p className="note">New game from scratch: give the agent kit (kit/AGENT_PROMPT.md) the official files listed in docs/KICKOFF.md, then install the folder it makes.</p>
+          <button className="tool wide" disabled={busy} onClick={() => open("agent")}>
+            <Icon name="tools" size={20} />
+            <b>Make a new game with a coding agent…</b>
+            <span>Your agent reads the manual and CAD and writes the season for you</span>
+          </button>
+          {drops && <p className="note">You can also drop a game folder, a .zip or the three CAD files on this window.</p>}
         </div>
       </Modal>
-      <Modal open={sheet === "move"} close={() => open(null)} title="Move to another computer" icon="upload">
+      <Modal open={sheet === "agent"} close={() => shut("agent")} title="Make a new game with a coding agent" icon="tools" testId="agent-kit">
+        <ol className="agent-steps">
+          <li>
+            <b>Save the season kit.</b> It holds the tools your agent uses to build and check the game.
+            <div className="action-row">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void invoke<string>("save_kit")
+                    .then(setKit)
+                    .catch((e) => String(e).includes("Cancelled") || setKit("Could not save the kit: " + String(e)))
+                }
+              >
+                Save kit folder…
+              </button>
+            </div>
+            {kit && <small className="note">{kit.startsWith("Could not") ? kit : "Saved to " + kit}</small>}
+          </li>
+          <li>
+            <b>Copy the prompt.</b>
+            <div className="action-row">
+              <button onClick={() => void navigator.clipboard?.writeText(agentPrompt).then(() => setCopied(true))}>
+                {copied ? "Copied" : "Copy prompt"}
+              </button>
+            </div>
+          </li>
+          <li>
+            <b>Give your coding agent the prompt and these files:</b>
+            <ul>
+              <li>the season kit folder</li>
+              <li>the official field CAD (.step)</li>
+              <li>the game manual and every team update</li>
+              <li>the WPILib AprilTag layout (.json)</li>
+            </ul>
+          </li>
+          <li>
+            <b>Install what it exports.</b> It writes a game folder and a .zip into its export folder.
+            <div className="action-row">
+              <button disabled={busy} onClick={() => (open(null), ingest("folder"))}>Install game folder…</button>
+              <button disabled={busy} onClick={() => (open(null), ingest("zip"))}>Install game .zip…</button>
+            </div>
+          </li>
+        </ol>
+      </Modal>
+      <Modal open={sheet === "move"} close={() => shut("move")} title="Move to another computer" icon="upload">
         <div className="move-grid">
           <div className="move-card">
             <b>Folder</b>

@@ -62,6 +62,7 @@ const labels: Record<string, string> = {
   Season: "Game rules",
 };
 const unitKey = "fieldlab.units";
+const themeKey = "fieldlab.theme";
 const clock = (ticks: number) => {
   const t = Math.max(0, ticks) / 100;
   return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
@@ -125,6 +126,28 @@ function App() {
       return "imperial";
     }
   });
+  const [theme, setTheme] = useState<"light" | "dark" | "system">(() => {
+    try {
+      const t = localStorage.getItem(themeKey);
+      return t === "light" || t === "dark" ? t : "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    const q = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => (document.documentElement.dataset.theme = theme === "system" ? (q.matches ? "dark" : "light") : theme);
+    apply();
+    try {
+      if (theme === "system") localStorage.removeItem(themeKey);
+      else localStorage.setItem(themeKey, theme);
+    } catch {
+      // Blocked storage only loses the preference.
+    }
+    if (theme !== "system") return;
+    q.addEventListener("change", apply);
+    return () => q.removeEventListener("change", apply);
+  }, [theme]);
   function setUnits(u: UnitSystem) {
     setUnitState(u);
     try {
@@ -519,11 +542,11 @@ function App() {
       },
     }, true);
   }
-  async function ingest(folder: boolean, startup = false, paths?: string[]) {
+  async function ingest(folder: boolean, startup = false, paths?: string[], zip = false) {
     setBusy(true);
     fail("");
     try {
-      const name = await invoke<string>("ingest", { folder, startup, paths });
+      const name = await invoke<string>("ingest", { folder, zip, startup, paths });
       await op("open", name);
     } catch (e) {
       report(
@@ -583,6 +606,13 @@ function App() {
             i < 0
               ? setStartDraft([x, y, origin[2]])
               : path(route.map((w, j) => (j === i ? { ...w, x, y } : w)))
+        : undefined,
+    turn:
+      page === "Autos" && !locked
+        ? (i: number, heading: number) =>
+            i < 0
+              ? setStartDraft([origin[0], origin[1], heading])
+              : path(route.map((w, j) => (j === i ? { ...w, heading } : w)))
         : undefined,
     add:
       page === "Autos" && !locked
@@ -690,6 +720,13 @@ function App() {
           ))}
         </nav>
         <span className="grow" />
+        <span className="theme" role="group" aria-label="Theme">
+          {(["light", "dark", "system"] as const).map((t) => (
+            <button key={t} data-testid={"theme-" + t} aria-pressed={theme === t} aria-label={t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)} title={t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)} onClick={() => setTheme(t)}>
+              <Icon name={t === "light" ? "sun" : t === "dark" ? "moon" : "desktop"} />
+            </button>
+          ))}
+        </span>
         <button data-testid="nav-controls" aria-haspopup="dialog" onClick={() => showControls(true)}>
           <Icon name={padReady ? "gamepad" : "keyboard"} />
           Controls
@@ -1003,7 +1040,7 @@ function App() {
             busy={busy}
             op={op}
             drops={drops}
-            ingest={(folder) => void ingest(folder)}
+            ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip")}
             refresh={() =>
               void call<Info>("info")
                 .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))

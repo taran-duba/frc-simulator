@@ -24,6 +24,8 @@ type Props = {
   /** Draft start pose [x, y, heading] while editing an auto. */
   start?: XYZ;
   move?: (i: number, x: number, y: number) => void;
+  /** Drag a heading handle; i < 0 is the start pose. */
+  turn?: (i: number, heading: number) => void;
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
 };
@@ -49,6 +51,7 @@ export function Plan({
   route,
   add,
   move,
+  turn,
   start: draftStart,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -57,6 +60,8 @@ export function Plan({
   const [zoom, set] = useState(1),
     [offset, pan] = useState([0, 0]);
   const moving = useRef(-1);
+  // Heading handle being dragged: waypoint index, -2 for the start pose, -1 for none.
+  const turning = useRef(-1);
   const drag = useRef([0, 0, 0, 0]);
   const s = info.project.season,
     [l, w] = s.field;
@@ -296,6 +301,7 @@ export function Plan({
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         ctx.restore();
+        circle([start[0] + (a / 2 + 0.25) * Math.cos(start[2]), start[1] + (a / 2 + 0.25) * Math.sin(start[2])], 0.09, "#FFFFFF");
         ctx.lineWidth = 1 / scale;
       }
       ctx.beginPath();
@@ -308,13 +314,14 @@ export function Plan({
       route.forEach(({ x, y, heading }, i) => {
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x + 0.3 * Math.cos(heading), y + 0.3 * Math.sin(heading));
+        ctx.lineTo(x + 0.45 * Math.cos(heading), y + 0.45 * Math.sin(heading));
         ctx.strokeStyle = "#FFFFFF";
         ctx.lineWidth = 3 / scale;
         ctx.stroke();
         ctx.lineWidth = 1 / scale;
         circle([x, y], 0.15, "#FFFFFF");
         label(String(i + 1), x, y, "#17171A");
+        circle([x + 0.45 * Math.cos(heading), y + 0.45 * Math.sin(heading)], 0.09, "#FFFFFF");
       });
     }
     paint.current = draw;
@@ -347,6 +354,20 @@ export function Plan({
         const near = (px: number, py: number, r: number) =>
           Math.hypot(px * scale + x - e.nativeEvent.offsetX, y - py * scale - e.nativeEvent.offsetY) < r;
         const at = draftStart ?? s.robots[selected].start;
+        const tip = (px: number, py: number, h: number, r: number) =>
+          near(px + r * Math.cos(h), py + r * Math.sin(h), 12);
+        // Heading handles win over the points they hang off.
+        turning.current = turn
+          ? draftStart && tip(at[0], at[1], at[2], s.robots[selected].profile.size[0] / 2 + 0.25)
+            ? -2
+            : route.findIndex((w) => tip(w.x, w.y, w.heading, 0.45))
+          : -1;
+        if (turning.current !== -1) {
+          moving.current = -1;
+          drag.current = [e.clientX, e.clientY, ...offset];
+          if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
         moving.current = move ? route.findIndex((w) => near(w.x, w.y, 13)) : -1;
         // -2 marks the start pose; points on top of the robot win.
         if (move && draftStart && moving.current < 0 && near(at[0], at[1], (Math.max(...s.robots[selected].profile.size.slice(0, 2)) / 2) * scale))
@@ -355,6 +376,14 @@ export function Plan({
         if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
+        if (e.buttons && turn && turning.current !== -1) {
+          const { scale, x, y } = view();
+          const a = (e.nativeEvent.offsetX - x) / scale,
+            b = (y - e.nativeEvent.offsetY) / scale;
+          const [cx, cy] = turning.current === -2 ? (draftStart ?? s.robots[selected].start) : [route[turning.current].x, route[turning.current].y];
+          turn(turning.current, +Math.atan2(b - cy, a - cx).toFixed(3));
+          return;
+        }
         if (e.buttons && move && moving.current !== -1) {
           const { scale, x, y } = view();
           const a = (e.nativeEvent.offsetX - x) / scale,
@@ -371,6 +400,7 @@ export function Plan({
       onPointerUp={(e) => {
         if (
           moving.current !== -1 ||
+          turning.current !== -1 ||
           !add ||
           Math.hypot(e.clientX - drag.current[0], e.clientY - drag.current[1]) >
             4

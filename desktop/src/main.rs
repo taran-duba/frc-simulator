@@ -631,7 +631,7 @@ fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
                 .push(p.clone());
             }
             _ => anyhow::bail!(
-                "Unsupported file {}. Drop one .step, one season .json and one tag .json",
+                "Unsupported file {}. Drop a season folder or .zip, or one .step, one season .json and one tag .json",
                 p.display()
             ),
         }
@@ -648,14 +648,126 @@ fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
 fn installed_name(path: &std::path::Path) -> String {
     path.file_name().unwrap().to_string_lossy().into()
 }
-fn build_package(folder: bool, startup: bool, dropped: Option<Vec<PathBuf>>) -> Result<String> {
+/// Installs the one season folder inside a zip, at its root or one level down.
+fn install_zip(zip: &std::path::Path) -> Result<String> {
+    let tmp = tempfile::tempdir()?;
+    // bsdtar ships with macOS and Windows 10+, reads zip and refuses absolute and `..` entries.
+    // shortcut: no unpacked size cap, add one if zips come from untrusted strangers.
+    let ok = std::process::Command::new("tar")
+        .arg("-xf")
+        .arg(zip)
+        .arg("-C")
+        .arg(tmp.path())
+        .status()
+        .context("tar unavailable")?
+        .success();
+    ensure!(ok, "Could not unpack {}", zip.display());
+    let root = tmp.path().to_path_buf();
+    let dir = if root.join("season.json").is_file() {
+        root
+    } else {
+        let subs: Vec<_> = fs::read_dir(&root)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir() && p.file_name() != Some("__MACOSX".as_ref()))
+            .collect();
+        match subs.as_slice() {
+            [d] if d.join("season.json").is_file() => d.clone(),
+            _ => anyhow::bail!(
+                "The zip must hold one season folder with season.json, apriltags.json and assets/"
+            ),
+        }
+    };
+    Ok(installed_name(&install(&dir)?))
+}
+/// Folder holding the bundled CLI, converter, kit and example seasons; the checkout in dev builds.
+fn resources() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let bin = exe.parent().context("Missing executable directory")?;
+    if bin.file_name() == Some("MacOS".as_ref()) {
+        return Ok(bin.with_file_name("Resources"));
+    }
+    // Windows NSIS installs resources beside the executable.
+    if bin.join("kit").is_dir() {
+        return Ok(bin.into());
+    }
+    Ok(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/..")))
+}
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    fs::create_dir(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let kind = e.file_type()?;
+        if kind.is_dir() {
+            copy_tree(&e.path(), &to.join(e.file_name()))?;
+        } else if kind.is_file() {
+            fs::copy(e.path(), to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
+}
+/// Writes everything an outside coding agent needs to author and check a season: the CLI,
+/// the STEP converter, the kit (prompt, schema, mechanics) and the example seasons.
+fn write_kit(res: &std::path::Path, out: &std::path::Path) -> Result<()> {
+    ensure!(
+        out.symlink_metadata().is_err(),
+        "{} already exists. Choose another folder or remove it",
+        out.display()
+    );
+    let x = std::env::consts::EXE_SUFFIX;
+    let cli = [
+        res.join(format!("frc-sim{x}")),
+        res.join(format!("target/release/frc-sim{x}")),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+    .context("frc-sim missing. Run cargo build --release -p frc-sim")?;
+    let staging = tempfile::tempdir_in(out.parent().context("Missing destination")?)?;
+    let root = staging.path();
+    fs::copy(&cli, root.join(format!("frc-sim{x}")))?;
+    // Dev builds have no packaged converter; their CLI falls back to the checkout's venv.
+    let converter = res.join(format!("field-converter{x}"));
+    if converter.is_file() {
+        fs::copy(&converter, root.join(format!("field-converter{x}")))?;
+    }
+    copy_tree(&res.join("kit"), &root.join("kit"))?;
+    copy_tree(&res.join("seasons"), &root.join("seasons"))?;
+    fs::copy(res.join("NOTICES.md"), root.join("NOTICES.md"))?;
+    fs::rename(staging.keep(), out)?;
+    Ok(())
+}
+#[tauri::command]
+async fn save_kit() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| -> Result<String> {
+        let parent = rfd::FileDialog::new()
+            .set_title("Where to save the season kit")
+            .pick_folder()
+            .context("Cancelled")?;
+        let out = parent.join("Fieldlab season kit");
+        write_kit(&resources()?, &out)?;
+        Ok(out.display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))
+}
+fn build_package(
+    folder: bool,
+    zip: bool,
+    startup: bool,
+    dropped: Option<Vec<PathBuf>>,
+) -> Result<String> {
+    let is_zip = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     let dropped = match dropped {
         Some(paths) => match paths.as_slice() {
             [dir] if dir.is_dir() => return Ok(installed_name(&install(dir)?)),
+            [file] if is_zip(file) => return install_zip(file),
             _ => Some(classify_drop(&paths)?),
         },
         None => None,
     };
+    if zip {
+        return install_zip(&select("Season zip", &["zip"])?);
+    }
     if folder {
         let path = rfd::FileDialog::new()
             .set_title("Season package")
@@ -701,6 +813,7 @@ fn build_package(folder: bool, startup: bool, dropped: Option<Vec<PathBuf>>) -> 
 #[tauri::command]
 async fn ingest(
     folder: bool,
+    zip: Option<bool>,
     startup: bool,
     paths: Option<Vec<PathBuf>>,
 ) -> Result<String, String> {
@@ -710,7 +823,8 @@ async fn ingest(
     CANCEL.store(false, Ordering::Relaxed);
     let r = tauri::async_runtime::spawn_blocking(move || {
         let start = Instant::now();
-        let result = build_package(folder, startup, paths).map_err(|e| format!("{e:#}"));
+        let result = build_package(folder, zip.unwrap_or(false), startup, paths)
+            .map_err(|e| format!("{e:#}"));
         eprintln!("IMPORT {:.3}s {result:?}", start.elapsed().as_secs_f64());
         result
     })
@@ -812,7 +926,7 @@ fn main() {
     builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh, open_url
+            command, frame, ingest, cancel, mesh, open_url, save_kit
         ])
         .run(context)
         .unwrap()
@@ -821,6 +935,80 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn season_kit_copies_cli_converter_kit_and_seasons() -> Result<()> {
+        let res = tempfile::tempdir()?;
+        let r = res.path();
+        let x = std::env::consts::EXE_SUFFIX;
+        fs::create_dir_all(r.join("kit/sub"))?;
+        fs::create_dir(r.join("seasons"))?;
+        for f in [
+            "kit/AGENT_PROMPT.md",
+            "kit/sub/a.json",
+            "seasons/range.json",
+            "NOTICES.md",
+        ] {
+            fs::write(r.join(f), f)?;
+        }
+        fs::write(r.join(format!("frc-sim{x}")), "cli")?;
+        fs::write(r.join(format!("field-converter{x}")), "conv")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(
+                r.join(format!("frc-sim{x}")),
+                fs::Permissions::from_mode(0o755),
+            )?;
+        }
+        let dest = tempfile::tempdir()?;
+        let out = dest.path().join("kit");
+        write_kit(r, &out)?;
+        for f in [
+            "kit/AGENT_PROMPT.md",
+            "kit/sub/a.json",
+            "seasons/range.json",
+            "NOTICES.md",
+        ] {
+            assert_eq!(fs::read_to_string(out.join(f))?, f);
+        }
+        assert_eq!(
+            fs::read_to_string(out.join(format!("field-converter{x}")))?,
+            "conv"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(out.join(format!("frc-sim{x}")))?
+                .permissions()
+                .mode();
+            assert!(mode & 0o111 != 0, "CLI stays executable");
+        }
+        // Never overwrites, and a missing CLI fails before anything is written.
+        assert!(write_kit(r, &out).is_err());
+        fs::remove_file(r.join(format!("frc-sim{x}")))?;
+        let other = dest.path().join("other");
+        assert!(write_kit(r, &other).is_err() && !other.exists());
+        Ok(())
+    }
+    #[test]
+    fn zip_without_a_season_folder_is_refused() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let d = dir.path();
+        fs::create_dir(d.join("stuff"))?;
+        fs::write(d.join("stuff/readme.txt"), "x")?;
+        let zip = d.join("x.zip");
+        let ok = std::process::Command::new("tar")
+            .current_dir(d)
+            .args(["-a", "-cf", "x.zip", "stuff"])
+            .status()?
+            .success();
+        assert!(ok);
+        let e = install_zip(&zip).unwrap_err().to_string();
+        assert!(e.contains("one season folder"), "{e}");
+        fs::write(d.join("broken.zip"), "not a zip")?;
+        assert!(install_zip(&d.join("broken.zip")).is_err());
+        Ok(())
+    }
     #[test]
     fn open_url_only_accepts_web_links() {
         for url in [
@@ -959,7 +1147,7 @@ mod tests {
         assert!(classify_drop(&[]).is_err());
         assert_eq!(classify_drop(&[season, stp.clone(), tags])?.0, stp);
         // A drop that fails classification never reaches validation, conversion or install.
-        assert!(build_package(false, false, Some(vec![stp])).is_err());
+        assert!(build_package(false, false, false, Some(vec![stp])).is_err());
         Ok(())
     }
 

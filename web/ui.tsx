@@ -35,6 +35,9 @@ const paths = {
   route: "M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M6 17V9a4 4 0 0 1 4-4h6M18 7v8a4 4 0 0 1-4 4H8",
   chart: "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6",
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z",
+  desktop: "M3 4h18v12H3zM8 20h8M12 16v4",
   log: "M4 5h16M4 10h16M4 15h10M4 20h7",
 } as const;
 export type IconName = keyof typeof paths;

@@ -1168,17 +1168,66 @@ impl Game {
             if !near && self.tick - d.progress > 150 {
                 d.auto.stalled = true
             }
+            // Auto aim is standard on any shooter: a Fire waypoint faces the nearest goal itself
+            // (a turret aims in place), so the waypoint heading only matters without a goal.
+            let mut heading = w.heading;
+            let mut turret_ready = false;
+            if w.action == Action::Fire
+                && r.auto_aim != Some(false)
+                && r.can(Action::Fire)
+                && !d.inventory.is_empty()
+            {
+                let b = &self.world.bodies[d.body];
+                let outlet = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let goal = self
+                    .season
+                    .targets
+                    .iter()
+                    .filter(|t| {
+                        t.side == r.side
+                            && !self.disabled.contains(&t.id)
+                            && compatible(&t.piece_type)
+                    })
+                    .min_by(|a, c| {
+                        (flat(a.center) - b.translation())
+                            .norm_squared()
+                            .total_cmp(&(flat(c.center) - b.translation()).norm_squared())
+                    });
+                if let Some(t) = goal {
+                    let target = Vector::from(t.center);
+                    if turret {
+                        if let Some((yaw, elevation, speed)) =
+                            ballistic(outlet, target, *b.linvel(), p.launch, p.elevation, false)
+                        {
+                            d.aim_yaw = Some(yaw);
+                            d.aim_angle = Some(elevation);
+                            d.aim_speed = Some(speed);
+                            turret_ready = true;
+                        }
+                    } else {
+                        let to = target - outlet;
+                        // Face the goal even when it is out of range, as a human's aim does.
+                        heading = to.y.atan2(to.x);
+                        if let Some((elevation, speed)) =
+                            arc(to.xy().norm(), to.z, p.launch, p.elevation)
+                        {
+                            d.aim_angle = Some(elevation);
+                            d.aim_speed = Some(speed);
+                        }
+                    }
+                }
+            }
             let mut cmd = steer(
                 delta,
                 if !near && p.drive == Drive::Differential {
                     delta.y.atan2(delta.x)
                 } else {
-                    w.heading
+                    heading
                 },
                 w.speed,
             );
             cmd.intake = w.action == Action::Intake;
-            if near && angle(w.heading - yaw).abs() < 0.12 {
+            if near && (turret_ready || angle(heading - yaw).abs() < 0.12) {
                 let start = *d.arrived.get_or_insert(self.tick);
                 cmd.place = w.action == Action::Place;
                 cmd.climb = w.action == Action::Climb;
