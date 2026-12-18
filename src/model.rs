@@ -882,7 +882,7 @@ impl Season {
                         Task::Place => t.lift == 0.,
                         Task::Climb => (0.05..=3.).contains(&t.lift),
                     },
-                "E_STATION /stations/{i}"
+                "E_STATION /stations/{i} ({}): unique id, center inside the field, tolerance 0.01 to 3.15 rad, points 0 to 1000, 1 to 32 non-Coast phases, lift 0 for Place and 0.05 to 3 m for Climb", t.id
             );
         }
         // Seated tubes are not colliders, so two seats that can be filled together
@@ -1052,7 +1052,7 @@ impl Season {
                         .phases
                         .iter()
                         .any(|p| p.id == *id && p.control != Control::Coast)),
-                "E_SOURCE /sources/{i}"
+                "E_SOURCE /sources/{i} ({}): unique id, stock up to 1024 (0 only for a transfer_to destination), outlet inside the field by the piece's bounding radius, velocity within 10 m/s, interval 1 to 60000, 1 to 32 non-Coast phases", source.id
             );
             total += source.stock;
             if let Some(t) = &source.throw {
@@ -1146,7 +1146,7 @@ impl Season {
                         .is_none_or(|v| t.return_to.is_some() && v.iter().all(|x| x.abs() <= 10.))
                     && t.return_to
                         .is_none_or(|v| inside(v, r) && t.delay > 0 && t.delay <= 60000),
-                "E_RANGE /targets/{i}"
+                "E_RANGE /targets/{i} ({}): the center must be inside the field by `radius` (also with a rectangle), radius at least the piece radius, a rectangle at least the piece diameter each way and inside the field", t.id
             )
         }
         ensure!((1..=6).contains(&self.robots.len()), "E_LIMIT /robots");

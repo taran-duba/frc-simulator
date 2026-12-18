@@ -86,6 +86,10 @@ Reported by independent authors working only from this kit.
 - `validate-season --definition` does not look at CAD, so it reports registration as missing; `check-registration` and `validate-season --package` report the alignment.
 - `inspect-field` lists parts (`name`, `color`, `box`, triangle `count`). The count of parts each hidden name removes is in `check-registration` under `hidden`.
 - `smoke --events FILE` never overwrites: use a new file per run. Its output has `final`, where each robot ended and how many pieces it held, and `controls`; a robot that stops far from any objective is stuck.
+- Target `approach` headings are world angles, so the red alliance's are the blue ones mirrored: π minus each blue heading.
+- Station centers must be inside the field. A goal that sits on the boundary is declared just inside it; say so in its coverage impact.
+- Where several default robots share one station (a single placed goal), give them `robot.driver` profiles: bots without one do not take turns and can block each other there for the whole match.
+- A robot without `bot` still collects and scores with basic behavior and ignores bot_avoid.
 - `field-converter` takes no options or help flag. Run it through `frc-sim prepare-field`.
 - Smoke reports events, counters and scores, not poses. Check staging stability and clearances in the desktop 3D view.
 
