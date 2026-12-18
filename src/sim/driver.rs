@@ -507,7 +507,7 @@ impl Game {
         d.dwell = None;
         None
     }
-    /// Separation for a profiled bot: the legacy swirl push, reaching out `1 + c` times as far
+    /// Separation for a profiled bot: the legacy swirl push, turned away from the other robot, reaching out `1 + c` times as far
     /// and pushing `1 + c` times as hard with `congestion_awareness` c, and never toward a
     /// declared `bot_avoid` zone. With c absent or 0 and no zone this is the legacy push.
     pub(super) fn separate(&self, i: usize, cmd: &mut Input) {
@@ -543,8 +543,9 @@ impl Game {
                 } else {
                     (1.05 - dist) / dist
                 };
-                cmd.x += f * (diff.x - diff.y);
-                cmd.y += f * (diff.y + diff.x);
+                let [x, y] = swerve([cmd.x, cmd.y], [diff.x, diff.y]);
+                cmd.x += f * x;
+                cmd.y += f * y;
             }
         }
         // The planned command already respects the zones; a push that heads into one is dropped.
@@ -555,9 +556,37 @@ impl Game {
     }
 }
 
+/// The push away from a robot at `-diff`, turned 45 degrees to the side that robot is not on, so
+/// a mirrored field plays the same for both alliances. Dead ahead keeps the legacy left turn.
+fn swerve(cmd: [f32; 2], diff: [f32; 2]) -> [f32; 2] {
+    let turn = if cmd[0] * diff[1] - cmd[1] * diff[0] <= 0. {
+        1.
+    } else {
+        -1.
+    };
+    [diff[0] - turn * diff[1], diff[1] + turn * diff[0]]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_swerve_around_a_robot_mirrors_with_the_field() {
+        for (cmd, diff) in [
+            ([1., 0.], [-1., -0.2]),
+            ([1., 0.], [-1., 0.2]),
+            ([0.3, -0.8], [0.5, 0.9]),
+            ([-0.6, 0.2], [0.4, -1.1]),
+        ] {
+            let [x, y] = swerve(cmd, diff);
+            // Reflect the field end to end: the push must be the reflection too.
+            let mirrored = swerve([-cmd[0], cmd[1]], [-diff[0], diff[1]]);
+            assert_eq!(mirrored, [-x, y], "{cmd:?} {diff:?}");
+            // And it never steers toward the side the other robot is on.
+            let side = |v: [f32; 2]| cmd[0] * v[1] - cmd[1] * v[0];
+            assert!(side([x, y]) * side([-diff[0], -diff[1]]) <= 0.);
+        }
+    }
     #[test]
     fn gains_keep_the_legacy_value_without_lag_and_bound_gain_times_lag() {
         for k in [2., 4., 5.] {
