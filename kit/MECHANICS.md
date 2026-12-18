@@ -102,7 +102,7 @@ The app has no per-season control code. Every driver action is derived from what
 | Climb | `Climb` stations and a robot with an arm | C / Y |
 | Human player dump | a nonempty source currently in Hold | V / X |
 
-A driver gets a control only when the robot they drive has the mechanism, so a default robot without an arm has no Place and one without a shooter has no Shoot. Unless the manual forbids a robot from doing something, give every default robot the mechanisms for every scoring action an ordinary competitive robot of that game performed, and vary the bots through `bot.role`, speed and reliability rather than by removing mechanisms. Check it: for each default robot list the controls the table gives it and compare with the scoring actions in the manual.
+A driver gets a control only when the robot they drive has the mechanism, so a default robot without an arm has no Place and one without a shooter has no Shoot. Unless the manual forbids a robot from doing something, give every default robot the mechanisms for every scoring action an ordinary competitive robot of that game performed, and vary the bots through `bot.role`, speed and reliability rather than by removing mechanisms. Check it: `smoke` prints `controls`, the driver actions each default robot gets; compare every robot's list with the scoring actions in the manual.
 
 Group sockets by level. For more than four levels, press and release the fourth binding repeatedly to cycle 4 through the last level, or select any level directly in the inspector. An open source feeds on its own interval and shows no dump control. If the manual gives drivers an action none of these rows can express, mark that mechanic required and Unsupported rather than approximating it silently.
 

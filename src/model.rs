@@ -668,6 +668,37 @@ impl Robot {
     }
 }
 impl Season {
+    /// The driver actions the app offers for each default robot, as the control bar derives them:
+    /// a control exists only when the robot has the mechanism and the season has something to use it on.
+    pub fn driver_controls(&self) -> Vec<(String, Vec<&'static str>)> {
+        let stations = self.stations.as_deref().unwrap_or_default();
+        self.robots
+            .iter()
+            .map(|r| {
+                let fits = |kind: &Option<String>| {
+                    self.piece_index(kind.as_deref())
+                        .is_some_and(|k| r.accepts(self, k))
+                };
+                let has = |task: Task| stations.iter().any(|t| t.side == r.side && t.kind == task);
+                let shoot = r.can(Action::Fire)
+                    && self.targets.iter().any(|t| t.side == r.side && fits(&t.piece_type));
+                let place = r.can(Action::Place) && has(Task::Place);
+                let levels = stations.iter().any(|t| t.side == r.side && t.socket.is_some());
+                let dump = self.sources.iter().flatten().any(|g| g.side == r.side && g.stock > 0 && !g.open);
+                let offered = [
+                    (r.can(Action::Intake), "Intake"),
+                    (shoot, "Shoot"),
+                    (shoot, "Drive to shoot"),
+                    (place && levels, "Pick scoring level"),
+                    (place, "Place"),
+                    (r.can(Action::Climb) && has(Task::Climb), "Climb"),
+                    (dump, "Human player dump"),
+                ];
+                let list = offered.into_iter().filter(|x| x.0).map(|x| x.1).collect();
+                (r.id.clone(), list)
+            })
+            .collect()
+    }
     pub fn pieces(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.piece).chain(self.extra_pieces.iter().flatten())
     }

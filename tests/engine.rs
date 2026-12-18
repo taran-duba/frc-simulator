@@ -65,6 +65,17 @@ fn a_delayed_counter_change_is_a_timer() {
     assert_eq!(score(1), 3);
 }
 #[test]
+fn driver_controls_follow_mechanisms_and_objectives() {
+    let mut s = range();
+    assert_eq!(s.driver_controls()[0].1, ["Intake", "Shoot", "Drive to shoot"]);
+    // No goal for this alliance: nothing to shoot at, so no shoot control.
+    s.targets[0].side = 1;
+    assert_eq!(s.driver_controls()[0].1, ["Intake"]);
+    let climb = station_fixture(Task::Climb);
+    assert!(climb.driver_controls()[0].1.contains(&"Climb"));
+    assert!(!climb.driver_controls()[0].1.contains(&"Place"));
+}
+#[test]
 fn drive_limits() {
     for drive in [Drive::Differential, Drive::Swerve] {
         let mut s = range();
