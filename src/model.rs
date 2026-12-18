@@ -1004,7 +1004,8 @@ impl Season {
                     && b.size.iter().all(|s| (0.005..=50.).contains(s))
                     && b.pitch.abs() <= 3.15
                     && b.yaw.is_none_or(|a| a.abs() <= 7.),
-                "E_RANGE /blocks/{i}"
+                "E_RANGE /blocks/{i} ({}): center inside the field with z >= 0, each size 0.005 to 50 m, pitch within 3.15 rad, yaw within 7 rad",
+                b.id
             )
         }
         for p in self.pieces() {
@@ -1260,7 +1261,8 @@ impl Season {
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
                     && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
-                "E_PROFILE /robots/{i}"
+                "E_PROFILE /robots/{i} ({}): check the profile ranges; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
+                a.id
             );
             let (pos, shape) = footprint(a);
             for (other, object) in self.robots[..i]
