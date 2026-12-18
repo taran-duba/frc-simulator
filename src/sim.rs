@@ -540,7 +540,7 @@ impl Game {
                 let points = match e {
                     Effect::Transition { after, change } => {
                         if after == 0 {
-                            self.transition(change);
+                            self.transition(side, change);
                         } else {
                             if self.pending.len() >= 1024 {
                                 self.fault = Some(
@@ -591,8 +591,11 @@ impl Game {
             }
         }
     }
-    fn transition(&mut self, change: Change) {
+    fn transition(&mut self, side: usize, change: Change) {
         match change {
+            Change::Counter { key, value } => {
+                self.rules[side].counters.insert(key, value);
+            }
             Change::Target { id, enabled } => {
                 let changed = if enabled {
                     self.disabled.remove(&id)
@@ -619,7 +622,7 @@ impl Game {
             if self.fault.is_some() {
                 return;
             }
-            self.transition(change);
+            self.transition(side, change);
         }
     }
     fn observe_robots(&mut self) {

@@ -77,6 +77,8 @@ pub enum Condition {
 pub enum Change {
     Target { id: String, enabled: bool },
     Source { id: String, open: bool },
+    /// Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.
+    Counter { key: String, value: i32 },
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -359,6 +361,9 @@ pub fn validate(s: &Season) -> Result<()> {
                             s.sources.iter().flatten().any(|t| t.id == *id),
                             "E_SOURCE /rules/{i}/effects {id}"
                         ),
+                        Change::Counter { key, .. } => {
+                            ensure!(valid_id(key), "E_COUNTER /rules/{i}/effects")
+                        }
                     }
                 }
                 Effect::CreditOpponentClimb(id) => ensure!(

@@ -46,6 +46,22 @@ describe("robot limits", () => {
     const legal = { ...base, profile: { ...base.profile, intake: 0.2 } };
     expect(check({ ...form, source: "library:4414-2026" }, [legal], "imperial", [], undefined, short).errors).toEqual([]);
   });
+  it("a famous robot is legal in the season it played, whatever build block the slot came with", () => {
+    // 2024 limits (125 lb, 48 in, 12 in) and a slot whose season declared lighter bumpers than the estimate uses.
+    const lim = { weight: { max: 56.926, source: "R103" }, weight_with_bumpers: { max: 63.73, source: "R103+R407" }, height: { max: 1.2192, source: "G413-A" }, extension: { max: 0.3048, source: "R105" } },
+      season = { ...range, manual: "2024 game manual", robot_limits: lim } as Season,
+      slots = [0.6, 0.95].map((h) => ({ ...base, profile: { ...base.profile, size: [0.852, 0.852, h] }, build: { bumper: 0.083, bumper_mass: 5.4, battery_mass: 5.9 } }) as Robot);
+    for (const slot of slots)
+      for (const p of presets.filter((x) => x.year === 2024)) {
+        const made = presetSpec(slot, toSpec(slot), p, season, "imperial");
+        expect(illegal(lim, merge(slot, fromSpec(slot, made.spec)), "imperial"), p.id).toEqual([]);
+      }
+    // An estimate over the limit is held to it, and says so.
+    const tight = { ...season, robot_limits: { ...lim, weight: { max: 40, source: "R103" }, weight_with_bumpers: undefined } } as Season,
+      held = presetSpec(slots[0], toSpec(slots[0]), presets.find((x) => x.id === "254-2024")!, tight, "imperial");
+    expect(held.notes.join()).toContain("passed inspection");
+    expect(illegal(tight.robot_limits, merge(slots[0], fromSpec(slots[0], held.spec)), "imperial")).toEqual([]);
+  });
   it("fits a rung climber with a legal hook that can span the bars", () => {
     const { spec } = fitPart(toSpec(base), "tower-rung-climber", short.robot_limits, 0.0826, "imperial");
     expect(spec.stroke).toBe(0.5);

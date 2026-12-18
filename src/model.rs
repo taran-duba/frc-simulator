@@ -480,6 +480,8 @@ record!(Tube {
 });
 record!(Piece {
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
+    /// Display color as #RRGGBB. Presentation only.
+    #[serde(default, skip_serializing_if="Option::is_none")] color:Option<String>,
     /// Spin damping. Absent means the legacy 1.2.
     #[serde(default, skip_serializing_if="Option::is_none")] angular_damping:Option<f32>,
     /// Lumped air drag and rolling loss. Absent means none.
@@ -974,6 +976,9 @@ impl Season {
                         .as_ref()
                         .is_none_or(|t| (0.04..=1.).contains(&t.length)
                             && (0.005..=r - 0.002).contains(&t.bore))
+                    && p.color.as_ref().is_none_or(|c| c.len() == 7
+                        && c.starts_with('#')
+                        && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
                     && p.spawns.len() <= 1024,
                 "E_RANGE /piece {}",
                 p.id
@@ -1040,11 +1045,8 @@ impl Season {
                     "E_SHUTTLE /targets/{i}/shuttle"
                 );
             }
+            // The sensor tests the piece's center, so a tube or ring scores like a sphere.
             let target_piece = self.check_piece(&t.piece_type)?;
-            ensure!(
-                target_piece.tube.is_none(),
-                "E_TARGET /targets/{i} plane sensors require spherical pieces"
-            );
             let r = target_piece.radius;
             if let Some(exits) = &t.outlets {
                 ensure!(

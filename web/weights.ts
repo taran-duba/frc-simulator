@@ -22,6 +22,7 @@ export type Estimate = {
 const times = (kg: readonly number[], k: number) => kg.map((v) => v * k) as Range;
 const estimateText = "Engineering estimate.";
 
+export const batteryMass = data.battery.kg;
 export const bumperMass = (length: number, width: number) => data.bumpers.kg_per_m[1] * (2 * (length + width) + 4 * data.bumpers.depth_m);
 
 export function estimate(s: Pick<Spec, "length" | "width" | "height">, parts: Fitted): Estimate {

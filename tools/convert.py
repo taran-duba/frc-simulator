@@ -19,29 +19,51 @@ from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
-from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool as ST
+from OCP.XCAFDoc import XCAFDoc_ColorCurv, XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorTool, XCAFDoc_DocumentTool, XCAFDoc_ShapeTool as ST
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 
 def children(seq):
     for i in range(1,seq.Length()+1):
         yield seq.Value(i)
 
-def walk(label,loc,depth=0):
+def label_name(label):
+    name=TDataStd_Name()
+    return name.Get().ToExtString() if label.FindAttribute(TDataStd_Name.GetID_s(),name) else ''
+
+def label_color(label):
+    c=Quantity_Color()
+    for kind in (XCAFDoc_ColorSurf,XCAFDoc_ColorGen,XCAFDoc_ColorCurv):
+        if XCAFDoc_ColorTool.GetColor_s(label,kind,c):
+            return '#%02x%02x%02x'%tuple(min(255,max(0,round(v*255))) for v in c.Values(Quantity_TOC_sRGB))
+
+def part_color(label):
+    # The part's own color, else the first colored face or solid under it.
+    own=label_color(label)
+    if own:return own
+    seq=TDF_LabelSequence()
+    ST.GetSubShapes_s(label,seq)
+    return next((c for c in map(label_color,children(seq)) if c),None)
+
+def walk(label,loc,depth=0,instance='',tint=None):
     if depth>64:
         raise ValueError('assembly depth')
     if ST.IsReference_s(label):
         ref=TDF_Label()
         if not ST.GetReferredShape_s(label,ref):
             raise ValueError('missing component')
-        yield from walk(ref,loc.Multiplied(ST.GetLocation_s(label)),depth+1)
+        yield from walk(ref,loc.Multiplied(ST.GetLocation_s(label)),depth+1,label_name(label) or instance,label_color(label) or tint)
     elif ST.IsAssembly_s(label):
         seq=TDF_LabelSequence()
         ST.GetComponents_s(label,seq)
         for item in children(seq):
-            yield from walk(item,loc,depth+1)
+            yield from walk(item,loc,depth+1,instance,tint)
     else:
-        name=TDataStd_Name()
-        text=name.Get().ToExtString() if label.FindAttribute(TDataStd_Name.GetID_s(),name) else ''
-        yield text[:160],ST.GetShape_s(label).Moved(loc)
+        text=label_name(label)
+        # Onshape's STEP export names every product "0" and keeps the real part name on the
+        # occurrence, so a name with no letters gives way to the nearest occurrence name.
+        if not any(c.isalpha() for c in text):
+            text=instance or text
+        yield text[:160],ST.GetShape_s(label).Moved(loc),part_color(label) or tint
 
 def recover(face):
     from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve2d
@@ -112,7 +134,7 @@ def convert(source,out):
             raise ValueError('mesh failed')
     with (out/'positions.bin').open('xb') as pos,(out/'indices.bin').open('xb') as idx:
         for root in children(roots):
-            for name,shape in walk(root,TopLoc_Location()):
+            for name,shape,color in walk(root,TopLoc_Location()):
                 xyz=array.array('f')
                 indices=array.array('I')
                 it=TopExp_Explorer(shape,TopAbs_FACE)
@@ -154,6 +176,7 @@ def convert(source,out):
                     continue
                 box=[[fn(xyz[j::3]) for j in range(3)] for fn in (min,max)]
                 parts.append(dict(id=len(parts),name=name,box=box,first=triangles,count=len(indices)//3))
+                if color:parts[-1]['color']=color
                 vertices+=len(xyz)//3
                 triangles+=len(indices)//3
                 if max(vertices,triangles)>16000000 or len(parts)>30000:

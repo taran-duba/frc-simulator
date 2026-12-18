@@ -122,6 +122,8 @@ export type Robot = {
 };
 export type Piece = {
   tube?: { length: number; bore: number };
+  /** Display color, #RRGGBB. */
+  color?: string;
   id: string;
   radius: number;
   spawns: XYZ[];

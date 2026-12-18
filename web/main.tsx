@@ -203,7 +203,8 @@ function App() {
     edit(pretty(v.project.season));
     path(v.project.season.robots[selected].route);
     log([]);
-    mesh(false);
+    // An imported field opens as the real thing; the collision blocks fade behind it.
+    mesh(!!v.project.package);
   }
   async function op(name: string, data: unknown = null) {
     try {

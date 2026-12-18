@@ -26,6 +26,45 @@ fn bot_cycle_is_repeatable() {
     assert_eq!(a.ledger, b.ledger)
 }
 #[test]
+fn a_ring_scores_in_a_target_like_a_ball() {
+    let mut s = range();
+    s.piece.tube = Some(Tube {
+        length: 0.05,
+        bore: s.piece.radius * 0.7,
+    });
+    s.piece.color = Some("#F26B1D".into());
+    let mut g = Game::new(s.clone(), 42, None).unwrap();
+    run(&mut g, 1001, Input::default());
+    assert_eq!(g.snapshot().score, [3, 0]);
+    assert!(g.ledger.iter().any(|e| e.kind == "Entry basket"));
+    s.piece.color = Some("orange".into());
+    assert!(s.validate().unwrap_err().to_string().contains("E_RANGE /piece"));
+}
+#[test]
+fn a_delayed_counter_change_is_a_timer() {
+    // The window opens at the start; a basket inside it earns the bonus, one after it closes does not.
+    let score = |close: u32| {
+        let mut s = range();
+        s.rules = Some(
+            serde_json::from_value(serde_json::json!([
+                {"id":"open","source":"t","on":"PhaseStart","when":{"Side":0},"effects":[
+                    {"Transition":{"after":0,"change":{"Counter":{"key":"window","value":1}}}},
+                    {"Transition":{"after":close,"change":{"Counter":{"key":"window","value":0}}}}]},
+                {"id":"bonus","source":"t","on":"Entry","when":{"CounterAtLeast":{"key":"window","value":1}},"effects":[{"Award":5}]}
+            ]))
+            .unwrap(),
+        );
+        s.coverage =
+            serde_json::from_value(serde_json::json!([{"source":"t","status":"Approximate","required":false,"impact":"test"}]))
+                .unwrap();
+        let mut g = Game::new(s, 42, None).unwrap();
+        run(&mut g, 1001, Input::default());
+        g.snapshot().score[0]
+    };
+    assert_eq!(score(60000), 8);
+    assert_eq!(score(1), 3);
+}
+#[test]
 fn drive_limits() {
     for drive in [Drive::Differential, Drive::Swerve] {
         let mut s = range();

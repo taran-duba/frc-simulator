@@ -434,3 +434,24 @@ pub fn mesh_data(cad: &Path, indices: bool, hidden: &[String]) -> Result<Vec<u8>
     ensure!(offset == bytes.len(), "E_MESH invalid range");
     Ok(out)
 }
+
+/// Triangle count and CAD color of each visible part, in mesh order, so a view can tint
+/// the index buffer `mesh_data` returns. Parts converted without color give None.
+pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<String>)>> {
+    dir(cad)?;
+    let g: serde_json::Value = load(&cad.join(ASSETS[0]))?;
+    g["parts"]
+        .as_array()
+        .context("E_MESH parts")?
+        .iter()
+        .filter(|p| !hidden.iter().any(|h| Some(h.as_str()) == p["name"].as_str()))
+        .map(|p| {
+            let n = p["count"].as_u64().filter(|&n| n <= 16000000);
+            let color = p["color"].as_str().filter(|c| {
+                c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            });
+            Ok((n.context("E_MESH invalid count")? as u32, color.map(str::to_owned)))
+        })
+        .collect()
+}
+

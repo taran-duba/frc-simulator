@@ -343,6 +343,33 @@
             "Source"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.",
+          "properties": {
+            "Counter": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Counter"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1361,6 +1388,13 @@
         "bounce": {
           "format": "float",
           "type": "number"
+        },
+        "color": {
+          "description": "Display color as #RRGGBB. Presentation only.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "friction": {
           "format": "float",

@@ -2,7 +2,7 @@ import { fit, guess, partById, systems, type Spec, type System } from "./library
 import { can, quantize, show, values, withValues, type UnitSystem } from "./parameters";
 import { fidelityPatch, readDraft, setBot, settled, withPreset, type Draft } from "./fidelity";
 import { climberMount, trim, TYPICAL_BUILD } from "./limits";
-import { bumperMass, weigh } from "./weights";
+import { batteryMass, bumperMass, weigh } from "./weights";
 import type { XYZ } from "./geometry";
 import type { Drivetrain, Robot, RobotLimits, Season } from "./types";
 
@@ -98,7 +98,15 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
   return {
     // A robot the season left alone keeps no build block; one that was sized or weighed here says so.
     ...(r.build || resized || q.mass !== r.profile.mass || q.mass_auto !== null
-      ? { build: { ...b, ...(resized || !r.build ? { bumper_mass: +bumperMass(q.length, q.width).toFixed(3) } : {}), estimated: q.mass_auto ?? undefined } }
+      ? {
+          build: {
+            ...b,
+            // An estimated weight is parts + these bumpers + this battery, so the limits must take the same two off again.
+            ...(resized || !r.build || q.mass_auto ? { bumper_mass: +bumperMass(q.length, q.width).toFixed(3) } : {}),
+            ...(q.mass_auto ? { battery_mass: batteryMass } : {}),
+            estimated: q.mass_auto ?? undefined,
+          },
+        }
       : {}),
     ...(resized ? { start: flush(r.start, old, size) } : {}),
     profile: {
@@ -351,8 +359,19 @@ export function presetSpec(r: Robot, from: Spec, p: Preset, season: Pick<Season,
   const { bumper } = r.build ?? TYPICAL_BUILD,
     limits = season?.robot_limits,
     made = climberMount(build({ ...from, mass_auto: limits ? true : from.mass_auto }, p.parts), limits, bumper),
-    out = trim(made, limits, bumper, u, !!season?.manual.includes(String(p.year)));
-  return { ...out, spec: weigh(out.spec, p.parts) };
+    played = !!season?.manual.includes(String(p.year)),
+    out = trim(made, limits, bumper, u, played),
+    spec = weigh(out.spec, p.parts),
+    // The parts estimate can overshoot; a robot that passed inspection this season did not.
+    // A held weight is no longer an estimate, so it is measured with the slot's own bumpers and battery (fromSpec).
+    kept = r.build ?? { ...TYPICAL_BUILD, bumper_mass: bumperMass(spec.length, spec.width) },
+    most = !played ? Infinity : Math.min(limits?.weight ? limits.weight.max + kept.bumper_mass : Infinity, limits?.weight_with_bumpers?.max ?? Infinity) + kept.battery_mass;
+  if (spec.mass <= most) return { ...out, spec };
+  const held = Math.floor(most * 100) / 100;
+  return {
+    spec: { ...spec, mass: held, mass_auto: false },
+    notes: [...out.notes, `Weight estimate held to the limit (${(limits!.weight ?? limits!.weight_with_bumpers)!.source}): this robot passed inspection that season.`],
+  };
 }
 /**
  * A saved build on this slot. Settings older builds lack come from the robot. A reach that is still

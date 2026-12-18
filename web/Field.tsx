@@ -29,6 +29,18 @@ type Props = {
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
 };
+/** Per-vertex colors for the CAD mesh from each part's triangle count and color; null when no part has one. */
+export function cadColors(vertices: number, index: Uint32Array, tints: [number, string | null][]) {
+  if (!tints.some(([, c]) => c)) return null;
+  const out = new Float32Array(vertices * 3),
+    c = new T.Color();
+  let at = 0;
+  for (const [count, hex] of tints) {
+    c.set(hex ?? "#7c8997");
+    for (const end = Math.min(index.length, at + count * 3); at < end; at++) out.set([c.r, c.g, c.b], index[at] * 3);
+  }
+  return out;
+}
 export const pieceColor = (i: number) =>
   i === 0
     ? "#ffbe4b"
@@ -81,7 +93,7 @@ export function Plan({
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
       tube: p.tube,
-      color: p.tube ? "#f3f6fa" : pieceColor(i),
+      color: p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)),
     }));
     frames.current.push(f);
     function draw() {
@@ -209,7 +221,7 @@ export function Plan({
           ctx.restore();
           if (Math.abs(axis.z) > tube.length * 0.35) {
             circle(p, radius, color);
-            circle(p, tube.bore * 0.75, "#2E312E");
+            circle(p, tube.bore, "#2E312E");
           }
           return;
         }
@@ -629,7 +641,7 @@ export function Perspective(props: Props) {
     });
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
-      const color = new T.Color(p.tube ? "#f3f6fa" : pieceColor(i));
+      const color = new T.Color(p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)));
       if (!p.tube) return { radius: p.radius, color };
       const { length, bore } = p.tube;
       const shape = new T.Shape(),
@@ -663,20 +675,22 @@ export function Perspective(props: Props) {
       cadFailed = false;
     function loadCad() {
       cadRequested = true;
-      Promise.all(
-        [false, true].map((indices) =>
-          invoke<ArrayBuffer>("mesh", { indices }),
-        ),
-      )
-        .then(([v, i]) => {
+      Promise.all([
+        ...[false, true].map((indices) => invoke<ArrayBuffer>("mesh", { indices })),
+        // Older builds and packages converted without color leave the mesh one gray.
+        invoke<[number, string | null][]>("mesh_tints").catch(() => []),
+      ])
+        .then(([v, i, tints]) => {
           if (disposed) return;
-          const geo = new T.BufferGeometry();
-          geo.setAttribute(
-            "position",
-            new T.BufferAttribute(new Float32Array(v), 3),
-          );
-          geo.setIndex(new T.BufferAttribute(new Uint32Array(i), 1));
-          const m = object(geo, "#7c8997", s.cad_offset, cadLayer);
+          const geo = new T.BufferGeometry(),
+            positions = new Float32Array(v as ArrayBuffer),
+            index = new Uint32Array(i as ArrayBuffer),
+            tinted = cadColors(positions.length / 3, index, tints as [number, string | null][]);
+          geo.setAttribute("position", new T.BufferAttribute(positions, 3));
+          if (tinted) geo.setAttribute("color", new T.BufferAttribute(tinted, 3));
+          geo.setIndex(new T.BufferAttribute(index, 1));
+          const m = object(geo, tinted ? "#ffffff" : "#7c8997", s.cad_offset, cadLayer);
+          m.material.vertexColors = !!tinted;
           m.material.flatShading = true;
           m.material.side = T.DoubleSide;
           m.rotation.set(...s.cad_rotation);
@@ -725,6 +739,19 @@ export function Perspective(props: Props) {
       collisionLayer.visible = p.blocks;
       goalLayer.visible = p.zones;
       cadLayer.visible = p.cad;
+      // With the CAD drawn, colliders become a ghost over it: still checkable, no longer the field.
+      const ghost = p.cad && cadLayer.children.length > 0;
+      if (collisionLayer.userData.ghost !== ghost) {
+        collisionLayer.userData.ghost = ghost;
+        collisionLayer.traverse((o) => {
+          const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;
+          if (!m) return;
+          m.transparent = ghost;
+          m.opacity = ghost ? 0.16 : 1;
+          m.depthWrite = !ghost;
+          m.needsUpdate = true;
+        });
+      }
       if (p.cad && !cadRequested) loadCad();
       if (!p.cad && cadFailed) {
         cadRequested = false;

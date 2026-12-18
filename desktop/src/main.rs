@@ -686,11 +686,17 @@ fn resources() -> Result<PathBuf> {
     if bin.file_name() == Some("MacOS".as_ref()) {
         return Ok(bin.with_file_name("Resources"));
     }
+    // A build run from the checkout uses its live kit: target/release keeps the copy the last
+    // bundle left there, which goes stale.
+    let checkout = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    if exe.starts_with(checkout.join("target")) && checkout.join("kit").is_dir() {
+        return Ok(checkout);
+    }
     // Windows NSIS installs resources beside the executable.
     if bin.join("kit").is_dir() {
         return Ok(bin.into());
     }
-    Ok(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/..")))
+    Ok(checkout)
 }
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
     fs::create_dir(to)?;
@@ -845,6 +851,18 @@ async fn mesh(state: State<'_, Shared>, indices: bool) -> Result<tauri::ipc::Res
     let bytes = mesh_data(&path.join("assets"), indices, &hidden).map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
 }
+#[tauri::command]
+async fn mesh_tints(state: State<'_, Shared>) -> Result<Vec<(u32, Option<String>)>, String> {
+    let (name, hidden) = {
+        let s = state.lock().unwrap();
+        (
+            s.pkg.clone().ok_or("No package")?,
+            s.game.season.hidden_parts.clone().unwrap_or_default(),
+        )
+    };
+    let path = installed(&name).map_err(|e| e.to_string())?;
+    frc_sim::package::mesh_tints(&path.join("assets"), &hidden).map_err(|e| e.to_string())
+}
 fn range() -> Project {
     Project {
         sandbox: false,
@@ -926,7 +944,7 @@ fn main() {
     builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh, open_url, save_kit
+            command, frame, ingest, cancel, mesh, mesh_tints, open_url, save_kit
         ])
         .run(context)
         .unwrap()
