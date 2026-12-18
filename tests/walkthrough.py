@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(dir="work") as root:
     with log.open('w') as stream:
         child=subprocess.Popen(["target/release/desktop"],env=env,stdout=stream,stderr=stream)
         try:
-            for _ in range(960):
+            for _ in range(3600):  # a hidden window (locked screen) runs its timers slowly
                 time.sleep(.5)
                 data=log.read_text(errors='replace')
                 if child.poll()!=None or 'WALK FAIL' in data or 'WALK PASS' in data:break

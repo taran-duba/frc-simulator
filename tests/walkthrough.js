@@ -16,7 +16,8 @@
     );
     return all.find((b) => b.getClientRects().length) ?? all[0];
   };
-  const options = () => Array.from(document.querySelectorAll('[role="option"]'));
+  // The newest list only: closed ones can linger while the window is hidden.
+  const options = () => Array.from((Array.from(document.querySelectorAll('[role="listbox"]')).at(-1) ?? document).querySelectorAll('[role="option"]'));
   async function choose(trigger, pick) {
     trigger.click();
     await wait("menu", () => options().length);
@@ -26,7 +27,9 @@
     item.focus();
     item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     // Synthetic keys and clicks are each ignored in some menu states; a real pointer is not.
-    const closed = () => !document.querySelector('[role="listbox"]');
+    // The trigger's state, not the list's presence: with the window hidden (a locked screen) the
+    // exit animation never ends and the closed list stays mounted.
+    const closed = () => trigger.getAttribute("aria-expanded") !== "true" || !document.querySelector('[role="listbox"]');
     try {
       await wait("menu closed", closed, 15);
     } catch {
@@ -281,6 +284,11 @@
         configured = await invoke("info");
         continue;
       }
+      // The weight lives on the Frame tab, typed only once the parts estimate is switched off.
+      await click("Frame");
+      const estimate = one('[role="switch"][aria-label="Estimate weight"]');
+      if (estimate?.getAttribute("aria-checked") === "true") estimate.click();
+      await wait("mass field", () => one("input[name=mass]"));
       typeInto(one("input[name=mass]"), String(53 + i));
       configured = await apply("Apply to " + id);
       check(

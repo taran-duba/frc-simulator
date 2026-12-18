@@ -153,6 +153,9 @@ export function Builder({
     // Judged with everything that is fitted, including an arm this game has no use for.
     built = merge(r, patchOf(r, spec, specChanged, draft)),
     broken = illegal(season.robot_limits, built, units),
+    // The weight a rulebook and a scale mean: the robot without its bumpers and battery.
+    carried = built.build ?? TYPICAL_BUILD,
+    bare = (built.profile.mass as number) - carried.bumper_mass - carried.battery_mass,
     notices = [...trimmed, ...checked.notices],
     // Anything the engine would reject in the fidelity settings blocks Apply, with the reason.
     blocks = [...broken, ...checked.blocks, ...problems(draft, units).map((x) => x.reason)];
@@ -197,7 +200,7 @@ export function Builder({
         <div className="who">
           <p>{label || "Custom build"}</p>
           <small className="m">
-            {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · {show(spec.mass, "mass", units).toUpperCase()} ·{" "}
+            {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · <span title={`Without bumpers and battery. The simulator drives ${show(built.profile.mass as number, "mass", units)} with both on.`}>{show(bare, "mass", units).toUpperCase()}</span> ·{" "}
             {Math.round(spec.length * unit("length", units).k)}×{Math.round(spec.width * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
           </small>
           <Provenance robot={draft} calibration={r.calibration} modified={modifiedSince(engineLabel)} />

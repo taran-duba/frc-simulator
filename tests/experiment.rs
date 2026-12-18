@@ -3259,9 +3259,10 @@ fn a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field() {
     let profiled = season(&profiled);
     assert_eq!(risk.get(&profiled.robots[0]).unwrap(), 0.5);
     assert!(risk.caveat(&profiled.robots[0]).is_none());
+    // Seed 4 since auto routes aim at the goal themselves (seeds 4, 12, 14, 15 and 19 of 1-20 differ; seed 1 no longer does).
     assert_ne!(
-        runs(&profiled, &[1]),
-        runs(&base, &[1]),
+        runs(&profiled, &[4]),
+        runs(&base, &[4]),
         "a profile holding only risk 0.5 switches on the profiled behaviour"
     );
     let refused = error(single_variable(&base, 0, "risk", 0.5, seeds(2), None, None));

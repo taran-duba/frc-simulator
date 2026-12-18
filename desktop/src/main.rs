@@ -744,7 +744,11 @@ fn write_kit(res: &std::path::Path, out: &std::path::Path) -> Result<()> {
     if converter.is_file() {
         fs::copy(&converter, root.join(format!("field-converter{x}")))?;
     }
-    copy_tree(&res.join("kit"), &root.join("kit"))?;
+    // Only what an author needs: the studies and fetch scripts beside them are this project's own.
+    fs::create_dir(root.join("kit"))?;
+    for name in ["AGENT_PROMPT.md", "MECHANICS.md", "season.schema.json"] {
+        fs::copy(res.join("kit").join(name), root.join("kit").join(name))?;
+    }
     copy_tree(&res.join("seasons"), &root.join("seasons"))?;
     fs::copy(res.join("NOTICES.md"), root.join("NOTICES.md"))?;
     fs::rename(staging.keep(), out)?;
@@ -974,6 +978,9 @@ mod tests {
         fs::create_dir(r.join("seasons"))?;
         for f in [
             "kit/AGENT_PROMPT.md",
+            "kit/MECHANICS.md",
+            "kit/season.schema.json",
+            "kit/rebuilt.py",
             "kit/sub/a.json",
             "seasons/range.json",
             "NOTICES.md",
@@ -995,12 +1002,15 @@ mod tests {
         write_kit(r, &out)?;
         for f in [
             "kit/AGENT_PROMPT.md",
-            "kit/sub/a.json",
+            "kit/MECHANICS.md",
+            "kit/season.schema.json",
             "seasons/range.json",
             "NOTICES.md",
         ] {
             assert_eq!(fs::read_to_string(out.join(f))?, f);
         }
+        // This project's own studies stay behind.
+        assert!(!out.join("kit/rebuilt.py").exists() && !out.join("kit/sub").exists());
         assert_eq!(
             fs::read_to_string(out.join(format!("field-converter{x}")))?,
             "conv"
