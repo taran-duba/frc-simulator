@@ -51,6 +51,42 @@ fn same_credit(a: &Station, b: &Station) -> bool {
                 .iter()
                 .all(|s| s.socket.as_ref().and_then(|v| v.restore) == Some(Restore::Group)))
 }
+/// How far past its arm's reach a driver holding place is steered onto a station, m.
+const ALIGN_RANGE: f32 = 3.;
+/// Teammate bots stay this far from a station a driver is placing at, m.
+const CLEARING: f32 = 2.;
+/// Travel and heading that bring a chassis at `pos` to work a socketless station from `off`
+/// metres away: along its current bearing, except that a station on a field wall is approached
+/// square to that wall. Coming in on the diagonal wedges a chassis corner against the wall
+/// short of the station.
+pub(super) fn approach(
+    [l, w]: [f32; 2],
+    center: V,
+    pos: Vector<f32>,
+    half: f32,
+    off: f32,
+) -> (Vector<f32>, f32) {
+    let [x, y, _] = center;
+    let (gap, normal) = [
+        (x, Vector::x()),
+        (l - x, -Vector::x()),
+        (y, Vector::y()),
+        (w - y, -Vector::y()),
+    ]
+    .into_iter()
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .unwrap();
+    let delta = flat(center) - pos;
+    if gap < half + 0.3 {
+        let stand = flat(center) + normal * off.max(half + 0.05 - gap);
+        (stand - pos, (-normal.y).atan2(-normal.x))
+    } else {
+        (
+            delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - off),
+            delta.y.atan2(delta.x),
+        )
+    }
+}
 impl Game {
     pub fn dislodge(&mut self, j: usize) -> Result<()> {
         ensure!(!self.done() && self.ledger.len() < 100000, "Match closed");
@@ -106,6 +142,8 @@ impl Game {
             previous: at,
             last: None,
             release: None,
+            fresh: false,
+            owner: None,
         };
         let settled = self.balls.iter_mut().enumerate().find_map(|(n, b)| {
             let Life::Placed(k, points) = b.life else {
@@ -136,15 +174,19 @@ impl Game {
     /// Whether the chassis pose puts the arm on the station: reach, height,
     /// facing and, for a socket, the peg clearance of the tilted piece.
     pub(super) fn posed(&self, i: usize, station: &Station) -> bool {
+        self.posed_within(i, station, 0.)
+    }
+    /// `posed` with `slack` metres more reach and that many radians more facing error.
+    fn posed_within(&self, i: usize, station: &Station, slack: f32) -> bool {
         let Some(arm) = &self.season.robots[i].arm else {
             return false;
         };
         let b = &self.world.bodies[self.drivers[i].body];
         let yaw = b.rotation().euler_angles().2;
         let delta = Vector::from(station.center) - b.translation();
-        delta.x.hypot(delta.y) <= arm.reach
-            && delta.z.abs() <= arm.height
-            && angle(delta.y.atan2(delta.x) - yaw).abs() <= station.tolerance
+        delta.x.hypot(delta.y) <= arm.reach + slack
+            && self.in_height(i, station, b.translation().z)
+            && angle(delta.y.atan2(delta.x) - yaw).abs() <= station.tolerance + slack
             && (station.kind != Task::Place
                 || station.socket.as_ref().is_none_or(|socket| {
                     let error = angle(yaw - socket.yaw - std::f32::consts::PI);
@@ -161,6 +203,42 @@ impl Game {
                 }))
     }
 
+    /// A bot leaves a placing station to the human teammate who is holding place near it.
+    pub(super) fn yielded(&self, i: usize, station: &Station) -> bool {
+        let Some(h) = self.human.filter(|&h| h != i) else {
+            return false;
+        };
+        let (me, human) = (&self.season.robots[i], &self.season.robots[h]);
+        let d = &self.drivers[h];
+        let near = human.arm.as_ref().is_some_and(|arm| {
+            let pos = self.world.bodies[d.body].translation();
+            (flat(station.center) - flat((*pos).into())).norm() <= arm.reach + ALIGN_RANGE
+        });
+        me.bot.is_some()
+            && station.kind == Task::Place
+            && human.side == me.side
+            && d.placing
+            && !d.inventory.is_empty()
+            && near
+    }
+    /// Where a bot should back off to: away from a placing station it stands near while the
+    /// human teammate is holding place for it. Teammates clear the way instead of jostling.
+    pub(super) fn make_way(&self, i: usize) -> Option<Vector<f32>> {
+        let pos = flat((*self.world.bodies[self.drivers[i].body].translation()).into());
+        // A bot already working a station finishes; it is not dragged off mid-task.
+        if self.drivers[i].task.is_some() {
+            return None;
+        }
+        self.season
+            .stations
+            .iter()
+            .flatten()
+            .filter(|t| self.yielded(i, t))
+            .map(|t| pos - flat(t.center))
+            .filter(|away| away.norm() < CLEARING)
+            .min_by(|a, b| a.norm().total_cmp(&b.norm()))
+            .map(|away| away.try_normalize(0.01).unwrap_or_else(Vector::x))
+    }
     /// Auto align for a driver holding place: the field-frame travel and heading
     /// that bring the arm onto the chosen slot, or the nearest open one it pools
     /// with. None when the pose is already on a station, so a robot waiting for
@@ -197,6 +275,7 @@ impl Game {
             .enumerate()
             .filter(|(j, t)| {
                 t.kind == Task::Place
+                    && t.from_climb.is_none()
                     && t.side == r.side
                     && t.phases.contains(phase)
                     && pooled(*j, t)
@@ -204,7 +283,7 @@ impl Game {
                         || !obstructed(&self.season, &self.world, &self.balls, t))
                     && self.season.piece_index(t.piece_type.as_deref()) == Some(held)
                     && (t.center[2] - b.translation().z).abs() <= arm.height
-                    && (flat(t.center) - pos).norm() <= arm.reach + 1.
+                    && (flat(t.center) - pos).norm() <= arm.reach + ALIGN_RANGE
                     && !self
                         .balls
                         .iter()
@@ -230,10 +309,12 @@ impl Game {
                         * (arm.reach * 0.85).min(0.92),
                 socket.yaw + std::f32::consts::PI,
             ),
-            None => (
-                delta.try_normalize(0.001).unwrap_or_else(Vector::x)
-                    * (delta.norm() - (r.profile.size[0] / 2. + 0.14).min(arm.reach * 0.85)),
-                delta.y.atan2(delta.x),
+            None => approach(
+                self.season.field,
+                t.center,
+                pos,
+                r.profile.size[0] / 2.,
+                (r.profile.size[0] / 2. + 0.14).min(arm.reach * 0.85),
             ),
         })
     }
@@ -251,8 +332,14 @@ impl Game {
         let phase = &self.season.phases[self.phase];
         let driver = &self.drivers[i];
         let eligible = move |station: &&Station| {
-            let Some(arm) = &r.arm else { return false };
-            station.side == side
+            r.arm.is_some()
+                && station.side == side
+                && station.from_climb.is_none()
+                && !self.yielded(i, station)
+                // An arm recovering from a failed attempt starts nothing, nor while its robot is
+                // still coming down from a slipped climb.
+                && self.tick >= driver.mech.arm_until
+                && !(driver.mech.slipped && !self.world.supported(driver.body))
                 && station.phases.contains(&phase.id)
                 && self.posed(i, station)
                 && match station.kind {
@@ -267,17 +354,30 @@ impl Game {
                                     == Some(self.balls[id].kind)
                             })
                     }
-                    Task::Climb => r.can(Action::Climb) && cmd.climb && station.lift <= arm.lift,
+                    Task::Climb => r.can(Action::Climb) && cmd.climb && self.scales(i, station),
                 }
         };
+        // A bot's plan names its climb site; passing a teammate's does not take it, though either
+        // end of the chosen site's group will do. A climb already under way goes on wherever the
+        // plan looks next.
+        let chosen = cmd
+            .placement
+            .filter(|_| r.bot.is_some() && self.human != Some(i) && driver.task.is_none());
         stations.iter().enumerate().filter(move |(j, s)| {
-            (s.socket.is_none()
-                || cmd.placement.is_none_or(|k| {
-                    k == *j
-                        || stations
+            !(s.kind == Task::Climb
+                && chosen.is_some_and(|k| {
+                    k != *j
+                        && !stations
                             .get(k)
                             .is_some_and(|a| a.group.is_some() && a.group == s.group)
                 }))
+                && (s.socket.is_none()
+                    || cmd.placement.is_none_or(|k| {
+                        k == *j
+                            || stations
+                                .get(k)
+                                .is_some_and(|a| a.group.is_some() && a.group == s.group)
+                    }))
                 && eligible(s)
                 && !self
                     .balls
@@ -293,6 +393,7 @@ impl Game {
         })
     }
     pub(super) fn station(&mut self, i: usize, cmd: Input) -> bool {
+        self.place_from_climb(i, cmd);
         let r = &self.season.robots[i];
         let side = r.side;
         let Some(arm) = &r.arm else { return false };
@@ -309,10 +410,22 @@ impl Game {
             self.candidates(i, cmd)
                 .max_by_key(|(_, s)| s.value(&phase.id))
                 .map(|(j, _)| j)
+                // A driver nudged a little off a socketless station mid-placement keeps going.
+                .or_else(|| {
+                    existing.map(|(j, _, _)| j).filter(|&j| {
+                        let st = &stations[j];
+                        self.human == Some(i)
+                            && cmd.place
+                            && st.kind == Task::Place
+                            && st.socket.is_none()
+                            && !driver.inventory.is_empty()
+                            && self.posed_within(i, st, 0.15)
+                    })
+                })
         };
         let d = &mut self.drivers[i];
         let Some(j) = choice else {
-            d.task = None;
+            (d.task, d.ascent) = (None, None);
             return false;
         };
         let st = &stations[j];
@@ -320,11 +433,43 @@ impl Game {
             .filter(|(n, _, _)| *n == j)
             .map_or(self.tick, |(_, t, _)| t);
         d.task = Some((j, start, latched));
+        // A new attempt draws its own extra arm travel.
+        if existing.is_none_or(|(n, _, _)| n != j) {
+            (d.ascent, d.hold) = (None, None);
+            d.mech.slipped = false;
+            d.mech.arm_extra = d.mech.delay(
+                r.reliability.as_ref().and_then(|x| x.arm_delay.as_ref()),
+                self.seed,
+                random::ARM,
+                i,
+            );
+        }
+        let travel = d.mech.arm_extra
+            + if st.kind == Task::Place {
+                arm.place_ticks.unwrap_or(arm.ticks)
+            } else {
+                arm.ticks
+            };
         let elapsed = self.tick - start;
+        let path = (st.kind == Task::Climb && !latched)
+            .then(|| climb::bars(r, stations, st))
+            .flatten()
+            .map(|p| (p, st.clone()));
+        let ladder = path.map(|(p, st)| self.ascend(i, &st, &p, travel));
+        let r = &self.season.robots[i];
+        let stations = self.season.stations.as_ref().unwrap();
+        let st = &stations[j];
+        let phase = &self.season.phases[self.phase];
+        let arm = r.arm.as_ref().unwrap();
+        let d = &mut self.drivers[i];
         let b = &mut self.world.bodies[d.body];
         let height = r.profile.size[2] / 2.;
         if st.kind == Task::Climb {
-            let goal = height + st.lift * ((elapsed as f32 / arm.ticks as f32).min(1.));
+            let (goal, pulled) = ladder.unwrap_or((
+                d.hold
+                    .unwrap_or(height + st.lift * ((elapsed as f32 / travel as f32).min(1.))),
+                elapsed >= travel,
+            ));
             let mut correction = Vector::from(st.center) - b.translation();
             let dist = correction.x.hypot(correction.y);
             if latched
@@ -335,7 +480,10 @@ impl Game {
                 self.log(format!("Detached {}", st.id), Some(i), None, side, 0);
                 return true;
             }
-            correction *= 1. - (r.profile.size[0] / 2. + 0.12) / dist.max(0.01);
+            // Held at the bumper, but never farther out than the arm reaches: a short hook
+            // would otherwise be pulled off the bar it has just taken.
+            let hold = (r.profile.size[0] / 2. + 0.12).min(arm.reach * 0.95);
+            correction *= 1. - hold / dist.max(0.01);
             correction.z = goal - b.translation().z;
             let dv = (correction * 8. - b.linvel() + Vector::z() * (9.81 * crate::DT))
                 .cap_magnitude(0.28);
@@ -347,11 +495,22 @@ impl Game {
             let torque = (swing * (b.mass() * 0.8)).cap_magnitude(b.mass() * 1.5);
             b.apply_torque_impulse(torque * crate::DT, true);
             if latched
-                || elapsed < arm.ticks
+                || !pulled
                 || b.translation().z < goal - 0.03
                 || b.linvel().norm() > 0.25
                 || (b.rotation() * Vector::z()).z < 0.95
             {
+                return true;
+            }
+            // The hook would latch now. A slip lets go: the robot comes back down under
+            // gravity alone and the arm may try again after its recovery, once the robot is
+            // back on the floor.
+            let hold = r.reliability.as_ref().and_then(|x| x.climb_success);
+            if !d.mech.succeeds(hold, self.seed, random::CLIMB, i) {
+                (d.task, d.ascent) = (None, None);
+                d.mech.arm_until = self.tick + reliability::recovery(r);
+                d.mech.slipped = true;
+                self.log("Climb slip".into(), Some(i), None, side, 0);
                 return true;
             }
             d.task = Some((j, start, true));
@@ -362,7 +521,14 @@ impl Game {
             }
         } else {
             self.world.drive(d.body, &r.profile, Vector::zeros(), 0.);
-            if elapsed >= arm.ticks {
+            if elapsed >= travel {
+                let seats = r.reliability.as_ref().and_then(|x| x.place_success);
+                if !d.mech.succeeds(seats, self.seed, random::PLACE, i) {
+                    d.task = None;
+                    d.mech.arm_until = self.tick + reliability::recovery(r);
+                    self.fumble(i, j);
+                    return true;
+                }
                 let id = d.inventory.pop_front().unwrap();
                 let mut value = st.value(&phase.id);
                 self.balls[id].life = if let Some(dest) = &st.transfer_to {
@@ -396,6 +562,62 @@ impl Game {
         true
     }
 
+    /// A latched robot seats its next piece in a Place station that names its climb station,
+    /// after one arm travel. Bots do it unasked.
+    fn place_from_climb(&mut self, i: usize, cmd: Input) {
+        let r = &self.season.robots[i];
+        let d = &self.drivers[i];
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let phase = &self.season.phases[self.phase].id;
+        let Some((on, _, true)) = d.task else { return };
+        let ready = (cmd.place || r.bot.is_some())
+            && r.can(Action::Place)
+            && self.tick >= d.mech.arm_until
+            && self.transfer_remaining(d) == 0;
+        let goal = d.inventory.front().filter(|_| ready).and_then(|&id| {
+            stations.iter().position(|s| {
+                s.side == r.side
+                    && s.from_climb
+                        .as_ref()
+                        .is_some_and(|v| v.contains(&stations[on].id))
+                    && s.phases.contains(phase)
+                    && self.season.piece_index(s.piece_type.as_deref()) == Some(self.balls[id].kind)
+            })
+        });
+        let free = |j: usize| {
+            !self
+                .balls
+                .iter()
+                .any(|b| matches!(b.life, Life::Placed(n, _) if n == j))
+        };
+        let Some(j) = goal.filter(|&j| free(j)) else {
+            self.drivers[i].reach = None;
+            return;
+        };
+        let travel = r
+            .arm
+            .as_ref()
+            .map_or(0, |a| a.place_ticks.unwrap_or(a.ticks));
+        let seats = r.reliability.as_ref().and_then(|x| x.place_success);
+        let side = r.side;
+        let pause = reliability::recovery(r);
+        let value = stations[j].value(phase);
+        let name = stations[j].id.clone();
+        let d = &mut self.drivers[i];
+        if self.tick - *d.reach.get_or_insert(self.tick) < travel {
+            return;
+        }
+        d.reach = None;
+        if !d.mech.succeeds(seats, self.seed, random::PLACE, i) {
+            d.mech.arm_until = self.tick + pause;
+            self.fumble(i, j);
+            return;
+        }
+        let id = d.inventory.pop_front().unwrap();
+        self.balls[id].life = Life::Placed(j, value);
+        self.log(format!("Place {name}"), Some(i), Some(id), side, value);
+        self.dispatch(Trigger::Placement, side, Some(i), Some(id), Some(j));
+    }
     pub(super) fn bottom(&self, i: usize) -> f32 {
         let b = &self.world.bodies[self.drivers[i].body];
         let half = Vector::from(self.season.robots[i].profile.size) * 0.5;
@@ -455,5 +677,25 @@ impl Game {
         for (i, j, awarded) in awards {
             self.credit_climb(i, j, awarded);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_wall_station_is_approached_square_to_its_wall() {
+        let field = [16., 8.];
+        // 0.26 m from the far side wall, robot off to one side: stand straight out from the wall.
+        let (travel, facing) = approach(field, [2., 7.74, 0.9], vector![3.5, 6.5, 0.], 0.43, 0.5);
+        let stand = vector![3.5, 6.5, 0.] + travel;
+        assert!(
+            (stand.x - 2.).abs() < 1e-5 && (stand.y - 7.24).abs() < 1e-5,
+            "{stand:?}"
+        );
+        assert!((facing - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        // In the open, the approach stays on the current bearing.
+        let (travel, facing) = approach(field, [8., 4., 0.9], vector![6., 4., 0.], 0.43, 0.5);
+        assert!((travel.x - 1.5).abs() < 1e-5 && travel.y.abs() < 1e-5 && facing.abs() < 1e-5);
     }
 }

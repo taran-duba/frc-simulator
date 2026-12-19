@@ -56,3 +56,24 @@ pub fn report(s: &Season) -> Value {
     }
     v
 }
+
+/// What each robot measures against each declared limit, so nobody has to build an illegal robot
+/// to see how a limit is counted. Not part of the stored package report.
+pub fn robot_limits(s: &Season) -> Value {
+    let Some(limits) = &s.robot_limits else {
+        return Value::Null;
+    };
+    s.robots
+        .iter()
+        .map(|r| {
+            let rows: Vec<_> = crate::limits::measure(limits, r)
+                .iter()
+                .map(|m| {
+                    json!({"limit":m.what,"value":m.value,"max":m.limit.max,
+                        "unit":if m.mass {"kg"} else {"m"},"source":m.limit.source,"over":m.over()})
+                })
+                .collect();
+            json!({"robot":r.id,"measured":rows})
+        })
+        .collect()
+}

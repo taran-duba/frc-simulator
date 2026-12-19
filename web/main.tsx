@@ -1,9 +1,10 @@
+import { controlNames } from "./controlNames";
 import { Select } from "./Select";
 import { Experiment } from "./Experiment";
+import { Workspace } from "./ExperimentWorkspace";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
-import { metrics, fmt } from "./metrics";
-import { NewRevision, ProjectShelf, SeasonShelf } from "./ProjectShelf";
+import { GameLibrary, gameName, gameOf, NewRevision } from "./GameLibrary";
 import { FieldEditor } from "./FieldEditor";
 import { pieces, position, revise, type Edit } from "./fieldEdit";
 import { probe } from "./benchmark";
@@ -24,33 +25,45 @@ import {
   readBindings,
   bindingKey,
 } from "./controls";
-import { Plan, Perspective, pieceColor } from "./Field";
+import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
+import { merge } from "./robots";
+import { Home } from "./Home";
+import { Results } from "./Results";
+import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from "./ui";
+import { show } from "./units";
+import { mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
-import type { Frame, Info, Entry, Project, Waypoint } from "./types";
+import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
+import { ask, ConfirmHost } from "./confirm";
+import { FieldState, RefereeTools, RunSettings } from "./Sheets";
 import "./style.css";
+import "./ui.css";
+import "./sheets.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
-// Three jobs in the top bar; each owns the inspector pages listed with it.
-const jobs = [
-  { id: "drive", label: "Drive", pages: ["Home", "Simulator", "Results"] },
-  { id: "build", label: "Build robot", pages: ["Robots", "Autos"] },
-  { id: "compare", label: "Compare", pages: ["Test"] },
-  { id: "project", label: "Project", pages: ["Overview", "Library", "Season"] },
+// Three jobs in the top bar; each owns the inspector pages listed with it. `tabs` are the pages
+// shown as sub-tabs when that differs (Home is reached from the wordmark, not a tab).
+const building = (page: string) => page === "Robots" || page === "Autos";
+const jobs: { id: string; label: string; icon: IconName; pages: string[]; tabs?: string[] }[] = [
+  { id: "drive", label: "Drive", icon: "drive", pages: ["Home", "Simulator", "Results"], tabs: ["Simulator", "Results"] },
+  { id: "build", label: "Build", icon: "build", pages: ["Robots", "Autos"] },
+  { id: "compare", label: "Compare", icon: "compare", pages: ["Test"] },
+  { id: "project", label: "Library", icon: "file", pages: ["Overview", "Season"] },
 ];
 const labels: Record<string, string> = {
-  Home: "Start here",
-  Simulator: "Simulate",
+  Home: "Home",
+  Simulator: "Setup",
   Results: "Results",
-  Robots: "Mechanisms",
+  Robots: "Robot",
   Autos: "Auto path",
   Test: "Compare",
-  Overview: "Projects",
-  Library: "Seasons",
-  Season: "Edit season",
+  Overview: "Games & saves",
+  Season: "Game rules",
 };
 const unitKey = "fieldlab.units";
+const themeKey = "fieldlab.theme";
 const clock = (ticks: number) => {
   const t = Math.max(0, ticks) / 100;
   return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
@@ -75,9 +88,6 @@ function App() {
   const [raw, edit] = useState(""),
     [route, path] = useState<Waypoint[]>([]),
     [events, log] = useState<Entry[]>([]);
-  const [delta, points] = useState(1),
-    [reason, note] = useState(""),
-    [side, team] = useState(0);
   const [notice, notify] = useState(""),
     [progress, step] = useState(
       () => Number(localStorage.getItem(progressKey)) || 0,
@@ -85,6 +95,12 @@ function App() {
     [compared, comparedOnce] = useState(false),
     [didReset, markReset] = useState(false);
   const dirty = useRef(false);
+  const [saveName, setSaveName] = useState<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Each page opens scrolled to the top, Build tabs included.
+  useEffect(() => panel.current?.scrollTo?.({ top: 0 }), [page]);
+  // Mirrors `dirty` for rendering: the Robot tab shows a dot while its edits are pending.
+  const [robotDraft, setRobotDraft] = useState(false);
   const dropTarget = useRef<(paths: string[]) => void>(() => {});
   function advance(n: number) {
     step(n);
@@ -102,6 +118,8 @@ function App() {
   useEffect(() => setStartDraft(undefined), [slot, info?.epoch]);
   const [bindings, configure] = useState(readBindings);
   const [controlsOpen, showControls] = useState(false);
+  const [toolsOpen, showTools] = useState<"run" | "field" | "fix" | null>(null);
+  const [seasonSheet, showSeasonSheet] = useState<"source" | "rules" | null>(null);
   const [units, setUnitState] = useState<UnitSystem>(() => {
     try {
       return localStorage.getItem(unitKey) === "metric" ? "metric" : "imperial";
@@ -109,6 +127,28 @@ function App() {
       return "imperial";
     }
   });
+  const [theme, setTheme] = useState<"light" | "dark" | "system">(() => {
+    try {
+      const t = localStorage.getItem(themeKey);
+      return t === "light" || t === "dark" ? t : "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    const q = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => (document.documentElement.dataset.theme = theme === "system" ? (q.matches ? "dark" : "light") : theme);
+    apply();
+    try {
+      if (theme === "system") localStorage.removeItem(themeKey);
+      else localStorage.setItem(themeKey, theme);
+    } catch {
+      // Blocked storage only loses the preference.
+    }
+    if (theme !== "system") return;
+    q.addEventListener("change", apply);
+    return () => q.removeEventListener("change", apply);
+  }, [theme]);
   function setUnits(u: UnitSystem) {
     setUnitState(u);
     try {
@@ -144,7 +184,7 @@ function App() {
     fail(String(e));
   }
   function init(v: Info, preferred?: number) {
-    dirty.current = false;
+    markDirty(false);
     setDraft(undefined);
     placement.current = null;
     showLevel(null);
@@ -164,7 +204,8 @@ function App() {
     edit(pretty(v.project.season));
     path(v.project.season.robots[selected].route);
     log([]);
-    mesh(false);
+    // An imported field opens as the real thing; the collision blocks fade behind it.
+    mesh(!!v.project.package);
   }
   async function op(name: string, data: unknown = null) {
     try {
@@ -172,22 +213,29 @@ function App() {
       notify("");
       const v = await call<Info>(name, data);
       if (name === "reset") markReset(true);
+      const named = (data as { name?: string } | null)?.name;
       if (["create_named", "replace_named", "delete_named"].includes(name)) {
         setInfo(v);
-        notify(
-          name === "delete_named" ? "Project deleted" : "Project saved locally",
-        );
-      } else if (name === "aim") {
+        notify(name === "delete_named" ? `Deleted ${named}` : `Saved as ${named}`);
+        if (name === "delete_named") setSaveName((old) => (old === named ? null : old));
+        else setSaveName(named ?? null);
+      } else if (name === "aim" || name === "align") {
+        // Assists change one robot field in place; the run and any unapplied edits stay.
         setInfo(v);
         edit(pretty(v.project.season));
-      } else if (v?.project)
+      } else if (v?.project) {
         init(
           v,
           ["apply", "read_route", "reset"].includes(name) ? slot : undefined,
         );
+        // The top bar names the open save; loading anything else starts unnamed.
+        if (name === "load_named") setSaveName(String(data));
+        else if (name === "load") setSaveName("Quick save");
+        else if (["open", "range", "read_project", "read_bundle", "ingest"].includes(name)) setSaveName(null);
+      }
       if (name === "save") {
         setInfo(await call<Info>("info"));
-        notify("Project saved locally");
+        notify("Quick saved");
       }
       if (name === "export") notify("Results exported");
       if (name === "export_validation") notify("Validation report exported");
@@ -363,10 +411,10 @@ function App() {
     body = f.robots[slot],
     locked = frame.running || busy;
   dropTarget.current = (paths) =>
-    page !== "Library"
-      ? report("Open Projects, then Seasons, to drop season files.")
+    page !== "Overview"
+      ? report("Open Library to drop game files.")
       : locked
-        ? report("Pause the match before importing a season.")
+        ? report("Pause the match before importing a game.")
         : void ingest(false, false, paths);
   // Stick "up" follows what the driver sees: downfield behind the robot, the robot's nose in first person.
   movement.current =
@@ -413,9 +461,10 @@ function App() {
   async function runMatch() {
     if (
       f.tick &&
-      !confirm(
-        "Restart from the applied setup with all bots? This clears the current run.",
-      )
+      !(await ask("Restart from the applied setup with all bots? This clears the current run.", {
+        title: "Start a full match?",
+        yes: "Restart with bots",
+      }))
     )
       return;
     try {
@@ -445,9 +494,11 @@ function App() {
       report(e);
     }
   }
-  function navigate(t: string) {
+  async function navigate(t: string) {
     if (page === t) return;
-    if (dirty.current && !confirm("Discard unapplied robot edits?")) return;
+    // Robot edits stay pending while you move between the Build tabs; leaving Build asks.
+    const withinBuild = building(page) && building(t);
+    if (dirty.current && !withinBuild && !(await discardRobotEdits())) return;
     if (
       t === "Test" &&
       (pretty(route) !== pretty(r.route) ||
@@ -462,26 +513,42 @@ function App() {
       );
       return;
     }
-    dirty.current = false;
+    if (!withinBuild) markDirty(false);
     go(t);
     if (t === "Autos") setThree(false);
   }
-  function apply(changes: Partial<Project>) {
-    void op("apply", { ...p, ...changes });
-  }
-  function changeRobot(patch: object) {
-    apply({
-      season: {
-        ...s,
-        robots: s.robots.map((a, i) => (i === slot ? { ...a, ...patch } : a)),
-      },
+  /** Asks before something throws away the Robot tab's unapplied edits. */
+  function discardRobotEdits(what = "Leaving Build") {
+    return ask(`${what} throws away the robot changes you haven't applied yet.`, {
+      title: "Discard robot changes?",
+      yes: "Discard changes",
+      no: "Keep editing",
+      danger: true,
     });
   }
-  async function ingest(folder: boolean, startup = false, paths?: string[]) {
+  function markDirty(d: boolean) {
+    dirty.current = d;
+    setRobotDraft(d);
+  }
+  /** Applies a project change. Anything but the Robot tab's own Apply asks first when its edits are pending. */
+  async function apply(changes: Partial<Project>, fromBuilder = false) {
+    if (!fromBuilder && dirty.current && !(await discardRobotEdits("Applying this restarts the match and"))) return;
+    void op("apply", { ...p, ...changes });
+  }
+  function changeRobot(patch: Partial<Robot>) {
+    void apply({
+      season: {
+        ...s,
+        // merge drops keys the patch sets to undefined, so a removed optional block is omitted.
+        robots: s.robots.map((a, i) => (i === slot ? merge(a, patch) : a)),
+      },
+    }, true);
+  }
+  async function ingest(folder: boolean, startup = false, paths?: string[], zip = false) {
     setBusy(true);
     fail("");
     try {
-      const name = await invoke<string>("ingest", { folder, startup, paths });
+      const name = await invoke<string>("ingest", { folder, zip, startup, paths });
       await op("open", name);
     } catch (e) {
       report(
@@ -542,6 +609,13 @@ function App() {
               ? setStartDraft([x, y, origin[2]])
               : path(route.map((w, j) => (j === i ? { ...w, x, y } : w)))
         : undefined,
+    turn:
+      page === "Autos" && !locked
+        ? (i: number, heading: number) =>
+            i < 0
+              ? setStartDraft([origin[0], origin[1], heading])
+              : path(route.map((w, j) => (j === i ? { ...w, heading } : w)))
+        : undefined,
     add:
       page === "Autos" && !locked
         ? (x: number, y: number) =>
@@ -565,17 +639,23 @@ function App() {
           : undefined,
   };
   const job = jobs.find((j) => j.pages.includes(page))!;
+  const tabs = job.tabs ?? job.pages;
   const robotSelect = (
     <Select release
       aria-label="Inspected robot"
       value={slot}
-      onValueChange={(v) => {
+      onValueChange={async (v) => {
         if (
           (dirty.current || pretty(route) !== pretty(r.route)) &&
-          !confirm("Discard unapplied edits for this robot?")
+          !(await ask(`Switching robots throws away the unapplied changes for ${r.id}.`, {
+            title: "Discard changes?",
+            yes: "Discard changes",
+            no: "Keep editing",
+            danger: true,
+          }))
         )
           return;
-        dirty.current = false;
+        markDirty(false);
         const i = +v;
         select(i);
         path(s.robots[i].route);
@@ -588,40 +668,83 @@ function App() {
       ))}
     </Select>
   );
+  // Only list what this season and the driven robot can actually do.
+  const hints = (() => {
+    const e = driver?.equipment,
+      arm = !!driver?.arm,
+      stations = s.stations ?? [];
+    const has = {
+      fire: (e?.shooter ?? true) && s.targets.length > 0,
+      intake: e?.intake ?? true,
+      place: arm && (e?.place ?? true) && stations.some((t) => t.kind !== "Climb"),
+      climb: arm && (e?.climb ?? true) && stations.some((t) => t.kind === "Climb"),
+      dump: f.sources.some((g, i) => s.sources![i].side === driver?.side && g.mode === "Hold" && g.remaining > 0),
+    };
+    const all: [string[], string][] = [
+      [padReady ? ["L"] : ["forward", "left", "back", "right"].map((a) => key(a as Act)), "move"],
+      [padReady ? ["R"] : [key("turnLeft"), key("turnRight")], "turn"],
+    ];
+    const named = controlNames(s, driver);
+    if (has.intake) all.push([[hold("intake")], named.intake]);
+    if (has.fire) all.push([[hold("fire")], named.fire], [[hold("assist")], named.assist]);
+    if (has.place && levels.length > 1)
+      all.push([padReady ? ["D-pad"] : [key("level1"), key(("level" + Math.min(4, levels.length)) as Act)], "level"]);
+    if (has.place) all.push([[hold("place")], named.place]);
+    if (has.climb) all.push([[hold("climb")], named.climb]);
+    if (has.dump) all.push([[hold("dump")], named.dump]);
+    return all;
+  })();
+  const tools = {
+    open: toolsOpen,
+    set: showTools,
+  };
   return (
     <main>
       <header className="top">
-        <span className="brand">Fieldlab</span>
+        <button className="brand" data-testid="nav-Home" aria-current={page === "Home" ? "page" : undefined} title="Home" disabled={locked && !info.lesson} onClick={() => navigate("Home")}>
+          Fieldlab
+        </button>
         <nav className="jobs" aria-label="Jobs">
           {jobs.slice(0, 3).map((j) => (
             <button
               key={j.id}
               data-testid={"nav-" + j.id}
-              aria-current={j.pages.includes(page) ? "page" : undefined}
-              onClick={() => navigate(j.pages.includes(page) ? page : j.id === "drive" ? "Simulator" : j.pages[0])}
+              aria-current={j.pages.includes(page) && page !== "Home" ? "page" : undefined}
+              onClick={() => navigate(j.pages.includes(page) && page !== "Home" ? page : j.id === "drive" ? "Simulator" : j.pages[0])}
             >
+              <Icon name={j.icon} />
               {j.label}
             </button>
           ))}
         </nav>
         <span className="grow" />
+        <span className="theme" role="group" aria-label="Theme">
+          {(["light", "dark", "system"] as const).map((t) => (
+            <button key={t} data-testid={"theme-" + t} aria-pressed={theme === t} aria-label={t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)} title={t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)} onClick={() => setTheme(t)}>
+              <Icon name={t === "light" ? "sun" : t === "dark" ? "moon" : "desktop"} />
+            </button>
+          ))}
+        </span>
         <button data-testid="nav-controls" aria-haspopup="dialog" onClick={() => showControls(true)}>
+          <Icon name={padReady ? "gamepad" : "keyboard"} />
           Controls
         </button>
-        <button
-          disabled={locked && !info.lesson}
-          onClick={() => (info.lesson ? void op("end_lesson").then(() => go("Home")) : navigate("Home"))}
-        >
-          {info.lesson ? "Exit lesson" : "Help"}
-        </button>
+        {info.lesson && (
+          <button onClick={() => void op("end_lesson").then(() => go("Home"))}>
+            <Icon name="close" />
+            Exit lesson
+          </button>
+        )}
         <button
           className="project"
           data-testid="nav-project"
-          title="Projects, seasons and season editing"
+          title="Games and saves"
           aria-current={jobs[3].pages.includes(page) ? "page" : undefined}
           onClick={() => navigate("Overview")}
         >
-          <b>Projects</b> {s.id} · {s.revision}
+          <Icon name="flag" size={14} />
+          <b>{gameName(p.package ? gameOf(p.package) : s.id)}</b>
+          {saveName && <span className="m">{saveName}</span>}
         </button>
       </header>
       <ControlsDialog
@@ -629,6 +752,8 @@ function App() {
         close={() => showControls(false)}
         value={bindings}
         locked={frame.running}
+        status={padStatus}
+        readout={readout}
         save={(next) => {
           try {
             localStorage.setItem(bindingKey, JSON.stringify(next));
@@ -641,16 +766,23 @@ function App() {
       />
       <section className="work">
         <div className="status">
-          <strong>{f.done ? "Complete" : frame.running ? "Running" : "Paused"}</strong>·
-          <span>{p.sandbox ? "Sandbox" : s.robots.length === 6 ? "Match" : "Practice"}</span>·
-          <span>{p.human === null ? "All bots" : "Driving " + s.robots[p.human].id}</span>
-          <span className="badge">
-            {p.package ? "Imported draft" : "Synthetic exercise"} · {info.validation.review_status ?? "Review required"}
+          <span className={"state" + (frame.running ? " live" : f.done ? " done" : "")}>
+            <i aria-hidden="true" />
+            <strong>{f.done ? "Complete" : frame.running ? "Running" : "Paused"}</strong>
           </span>
+          <span className="pill">{p.sandbox ? "Sandbox" : s.robots.length === 6 ? "Match" : "Practice"}</span>
+          <span className="pill">{p.human === null ? "All bots" : "Driving " + s.robots[p.human].id}</span>
+          <span className="badge">
+            {p.package ? "Imported draft" : "Synthetic"}
+          </span>
+          <Tip label="About this season's status">
+            {p.package ? "An imported game draft." : "A made-up practice field, not an official game."} Review status: {info.validation.review_status ?? "review required"}. Rule coverage is under Library, Game rules.
+          </Tip>
           {info.benchmark && <span className="badge">Benchmark</span>}
           <span className="grow" />
-          <button disabled={busy || info.lesson} onClick={() => op("save")}>
-            Quick save
+          <button className="with-icon" disabled={busy || info.lesson} onClick={() => op("save")}>
+            <Icon name="save" />
+            Save
           </button>
         </div>
         {notice && (
@@ -666,7 +798,7 @@ function App() {
         )}
         {(raw !== pretty(s) || pretty(route) !== pretty(r.route)) && (
           <p className="review">
-            Unapplied {raw !== pretty(s) ? "definition" : "route"} edits. Apply or discard them before restarting or saving.
+            Unapplied {raw !== pretty(s) ? "season" : "auto path"} edits. Apply or discard them before restarting or saving.
           </p>
         )}
         <div className="scoreboard" role="group" aria-label="Score">
@@ -719,62 +851,35 @@ function App() {
             </Select>
           )}
           <button
+            className="icon-button"
+            aria-label="Recenter"
+            title="Recenter the view"
             onClick={() => {
               setCamera("orbit");
               home(reset + 1);
             }}
           >
-            Recenter
+            <Icon name="recenter" />
           </button>
-          {p.human !== null && (
-            <Select release
-              aria-label="Driving direction"
-              value={driveFrame}
-              onValueChange={setDriveFrame}
-            >
-              <option value="Camera">
-                Drive: match camera ({movement.current.toLowerCase()})
-              </option>
-              <option value="Field">Drive: field relative</option>
-              <option value="Alliance">Drive: alliance relative</option>
-              <option value="Robot">Drive: robot relative</option>
-            </Select>
-          )}
           <div className="layers">
             <label>
-              <input
-                type="checkbox"
-                checked={blocks}
-                onChange={() => block(!blocks)}
-              />
+              <input type="checkbox" checked={blocks} onChange={() => block(!blocks)} />
               Structures
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={zones}
-                onChange={() => zone(!zones)}
-              />
+              <input type="checkbox" checked={zones} onChange={() => zone(!zones)} />
               Goals
             </label>
             {info.tags && (
               <label>
-                <input
-                  type="checkbox"
-                  checked={tags}
-                  onChange={() => tag(!tags)}
-                />
+                <input type="checkbox" checked={tags} onChange={() => tag(!tags)} />
                 Tags
               </label>
             )}
             {p.package && three && (
               <label>
-                <input
-                  type="checkbox"
-                  checked={cad}
-                  onChange={() => mesh(!cad)}
-                />
-                STEP
+                <input type="checkbox" checked={cad} onChange={() => mesh(!cad)} />
+                CAD
               </label>
             )}
           </div>
@@ -788,10 +893,11 @@ function App() {
         </div>
         <div className="transport">
           <button
-            className="primary"
+            className="primary with-icon"
             disabled={busy || f.done}
             onClick={() => op(frame.running ? "pause" : "run")}
           >
+            <Icon name={frame.running ? "pause" : "play"} />
             {frame.running ? "Pause" : p.human === null ? "Run bots" : "Run"}
           </button>
           {page === "Simulator" &&
@@ -799,20 +905,24 @@ function App() {
             f.tick === 0 &&
             s.phases.some((x) => x.control === "Drive") && (
               <button
-                className="primary"
+                className="primary with-icon"
                 disabled={busy}
                 onClick={() => op("drive", { slot, phase: p.practice_phase })}
               >
+                <Icon name="drive" />
                 Drive {r.id} now
               </button>
             )}
-          <button disabled={locked || f.done} onClick={() => op("step")}>
+          <button className="with-icon" disabled={locked || f.done} onClick={() => op("step")} title="Advance one tick (0.01 s)">
+            <Icon name="step" />
             Step
           </button>
-          <button disabled={locked} onClick={() => op("reset")}>
+          <button className="with-icon" disabled={locked} onClick={() => op("reset")} title="Back to the starting positions">
+            <Icon name="reset" />
             Reset
           </button>
           <Select release
+            aria-label="Speed"
             value={frame.speed}
             onValueChange={(v) => {
               void op("speed", +v);
@@ -824,66 +934,36 @@ function App() {
               </option>
             ))}
           </Select>
-          <span className="grow" />
-          <span className="m keys">
-            tick {f.tick} · {frame.late} overruns
-          </span>
         </div>
-        {(() => {
-          // Only list what this season and the driven robot can actually do.
-          const e = driver?.equipment,
-            arm = !!driver?.arm,
-            stations = s.stations ?? [];
-          const has = {
-            fire: (e?.shooter ?? true) && s.targets.length > 0,
-            intake: e?.intake ?? true,
-            place: arm && (e?.place ?? true) && stations.some((t) => t.kind !== "Climb"),
-            climb: arm && (e?.climb ?? true) && stations.some((t) => t.kind === "Climb"),
-            dump: f.sources.some(
-              (g, i) => s.sources![i].side === driver?.side && g.mode === "Hold" && g.remaining > 0,
-            ),
-          };
-          const parts = [
-            padReady
-              ? "Left stick move · Right stick turn"
-              : ["forward", "left", "back", "right"].map((a) => key(a as Act)).join("") +
-                " move · " + key("turnLeft") + "/" + key("turnRight") + " turn",
-            has.intake && hold("intake") + " intake",
-            has.fire && hold("fire") + " shoot",
-            has.fire && hold("assist") + " drive to shoot",
-            has.place && levels.length > 1 &&
-              (padReady
-                ? "D-pad"
-                : key("level1") + "–" + key(("level" + Math.min(4, levels.length)) as Act)) + " pick level",
-            has.place && levels.length > 4 && hold("level4") + " cycles levels 4+",
-            has.place && hold("place") + " place",
-            has.climb && hold("climb") + " climb",
-            has.dump && hold("dump") + " human player dump",
-          ];
-          // Break lines between hints, never inside one.
-          const hint = parts.filter(Boolean).join(" · ").replace(/([^·]) (?=[^·])/g, "$1\u00a0");
-          return (
-            <p className="keys">
-              {p.human === null
-                ? "All bots · "
-                : s.robots[p.human].id + " · " + f.robots[p.human].controller + " · " + f.robots[p.human].inventory.length + " held · "}
-              {hint}
-            </p>
-          );
-        })()}
-      </section>
-      <aside key={page} className={page === "Test" ? "wide" : ""}>
-        {(() => {
-          return job.pages.length > 1 ? (
-            <nav className="subtabs" aria-label={job.label}>
-              {job.pages.map((t) => (
-                <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
-                  {labels[t]}
-                </button>
+        <div className="keys" aria-label="Driving keys">
+          {p.human === null ? (
+            <span className="keys-who">All bots drive themselves. Pick a driver in Setup to take control.</span>
+          ) : (
+            <>
+              <span className="keys-who">
+                <b>{s.robots[p.human].id}</b> {f.robots[p.human].inventory.length} held
+              </span>
+              {hints.map(([k, does]) => (
+                <Keys key={does} keys={k} does={does} />
               ))}
-            </nav>
-          ) : null;
-        })()}
+            </>
+          )}
+        </div>
+      </section>
+      {/* One panel per page, except the two Build tabs share one so the robot draft survives a switch. */}
+      <aside key={building(page) ? "build" : page} ref={panel} className={page === "Test" ? "wide" : ""}>
+        {tabs.length > 1 && page !== "Home" ? (
+          <nav className="subtabs" aria-label={job.label}>
+            {tabs.map((t) => (
+              <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
+                {labels[t]}
+                {t === "Robots" && robotDraft && (
+                  <i className="tab-dot" title="Unapplied robot changes" aria-label="(unapplied changes)" />
+                )}
+              </button>
+            ))}
+          </nav>
+        ) : null}
         {info.lesson && (
           <Lesson
             step={progress}
@@ -899,61 +979,23 @@ function App() {
           />
         )}
         {page === "Home" && (
-          <>
-            <h2>What do you want to do?</h2>
-            <p className="lead">
-              Fieldlab runs {s.id} on this laptop, offline. Pick a starting point; the bar above takes you anywhere else.
-            </p>
-            <div className="stack">
-              {!info.lesson && (
-                <button className="choice primary" disabled={locked} onClick={() => startLesson()}>
-                  <b>{progress ? "Resume the lesson" : "Learn the simulator"}</b>
-                  <span>Short guided steps on a practice range. Your project stays as it is.</span>
-                </button>
-              )}
-              <button className="choice" disabled={locked} onClick={() => navigate("Simulator")}>
-                <b>Drive a robot</b>
-                <span>Pick a robot in Simulate and press Drive. Keys are listed under the field.</span>
-              </button>
-              <button className="choice" onClick={() => navigate("Robots")}>
-                <b>Build a robot</b>
-                <span>Fit mechanisms from the library, start from a famous robot, then tune the numbers.</span>
-              </button>
-              <button className="choice" onClick={() => navigate("Test")}>
-                <b>Compare one change</b>
-                <span>Replay the same match with one setting changed and see the points difference.</span>
-              </button>
-              <button className="choice" disabled={locked} onClick={runMatch}>
-                <b>Run a full match</b>
-                <span>{s.robots.length} bots play the whole clock. Results lists scores and missed actions.</span>
-              </button>
-            </div>
-            {!info.lesson && progress > 0 && (
-              <button className="quiet" disabled={locked} onClick={() => startLesson(false, true)}>
-                Restart the lesson from step one
-              </button>
-            )}
-            {!info.lesson && p.package && (
-              <button className="quiet" disabled={locked} onClick={() => startLesson(true)}>
-                Take the lesson on {s.id} instead of the range
-              </button>
-            )}
-            <h3>This season</h3>
-            <p>
-              {s.manual.split(" SHA256")[0]} · CAD {info.validation.registration?.state ?? "unverified"}
-            </p>
-            <div className="row">
-              <button disabled={locked} onClick={() => navigate("Library")}>
-                Change season
-              </button>
-              <button onClick={() => navigate("Overview")}>Open a project</button>
-            </div>
-            <p>
-              For a new game, give the external agent kit/AGENT_PROMPT.md and the official files listed in docs/KICKOFF.md.
-            </p>
-          </>
+          <Home
+            game={gameName(p.package ? gameOf(p.package) : s.id)}
+            manual={s.manual.split(" SHA256")[0]}
+            cad={info.validation.registration?.state ?? "unverified"}
+            bots={s.robots.length}
+            locked={locked}
+            lesson={!!info.lesson}
+            progress={progress}
+            imported={!!p.package}
+            go={navigate}
+            learn={(current, restart) => void startLesson(current, restart)}
+            match={runMatch}
+          />
         )}
+        {page === "Test" && !info.lesson && <Workspace info={info} slot={slot} select={(i) => { select(i); path(s.robots[i].route); }} units={units} />}
         {page === "Test" &&
+          info.lesson &&
           (frame.running ? (
             <p>Pause the simulation to compare settings.</p>
           ) : (
@@ -972,12 +1014,6 @@ function App() {
         {job.id === "project" && frame.running && (
           <p className="review">Pause the match to open, save or edit.</p>
         )}
-        {page === "Overview" && (
-          <>
-            <p>A project is your robots, auto paths and settings for one season.</p>
-            <ProjectShelf info={info} locked={locked} op={op} />
-          </>
-        )}
         {busy && (
           <>
             <p>Importing local files…</p>
@@ -985,26 +1021,54 @@ function App() {
             <button onClick={() => invoke("cancel")}>Cancel conversion</button>
           </>
         )}
-        {page === "Library" && (
-          <SeasonShelf
+        {page === "Overview" && (
+          <GameLibrary
             info={info}
             locked={locked}
+            busy={busy}
             op={op}
             drops={drops}
-            ingest={(folder) => void ingest(folder)}
+            ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip")}
             refresh={() =>
               void call<Info>("info")
-                .then(({ installed }) => setInfo((old) => old && { ...old, installed }))
+                .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
                 .catch(report)
             }
           />
         )}
         {page === "Season" && (
           <>
-            <p>
-              Editing <b>{s.id}</b> · {s.revision}. Changes stay in your project until you save them as a new season
-              revision.
-            </p>
+            <div className="card-head">
+              <h3>
+                {gameName(p.package ? gameOf(p.package) : s.id)} <span className="m count">{s.revision}</span>
+              </h3>
+              <Tip label="About rule edits">Changes stay in your current setup until you save them as a new version of this game.</Tip>
+              <span className="grow" />
+              <button className="with-icon" onClick={() => showSeasonSheet("source")}>
+                <Icon name="file" />
+                Source
+              </button>
+            </div>
+            <div className="coverage">
+              <p className="actions-head">Rule coverage</p>
+              <Bars
+                title="Rule coverage"
+                rows={[
+                  { label: "Covered", value: info.validation.coverage.filter((c) => !c.review).length, tone: "ink" },
+                  { label: "Needs review", value: info.validation.coverage.filter((c) => c.review).length, tone: "muted" },
+                ]}
+              />
+              <div className="action-row">
+                <button className="with-icon" onClick={() => showSeasonSheet("rules")}>
+                  <Icon name="list" />
+                  {info.validation.coverage.length} {info.validation.coverage.length === 1 ? "rule" : "rules"}
+                </button>
+                <button className="with-icon" disabled={busy} onClick={() => op("export_validation")}>
+                  <Icon name="download" />
+                  Export validation report…
+                </button>
+              </div>
+            </div>
             <FieldEditor
               s={s}
               tags={info.tags?.tags ?? []}
@@ -1014,7 +1078,7 @@ function App() {
               apply={(season) => apply({ season })}
             />
             {raw !== pretty(s) && (
-              <p>Apply or discard JSON edits before editing field objects.</p>
+              <p className="review">Apply or discard JSON edits before editing field objects.</p>
             )}
             <details>
               <summary>Edit as JSON</summary>
@@ -1060,30 +1124,6 @@ function App() {
                 }
               />
             )}
-            <details>
-              <summary>Source and field details</summary>
-              <p>{s.manual}</p>
-              <p>
-                {s.variant} · {info.tags?.tags.length ?? 0} tags
-              </p>
-              {p.package && (
-                <p>
-                  CAD in meters · intrinsic XYZ rotation · Z up. Turn on Tags and 3D STEP above to inspect alignment.
-                </p>
-              )}
-              <p>
-                Field {s.field.map((a) => +a.toFixed(3)).join(" × ")} m · {s.blocks.length} blocks
-              </p>
-              <p>
-                CAD rotation {s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")}{" "}
-                rad · offset {s.cad_offset.map((a) => +a.toFixed(3)).join(" / ")} m
-              </p>
-            </details>
-            <h3>Rule coverage</h3>
-            <p>{info.validation.scope}</p>
-            <button disabled={busy} onClick={() => op("export_validation")}>
-              Export validation report…
-            </button>
             {info.validation.registration?.state === "aligned" && (
               <details key={"review-" + info.epoch}>
                 <summary>Record human review</summary>
@@ -1111,43 +1151,60 @@ function App() {
                 </form>
               </details>
             )}
-            <details>
-              <summary>
-                {info.validation.coverage.length} rules · {info.validation.coverage.filter((c) => c.review).length} need
-                review
-              </summary>
-            {info.validation.coverage.map((c) => (
-              <article key={c.path}>
-                <strong>
-                  {c.source} · {c.status}
-                </strong>
-                <p className={c.review ? "review" : ""}>
-                  {c.severity.toUpperCase()} {c.required ? "· Required" : ""}{" "}
-                  {c.review ? "· Review" : ""}
-                </p>
-                {c.builtin && <p>Built in · {c.builtin}</p>}
-                {c.unmapped && (
-                  <p className="review">No implementation mapped</p>
-                )}
-                <p>{c.impact}</p>
-                {!!c.rules.length && (
-                  <details>
-                    <summary>Linked rules ({c.rules.length})</summary>
-                    {c.rules.join(", ")}
-                  </details>
-                )}
-              </article>
-            ))}
-            </details>
+            <Modal open={seasonSheet === "source"} close={() => showSeasonSheet(null)} title="Source and field" icon="file">
+              <p>{s.manual}</p>
+              <dl className="facts-list">
+                <dt>Layout</dt>
+                <dd>{s.variant}</dd>
+                <dt>AprilTags</dt>
+                <dd className="m">{info.tags?.tags.length ?? 0}</dd>
+                <dt>Field</dt>
+                <dd className="m">{s.field.map((a) => +a.toFixed(3)).join(" × ")} m</dd>
+                <dt>Structures</dt>
+                <dd className="m">{s.blocks.length}</dd>
+                <dt>CAD rotation</dt>
+                <dd className="m">{s.cad_rotation.map((a) => a.toFixed(3)).join(" / ")} rad</dd>
+                <dt>CAD offset</dt>
+                <dd className="m">{s.cad_offset.map((a) => +a.toFixed(3)).join(" / ")} m</dd>
+              </dl>
+              {p.package && <p className="note">CAD in meters · intrinsic XYZ rotation · Z up. Turn on Tags and CAD over the 3D field to inspect alignment.</p>}
+            </Modal>
+            <Modal open={seasonSheet === "rules"} close={() => showSeasonSheet(null)} title={`Rule coverage · ${info.validation.coverage.filter((c) => c.review).length} need review`} icon="list" size="large">
+              <p>{info.validation.scope}</p>
+              {info.validation.coverage.map((c) => (
+                <article key={c.path}>
+                  <strong>
+                    {c.source} · {c.status}
+                  </strong>
+                  <p className={c.review ? "review" : ""}>
+                    {c.severity.toUpperCase()} {c.required ? "· Required" : ""}{" "}
+                    {c.review ? "· Review" : ""}
+                  </p>
+                  {c.builtin && <p>Built in · {c.builtin}</p>}
+                  {c.unmapped && (
+                    <p className="review">No implementation mapped</p>
+                  )}
+                  <p>{c.impact}</p>
+                  {!!c.rules.length && (
+                    <details>
+                      <summary>Linked rules ({c.rules.length})</summary>
+                      {c.rules.join(", ")}
+                    </details>
+                  )}
+                </article>
+              ))}
+            </Modal>
           </>
         )}
-        {page === "Robots" && (
+        {building(page) && (
+          // Stays mounted on the Auto path tab so unapplied robot edits survive the switch.
+          <div hidden={page !== "Robots"} className="builder-host">
           <Builder
             key={slot + "-" + info.epoch}
             season={s}
             slot={slot}
             select={(i) => {
-              dirty.current = false;
+              markDirty(false);
               select(i);
               path(s.robots[i].route);
             }}
@@ -1155,46 +1212,41 @@ function App() {
             units={units}
             setUnits={setUnits}
             apply={changeRobot}
-            dirty={(d) => {
-              dirty.current = d;
-            }}
+            dirty={markDirty}
+            command={call}
+            load={(project) => void op("apply", project)}
           />
+          </div>
         )}
         {page === "Autos" && (
           <>
-            <h3>Waypoint routine</h3>
-            {robotSelect}
-            <p>
-              Drag the robot to where it starts. Click the field to add a
-              point, drag points to move them, and pick what the robot does at
-              each one. Runs during Auto phases only.
-            </p>
-            <p>
-              Minimum estimate{" "}
-              {route
-                .reduce((time, w, i) => {
-                  const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : origin;
-                  return (
-                    time + Math.hypot(w.x - x, w.y - y) / w.speed + w.wait / 100
-                  );
-                }, 0)
-                .toFixed(2)}{" "}
-              s · excludes acceleration and collisions
-            </p>
-            <div>
-              <button
-                disabled={locked}
-                onClick={() => op("read_route", { slot })}
-              >
-                Import & reset…
+            <div className="card-head">
+              <h3>Auto path</h3>
+              <Tip label="How to draw a path">
+                Drag the robot to where it starts. Click the field to add a point, drag points to move them, and pick what the robot does at each one. The path runs during Auto phases only.
+              </Tip>
+              <span className="grow" />
+              <button className="icon-button" aria-label="Import & reset…" title="Import a path file (resets the match)" disabled={locked} onClick={async () => (!dirty.current || (await discardRobotEdits("Importing a path resets the match and"))) && op("read_route", { slot })}>
+                <Icon name="upload" />
               </button>
-              <button
-                disabled={locked || !route.length}
-                onClick={() => op("write_route", { slot, route })}
-              >
-                Export…
+              <button className="icon-button" aria-label="Export…" title="Export this path" disabled={locked || !route.length} onClick={() => op("write_route", { slot, route })}>
+                <Icon name="download" />
               </button>
             </div>
+            {robotSelect}
+            <div className="stats">
+              <Stat value={route.length} label={route.length === 1 ? "point" : "points"} />
+              <Stat
+                value={route
+                  .reduce((time, w, i) => {
+                    const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : origin;
+                    return time + Math.hypot(w.x - x, w.y - y) / w.speed + w.wait / 100;
+                  }, 0)
+                  .toFixed(2) + " s"}
+                label="at least"
+              />
+            </div>
+            <p className="note">The time leaves out acceleration and collisions.</p>
             {!s.phases.some((a) => a.control === "Auto") && (
               <button
                 disabled={locked}
@@ -1222,6 +1274,9 @@ function App() {
             <fieldset disabled={locked} className="route">
               <div className="wp">
                 <div className="wp-head">
+                  <span className="wp-n start" aria-hidden="true">
+                    <Icon name="flag" size={12} />
+                  </span>
                   <b>Start</b>
                   <small>or drag the robot on the field</small>
                 </div>
@@ -1237,18 +1292,22 @@ function App() {
                 return (
                   <div className="wp" key={i}>
                     <div className="wp-head">
+                      <span className="wp-n" aria-hidden="true">
+                        {i + 1}
+                      </span>
                       <b>Point {i + 1}</b>
                       <Select aria-label={`Point ${i + 1} action`} value={v.action} onValueChange={put("action")}>
-                        <option>Idle</option>
-                        <option>Fire</option>
-                        <option>Intake</option>
-                        <option>Place</option>
-                        <option>Climb</option>
+                        <option value="Idle">Drive through</option>
+                        <option value="Fire">Shoot</option>
+                        <option value="Intake">Intake</option>
+                        <option value="Place">Place</option>
+                        <option value="Climb">Climb</option>
                       </Select>
                       <span className="grow" />
                       <button
-                        className="quiet"
+                        className="icon-button"
                         aria-label={`Move point ${i + 1} earlier`}
+                        title="Move earlier"
                         disabled={!i}
                         onClick={() => {
                           const a = route.slice();
@@ -1257,14 +1316,15 @@ function App() {
                           path(a);
                         }}
                       >
-                        Move up
+                        <Icon name="upload" />
                       </button>
                       <button
-                        className="quiet"
+                        className="icon-button"
                         aria-label={`Remove point ${i + 1}`}
+                        title="Remove"
                         onClick={() => path(route.filter((_, j) => i !== j))}
                       >
-                        Remove
+                        <Icon name="close" />
                       </button>
                     </div>
                     <div className="wp-fields">
@@ -1277,7 +1337,8 @@ function App() {
                   </div>
                 );
               })}
-              <div>
+              {!route.length && <p className="empty">No points yet. Click the field to add the first one.</p>}
+              <div className="action-row sticky-foot">
                 <button className="primary" disabled={!routeEdited} onClick={() => changeRobot({ route, start: origin })}>
                   Apply auto & reset
                 </button>
@@ -1296,106 +1357,84 @@ function App() {
         )}
         {page === "Simulator" && (
           <>
-            {f.tick === 0 && !frame.running && (
-              <p className="note">
-                Drive now starts sandbox with the inspected robot. Run follows the setup below.
-              </p>
-            )}
-            <h3>Run setup</h3>
-            <label>
-              Mode
-              <Select
-                value={p.sandbox ? "free" : "clock"}
-                disabled={locked}
-                onValueChange={(v) => apply({ sandbox: v === "free" })}
-              >
-                <option value="clock">
-                  {s.robots.length === 6 ? "Match" : "Practice"}
-                </option>
-                <option value="free">Sandbox</option>
-              </Select>
-            </label>
-            {p.sandbox && (
-              <label>
-                Practice phase
-                <Select
-                  value={p.practice_phase ?? ""}
-                  disabled={locked}
-                  onValueChange={(v) => apply({ practice_phase: v })}
-                >
-                  {s.phases
-                    .filter((x) => x.control === "Drive")
-                    .map((x) => (
-                      <option key={x.id}>{x.id}</option>
-                    ))}
-                </Select>
-              </label>
-            )}
-            <label>
-              Driver
-              <Select
-                value={p.human ?? -1}
-                disabled={locked}
-                onValueChange={(v) =>
-                  apply({ human: +v < 0 ? null : +v })
-                }
-              >
-                <option value="-1">All bots</option>
+            <div className="card">
+              <div className="card-head">
+                <h3>Who drives</h3>
+                <Tip label="About drivers">You drive one robot; bots drive the rest. All bots runs the robots on their own. Changing the driver, mode or seed resets the run, and your input starts in Drive phases.</Tip>
+              </div>
+              <div className="slots" role="group" aria-label="Driver">
+                <button className="chip all" aria-pressed={p.human === null} disabled={locked} onClick={() => p.human !== null && apply({ human: null })}>
+                  All bots
+                </button>
                 {s.robots.map((a, i) => (
-                  <option value={i} key={i}>
+                  <button key={a.id} className={"chip n " + (a.side ? "red" : "blue")} aria-pressed={p.human === i} aria-label={"Driver " + a.id} disabled={locked} onClick={() => p.human !== i && apply({ human: i })}>
                     {a.id}
-                  </option>
+                  </button>
                 ))}
-              </Select>
-            </label>
-            <form
-              key={"seed-" + info.epoch}
-              onSubmit={(e) => {
-                e.preventDefault();
-                apply({
-                  seed: Number(new FormData(e.currentTarget).get("seed")),
-                });
-              }}
-            >
-              <label>
-                Seed
-                <input
-                  type="number"
-                  name="seed"
-                  min="0"
-                  max="4294967295"
-                  required
-                  defaultValue={p.seed}
-                  disabled={locked}
-                />
-                <button disabled={locked}>Apply</button>
-              </label>
-            </form>
-            {s.robots.length > 1 && (
-              <button
-                disabled={locked}
-                onClick={() =>
-                  apply({ season: { ...s, robots: [r] }, human: 0 })
-                }
-              >
-                Practice with {r.id} only
-              </button>
-            )}
-            <p className="note">Changing mode, driver or seed resets the run. Human input starts in Drive phases.</p>
-            <h3>Robot</h3>
-            {robotSelect}
-            <p>
-              {body.controller} · {body.inventory.length} held ·{" "}
-              {Math.hypot(...body.pose.vel).toFixed(2)} m/s
-            </p>
+              </div>
+              <div className="segmented wide" role="group" aria-label="Mode">
+                <button className={!p.sandbox ? "on" : ""} aria-pressed={!p.sandbox} disabled={locked} onClick={() => p.sandbox && apply({ sandbox: false })}>
+                  <Icon name="flag" />
+                  {s.robots.length === 6 ? "Match" : "Practice"}
+                  <small>clock runs</small>
+                </button>
+                <button className={p.sandbox ? "on" : ""} aria-pressed={p.sandbox} disabled={locked} onClick={() => !p.sandbox && apply({ sandbox: true })}>
+                  <Icon name="drive" />
+                  Sandbox
+                  <small>no clock</small>
+                </button>
+              </div>
+              {p.sandbox && (
+                <label>
+                  Practice phase
+                  <Select
+                    value={p.practice_phase ?? ""}
+                    disabled={locked}
+                    onValueChange={(v) => apply({ practice_phase: v })}
+                  >
+                    {s.phases
+                      .filter((x) => x.control === "Drive")
+                      .map((x) => (
+                        <option key={x.id}>{x.id}</option>
+                      ))}
+                  </Select>
+                </label>
+              )}
+              {p.human !== null && (
+                <label>
+                  Steering
+                  <Select release aria-label="Driving direction" value={driveFrame} onValueChange={setDriveFrame}>
+                    <option value="Camera">Follows the camera ({movement.current.toLowerCase()})</option>
+                    <option value="Field">Field relative</option>
+                    <option value="Alliance">Alliance relative</option>
+                    <option value="Robot">Robot relative</option>
+                  </Select>
+                </label>
+              )}
+            </div>
+            <div className="card">
+              <div className="card-head">
+                <h3>Robot</h3>
+                <span className="grow" />
+                {robotSelect}
+              </div>
+              <div className="stats">
+                <Stat value={body.inventory.length} label="held" />
+                <Stat value={show(Math.hypot(...body.pose.vel), "speed", units)} label="speed" />
+                <Stat value={body.controller} label="control" />
+              </div>
+              {mechanismState(body, r.equipment?.spinup_ticks).length > 0 && (
+                <p className="chips-line">{mechanismState(body, r.equipment?.spinup_ticks).join(" · ")}</p>
+              )}
+            </div>
             {pilot && driver && levels.length > 0 && (
-              <article>
-                <strong>
-                  {driver.id} ·{" "}
-                  {pilot.inventory
-                    .map((id) => pieces(s)[f.piece_types?.[id] ?? 0].id)
-                    .join(", ") || "Empty"}
-                </strong>
+              <div className="card">
+                <div className="card-head">
+                  <h3>Placing</h3>
+                  <span className="m count">
+                    {pilot.inventory.map((id) => pieces(s)[f.piece_types?.[id] ?? 0].id).join(", ") || "Empty"}
+                  </span>
+                </div>
                 <label>
                   Placement level
                   <Select release
@@ -1409,392 +1448,163 @@ function App() {
                     {levels.map(({ t, i }, k) => (
                       <option key={i} value={i}>
                         {hold(("level" + Math.min(k + 1, 4)) as Act)}{k >= 3 && levels.length > 4 ? " cycle" : ""} ·{" "}
-                        {t.group ?? t.id} ·{" "}
+                        {t.label ?? t.group ?? t.id} ·{" "}
                         {t.phase_points?.[s.phases[f.phase].id] ?? t.points} pts
                       </option>
                     ))}
                   </Select>
                 </label>
-                <p>
+                <p className="hint-line">
                   {pilot.station
                     ? "Engaging " + pilot.station
                     : ready.length
                       ? "Ready · " +
                         ready
-                          .map(
-                            (t) =>
-                              (t.group ?? t.id) +
-                              " (" +
-                              hold(t.kind === "Climb" ? "climb" : "place") +
-                              ")",
-                          )
+                          .map((t) => (t.label ?? t.group ?? t.id) + " (" + hold(t.kind === "Climb" ? "climb" : "place") + ")")
                           .join(", ")
                       : f.ready_stations == null
                         ? "Driver control starts in Drive."
                         : pilot.inventory.length
-                          ? "Drive near an open slot and hold " +
-                            hold("place") +
-                            ". Auto align lines the robot up."
+                          ? "Drive near an open slot and hold " + hold("place") + ". Auto align lines the robot up."
                           : "Hold " + hold("intake") + " to collect a piece."}
                 </p>
                 {(s.stations ?? [])
                   .filter((t) => t.transfer_to && t.side === driver.side)
                   .map((t) => (
-                    <p key={t.id}>
-                      {hold("place")} · {t.piece_type} at {t.id} for {t.points}{" "}
-                      pts
-                      {s.targets.some(
-                        (a) =>
-                          a.side === driver.side &&
-                          a.piece_type === t.piece_type,
-                      )
-                        ? " · " + hold("fire") + " to shoot"
-                        : ""}
+                    <p key={t.id} className="hint-line">
+                      {hold("place")} · {t.piece_type} at {t.label ?? t.id} for {t.points} pts
+                      {s.targets.some((a) => a.side === driver.side && a.piece_type === t.piece_type) ? " · " + hold("fire") + " to shoot" : ""}
                     </p>
                   ))}
-              </article>
+              </div>
             )}
-              {f.sources.length > 0 && (
-                <>
+            {(f.sources.length > 0 || (s.buttons?.length ?? 0) > 0) && (
+              <div className="card">
+                <div className="card-head">
                   <h3>Human players</h3>
-                  {f.sources.map((gate, i) => {
-                    const source = s.sources![i];
-                    return (
-                      <div className="row" key={source.id}>
-                        <strong
-                          style={{
-                            color: source.side === 0 ? "var(--blue)" : "var(--red)",
-                          }}
-                        >
-                          {source.id}
-                        </strong>
+                  <Tip label="About human players">
+                    {s.sources?.some((x) => x.throw) && "Auto shoot throws during active phases. "}
+                    Hold keeps pieces back; Dump releases them. {key("dump")} dumps the {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"} reserve while you drive.
+                  </Tip>
+                </div>
+                {f.sources.map((gate, i) => {
+                  const source = s.sources![i];
+                  return (
+                    <div className="source" key={source.id}>
+                      <strong className={source.side === 0 ? "blue-ink" : "red-ink"}>{source.label ?? source.id}</strong>
+                      <Meter value={gate.remaining} max={source.stock || gate.remaining} label={(source.label ?? source.id) + " pieces left"} tone={source.side ? "red" : "blue"} />
+                      <span className="m">
                         {gate.remaining}
                         {source.stock ? "/" + source.stock : " returned"}
-                        <div className="grow" />
-                        {gate.blocked ? "Blocked" : !gate.enabled ? "Idle" : ""}
-                        {gate.remaining ? (
-                          <Select release
-                            aria-label={source.id + " human player"}
-                            value={gate.mode}
-                            disabled={busy || f.done}
-                            onValueChange={(v) => {
-                              void op("supply", {
-                                epoch: info.epoch,
-                                index: i,
-                                mode: v,
-                              });
-                            }}
-                          >
-                            {source.throw && (
-                              <option value="Auto">Auto shoot</option>
-                            )}
-                            <option value="Hold">Hold</option>
-                            <option value="Dump">Dump</option>
-                          </Select>
-                        ) : (
-                          "Empty"
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p>
-                    {s.sources?.some((x) => x.throw) &&
-                      "Auto shoots during active phases. "}
-                    {key("dump")} dumps the{" "}
-                    {s.robots[p.human ?? slot].side === 0 ? "blue" : "red"}{" "}
-                    reserve.
-                  </p>
-                </>
-              )}
-            <h3>Controller</h3>
-              <p role="status">{padStatus}</p>
-              <details>
-                <summary>Live gamepad inputs</summary>
-                <p ref={readout} />
-              </details>
-              <button onClick={() => showControls(true)}>
-                Keyboard & gamepad…
-              </button>
-            <h3>Tools</h3>
-            <details>
-              <summary>Telemetry and field state</summary>
-              <article>
-                {body.controller} {body.station} · {body.inventory.length} held
-                <p>
-                  Ticks remaining · transfer {body.transfer_remaining} · intake{" "}
-                  {body.pickup_remaining} · shot {body.fire_remaining}
-                </p>
-                <p>
-                  XYZ {body.pose.pos.map((n) => n.toFixed(2)).join(" / ")} m
-                </p>
-                <p>
-                  Speed {Math.hypot(...body.pose.vel).toFixed(2)} m/s ·{" "}
-                  {body.pose.heading.toFixed(2)} rad
-                </p>
-                Waypoint {body.waypoint} of {r.route.length}
-                {r.route.length > 0 && (
-                  <p>
-                    {body.auto.completed !== null
-                      ? "Completed in " + body.auto.completed / 100 + " s"
-                      : body.auto.timeout
-                        ? "Timed out"
-                        : "Incomplete"}{" "}
-                    · {body.auto.missed} missed actions{" "}
-                    {body.auto.stalled ? "· stalled" : ""}
-                  </p>
-                )}
-              </article>
-              <h3>Field state</h3>
-              {!!s.extra_pieces?.length &&
-                pieces(s).map((kind, i) => (
-                  <p key={kind.id}>
-                    <i className="swatch" style={{ background: pieceColor(i) }} /> {kind.id} ·{" "}
-                    {
-                      body.inventory.filter((id) => f.piece_types?.[id] === i)
-                        .length
-                    }{" "}
-                    held ·{" "}
-                    {
-                      f.pieces.filter((v, id) => v && f.piece_types?.[id] === i)
-                        .length
-                    }{" "}
-                    visible
-                  </p>
-                ))}
-              <p>
-                {f.free} free · {f.sources.reduce((n, g) => n + g.remaining, 0)}{" "}
-                in chutes · {f.processing} processing · {f.queued} queued /{" "}
-                {f.pieces.length} total
-              </p>
-              {["Blue", "Red"].map((a, i) => (
-                <p key={i}>
-                  {a} · phase {f.active[i] ? "active" : "inactive"} · {f.entries[i]}{" "}
-                  credited entries
-                </p>
-              ))}
-              {s.targets.map((t, i) =>
-                f.active[t.side] && f.target_active?.[i] === false ? (
-                  <p key={t.id}>{t.id} · disabled by rule</p>
-                ) : f.grace_remaining[i] > 0 ? (
-                  <p className="review" key={t.id}>
-                    {t.id} · {(f.grace_remaining[i] / 100).toFixed(2)} s
-                    assessment remaining
-                  </p>
-                ) : null,
-              )}
-            </details>
-            {p.sandbox && !locked && (
-              <details key={"spawn-" + info.epoch}>
-                <summary>Spawn a piece</summary>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = new FormData(e.currentTarget);
-                    op("spawn", {
-                      at: ["X", "Y", "Z"].map((k) => Number(form.get(k))),
-                      kind: form.get("kind"),
-                    });
-                  }}
-                >
-                  <label>
-                    Type
-                    <Select name="kind">
-                      {pieces(s).map((kind) => (
-                        <option key={kind.id}>{kind.id}</option>
-                      ))}
-                    </Select>
-                  </label>
-                  {["X", "Y", "Z"].map((key, i) => (
-                    <label key={key}>
-                      {key} (m)
-                      <input
-                        name={key}
-                        type="number"
-                        step="any"
-                        required
-                        defaultValue={i === 2 ? 0.4 : s.field[i % 2] / 2}
-                      />
-                    </label>
-                  ))}
-                  <button disabled={locked}>Spawn at XYZ</button>
-                </form>
-              </details>
-            )}
-            {!!f.removable?.length && !f.done && (
-              <details>
-                <summary>Dislodged piece</summary>
-                <p>
-                  Pause to return a seated piece to the field. Its score and
-                  occupancy will be updated.
-                </p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const station = Number(
-                      new FormData(e.currentTarget).get("station"),
-                    );
-                    void op("dislodge", { epoch: info.epoch, station });
-                  }}
-                >
-                  <label>
-                    Occupied slot
-                    <Select name="station" disabled={locked}>
-                      {f.removable.map((j) => (
-                        <option key={j} value={j}>
-                          {s.stations![j].id}
-                        </option>
-                      ))}
-                    </Select>
-                  </label>
-                  <button disabled={locked}>Return piece to field</button>
-                </form>
-              </details>
-            )}
-            <details>
-              <summary>Manual correction</summary>
-              <p>Log before the final tick. Changes points only.</p>
-              <label>
-                Alliance
-                <Select value={side} onValueChange={(v) => team(+v)}>
-                  <option value={0}>Blue</option>
-                  <option value={1}>Red</option>
-                </Select>
-              </label>
-              <label>
-                Points to add or remove
-                <input
-                  type="number"
-                  value={delta}
-                  onChange={(e) => points(+e.target.value)}
-                />
-              </label>
-              <label>
-                Reason
-                <input
-                  placeholder="Required"
-                  value={reason}
-                  onChange={(e) => note(e.target.value)}
-                />
-              </label>
-              <button
-                disabled={f.done || !reason.trim() || !delta}
-                onClick={() => {
-                  op("adjust", { delta, side, reason });
-                  note("");
-                }}
-              >
-                Log correction
-              </button>
-            </details>
-          </>
-        )}
-        {page === "Results" && (
-          <>
-            <h3>
-              {f.done ? "Final" : "Live"} results · seed {p.seed}
-            </h3>
-            <button onClick={() => op("export")}>Export JSON…</button>
-            {levels.length > 0 || s.stations?.some((t) => t.socket)
-              ? f.rules.map((v, i) => (
-                  <p key={i}>
-                    {i ? "Red" : "Blue"} ·{" "}
-                    {Object.entries(v.counters)
-                      .map(([k, n]) => k + " " + n)
-                      .join(" · ") || "No counters yet"}
-                  </p>
-                ))
-              : null}
-            {f.done && s.rules?.length ? (
-              <p>
-                Ranking points · {f.rules.map((x) => x.ranking).join(" / ")}
-              </p>
-            ) : null}
-            <table className="results">
-              <thead>
-                <tr>
-                  <th>Phase</th>
-                  <th className="num side-blue">Blue</th>
-                  <th className="num side-red">Red</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.phases.map((a, i) => (
-                  <tr key={i}>
-                    <td>{a.id}</td>
-                    {[0, 1].map((n) => (
-                      <td key={n} className="num m">
-                        {events.filter((e) => e.side === n && e.phase === i).reduce((v, e) => v + e.delta, 0)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="note">
-              Alliance totals include rule awards and corrections. Direct points count only positive same-side entries,
-              placements and climbs. Check Edit season for assumptions and omissions.
-            </p>
-            {(() => {
-              const rows = s.robots.map((a, i) => ({ a, m: metrics(events, i, a.side, f.tick), auto: f.robots[i].auto }));
-              const line = (label: string, cell: (r: (typeof rows)[number]) => ReactNode) => (
-                <tr key={label}>
-                  <th scope="row">{label}</th>
-                  {rows.map((r) => (
-                    <td key={r.a.id} className="num m">
-                      {cell(r)}
-                    </td>
-                  ))}
-                </tr>
-              );
-              return (
-                <div className="results-wrap">
-                  <table className="results robots">
-                    <thead>
-                      <tr>
-                        <th>Robot</th>
-                        {rows.map(({ a }) => (
-                          <th key={a.id} className={"num " + (a.side === 0 ? "side-blue" : "side-red")}>
-                            {a.id}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {line("Direct points", (r) => <b>{r.m["Direct points"]}</b>)}
-                      {line("Pickups", (r) => r.m.Pickups)}
-                      {line("Releases", (r) => r.m.Releases)}
-                      {line("Credited entries", (r) => r.m.Entries)}
-                      {line("Zero-point entries", (r) => r.m["Zero-point entries"])}
-                      {line("Placements", (r) => r.m.Placements)}
-                      {line("Climbs", (r) => r.m.Climbs)}
-                      {line("First credit (s)", (r) => (r.m["First credit (s)"] === null ? "–" : fmt(r.m["First credit (s)"])))}
-                      {line("Auto path (s)", ({ a, auto }) =>
-                        !a.route.length ? "–" : auto.completed !== null ? auto.completed / 100 : auto.timeout ? "timeout" : "running",
+                      </span>
+                      {gate.blocked ? <span className="pill">Blocked</span> : !gate.enabled ? <span className="pill">Idle</span> : null}
+                      {gate.remaining ? (
+                        <Select release
+                          aria-label={(source.label ?? source.id) + " human player"}
+                          value={gate.mode}
+                          disabled={busy || f.done}
+                          onValueChange={(v) => {
+                            void op("supply", {
+                              epoch: info.epoch,
+                              index: i,
+                              mode: v,
+                            });
+                          }}
+                        >
+                          {source.throw && <option value="Auto">Auto shoot</option>}
+                          <option value="Hold">Hold</option>
+                          <option value="Dump">Dump</option>
+                        </Select>
+                      ) : (
+                        <span className="pill">Empty</span>
                       )}
-                      {line("Auto missed", ({ a, auto }) => (!a.route.length ? "–" : auto.missed + (auto.stalled ? " stalled" : "")))}
-                    </tbody>
-                  </table>
-                </div>
-              );
-            })()}
-            <h3>Latest events · {f.events}</h3>
-            <ol className="events m">
-              {events
-                .slice(-50)
-                .reverse()
-                .map((e) => (
-                  <li key={e.id}>
-                    <span>{e.tick}</span>
-                    <span>{e.robot != null ? s.robots[e.robot]?.id : ""}</span>
-                    <span>{e.kind}</span>
-                    <span>{e.delta !== 0 ? (e.delta > 0 ? "+" : "") + e.delta : ""}</span>
-                  </li>
-                ))}
-            </ol>
+                    </div>
+                  );
+                })}
+                {(s.buttons ?? []).map((button, i) => {
+                  const state = f.buttons?.[i];
+                  const name = button.label ?? button.id;
+                  return (
+                    <div className="source" key={button.id}>
+                      <strong className={button.side === 0 ? "blue-ink" : "red-ink"}>{name}</strong>
+                      <button
+                        className="primary"
+                        disabled={busy || f.done || !state?.ready}
+                        title={state?.ready ? "Press " + name : name + " does nothing right now"}
+                        onClick={() => void op("press", { epoch: info.epoch, index: i })}
+                      >
+                        Press
+                      </button>
+                      <Select
+                        release
+                        aria-label={name + " button"}
+                        value={state?.auto === false ? "Manual" : "Auto"}
+                        disabled={busy || f.done}
+                        onValueChange={(v) => void op("button_mode", { epoch: info.epoch, index: i, auto: v === "Auto" })}
+                      >
+                        <option value="Auto">Auto press</option>
+                        <option value="Manual">I press it</option>
+                      </Select>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div className="tool-grid">
+              <button className="tool" onClick={() => showControls(true)}>
+                <Icon name={padReady ? "gamepad" : "keyboard"} size={20} />
+                <b>Controller</b>
+                <span>{padStatus}</span>
+              </button>
+              <button className="tool" onClick={() => tools.set("run")}>
+                <Icon name="tools" size={20} />
+                <b>Run settings</b>
+                <span>Seed {p.seed}</span>
+              </button>
+              <button className="tool" onClick={() => tools.set("field")}>
+                <Icon name="chart" size={20} />
+                <b>Field state</b>
+                <span>
+                  {f.free} free · {f.pieces.length} pieces
+                </span>
+              </button>
+              <button className="tool" onClick={() => tools.set("fix")}>
+                <Icon name="build" size={20} />
+                <b>Referee tools</b>
+                <span>{p.sandbox ? "Spawn, return, correct" : "Return, correct"}</span>
+              </button>
+            </div>
+            <Modal open={tools.open === "run"} close={() => tools.set(null)} title="Run settings" icon="tools" size="small">
+              <RunSettings
+                key={"seed-" + info.epoch}
+                seed={p.seed}
+                tick={f.tick}
+                late={frame.late}
+                alone={s.robots.length > 1 ? r.id : null}
+                locked={locked}
+                apply={(seed) => void apply({ seed })}
+                practiceAlone={() => {
+                  tools.set(null);
+                  void apply({ season: { ...s, robots: [r] }, human: 0 });
+                }}
+              />
+            </Modal>
+            <Modal open={tools.open === "field"} close={() => tools.set(null)} title="Field state" icon="chart" size="large">
+              <FieldState s={s} f={f} slot={slot} />
+            </Modal>
+            <Modal open={tools.open === "fix"} close={() => tools.set(null)} title="Referee tools" icon="build">
+              <RefereeTools s={s} f={f} sandbox={p.sandbox} locked={locked} epoch={info.epoch} op={op} />
+            </Modal>
           </>
         )}
+        {page === "Results" && <Results p={p} f={f} events={events} counters={levels.length > 0 || !!s.stations?.some((t) => t.socket)} exportJson={() => void op("export")} />}
       </aside>
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <>
+    <App />
+    <ConfirmHost />
+  </>,
+);

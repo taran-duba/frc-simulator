@@ -1,11 +1,24 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Spec } from "./library";
 import { num, unit, type Context, type Param } from "./units";
+import { Tip } from "./ui";
 
 const decimals = (step: number) => (step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
 const round = (v: number, step: number) => Number(v.toFixed(decimals(step)));
+/**
+ * What a number box does when it loses focus or Enter is pressed. A box nobody typed in does
+ * nothing: its text is only the rounded form of the stored value, and writing it back would
+ * change a value the user never touched (and pull a valid value inside the box's limits).
+ * An edited box writes the typed number held inside the limits, or restores the shown value
+ * when the text is empty or not a number.
+ */
+export function settle(edited: boolean, text: string, min: number, max: number): { write: number } | "restore" | null {
+  if (!edited) return null;
+  const v = Number(text);
+  return text.trim() === "" || !Number.isFinite(v) ? "restore" : { write: Math.min(max, Math.max(min, v)) };
+}
 
-/** A labeled number box that accepts typing and clamps on commit. */
+/** A labeled number box that accepts typing and clamps on commit. See `settle` for what a blur writes. */
 export function NumberBox({
   value,
   min,
@@ -30,14 +43,24 @@ export function NumberBox({
   onChange: (v: number) => void;
 }) {
   const [text, setText] = useState(String(round(value, step)));
+  // True from the first keystroke until the edit is committed or replaced from outside.
+  const typing = useRef(false);
   // Resync only when the value changed from outside, so "1." survives typing.
   useEffect(() => {
-    if (Number(text) !== round(value, step)) setText(String(round(value, step)));
+    if (Number(text) !== round(value, step)) {
+      setText(String(round(value, step)));
+      typing.current = false;
+    }
   }, [value, step]);
   const commit = () => {
-    const v = Number(text);
-    if (text.trim() === "" || !Number.isFinite(v)) setText(String(round(value, step)));
-    else onChange(Math.min(max, Math.max(min, v)));
+    const next = settle(typing.current, text, min, max);
+    typing.current = false;
+    if (next === "restore") setText(String(round(value, step)));
+    else if (next) {
+      onChange(next.write);
+      // A typed number outside the limits is held to the limit; show what was written, not what was typed.
+      if (next.write !== Number(text)) setText(String(round(next.write, step)));
+    }
   };
   return (
     <span className={"numbox" + (changed ? " changed" : "")}>
@@ -49,6 +72,7 @@ export function NumberBox({
         disabled={disabled}
         value={text}
         onChange={(e) => {
+          typing.current = true;
           setText(e.target.value);
           const v = Number(e.target.value);
           if (e.target.value.trim() !== "" && Number.isFinite(v) && v >= min && v <= max) onChange(v);
@@ -85,13 +109,14 @@ export function SpecRow({
     hi = p.max * u.k;
   const changed = Math.abs(shown - was) > Math.max(p.step / 2, Math.abs(was) * 1e-4);
   const update = (v: number) => set(p.set(spec, v / u.k));
-  const explain = (changed ? `was ${num(was)} · ` : "") + p.explain(spec, ctx);
   return (
     <div className={"spec" + (changed ? " changed" : "")}>
-      <label className="k" htmlFor={id}>
-        {p.label}
-        <small>{p.hint}</small>
-      </label>
+      <span className="k">
+        <label htmlFor={id}>{p.label}</label>
+        <Tip label={"About " + p.label.toLowerCase()}>
+          <b>{p.hint[0].toUpperCase() + p.hint.slice(1)}.</b> {p.explain(spec, ctx)}
+        </Tip>
+      </span>
       <div className="v">
         {p.control === "slider" ? (
           <div className="slide">
@@ -132,9 +157,7 @@ export function SpecRow({
             />
           </div>
         )}
-        <p className="explain m">
-          {explain}
-        </p>
+        {changed && <p className="explain was m">was {num(was)}</p>}
       </div>
     </div>
   );

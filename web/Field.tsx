@@ -24,9 +24,39 @@ type Props = {
   /** Draft start pose [x, y, heading] while editing an auto. */
   start?: XYZ;
   move?: (i: number, x: number, y: number) => void;
+  /** Drag a heading handle; i < 0 is the start pose. */
+  turn?: (i: number, heading: number) => void;
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
 };
+/** Per-vertex colors for the CAD mesh from each part's triangle count and color; null when no part has one. */
+/**
+ * Where a source's human player is drawn: the marker's origin just inside the nearest field wall
+ * and its heading into the field, so the figure (0.96 m behind the origin) is outside the
+ * perimeter wherever the release point is.
+ */
+export function humanPlayerStand([l, w]: [number, number] | number[], [x, y]: number[]) {
+  const walls = [
+    { gap: x, at: [0, y], yaw: 0 },
+    { gap: l - x, at: [l, y], yaw: Math.PI },
+    { gap: y, at: [x, 0], yaw: Math.PI / 2 },
+    { gap: w - y, at: [x, w], yaw: -Math.PI / 2 },
+  ];
+  const near = walls.reduce((a, b) => (b.gap < a.gap ? b : a));
+  const inset = 0.46;
+  return { at: [near.at[0] + inset * Math.cos(near.yaw), near.at[1] + inset * Math.sin(near.yaw)], yaw: near.yaw };
+}
+export function cadColors(vertices: number, index: Uint32Array, tints: [number, string | null][]) {
+  if (!tints.some(([, c]) => c)) return null;
+  const out = new Float32Array(vertices * 3),
+    c = new T.Color();
+  let at = 0;
+  for (const [count, hex] of tints) {
+    c.set(hex ?? "#7c8997");
+    for (const end = Math.min(index.length, at + count * 3); at < end; at++) out.set([c.r, c.g, c.b], index[at] * 3);
+  }
+  return out;
+}
 export const pieceColor = (i: number) =>
   i === 0
     ? "#ffbe4b"
@@ -49,6 +79,7 @@ export function Plan({
   route,
   add,
   move,
+  turn,
   start: draftStart,
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -57,6 +88,8 @@ export function Plan({
   const [zoom, set] = useState(1),
     [offset, pan] = useState([0, 0]);
   const moving = useRef(-1);
+  // Heading handle being dragged: waypoint index, -2 for the start pose, -1 for none.
+  const turning = useRef(-1);
   const drag = useRef([0, 0, 0, 0]);
   const s = info.project.season,
     [l, w] = s.field;
@@ -76,7 +109,7 @@ export function Plan({
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
       tube: p.tube,
-      color: p.tube ? "#f3f6fa" : pieceColor(i),
+      color: p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)),
     }));
     frames.current.push(f);
     function draw() {
@@ -96,8 +129,16 @@ export function Plan({
         ctx.scale(1 / scale, -1 / scale);
         ctx.font = "800 12px Archivo, system-ui";
         ctx.textAlign = "center";
+        // Keep the whole name on the canvas and readable over whatever is under it.
+        const half = ctx.measureText(v).width / 2 + 3,
+          px = x * scale + view().x,
+          shift = Math.max(half - px, Math.min(0, a.clientWidth - half - px));
+        ctx.lineWidth = 3;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#1B1C1BCC";
+        ctx.strokeText(v, shift, 4);
         ctx.fillStyle = colors.includes(color) ? textColors[colors.indexOf(color)] : color;
-        ctx.fillText(v, 0, 4);
+        ctx.fillText(v, shift, 4);
         ctx.restore();
       };
       const circle = (
@@ -165,7 +206,7 @@ export function Plan({
             ctx.strokeStyle = tint;
             ctx.stroke();
           } else circle(t.center, t.radius, tint + "66", true);
-          label(t.id, t.center[0], t.center[1]);
+          label(t.label ?? t.id, t.center[0], t.center[1]);
         });
       if (zones) {
         const names = new Map<string, () => void>();
@@ -176,13 +217,14 @@ export function Plan({
           }
           circle(t.center, 0.13, colors[t.side]);
           const live = t.phases.includes(s.phases[f.snap.phase].id);
-          const name = t.transfer_to ? t.id : t.kind;
-          const spot = [name, t.center[0], t.center[1]].join();
-          // Stacked levels share one spot in plan view; draw their label once.
+          const name = t.label ?? (t.transfer_to ? t.id : t.kind);
+          // Stacked levels share one spot in plan view, and a named group (the bars of one
+          // structure) one name: draw the label once, above the group.
+          const spot = t.group ? [name, t.side, t.group].join() : [name, t.center[0], t.center[1]].join();
+          const mates = t.group ? (s.stations ?? []).filter((o) => !o.socket && o.side === t.side && o.group === t.group && (o.label ?? (o.transfer_to ? o.id : o.kind)) === name) : [t];
+          const at = [mates.reduce((sum, o) => sum + o.center[0], 0) / mates.length, Math.max(...mates.map((o) => o.center[1]))];
           if (live || !names.has(spot))
-            names.set(spot, () =>
-              label(name, t.center[0], t.center[1] + 0.36, live ? "white" : colors[t.side]),
-            );
+            names.set(spot, () => label(name, at[0], at[1] + 0.36, live ? "white" : colors[t.side]));
         }
         names.forEach((draw) => draw());
       }
@@ -204,7 +246,7 @@ export function Plan({
           ctx.restore();
           if (Math.abs(axis.z) > tube.length * 0.35) {
             circle(p, radius, color);
-            circle(p, tube.bore * 0.75, "#2E312E");
+            circle(p, tube.bore, "#2E312E");
           }
           return;
         }
@@ -258,11 +300,8 @@ export function Plan({
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         const robot = snap.robots[i];
         if (robot.inventory.length) {
-          circle(
-            [0, 0],
-            0.11,
-            robot.transfer_remaining ? "#FFFFFF" : "#F5D63D",
-          );
+          // Behind the name, toward the rear, so the robot's id stays readable.
+          circle([-a * 0.22, 0], 0.09, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
         }
         if (i === selected) {
           ctx.strokeStyle = "white";
@@ -278,6 +317,11 @@ export function Plan({
       }
       const start = draftStart ?? s.robots[selected].start;
       if (draftStart) {
+        for (const z of s.start_zones ?? [])
+          if (z.side === s.robots[selected].side) {
+            ctx.fillStyle = textColors[z.side];
+            ctx.fillRect(z.min[0], z.min[1], z.max[0] - z.min[0], z.max[1] - z.min[1]);
+          }
         // Ghost of where the robot will start, with its nose marked.
         const [a, b] = s.robots[selected].profile.size;
         ctx.save();
@@ -291,6 +335,7 @@ export function Plan({
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         ctx.restore();
+        circle([start[0] + (a / 2 + 0.25) * Math.cos(start[2]), start[1] + (a / 2 + 0.25) * Math.sin(start[2])], 0.09, "#FFFFFF");
         ctx.lineWidth = 1 / scale;
       }
       ctx.beginPath();
@@ -303,13 +348,14 @@ export function Plan({
       route.forEach(({ x, y, heading }, i) => {
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x + 0.3 * Math.cos(heading), y + 0.3 * Math.sin(heading));
+        ctx.lineTo(x + 0.45 * Math.cos(heading), y + 0.45 * Math.sin(heading));
         ctx.strokeStyle = "#FFFFFF";
         ctx.lineWidth = 3 / scale;
         ctx.stroke();
         ctx.lineWidth = 1 / scale;
         circle([x, y], 0.15, "#FFFFFF");
         label(String(i + 1), x, y, "#17171A");
+        circle([x + 0.45 * Math.cos(heading), y + 0.45 * Math.sin(heading)], 0.09, "#FFFFFF");
       });
     }
     paint.current = draw;
@@ -342,6 +388,20 @@ export function Plan({
         const near = (px: number, py: number, r: number) =>
           Math.hypot(px * scale + x - e.nativeEvent.offsetX, y - py * scale - e.nativeEvent.offsetY) < r;
         const at = draftStart ?? s.robots[selected].start;
+        const tip = (px: number, py: number, h: number, r: number) =>
+          near(px + r * Math.cos(h), py + r * Math.sin(h), 12);
+        // Heading handles win over the points they hang off.
+        turning.current = turn
+          ? draftStart && tip(at[0], at[1], at[2], s.robots[selected].profile.size[0] / 2 + 0.25)
+            ? -2
+            : route.findIndex((w) => tip(w.x, w.y, w.heading, 0.45))
+          : -1;
+        if (turning.current !== -1) {
+          moving.current = -1;
+          drag.current = [e.clientX, e.clientY, ...offset];
+          if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
         moving.current = move ? route.findIndex((w) => near(w.x, w.y, 13)) : -1;
         // -2 marks the start pose; points on top of the robot win.
         if (move && draftStart && moving.current < 0 && near(at[0], at[1], (Math.max(...s.robots[selected].profile.size.slice(0, 2)) / 2) * scale))
@@ -350,6 +410,14 @@ export function Plan({
         if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
+        if (e.buttons && turn && turning.current !== -1) {
+          const { scale, x, y } = view();
+          const a = (e.nativeEvent.offsetX - x) / scale,
+            b = (y - e.nativeEvent.offsetY) / scale;
+          const [cx, cy] = turning.current === -2 ? (draftStart ?? s.robots[selected].start) : [route[turning.current].x, route[turning.current].y];
+          turn(turning.current, +Math.atan2(b - cy, a - cx).toFixed(3));
+          return;
+        }
         if (e.buttons && move && moving.current !== -1) {
           const { scale, x, y } = view();
           const a = (e.nativeEvent.offsetX - x) / scale,
@@ -366,6 +434,7 @@ export function Plan({
       onPointerUp={(e) => {
         if (
           moving.current !== -1 ||
+          turning.current !== -1 ||
           !add ||
           Math.hypot(e.clientX - drag.current[0], e.clientY - drag.current[1]) >
             4
@@ -472,11 +541,12 @@ export function Perspective(props: Props) {
         goalLayer,
       );
     }
-    // Human-player markers sit behind each release point and face the feed direction.
-    const indicators = (s.sources ?? []).map(({ outlet, velocity, side }) => {
+    // Human-player markers stand outside the nearest wall and face the field.
+    const indicators = (s.sources ?? []).map(({ outlet, side }) => {
       const g = new T.Group();
-      g.position.set(...outlet);
-      g.rotation.z = Math.atan2(velocity[1], velocity[0]);
+      const stand = humanPlayerStand(s.field, outlet);
+      g.position.set(stand.at[0], stand.at[1], outlet[2]);
+      g.rotation.z = stand.yaw;
       goalLayer.add(g);
       const z = outlet[2];
       const shirt = colors[side];
@@ -594,7 +664,7 @@ export function Perspective(props: Props) {
     });
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
-      const color = new T.Color(p.tube ? "#f3f6fa" : pieceColor(i));
+      const color = new T.Color(p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)));
       if (!p.tube) return { radius: p.radius, color };
       const { length, bore } = p.tube;
       const shape = new T.Shape(),
@@ -628,20 +698,22 @@ export function Perspective(props: Props) {
       cadFailed = false;
     function loadCad() {
       cadRequested = true;
-      Promise.all(
-        [false, true].map((indices) =>
-          invoke<ArrayBuffer>("mesh", { indices }),
-        ),
-      )
-        .then(([v, i]) => {
+      Promise.all([
+        ...[false, true].map((indices) => invoke<ArrayBuffer>("mesh", { indices })),
+        // Older builds and packages converted without color leave the mesh one gray.
+        invoke<[number, string | null][]>("mesh_tints").catch(() => []),
+      ])
+        .then(([v, i, tints]) => {
           if (disposed) return;
-          const geo = new T.BufferGeometry();
-          geo.setAttribute(
-            "position",
-            new T.BufferAttribute(new Float32Array(v), 3),
-          );
-          geo.setIndex(new T.BufferAttribute(new Uint32Array(i), 1));
-          const m = object(geo, "#7c8997", s.cad_offset, cadLayer);
+          const geo = new T.BufferGeometry(),
+            positions = new Float32Array(v as ArrayBuffer),
+            index = new Uint32Array(i as ArrayBuffer),
+            tinted = cadColors(positions.length / 3, index, tints as [number, string | null][]);
+          geo.setAttribute("position", new T.BufferAttribute(positions, 3));
+          if (tinted) geo.setAttribute("color", new T.BufferAttribute(tinted, 3));
+          geo.setIndex(new T.BufferAttribute(index, 1));
+          const m = object(geo, tinted ? "#ffffff" : "#7c8997", s.cad_offset, cadLayer);
+          m.material.vertexColors = !!tinted;
           m.material.flatShading = true;
           m.material.side = T.DoubleSide;
           m.rotation.set(...s.cad_rotation);
@@ -690,6 +762,19 @@ export function Perspective(props: Props) {
       collisionLayer.visible = p.blocks;
       goalLayer.visible = p.zones;
       cadLayer.visible = p.cad;
+      // With the CAD drawn, colliders become a ghost over it: still checkable, no longer the field.
+      const ghost = p.cad && cadLayer.children.length > 0;
+      if (collisionLayer.userData.ghost !== ghost) {
+        collisionLayer.userData.ghost = ghost;
+        collisionLayer.traverse((o) => {
+          const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;
+          if (!m) return;
+          m.transparent = ghost;
+          m.opacity = ghost ? 0.16 : 1;
+          m.depthWrite = !ghost;
+          m.needsUpdate = true;
+        });
+      }
       if (p.cad && !cadRequested) loadCad();
       if (!p.cad && cadFailed) {
         cadRequested = false;

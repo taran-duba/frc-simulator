@@ -98,9 +98,10 @@
 }
 .band-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 4px 12px;
   margin-top: 2px !important;
 }
 /* System steps */
@@ -139,14 +140,20 @@
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
-.steps button:nth-child(-n + 3) {
+/* Tabs above the last row carry a hairline; the last row sits on the ink rule. */
+.steps button.upper {
   border-bottom-color: var(--line);
 }
-.steps button:nth-child(-n + 3)[aria-selected="true"] {
+.steps button.upper[aria-selected="true"] {
   border-bottom-color: var(--ink);
 }
-.steps button:nth-child(n + 4) {
+.steps button.lower {
   margin-bottom: -2px;
+}
+/* Seven tabs (six systems and the driver): four across, so there are still two rows. */
+.steps.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 8px;
 }
 .steps button.edited b::after {
   content: "";
@@ -337,6 +344,58 @@ input[type="range"]:disabled {
 .spec .select {
   width: 100%;
 }
+/* Reliability group: collapsed until opened, inside a mechanism's sheet. */
+.fidelity {
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.fidelity summary i {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.fidelity .spec:last-child {
+  border-bottom: 0;
+}
+/* The named numbers of a distribution, each with its own box. */
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+.numbers .inline {
+  margin: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.numbers .numbox input {
+  width: 64px;
+}
+.spec .review {
+  margin-top: 6px;
+  font-size: 12px;
+}
+/* A fitted curve is shown, never edited. */
+.curve {
+  font-size: 12px;
+}
+.curve th,
+.curve td {
+  text-align: right;
+  padding: 3px 0 3px 8px;
+  font-weight: 400;
+}
+.curve th {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sheet > h3 {
+  margin-top: 14px;
+}
 /* Footer */
 .foot {
   position: sticky;
@@ -503,4 +562,385 @@ input[type="range"]:disabled {
 }
 .parts li > button.primary {
   margin-left: 52px;
+}
+/* Calibration panel under the bumper band: collapsed like the reliability groups. */
+.calibration {
+  padding: 10px 0;
+}
+.calibration h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.calib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.calib-block {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.calib-block .tag {
+  margin-left: 8px;
+}
+.calib-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.calib-facts dt {
+  color: var(--muted);
+}
+.calib-facts dd {
+  margin: 0;
+}
+.calib-list {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.results.calib {
+  font-size: 12px;
+}
+.results.calib th small,
+.results.calib td small {
+  color: var(--muted);
+}
+.results.calib .calib-note td {
+  color: var(--muted);
+  font-size: 11px;
+  padding-top: 0;
+}
+/* A metric verdict is stated in words; colour only repeats it. */
+.results.calib .verdict-Outside td:last-child {
+  color: var(--err);
+}
+.results.calib .verdict-NotSimulated td:last-child {
+  color: var(--warn);
+}
+/* Mechanism failures in the match event list: zero points, marked so they read as failures. */
+.events li.failure span:nth-child(3),
+.events li.failure span:last-child {
+  color: var(--err);
+}
+/* A spec label with its info tip: the explanation lives in the tip, not under every row. */
+.spec .k {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  align-self: start;
+  min-height: 32px;
+}
+.spec .k label {
+  display: inline;
+  margin: 0;
+  color: inherit;
+}
+.spec .explain.was {
+  color: var(--ink);
+}
+.spec .explain.was::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--hl);
+  vertical-align: 0;
+}
+.band-actions .segmented {
+  margin-right: auto;
+}
+
+/* --- Sidebar layout pass -------------------------------------------------------------------
+   One rhythm for the robot sheet: 16 px side margins everywhere, labels on the left, and every
+   control (number box, switch, checkbox, value) ending on the same right edge as slider values. */
+.band {
+  margin: 0 16px !important;
+  padding: 14px 18px;
+  gap: 18px;
+}
+.band .who > p {
+  font-size: 17px;
+}
+.band .who > small.m:not([data-testid]) {
+  margin-top: 4px;
+  letter-spacing: 0.02em;
+}
+/* Certainty and calibration read as two small tags on one line, not two more text rows. */
+.band .who small[data-testid] {
+  display: inline-block;
+  margin: 8px 6px 0 0;
+  padding: 2px 6px;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: 3px;
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--on-ink);
+}
+.band .tag {
+  align-self: flex-start;
+}
+/* The selected chip's 4 px ring needs room: inset the row so it lines up with the band's edge, and open the gaps around it. */
+.builder > .slots {
+  gap: 10px;
+  padding: 16px 4px 16px;
+}
+.chip[aria-pressed="true"] {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink);
+}
+.band-actions {
+  margin-top: 12px !important;
+  min-height: 36px;
+}
+.band-actions button.quiet {
+  margin-top: 0;
+}
+.steps {
+  margin-top: 14px !important;
+}
+.steps button {
+  padding: 10px 6px 9px 0;
+  gap: 2px;
+}
+.steps i {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.steps button[aria-selected="true"] i {
+  color: var(--ink);
+}
+.part {
+  padding: 16px 0;
+  gap: 14px;
+}
+.part small {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.sheet > .note {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+
+/* Spec rows */
+.spec {
+  grid-template-columns: minmax(150px, 38%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 12px 0;
+}
+/* The label is plain text with the tip right after its last word, centred on a 36 px control. */
+.spec .k {
+  display: block;
+  min-height: 0;
+  padding: 8px 0 0;
+  line-height: 1.35;
+  font-size: 13.5px;
+}
+.spec .k .tip {
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+.spec .v {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-height: 36px;
+  justify-content: center;
+}
+/* Sliders and dropdowns use the full width; everything else hugs the right edge. */
+.spec .v > .select,
+.spec .v > .slide:has(.track) {
+  align-self: stretch;
+}
+.spec .v > .slide {
+  min-height: 36px;
+  justify-content: flex-end;
+}
+.spec .v > .slide:has(.track) {
+  justify-content: flex-start;
+}
+.spec .v > label.inline {
+  margin: 0;
+  min-height: 36px;
+  align-items: center;
+  text-align: right;
+}
+.spec .val {
+  min-width: 92px;
+}
+.spec .numbox input {
+  width: 76px;
+  text-align: right;
+}
+.spec .numbox span {
+  min-width: 34px;
+}
+/* Notes under a control: a "was" mark sits under the value; longer notes read as plain text. */
+.spec .explain {
+  align-self: stretch;
+  margin-top: 6px;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.spec .explain.was {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.spec .switch {
+  margin: 0;
+}
+/* A famous robot's preset settings, as small tags under its parts. */
+.estimate-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+.estimate-tags i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* Frame tab: suggested sizes, weight and the game's limits. */
+.frames {
+  display: grid;
+  gap: 8px;
+}
+.frames section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+.frames section > * {
+  grid-column: 1;
+}
+.frames section > b {
+  font-size: 18px;
+}
+.frames section > button {
+  grid-column: 2;
+  grid-row: 1 / 4;
+}
+.frames section > ul {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.weight {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.weight b {
+  font-size: 18px;
+}
+.weight span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.limits table {
+  width: 100%;
+  font-size: 12px;
+}
+.limits th {
+  text-align: left;
+  font-weight: 500;
+}
+.limits td {
+  text-align: right;
+  white-space: nowrap;
+}
+.limits .over > *,
+.limits .bad {
+  color: var(--red-ink);
+  font-weight: 700;
+}
+/* Mechanism search */
+.msearch {
+  position: relative;
+  min-width: 220px;
+}
+.msearch input {
+  width: 100%;
+}
+.msearch-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 300px;
+  max-height: 360px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+.msearch-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.msearch-list li.active {
+  background: var(--line);
+}
+.msearch-list li > span:not(.flag) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.msearch-list .m {
+  font-size: 11px;
+  color: var(--muted);
+}
+.msearch-list .flag {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.msearch-list li.empty {
+  cursor: default;
+  color: var(--muted);
+}
+.detail .aka {
+  font-size: 12px;
+  color: var(--muted);
+}
+.detail ol.how {
+  margin: 0;
+  padding-left: 18px;
 }

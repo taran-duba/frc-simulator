@@ -1,0 +1,312 @@
+{
+ "note": "Weight knowledge base for robots that do not exist yet. Vendor weights where a basis says so; everything else is an engineering estimate in kg as [light build, most likely, heavy build], set so that complete championship-style builds come out near the 115 lb limit they were built to. Never a team's measured weight.",
+ "wide_reference_m": 0.66,
+ "frame": {
+  "rail_kg_per_m": [0.95, 1.2, 1.35],
+  "pan_kg_per_m2": [2.4, 3.6, 5.2],
+  "upright_kg_per_m": [2.4, 3.6, 5.2],
+  "basis": "2x1x1/8 in 6061 tube is 0.80 lb per foot from its cross-section. Cross members, belly pan and superstructure are estimates."
+ },
+ "electronics": {
+  "kg": [3.4, 4.4, 5.8],
+  "basis": "Controller, power distribution, breaker, radio, wiring and sensors. Estimate."
+ },
+ "bumpers": {
+  "kg_per_m": [2.1, 2.6, 3.2],
+  "depth_m": 0.0826,
+  "basis": "3/4 in plywood, 2.5 in foam, fabric and brackets per metre around the bumpers. Estimate."
+ },
+ "battery": {
+  "kg": 5.85,
+  "basis": "MK ES17-12, 12.89 lb."
+ },
+ "sources": [
+  {
+   "title": "Kraken X60 1.20 lb, X44 0.75 lb (WestCoast Products)",
+   "url": "https://wcproducts.com/collections/motors-pneumatics/products/kraken"
+  },
+  {
+   "title": "MK ES17-12 battery 12.89 lb (AndyMark)",
+   "url": "https://andymark.com/products/mk-es17-12-12v-sla-battery-set-of-2"
+  },
+  {
+   "title": "NEO V1.1 0.938 lb (REV Robotics)",
+   "url": "https://docs.revrobotics.com/brushless/neo/v1.1"
+  },
+  {
+   "title": "Single-stage elevator structure kit 17.5 lb (AndyMark)",
+   "url": "https://andymark.com/products/2x1-single-stage-elevator-bearing-and-structure-kit"
+  }
+ ],
+ "parts": {
+  "swerve-drive": {
+   "kg": [9.5, 11.2, 12.5]
+  },
+  "swerve-sds-mk4-family": {
+   "kg": [9.5, 11.4, 12.2],
+   "basis": "Four modules ready to run, from the vendor weights cited in this part’s details."
+  },
+  "swerve-sds-mk5": {
+   "kg": [10.2, 10.9, 11.8],
+   "basis": "Four modules ready to run, from the vendor weights cited in this part’s details."
+  },
+  "swerve-sds-mk5n": {
+   "kg": [10.2, 10.9, 11.8],
+   "basis": "The MK5 family estimate: the sources give no MK5n-only weight."
+  },
+  "swerve-rev-maxswerve": {
+   "kg": [6.9, 7.6, 8.6],
+   "basis": "Four modules ready to run, from the vendor weights cited in this part’s details."
+  },
+  "swerve-wcp-x2": {
+   "kg": [9.5, 11, 12.5]
+  },
+  "kop-tank-am14u": {
+   "kg": [9, 10.5, 12.5],
+   "basis": "The 31 lb kit chassis less the frame rails counted separately."
+  },
+  "west-coast-drive-6wd": {
+   "kg": [10, 12.5, 15]
+  },
+  "tank-8wd": {
+   "kg": [12, 14.5, 17.5]
+  },
+  "tank-two-speed-shifting": {
+   "kg": [13, 16, 19]
+  },
+  "mecanum-drive": {
+   "kg": [10, 12.5, 15]
+  },
+  "omni-holonomic-kiwi": {
+   "kg": [8.5, 10.5, 13]
+  },
+  "h-drive-slide": {
+   "kg": [11, 13.5, 16]
+  },
+  "butterfly-octocanum": {
+   "kg": [15, 18.5, 23]
+  },
+  "tank-treads": {
+   "kg": [17, 21, 26]
+  },
+  "crab-drive": {
+   "kg": [12, 15.5, 19]
+  },
+  "two-wheel-caster": {
+   "kg": [6.5, 8.5, 11]
+  },
+  "full-width-otb-roller": {
+   "kg": [4, 5.5, 8],
+   "wide": true
+  },
+  "linear-deploy-otb": {
+   "kg": [4.8, 6.5, 9],
+   "wide": true
+  },
+  "narrow-end-effector-intake": {
+   "kg": [4.6, 5.4, 7.1],
+   "basis": "Team 254’s 2019 intake: 10.2 lb at the championship, 15.7 lb before."
+  },
+  "under-the-bumper": {
+   "kg": [2.5, 3.6, 5.2],
+   "wide": true
+  },
+  "rear-side-intake": {
+   "kg": [3.6, 5, 7.2],
+   "wide": true
+  },
+  "dual-intake": {
+   "kg": [8, 11, 15],
+   "wide": true
+  },
+  "ground-roller-claw": {
+   "kg": [3, 4.2, 6]
+  },
+  "suction-vacuum": {
+   "kg": [2.4, 3.4, 5]
+  },
+  "station-funnel-chute": {
+   "kg": [1.4, 2.3, 3.8],
+   "wide": true
+  },
+  "mecanum-vectoring-centering": {
+   "kg": [4.2, 5.8, 8.2],
+   "wide": true
+  },
+  "compliant-flex-wheel-roller": {
+   "kg": [3.8, 5.3, 7.6],
+   "wide": true
+  },
+  "tube-roller-tubing": {
+   "kg": [3.5, 5, 7.2],
+   "wide": true
+  },
+  "polycord-belt-intake": {
+   "kg": [3.2, 4.6, 6.8],
+   "wide": true
+  },
+  "single-piece-holder": {
+   "kg": [0.4, 0.8, 1.5]
+  },
+  "two-piece-serializer-2022": {
+   "kg": [2, 3, 4.5]
+  },
+  "five-ball-belt-tower-2020": {
+   "kg": [3.2, 4.8, 6.8]
+  },
+  "spindexer": {
+   "kg": [3.8, 5.5, 8]
+  },
+  "large-hopper-roller-floor": {
+   "kg": [5, 7.5, 11],
+   "wide": true
+  },
+  "expanding-net-hopper-2026": {
+   "kg": [4, 6, 9],
+   "wide": true
+  },
+  "big-dumper": {
+   "kg": [5, 7.5, 11],
+   "wide": true
+  },
+  "beam-break-conveyor-indexer": {
+   "kg": [3.2, 4.6, 6.6]
+  },
+  "single-flywheel-fixed-hood": {
+   "kg": [3.8, 5.5, 7.5]
+  },
+  "single-flywheel-adjustable-hood": {
+   "kg": [5, 7, 9.5]
+  },
+  "flywheel-with-hood-rollers": {
+   "kg": [5.5, 7.5, 10]
+  },
+  "dual-counter-rotating-wheels": {
+   "kg": [4, 5.8, 8]
+  },
+  "differential-top-bottom-wheels": {
+   "kg": [4.2, 6, 8.4]
+  },
+  "turreted-shooter": {
+   "kg": [7.5, 10.5, 14]
+  },
+  "wide-drum-multilane": {
+   "kg": [7, 9.5, 13],
+   "wide": true
+  },
+  "linear-disc-shooter": {
+   "kg": [4, 5.5, 7.5]
+  },
+  "catapult": {
+   "kg": [4.5, 6.8, 9.5]
+  },
+  "linear-puncher": {
+   "kg": [4, 6, 8.5]
+  },
+  "pneumatic-launcher": {
+   "kg": [5.5, 7.8, 10.5]
+  },
+  "low-goal-roller-spitter": {
+   "kg": [1.2, 2, 3.5]
+  },
+  "pivoting-note-shooter": {
+   "kg": [6, 8.5, 11.5]
+  },
+  "elevator-single-stage": {
+   "kg": [5.5, 8, 11],
+   "basis": "AndyMark’s single-stage bearing and structure kit alone is 17.5 lb."
+  },
+  "elevator-continuous": {
+   "kg": [8.5, 11.5, 15]
+  },
+  "elevator-cascade": {
+   "kg": [8.5, 11.5, 15]
+  },
+  "elevator-tilted": {
+   "kg": [9, 12.5, 16]
+  },
+  "elevator-wrist": {
+   "kg": [10, 13.5, 17.5]
+  },
+  "laterator": {
+   "kg": [7.5, 10.5, 14]
+  },
+  "elevator-arm": {
+   "kg": [12, 16, 20.5]
+  },
+  "pivot-arm": {
+   "kg": [7, 10, 13.5]
+  },
+  "double-jointed-arm": {
+   "kg": [10, 13.5, 17.5]
+  },
+  "telescoping-arm": {
+   "kg": [9, 12.5, 16.5]
+  },
+  "four-six-bar-linkage": {
+   "kg": [4.5, 6.8, 9.5]
+  },
+  "roller-claw": {
+   "kg": [1.8, 2.8, 4.2]
+  },
+  "pneumatic-claw": {
+   "kg": [1.8, 2.8, 4.2]
+  },
+  "hatch-panel-2019": {
+   "kg": [1.5, 2.4, 3.8]
+  },
+  "coral-algae-end-effector-2025": {
+   "kg": [2.4, 3.6, 5.4]
+  },
+  "rope-climber-ratchet-winch": {
+   "kg": [2.4, 3.8, 5.5]
+  },
+  "telescoping-hook-climber": {
+   "kg": [4.2, 6.2, 8.8]
+  },
+  "traversal-rung-climber": {
+   "kg": [6.5, 9.5, 13]
+  },
+  "hab-stilts-lift": {
+   "kg": [6, 8.8, 12]
+  },
+  "elevator-driven-hab-lift": {
+   "kg": [1.8, 3, 5]
+  },
+  "suction-climber-2019": {
+   "kg": [1.8, 3, 5],
+   "basis": "Engineering estimate copied from the elevator-powered lift, since this climber also lifts with the elevator. No weight in the sources."
+  },
+  "buddy-climb-forks": {
+   "kg": [5, 7.8, 11]
+  },
+  "chain-hook-climber-trap": {
+   "kg": [3.6, 5.5, 8]
+  },
+  "cage-claw-climber": {
+   "kg": [3.6, 5.5, 8]
+  },
+  "drive-on-balance-platform": {
+   "kg": [0, 0, 0],
+   "basis": "Uses the drivetrain."
+  },
+  "pyramid-ladder-climber": {
+   "kg": [7.5, 11, 15]
+  },
+  "tower-rung-climber": {
+   "kg": [4.8, 7, 10]
+  },
+  "no-intake": {
+   "kg": [0, 0, 0]
+  },
+  "no-shooter": {
+   "kg": [0, 0, 0]
+  },
+  "no-arm": {
+   "kg": [0, 0, 0]
+  },
+  "no-climb": {
+   "kg": [0, 0, 0]
+  }
+ }
+}

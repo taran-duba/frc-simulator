@@ -30,9 +30,26 @@
           "format": "float",
           "type": "number"
         },
+        "place_ticks": {
+          "description": "Ticks one placement takes. Absent means `ticks`, the time for a climb.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "reach": {
           "format": "float",
           "type": "number"
+        },
+        "stroke": {
+          "description": "How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`\ncan stay legal; absent means it goes from the floor to the station in one lift.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "ticks": {
           "format": "uint32",
@@ -178,6 +195,37 @@
       ],
       "type": "object"
     },
+    "Build": {
+      "additionalProperties": false,
+      "properties": {
+        "battery_mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "bumper": {
+          "description": "How far the bumpers stick out from the frame on each side, m.",
+          "format": "float",
+          "type": "number"
+        },
+        "bumper_mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "estimated": {
+          "description": "True when profile.mass is a library estimate from the fitted parts, not a weighed robot.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "bumper",
+        "bumper_mass",
+        "battery_mass"
+      ],
+      "type": "object"
+    },
     "Builtin": {
       "enum": [
         "Phases",
@@ -185,6 +233,97 @@
         "Placement",
         "Climb",
         "Supply"
+      ],
+      "type": "string"
+    },
+    "Button": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "description": "Name shown on the button instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "side": {
+          "description": "The alliance whose human player presses it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "side"
+      ],
+      "type": "object"
+    },
+    "CalibrationRef": {
+      "additionalProperties": false,
+      "properties": {
+        "defaults": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "estimated": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fingerprint": {
+          "description": "SHA-256 of the robot's calibrated fields at apply time. A mismatch means edited since.",
+          "type": "string"
+        },
+        "fitted": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hash": {
+          "description": "SHA-256 of the applied profile document.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Calibration profile id.",
+          "type": "string"
+        },
+        "measured": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/CalibrationStatus",
+          "description": "Computed from the provenance of the applied quantities, never typed in."
+        },
+        "synthetic": {
+          "description": "True when any source of the profile is synthetic test data.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "hash",
+        "status",
+        "measured",
+        "fitted",
+        "estimated",
+        "defaults",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "CalibrationStatus": {
+      "enum": [
+        "Uncalibrated",
+        "Estimated",
+        "Partial",
+        "Calibrated"
       ],
       "type": "string"
     },
@@ -237,6 +376,33 @@
           },
           "required": [
             "Source"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.",
+          "properties": {
+            "Counter": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Counter"
           ],
           "type": "object"
         }
@@ -465,6 +631,21 @@
         },
         {
           "additionalProperties": false,
+          "description": "On Pin: full periods counted so far, 1 on the first.",
+          "properties": {
+            "PinPeriodsAtLeast": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "PinPeriodsAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "EntriesAtLeast": {
               "format": "uint32",
@@ -513,6 +694,19 @@
           },
           "required": [
             "CounterAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "On Button: the button that was pressed.",
+          "properties": {
+            "Button": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Button"
           ],
           "type": "object"
         },
@@ -635,6 +829,193 @@
         "Differential"
       ],
       "type": "string"
+    },
+    "DriverProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "abandon_ticks": {
+          "description": "Ticks without progress before the objective is abandoned for an alternative.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "aim_error": {
+          "description": "Heading error in radians drawn per aim or alignment attempt and held for that attempt.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "align_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dwell after alignment before the driver triggers a shot or placement, ticks."
+        },
+        "congestion_awareness": {
+          "description": "0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "execution": {
+          "description": "Chance per decision that a ready mechanism action is actually triggered.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Display name such as a preset. No effect on behavior.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pacing": {
+          "description": "True paces the match: the bot tops up its hopper before shooting while its goal stays open,\nempties it once it starts, and leaves for a climb only when the time left requires it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reaction_jitter": {
+          "description": "Uniform extra ticks added to bot.reaction_ticks per decision.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reconsider_ticks": {
+          "description": "Minimum ticks a chosen objective is kept unless it becomes unavailable.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recovery_ticks": {
+          "description": "Hesitation ticks after a missed or failed action.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "risk": {
+          "description": "0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "throttle_variation": {
+          "description": "Per decision the speed scale is multiplied by 1 minus a uniform draw up to this fraction.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Drivetrain": {
+      "additionalProperties": false,
+      "properties": {
+        "accel_curve": {
+          "description": "Fitted net acceleration (m/s²) against speed (m/s) at reference_mass. Replaces the force line.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "brake_decel": {
+          "description": "Peak deceleration when the command opposes the motion, m/s².",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "free_speed": {
+          "description": "Speed where available force reaches zero, m/s. Absent means constant force.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_force": {
+          "description": "Peak tractive force at standstill for the whole robot, N.",
+          "format": "float",
+          "type": "number"
+        },
+        "reference_mass": {
+          "description": "Mass the curve was measured at, kg. Required with accel_curve.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "response_ticks": {
+          "description": "Ticks between a translation command and the drivetrain acting on it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "yaw_accel": {
+          "description": "Peak yaw acceleration, rad/s². Absent means the legacy 12.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "yaw_response_ticks": {
+          "description": "Ticks between a turn command and the drivetrain acting on it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "max_force"
+      ],
+      "type": "object"
     },
     "Edge": {
       "enum": [
@@ -836,6 +1217,15 @@
         "shooter": {
           "type": "boolean"
         },
+        "spinup_ticks": {
+          "description": "Ticks a shooter needs from idle before its first release. Absent means none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "transfer_ticks": {
           "format": "uint32",
           "minimum": 0,
@@ -953,6 +1343,24 @@
       ],
       "type": "object"
     },
+    "Limit": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "format": "float",
+          "type": "number"
+        },
+        "source": {
+          "description": "The manual rule this comes from, shown when a robot breaks it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "max",
+        "source"
+      ],
+      "type": "object"
+    },
     "Outlet": {
       "additionalProperties": false,
       "properties": {
@@ -1024,9 +1432,24 @@
     "Piece": {
       "additionalProperties": false,
       "properties": {
+        "angular_damping": {
+          "description": "Spin damping. Absent means the legacy 1.2.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "bounce": {
           "format": "float",
           "type": "number"
+        },
+        "color": {
+          "description": "Display color as #RRGGBB. Presentation only.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "friction": {
           "format": "float",
@@ -1034,6 +1457,14 @@
         },
         "id": {
           "type": "string"
+        },
+        "linear_damping": {
+          "description": "Lumped air drag and rolling loss. Absent means none.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "mass": {
           "format": "float",
@@ -1073,6 +1504,27 @@
         "friction",
         "bounce",
         "spawns"
+      ],
+      "type": "object"
+    },
+    "Pinning": {
+      "additionalProperties": false,
+      "properties": {
+        "distance": {
+          "description": "Separation, or travel from where the pin began, that pauses the count (m).",
+          "format": "float",
+          "type": "number"
+        },
+        "ticks": {
+          "description": "Ticks in one counting period, also how long the robots must stay apart to end a count.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ticks",
+        "distance"
       ],
       "type": "object"
     },
@@ -1227,6 +1679,111 @@
       ],
       "type": "object"
     },
+    "Reliability": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Extra arm ticks per placement or climb attempt."
+        },
+        "climb_success": {
+          "description": "Chance a climb attempt latches.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "intake_retry_ticks": {
+          "description": "Extra ticks after a missed pickup before the intake tries again.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "intake_success": {
+          "description": "Chance one pickup attempt acquires a piece inside the intake zone.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "jam_chance": {
+          "description": "Chance per shot attempt that the feed jams and nothing is released.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "jam_ticks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Ticks a jam blocks the shooter. Required when jam_chance is above zero."
+        },
+        "place_success": {
+          "description": "Chance a placement that reaches its seat actually seats.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "recovery_ticks": {
+          "description": "Ticks the affected mechanism is unavailable after a failed attempt.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "shot_speed_sd": {
+          "description": "Exit speed scatter per shot, standard deviation as a fraction of the commanded speed.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "shot_yaw_sd": {
+          "description": "Horizontal direction scatter per shot, standard deviation in radians.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "transfer_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Extra handoff ticks per acquired piece, added to equipment.transfer_ticks."
+        }
+      },
+      "type": "object"
+    },
     "RestAssessment": {
       "additionalProperties": false,
       "properties": {
@@ -1286,10 +1843,57 @@
             "null"
           ]
         },
+        "auto_align": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "bot": {
           "anyOf": [
             {
               "$ref": "#/$defs/Bot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Build"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bumper and battery figures for the season's robot limits. Absent means typical ones."
+        },
+        "calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalibrationRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "driver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DriverProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drivetrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Drivetrain"
             },
             {
               "type": "null"
@@ -1323,6 +1927,16 @@
         "profile": {
           "$ref": "#/$defs/Profile"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reliability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "route": {
           "items": {
             "$ref": "#/$defs/Waypoint"
@@ -1354,6 +1968,96 @@
       ],
       "type": "object"
     },
+    "RobotLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "bumper": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Farthest bumpers may stick out from the frame, m."
+        },
+        "extension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Farthest anything may reach past the frame, without bumpers, m."
+        },
+        "height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tallest the robot may ever be, m from the floor it stands on."
+        },
+        "one_side": {
+          "description": "Rule that only one side may be extended at a time. Shown to builders, not checked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "perimeter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest way round the frame, without bumpers, m."
+        },
+        "start_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tallest starting configuration, m from the floor."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Heaviest robot without bumpers and battery, kg."
+        },
+        "weight_with_bumpers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Heaviest robot with bumpers and without battery, kg."
+        }
+      },
+      "type": "object"
+    },
     "Role": {
       "enum": [
         "Scorer",
@@ -1376,6 +2080,15 @@
         },
         "on": {
           "$ref": "#/$defs/Trigger"
+        },
+        "rearm": {
+          "description": "Ticks the condition must stay false before this robot (and opponent) can trigger the rule\nagain. For RobotEnter and the opponent triggers; absent means 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "source": {
           "type": "string"
@@ -1467,6 +2180,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "open": {
           "type": "boolean"
         },
@@ -1488,6 +2208,13 @@
         "piece_type": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "reserved": {
+          "description": "Only this source's alliance can collect a piece it released, until one of its robots has.",
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -1533,6 +2260,45 @@
       ],
       "type": "object"
     },
+    "StartZone": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "side": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "description": "The manual rule this comes from, shown when a robot breaks it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "side",
+        "source",
+        "min",
+        "max"
+      ],
+      "type": "object"
+    },
     "Station": {
       "additionalProperties": false,
       "properties": {
@@ -1564,6 +2330,16 @@
           "minItems": 3,
           "type": "array"
         },
+        "from_climb": {
+          "description": "Climb stations a robot must be latched on to place here; it cannot be reached from the floor.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "group": {
           "type": [
             "string",
@@ -1575,6 +2351,13 @@
         },
         "kind": {
           "$ref": "#/$defs/Task"
+        },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "lift": {
           "format": "float",
@@ -1690,6 +2473,13 @@
         },
         "id": {
           "type": "string"
+        },
+        "label": {
+          "description": "Name shown to the user instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "outlets": {
           "items": {
@@ -1840,22 +2630,41 @@
       "type": "object"
     },
     "Trigger": {
-      "enum": [
-        "RobotEnter",
-        "OpponentContact",
-        "OpponentInteraction",
-        "PhaseStart",
-        "PhaseEnd",
-        "RobotPhaseEnd",
-        "Pickup",
-        "Release",
-        "Entry",
-        "Placement",
-        "Dislodged",
-        "Climb",
-        "Finish"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "RobotEnter",
+            "OpponentContact",
+            "OpponentInteraction",
+            "PhaseStart",
+            "PhaseEnd",
+            "RobotPhaseEnd",
+            "Pickup",
+            "Release",
+            "Entry",
+            "Placement",
+            "Dislodged",
+            "Climb",
+            "Finish"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "Pin",
+          "description": "A robot has held an opponent against the field for another full period of `pinning.ticks`.",
+          "type": "string"
+        },
+        {
+          "const": "Catch",
+          "description": "A robot took a piece a target released before it touched anything else.",
+          "type": "string"
+        },
+        {
+          "const": "Button",
+          "description": "A human player pressed one of the season's `buttons` (or the game pressed it for them).",
+          "type": "string"
+        }
+      ]
     },
     "Tube": {
       "additionalProperties": false,
@@ -1874,6 +2683,98 @@
         "bore"
       ],
       "type": "object"
+    },
+    "Variation": {
+      "description": "Extra time or scatter drawn per event from a seeded stream. Bounds are validated per field.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Fixed": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Uniform": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "min": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Uniform"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Clamped to [min, max]: a draw beyond a bound returns that bound (censored, not\nredrawn). A bound within about two sd of the mean therefore holds a share of the draws\nexactly at it, and asymmetric bounds move the mean drawn away from `mean`.",
+          "properties": {
+            "Normal": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "mean": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "min": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "sd": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "mean",
+                "sd",
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Normal"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Waypoint": {
       "additionalProperties": false,
@@ -1926,6 +2827,16 @@
     "bot_avoid": {
       "items": {
         "$ref": "#/$defs/Avoid"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "buttons": {
+      "description": "Buttons a human player presses during a match (a game-specific action). A `Button` rule\nsays what a press does. Absent means none.",
+      "items": {
+        "$ref": "#/$defs/Button"
       },
       "type": [
         "array",
@@ -2039,8 +2950,30 @@
     "piece": {
       "$ref": "#/$defs/Piece"
     },
+    "pinning": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pinning"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How pins are counted for `Pin` rules. Absent means pins are not watched."
+    },
     "revision": {
       "type": "string"
+    },
+    "robot_limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RobotLimits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Construction limits every robot must meet. Absent means none are checked."
     },
     "robots": {
       "items": {
@@ -2066,12 +2999,30 @@
         "null"
       ]
     },
+    "start_zones": {
+      "description": "Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance\nwith none may start anywhere.",
+      "items": {
+        "$ref": "#/$defs/StartZone"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "stations": {
       "items": {
         "$ref": "#/$defs/Station"
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "surface_grip": {
+      "description": "Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.",
+      "format": "float",
+      "type": [
+        "number",
         "null"
       ]
     },

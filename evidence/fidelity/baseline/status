@@ -1,0 +1,6 @@
+build=0
+vitest=0
+fmt=0
+test=0
+clippy=0
+schema=0

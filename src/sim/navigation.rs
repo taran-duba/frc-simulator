@@ -9,6 +9,8 @@ enum Route {
 }
 pub(super) struct Grid {
     width: usize,
+    // Cells are centred on the field, so both alliances' ends quantise alike.
+    origin: Vector<f32>,
     open: Vec<bool>,
     // Cells a bot must not enter: (cell mask, phase indices; empty means every phase).
     zones: Vec<(Vec<bool>, Vec<usize>)>,
@@ -23,11 +25,13 @@ impl Grid {
         let p = &r.profile;
         let [l, w] = s.field;
         let width = (l / CELL).ceil() as usize;
+        let rows = (w / CELL).ceil() as usize;
         let mut grid = Self {
             width,
-            open: vec![true; width * (w / CELL).ceil() as usize],
+            origin: vector![l - width as f32 * CELL, w - rows as f32 * CELL, 0.] / 2.,
+            open: vec![true; width * rows],
             zones: vec![],
-            barred: vec![false; width * (w / CELL).ceil() as usize],
+            barred: vec![false; width * rows],
             bars: false,
             phase: usize::MAX,
             next: Route::Direct,
@@ -115,6 +119,21 @@ impl Grid {
         !self.barred_at(pos)
             && self.line_barred(pos, pos + dir.try_normalize(1e-6).unwrap_or_default())
     }
+    /// A drive direction that does not carry a bot outside the barred cells into them within its
+    /// stopping distance: the direction itself, else its slide along either axis, else a stop.
+    pub fn keep_out(&self, pos: Vector<f32>, dir: Vector<f32>) -> Vector<f32> {
+        if !self.bars || self.barred_at(pos) {
+            return dir;
+        }
+        let enters = |v: Vector<f32>| {
+            v.try_normalize(1e-6)
+                .is_some_and(|u| self.line_barred(pos, pos + u * 0.36))
+        };
+        [dir, vector![dir.x, 0., 0.], vector![0., dir.y, 0.]]
+            .into_iter()
+            .find(|v| !enters(*v))
+            .unwrap_or_default()
+    }
     fn walk(&self, i: usize) -> bool {
         self.open[i] && !self.barred[i]
     }
@@ -129,8 +148,10 @@ impl Grid {
             (i / self.width) as f32 + 0.5,
             0.
         ] * CELL
+            + self.origin
     }
     fn index(&self, p: Vector<f32>) -> usize {
+        let p = p - self.origin;
         let row = ((p.y / CELL) as usize).min(self.open.len() / self.width - 1);
         row * self.width + ((p.x / CELL) as usize).min(self.width - 1)
     }
@@ -295,6 +316,23 @@ mod tests {
                 .unwrap();
         Grid::new(&s, &s.robots[0])
     }
+    // Blocks placed half a turn apart about the field centre close mirrored cells, so neither
+    // alliance gets the wider gap. range.json is 10 m by 5 m: not a whole number of cells.
+    #[test]
+    fn open_cells_are_the_same_from_both_ends_of_the_field() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let [l, w] = s.field;
+        let block = |id: &str, x: f32, y: f32| -> Block {
+            serde_json::from_value(serde_json::json!({"id": id, "center": [x, y, 0.4],
+                "size": [0.3, 0.3, 0.8], "pitch": 0.0}))
+            .unwrap()
+        };
+        s.blocks = vec![block("a", 2.1, 1.7), block("b", l - 2.1, w - 1.7)];
+        let g = Grid::new(&s, &s.robots[0]);
+        let n = g.open.len();
+        assert!(g.open.contains(&false) && (0..n).all(|i| g.open[i] == g.open[n - 1 - i]));
+        assert!((g.point(0) + g.point(n - 1) - vector![l, w, 0.]).norm() < 1e-4);
+    }
     #[test]
     fn short_range_target_across_a_barred_boundary_gets_no_shortcut() {
         let mut g = grid(serde_json::json!(["practice"]));
@@ -304,6 +342,27 @@ mod tests {
         let out = g.steer(0, pos, delta);
         assert_ne!(out, delta);
         assert!(out.norm() < 1e-6, "sealed wall: hold, got {out:?}");
+    }
+    #[test]
+    fn keep_out_slides_along_a_barred_band_and_frees_a_robot_already_inside() {
+        let mut g = grid(serde_json::json!(["practice"]));
+        g.set_phase(0);
+        // The band bars x in about 1.67..2.35.
+        let near = vector![1.5, 2.5, 0.];
+        assert!(!g.barred_at(near));
+        assert_eq!(g.keep_out(near, vector![1., 0., 0.]), Vector::zeros());
+        assert_eq!(g.keep_out(near, vector![1., 0.5, 0.]), vector![0., 0.5, 0.]);
+        assert_eq!(
+            g.keep_out(near, vector![-1., 0.5, 0.]),
+            vector![-1., 0.5, 0.]
+        );
+        // Far enough away, heading at the band is still free.
+        let far = vector![1.0, 2.5, 0.];
+        assert_eq!(g.keep_out(far, vector![1., 0., 0.]), vector![1., 0., 0.]);
+        // Already inside (pushed in, or the phase just closed it): any way out is allowed.
+        let inside = vector![2.0, 2.5, 0.];
+        assert!(g.barred_at(inside));
+        assert_eq!(g.keep_out(inside, vector![1., 0., 0.]), vector![1., 0., 0.]);
     }
     #[test]
     fn phase_change_drops_the_cached_waypoint() {

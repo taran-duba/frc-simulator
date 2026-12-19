@@ -26,6 +26,63 @@ fn bot_cycle_is_repeatable() {
     assert_eq!(a.ledger, b.ledger)
 }
 #[test]
+fn a_ring_scores_in_a_target_like_a_ball() {
+    let mut s = range();
+    s.piece.tube = Some(Tube {
+        length: 0.05,
+        bore: s.piece.radius * 0.7,
+    });
+    s.piece.color = Some("#F26B1D".into());
+    let mut g = Game::new(s.clone(), 42, None).unwrap();
+    run(&mut g, 1001, Input::default());
+    assert_eq!(g.snapshot().score, [3, 0]);
+    assert!(g.ledger.iter().any(|e| e.kind == "Entry basket"));
+    s.piece.color = Some("orange".into());
+    assert!(s
+        .validate()
+        .unwrap_err()
+        .to_string()
+        .contains("E_RANGE /piece"));
+}
+#[test]
+fn a_delayed_counter_change_is_a_timer() {
+    // The window opens at the start; a basket inside it earns the bonus, one after it closes does not.
+    let score = |close: u32| {
+        let mut s = range();
+        s.rules = Some(
+            serde_json::from_value(serde_json::json!([
+                {"id":"open","source":"t","on":"PhaseStart","when":{"Side":0},"effects":[
+                    {"Transition":{"after":0,"change":{"Counter":{"key":"window","value":1}}}},
+                    {"Transition":{"after":close,"change":{"Counter":{"key":"window","value":0}}}}]},
+                {"id":"bonus","source":"t","on":"Entry","when":{"CounterAtLeast":{"key":"window","value":1}},"effects":[{"Award":5}]}
+            ]))
+            .unwrap(),
+        );
+        s.coverage =
+            serde_json::from_value(serde_json::json!([{"source":"t","status":"Approximate","required":false,"impact":"test"}]))
+                .unwrap();
+        let mut g = Game::new(s, 42, None).unwrap();
+        run(&mut g, 1001, Input::default());
+        g.snapshot().score[0]
+    };
+    assert_eq!(score(60000), 8);
+    assert_eq!(score(1), 3);
+}
+#[test]
+fn driver_controls_follow_mechanisms_and_objectives() {
+    let mut s = range();
+    assert_eq!(
+        s.driver_controls()[0].1,
+        ["Intake", "Shoot", "Drive to shoot"]
+    );
+    // No goal for this alliance: nothing to shoot at, so no shoot control.
+    s.targets[0].side = 1;
+    assert_eq!(s.driver_controls()[0].1, ["Intake"]);
+    let climb = station_fixture(Task::Climb);
+    assert!(climb.driver_controls()[0].1.contains(&"Climb"));
+    assert!(!climb.driver_controls()[0].1.contains(&"Place"));
+}
+#[test]
 fn drive_limits() {
     for drive in [Drive::Differential, Drive::Swerve] {
         let mut s = range();
@@ -238,10 +295,14 @@ fn station_fixture(kind: Task) -> Season {
         height: 1.5,
         lift: 0.7,
         ticks: 60,
+        stroke: None,
+        place_ticks: None,
     });
     s.stations = Some(vec![Station {
+        label: None,
         bot_phases: None,
         transfer_to: None,
+        from_climb: None,
         socket: None,
         phase_points: None,
         group: None,
@@ -257,6 +318,94 @@ fn station_fixture(kind: Task) -> Season {
         phases: vec!["practice".into()],
     }]);
     s
+}
+#[test]
+fn a_latched_robot_places_in_a_station_reached_from_its_climb() {
+    let mut s = station_fixture(Task::Climb);
+    let mut trap = s.stations.as_ref().unwrap()[0].clone();
+    trap.id = "trap".into();
+    trap.kind = Task::Place;
+    trap.lift = 0.;
+    trap.points = 5;
+    trap.from_climb = Some(vec!["slot".into()]);
+    s.stations.as_mut().unwrap().push(trap);
+    s.robots[0].preload = 1;
+    let place = Input {
+        place: true,
+        ..Default::default()
+    };
+    // From the floor the station is out of reach, however long the driver holds Place.
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 300, place);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    let climb = Input {
+        climb: true,
+        ..Default::default()
+    };
+    run(&mut g, 210, climb);
+    assert_eq!(g.snapshot().score, [9, 0]);
+    run(&mut g, 59, place);
+    assert_eq!(g.snapshot().score, [9, 0], "one arm travel first");
+    run(&mut g, 5, place);
+    assert_eq!(g.snapshot().score, [14, 0]);
+    assert!(g.ledger.iter().any(|e| e.kind == "Place trap"));
+    s.stations.as_mut().unwrap()[1].from_climb = Some(vec!["nope".into()]);
+    assert!(s.validate().is_err());
+}
+#[test]
+fn a_reserved_source_piece_is_left_to_its_alliance() {
+    for (reserved, picked) in [(None, true), (Some(true), false)] {
+        let mut s = range();
+        s.piece.spawns.clear();
+        s.sources = Some(vec![Source {
+            label: None,
+            piece_type: None,
+            throw: None,
+            reserved,
+            id: "supply".into(),
+            side: 1,
+            stock: 1,
+            outlet: [3., 1., 0.3],
+            velocity: [0.; 3],
+            interval: 30,
+            phases: vec!["practice".into()],
+            open: true,
+        }]);
+        let mut g = Game::new(s, 42, None).unwrap();
+        run(&mut g, 1000, Input::default());
+        assert_eq!(g.ledger.iter().any(|e| e.kind == "Pickup"), picked);
+    }
+}
+#[test]
+fn a_driver_holding_shoot_scores_while_strafing() {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.targets[0].radius = 0.3;
+    s.robots[0].start = [4.4, 0.8, 0.];
+    s.robots[0].preload = 3;
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    let mut moving = 0;
+    for _ in 0..400 {
+        let before = g.ledger.len();
+        g.step(Input {
+            movement: Movement::Field,
+            y: 0.5,
+            fire: true,
+            ..Default::default()
+        });
+        let speed = g.snapshot().robots[0].pose.vel[1];
+        moving += g.ledger[before..]
+            .iter()
+            .filter(|e| e.kind == "Release" && speed > 1.)
+            .count();
+    }
+    let entries = g.ledger.iter().filter(|e| e.kind == "Entry basket").count();
+    assert!(moving >= 2, "shots must leave a moving robot: {moving}");
+    assert!(
+        entries >= moving,
+        "{entries} of {moving} moving shots scored"
+    );
 }
 #[test]
 fn placement_uses_time_and_single_slot() {
@@ -276,6 +425,110 @@ fn placement_uses_time_and_single_slot() {
     assert_eq!(snap.pieces[1], Some([1.5, 2.5, 0.8]));
 }
 #[test]
+fn a_driver_holding_place_is_steered_in_from_afar_and_teammate_bots_clear_the_station() {
+    let mut s = station_fixture(Task::Place);
+    s.piece.spawns.clear();
+    s.robots[0].preload = 1;
+    s.robots[0].start = [4.3, 2.5, 0.];
+    // A teammate bot parked between the driver and the station.
+    let mut mate = s.robots[0].clone();
+    mate.id = "mate".into();
+    mate.preload = 0;
+    mate.start = [2.4, 2.5, 0.];
+    mate.bot = Some(policy(Role::Scorer));
+    s.robots.push(mate);
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        600,
+        Input {
+            place: true,
+            ..Default::default()
+        },
+    );
+    let snap = g.snapshot();
+    assert_eq!(snap.score, [9, 0], "{:?}", snap.robots[0].pose.pos);
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind == "Place slot" && e.robot == Some(0)));
+}
+#[test]
+fn a_placement_takes_place_ticks_when_the_arm_declares_them() {
+    let mut s = station_fixture(Task::Place);
+    s.robots[0].preload = 1;
+    s.robots[0].arm.as_mut().unwrap().place_ticks = Some(20);
+    let cmd = Input {
+        place: true,
+        ..Default::default()
+    };
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 30, cmd);
+    assert_eq!(g.snapshot().score, [9, 0], "20 ticks, not the arm's 60");
+    s.robots[0].arm.as_mut().unwrap().place_ticks = Some(0);
+    assert!(s.validate().is_err());
+}
+fn button_season() -> Season {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.buttons = serde_json::from_value(serde_json::json!([
+        {"id":"boost","side":0,"label":"Boost"}
+    ]))
+    .unwrap();
+    s.rules = Some(
+        serde_json::from_value(serde_json::json!([
+            {"id":"boost","on":"Button","source":"Exercise 1",
+             "when":{"All":[{"Button":"boost"},{"Not":{"CounterAtLeast":{"key":"used","value":1}}}]},
+             "effects":[{"Award":4},{"Set":{"key":"used","value":1}}]}
+        ]))
+        .unwrap(),
+    );
+    s
+}
+#[test]
+fn a_season_button_is_pressed_by_the_game_or_left_to_the_human_player() {
+    // Nobody took the button over: the game presses it as soon as a press does something.
+    let mut g = Game::new(button_season(), 42, None).unwrap();
+    assert_eq!(
+        g.snapshot().buttons,
+        [ButtonState {
+            auto: true,
+            ready: true
+        }]
+    );
+    run(&mut g, 3, Input::default());
+    assert_eq!(g.snapshot().score, [4, 0], "once, not every tick");
+    assert!(!g.snapshot().buttons[0].ready);
+    // Left to the human player, nothing happens until the press.
+    let mut g = Game::new(button_season(), 42, None).unwrap();
+    g.button_mode(0, false).unwrap();
+    run(&mut g, 50, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    g.press(0).unwrap();
+    assert_eq!(g.snapshot().score, [4, 0]);
+    // A press that does nothing is still on the record, and awards nothing.
+    g.press(0).unwrap();
+    assert_eq!(g.snapshot().score, [4, 0]);
+    assert_eq!(
+        g.ledger.iter().filter(|e| e.kind == "Press boost").count(),
+        2
+    );
+    assert!(g.press(1).is_err());
+    // A button needs a rule, and a Button condition needs a declared button and a Button rule.
+    let mut s = button_season();
+    s.rules = None;
+    assert!(s.validate().is_err());
+    let mut s = button_season();
+    s.buttons = None;
+    assert!(s.validate().is_err());
+    // A season without buttons reports none.
+    assert!(Game::new(range(), 42, None)
+        .unwrap()
+        .snapshot()
+        .buttons
+        .is_empty());
+}
+#[test]
 fn holding_place_auto_aligns_from_out_of_reach() {
     let mut s = station_fixture(Task::Place);
     s.robots[0].preload = 1;
@@ -288,6 +541,17 @@ fn holding_place_auto_aligns_from_out_of_reach() {
     let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
     run(&mut g, 400, cmd);
     assert_eq!(g.snapshot().score, [9, 0]);
+    // Switched off, holding place does not move the robot onto the slot.
+    let mut off = s.clone();
+    off.robots[0].auto_align = Some(false);
+    let mut g = Game::new(off, 42, Some(0)).unwrap();
+    run(&mut g, 400, cmd);
+    assert_eq!(g.snapshot().score, [0, 0]);
+    let pos = g.snapshot().robots[0].pose.pos;
+    assert!(
+        (pos[0] - 0.6).abs() < 0.02 && (pos[1] - 3.2).abs() < 0.02,
+        "{pos:?}"
+    );
     // Without a held piece there is nothing to align for, so the robot stays put.
     s.robots[0].preload = 0;
     let mut g = Game::new(s, 42, Some(0)).unwrap();
@@ -410,8 +674,10 @@ fn timed_source_respects_phase_and_stock() {
     countdown.ticks = 5;
     s.phases.insert(0, countdown);
     s.sources = Some(vec![Source {
+        label: None,
         piece_type: None,
         throw: None,
+        reserved: None,
         id: "supply".into(),
         side: 0,
         stock: 2,
@@ -757,6 +1023,7 @@ fn side_intake() -> Season {
         transfer_ticks: 25,
         elevation_spread: 0.03,
         shoot_on_move: None,
+        spinup_ticks: None,
     });
     // These tests time manual shots; auto aim would hold fire until aligned.
     s.robots[0].auto_aim = Some(false);
@@ -1135,6 +1402,8 @@ fn rest_assessment_freezes_only_station_credit_and_respects_deadline() {
 fn route_rotates_before_firing_and_rejects_unknown_actions() {
     let mut s = range();
     s.robots[0].preload = 1;
+    // Aim is on by default and would override the waypoint heading; see the auto-aim test.
+    s.robots[0].auto_aim = Some(false);
     s.phases[0].control = Control::Auto;
     s.robots[0].route.push(Waypoint {
         x: 1.,
@@ -1265,6 +1534,7 @@ fn turret() -> Equipment {
         transfer_ticks: 0,
         elevation_spread: 0.,
         shoot_on_move: Some(true),
+        spinup_ticks: None,
     }
 }
 
@@ -1610,6 +1880,55 @@ fn trespass(mut g: Game, zone: [f32; 4], ticks: usize) -> (usize, usize, Game) {
 }
 const MID: [f32; 4] = [4., 1.5, 5., 3.5];
 #[test]
+fn a_rearm_delay_counts_one_foul_for_a_robot_that_bobs_across_a_line() {
+    let count = |rearm: Option<u32>| {
+        let mut s = zone_season(MID, serde_json::json!(null));
+        s.robots[0].bot = None;
+        let [x, y, _] = s.robots[0].start;
+        let lo = x + 0.9;
+        s.rules = Some(
+            serde_json::from_value(serde_json::json!([
+                {"id":"foul","on":"RobotEnter","source":"Exercise 1","rearm":rearm,
+                 "when":{"Inside":{"min":[lo,y-1.0,0],"max":[lo+3.0,y+1.0,3]}},
+                 "effects":[{"OpponentAward":5}]}
+            ]))
+            .unwrap(),
+        );
+        let mut g = Game::new(s, 42, Some(0)).unwrap();
+        let mut crossings = 0;
+        let mut inside = false;
+        let mut forward = 1.;
+        for _ in 0..900 {
+            let at = g.snapshot().robots[0].pose.pos[0];
+            let now = at >= lo;
+            crossings += (now && !inside) as usize;
+            inside = now;
+            // Drive in until well past the line, then back out, again and again.
+            if at > lo + 0.3 {
+                forward = -1.;
+            } else if at < lo - 0.3 {
+                forward = 1.;
+            }
+            g.step(Input {
+                movement: Movement::Field,
+                x: forward,
+                ..Default::default()
+            });
+        }
+        (crossings, fouls(&g))
+    };
+    let (crossings, plain) = count(None);
+    assert!(
+        crossings >= 3,
+        "the drive must cross more than once: {crossings}"
+    );
+    assert_eq!(plain, crossings);
+    assert_eq!(count(Some(2000)).1, 1);
+    let mut s = zone_season(MID, serde_json::json!(null));
+    s.rules.as_mut().unwrap()[0].rearm = Some(0);
+    assert!(s.validate().is_err());
+}
+#[test]
 fn bot_routes_around_a_barred_zone_and_still_scores() {
     let open = zone_season(MID, serde_json::json!(null));
     let (inside, n, _) = trespass(Game::new(open, 42, None).unwrap(), MID, 1000);
@@ -1723,6 +2042,9 @@ fn avoidance_declarations_are_validated() {
     // A rule that is not an entry penalty is not a region to avoid.
     s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::Pickup;
     assert!(s.validate().is_err());
+    // A contact foul inside a zone is one too.
+    s.rules.as_mut().unwrap()[0].on = frc_sim::rules::Trigger::OpponentContact;
+    assert!(s.validate().is_ok());
 }
 // Zone edges at every offset against the 0.24 m grid: the footprint, not just the center, stays out.
 #[test]
@@ -1750,4 +2072,68 @@ fn bot_footprint_never_grazes_a_barred_zone_at_any_grid_offset() {
     assert!(bad.is_empty(), "{} fouled: {bad:?}", bad.len());
     // The zone against the y=0 wall leaves an open lane on the far side at every offset.
     assert_eq!(scored, 24, "bots must still route around and score");
+}
+
+/// A season may declare a starting line per alliance: bumpers must overlap it, and an alliance
+/// without one starts anywhere.
+#[test]
+fn robots_start_over_their_starting_line() {
+    let at = |x: f32, heading: f32, side: usize| {
+        let mut s = range();
+        let y = s.field[1] / 2.;
+        s.blocks.clear();
+        s.piece.spawns.clear();
+        s.robots.truncate(1);
+        s.robots[0].start = [x, y, heading];
+        s.robots[0].profile.size = [0.8, 0.6, 0.4];
+        s.start_zones = serde_json::from_value(serde_json::json!([
+            {"side": side, "source": "G1", "min": [3., 0., 0.], "max": [3.05, s.field[1], 2.]}
+        ]))
+        .unwrap();
+        s.validate().map_err(|e| format!("{e:#}"))
+    };
+    let side = range().robots[0].side;
+    for x in [2.61, 3., 3.44] {
+        assert_eq!(at(x, 0., side), Ok(()), "{x}");
+    }
+    for x in [2.59, 3.46] {
+        let e = at(x, 0., side).unwrap_err();
+        assert!(
+            e.starts_with("E_START /robots/0") && e.contains("(G1)"),
+            "{e}"
+        );
+    }
+    // Turned sideways the chassis reaches less far.
+    assert!(at(2.61, std::f32::consts::FRAC_PI_2, side).is_err());
+    assert_eq!(at(1.5, 0., 1 - side), Ok(()));
+}
+
+#[test]
+fn route_fire_waypoint_auto_aims_unless_opted_out() {
+    let heading_at_release = |auto_aim: Option<bool>| {
+        let mut s = range();
+        s.robots[0].preload = 1;
+        s.robots[0].auto_aim = auto_aim;
+        s.phases[0].control = Control::Auto;
+        s.robots[0].route.push(Waypoint {
+            x: 1.,
+            y: 2.5,
+            heading: std::f32::consts::FRAC_PI_2,
+            speed: 1.,
+            wait: 2,
+            action: Action::Fire,
+        });
+        let mut game = Game::new(s, 3, Some(0)).unwrap();
+        for _ in 0..400 {
+            game.step(Input::default());
+            let snap = game.snapshot();
+            if snap.robots[0].inventory.is_empty() {
+                return snap.robots[0].pose.heading;
+            }
+        }
+        panic!("never fired")
+    };
+    // The goal is straight ahead, so aiming turns the robot away from the waypoint heading.
+    assert!(heading_at_release(None).abs() < 0.12);
+    assert!((heading_at_release(Some(false)) - std::f32::consts::FRAC_PI_2).abs() < 0.12);
 }

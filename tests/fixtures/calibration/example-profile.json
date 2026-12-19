@@ -1,0 +1,140 @@
+{
+  "created": "2026-12-16",
+  "drivetrain": {
+    "brake_decel": {
+      "provenance": "Fitted",
+      "source": "log-1",
+      "unit": "m/s^2",
+      "value": 7
+    },
+    "free_speed": {
+      "provenance": "Estimated",
+      "unit": "m/s",
+      "value": 5
+    },
+    "mass": {
+      "provenance": "Measured",
+      "source": "scale-1",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.5
+        }
+      },
+      "unit": "lb",
+      "value": 121.25
+    },
+    "max_force": {
+      "notes": "SYNTHETIC: motor curve estimate",
+      "provenance": "Estimated",
+      "unit": "N",
+      "value": 330
+    },
+    "max_speed": {
+      "provenance": "Fitted",
+      "samples": 261,
+      "source": "log-1",
+      "unit": "ft/s",
+      "value": 13.12
+    },
+    "max_yaw_rate": {
+      "provenance": "Fitted",
+      "source": "log-1",
+      "unit": "deg/s",
+      "value": 343.8
+    },
+    "response_delay": {
+      "provenance": "Fitted",
+      "source": "log-1",
+      "unit": "ms",
+      "value": 63
+    },
+    "traction": {
+      "provenance": "Default",
+      "unit": "1",
+      "value": 1.1
+    }
+  },
+  "format": "fieldlab-calibration",
+  "id": "example-synthetic",
+  "mechanisms": {
+    "intake": {
+      "acquire_time": {
+        "provenance": "Fitted",
+        "source": "events-1",
+        "unit": "s",
+        "value": 0.25
+      },
+      "success": {
+        "provenance": "Fitted",
+        "source": "events-1",
+        "unit": "%",
+        "value": 85
+      }
+    },
+    "shooter": {
+      "jam_chance": {
+        "provenance": "Fitted",
+        "source": "events-1",
+        "unit": "1",
+        "value": 0.04
+      },
+      "jam_time": {
+        "provenance": "Estimated",
+        "uncertainty": {
+          "Range": {
+            "high": 0.8,
+            "low": 0.3
+          }
+        },
+        "unit": "s",
+        "value": 0.5
+      },
+      "rate": {
+        "provenance": "Fitted",
+        "source": "events-1",
+        "unit": "pieces/s",
+        "value": 5
+      }
+    },
+    "transfer": {
+      "delay": {
+        "provenance": "Estimated",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.02
+          }
+        },
+        "unit": "s",
+        "value": 0.12
+      }
+    }
+  },
+  "name": "SYNTHETIC example profile",
+  "notes": "SYNTHETIC example for tests and documentation. Every number is invented or generated to exercise the format and its unit conversions; none was measured on a robot.",
+  "robot": "SYNTHETIC example, not a real robot",
+  "sources": [
+    {
+      "description": "SYNTHETIC: an invented scale reading",
+      "id": "scale-1",
+      "kind": "Measurement",
+      "synthetic": true
+    },
+    {
+      "description": "SYNTHETIC: calibration-drive.csv",
+      "file_sha256": "c8ea674f650e5efcbe4ed085b9a252c43799e5d54ea6476c79a7dab538acab41",
+      "id": "log-1",
+      "kind": "Telemetry",
+      "samples": 1025,
+      "synthetic": true
+    },
+    {
+      "description": "SYNTHETIC: calibration-events.csv",
+      "file_sha256": "fe7960629cedebc7eb92d36cb02d6c2d7c9668fa6ac008dff35b419b0e29c19a",
+      "id": "events-1",
+      "kind": "EventLog",
+      "samples": 258,
+      "synthetic": true
+    }
+  ],
+  "version": 1
+}

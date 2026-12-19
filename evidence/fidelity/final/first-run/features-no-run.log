@@ -1,0 +1,22 @@
+# cargo test --release --locked -p frc-sim -j 3 --features reference,reefscape --no-run
+# date: 2026-12-16T08:27:09Z  commit: f438a6c
+# load before: 2.19 1.38 0.62
+   Compiling frc-sim v0.1.0 (/home/user/fieldlab-tracks/fix)
+    Finished `release` profile [optimized] target(s) in 1m 46s
+  Executable unittests src/lib.rs (target/release/deps/frc_sim-f7fdbaf6a7e78782)
+  Executable unittests src/main.rs (target/release/deps/frc_sim-e476a40e25e0d4a9)
+  Executable tests/arena_baseline.rs (target/release/deps/arena_baseline-99cb595d46e5e22e)
+  Executable tests/calibration.rs (target/release/deps/calibration-ed54e3301366f707)
+  Executable tests/engine.rs (target/release/deps/engine-092cf1c1b5518571)
+  Executable tests/experiment.rs (target/release/deps/experiment-7a08700b4e90ad91)
+  Executable tests/fidelity_contract.rs (target/release/deps/fidelity_contract-597d17afeda9b6e9)
+  Executable tests/fidelity_driver.rs (target/release/deps/fidelity_driver-9dbc0ca825897293)
+  Executable tests/fidelity_physics.rs (target/release/deps/fidelity_physics-41febee029a057c6)
+  Executable tests/fidelity_polish.rs (target/release/deps/fidelity_polish-7b5ef230e00942c8)
+  Executable tests/fidelity_reliability.rs (target/release/deps/fidelity_reliability-d2f9dd1ff7e574a2)
+  Executable tests/fidelity_review.rs (target/release/deps/fidelity_review-21eaf33e1056b0ce)
+  Executable tests/reefscape.rs (target/release/deps/reefscape-81b996585139ef07)
+  Executable tests/reference.rs (target/release/deps/reference-44b339b3413c932d)
+  Executable tests/stats.rs (target/release/deps/stats-2bbd12f3a5f33c49)
+  Executable tests/telemetry.rs (target/release/deps/telemetry-37412b9a19c474ee)
+# exit: 0  wall: 106.6 s  load after: 2.83 1.84 0.87

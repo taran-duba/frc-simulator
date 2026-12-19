@@ -1,5 +1,5 @@
 import { Select } from "./Select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   validBindings,
   defaultBindings,
@@ -179,6 +179,8 @@ export function BindingsEditor({
 export function ControlsDialog({
   open,
   close,
+  status,
+  readout,
   ...props
 }: {
   open: boolean;
@@ -186,6 +188,10 @@ export function ControlsDialog({
   value: Bindings;
   save: (v: Bindings) => void;
   locked: boolean;
+  /** The gamepad line the driving loop keeps current. */
+  status?: string;
+  /** The driving loop writes live gamepad inputs here while its details are open. */
+  readout?: RefObject<HTMLParagraphElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -205,6 +211,15 @@ export function ControlsDialog({
         <div className="grow" />
         <button onClick={close}>Close</button>
       </header>
+      {status !== undefined && (
+        <div className="pad-status">
+          <p role="status">{status}</p>
+          <details>
+            <summary>Live gamepad inputs</summary>
+            <p ref={readout} className="m" />
+          </details>
+        </div>
+      )}
       {open && <BindingsEditor {...props} />}
     </dialog>
   );

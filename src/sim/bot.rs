@@ -1,6 +1,9 @@
 //! Optional bot policy. Decisions use current observations and the same input path as drivers.
 use super::*;
 
+/// How far from a repeated stall a bot looks for its next piece (m).
+const SHUN_RADIUS: f32 = 1.5;
+
 #[derive(Default)]
 pub(super) struct Memory {
     pub until: u32,
@@ -9,10 +12,111 @@ pub(super) struct Memory {
     pub piece: Option<usize>,
     pub approach: Option<Vector<f32>>,
     pub avoid: Option<(usize, u32)>,
+    /// The piece being chased and the stall checks (160 ticks apart) it has lasted.
+    pub chase: Option<(usize, u32)>,
+    /// A place to collect nothing near until the tick: the bot stalled there repeatedly.
+    pub shun: Option<(Vector<f32>, u32)>,
     pub retries: usize,
+    /// No topping up before this tick: the last look for another piece found none.
+    pub dry: u32,
+    /// Shooting what it holds: no topping up until the hopper is empty.
+    pub emptying: bool,
 }
 
+/// How much farther than its goal a piece may be for a bot to top up before shooting (m).
+/// A heuristic, not a measurement.
+const FILL_DETOUR: f32 = 2.;
+
 impl Game {
+    /// Ticks left in the current phase and the ones straight after it for which `open` holds.
+    fn window(&self, open: impl Fn(usize) -> bool) -> u32 {
+        if !open(self.phase) {
+            return 0;
+        }
+        let later = (self.phase + 1..self.season.phases.len())
+            .take_while(|&k| open(k))
+            .map(|k| self.season.phases[k].ticks);
+        later.fold(self.end.saturating_sub(self.tick), u32::saturating_add)
+    }
+    /// Whether a pacing bot holding pieces should collect more before it shoots: a piece is
+    /// about as near as the goal, and the goal stays open long enough to empty a fuller hopper.
+    /// A turret is left out: it already shoots while it collects.
+    pub(super) fn tops_up(&self, i: usize) -> bool {
+        let r = &self.season.robots[i];
+        let (d, p) = (&self.drivers[i], &r.profile);
+        let held = d.inventory.len();
+        if !self.paces(i)
+            || held == 0
+            || held >= p.capacity
+            || self.tick < d.memory.dry
+            || d.memory.emptying
+            || !r.can(Action::Intake)
+            || shoots_on_move(r)
+        {
+            return false;
+        }
+        let pos = flat((*self.world.bodies[d.body].translation()).into());
+        let nearest = |points: &mut dyn Iterator<Item = Vector<f32>>| {
+            points.map(|v| (v - pos).norm()).min_by(f32::total_cmp)
+        };
+        let goal = nearest(
+            &mut self
+                .season
+                .targets
+                .iter()
+                .filter(|t| t.side == r.side && !self.disabled.contains(&t.id))
+                .map(|t| flat(t.center)),
+        );
+        let piece = nearest(&mut self.balls.iter().filter_map(|ball| match ball.life {
+            Life::Free(id)
+                if r.accepts(&self.season, ball.kind) && ball.owner.is_none_or(|o| o == r.side) =>
+            {
+                Some(flat((*self.world.bodies[id].translation()).into()))
+            }
+            _ => None,
+        }));
+        let (Some(goal), Some(piece)) = (goal, piece) else {
+            return false;
+        };
+        let open = self.window(|k| {
+            let phase = &self.season.phases[k];
+            phase.control != Control::Coast && self.active_in(k)[r.side]
+        });
+        // Half again the straight-line drive back, the time to empty a full hopper, and 1 s.
+        let speed = p.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
+        let need = 150. * goal / speed + (p.capacity as u32 * p.fire_ticks) as f32 + 100.;
+        piece <= goal + FILL_DETOUR && open as f32 > need
+    }
+    /// Whether it is time for a pacing bot to leave for climb station `j`: what is left of the
+    /// station's phases is no more than twice the drive there and the pulls, plus 10 s and 5 s
+    /// for each teammate that also climbs.
+    /// Until then the bot keeps scoring.
+    pub(super) fn climb_due(&self, i: usize, j: usize) -> bool {
+        let r = &self.season.robots[i];
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let (Some(t), Some(arm)) = (stations.get(j), r.arm.as_ref()) else {
+            return true;
+        };
+        let left = self.window(|k| {
+            let phase = &self.season.phases[k];
+            phase.control == Control::Drive
+                && t.bot_phases
+                    .as_ref()
+                    .unwrap_or(&t.phases)
+                    .contains(&phase.id)
+        });
+        let pos = flat((*self.world.bodies[self.drivers[i].body].translation()).into());
+        let speed = r.profile.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
+        let pulls = climb::bars(r, stations, t).map_or(1, |b| b.len());
+        // Teammates heading for the same structure get in each other's way: 5 s more for each.
+        let mates = (self.season.robots.iter().enumerate())
+            .filter(|(k, o)| *k != i && o.side == r.side && self.climb_choice(*k).is_some())
+            .count();
+        let need = 200. * (flat(t.center) - pos).norm() / speed
+            + 2. * (pulls as u32 * arm.ticks) as f32
+            + 500. * (2 + mates) as f32;
+        left as f32 <= need
+    }
     pub(super) fn control(&mut self, i: usize, input: Input) -> Input {
         let phase = &self.season.phases[self.phase];
         let r = &self.season.robots[i];
@@ -22,18 +126,46 @@ impl Game {
             Control::Auto => self.human != Some(i) && r.route.is_empty(),
         });
         let Some(policy) = policy else {
+            let seen = self.ledger.len();
+            let drive = &mut self.drivers[i].drive;
+            drive.active = false;
+            drive.hold = 0;
+            // What happens while a human, a route or a Coast phase drives is not the driver's.
+            drive.forget(seen);
             return self.plan(i, input);
         };
+        // A profile without a behavioural field is the legacy bot.
+        let profile = r.driver.clone().filter(driver::behavioural);
+        let delayed = r.drivetrain.as_ref().is_some_and(|d| {
+            d.response_ticks.unwrap_or(0) > 0 || d.yaw_response_ticks.unwrap_or(0) > 0
+        });
+        self.drivers[i].drive.active = profile.is_some();
         let memory = &self.drivers[i].memory;
         if self.tick < memory.until {
             return memory.command;
         }
+        let (hold, cap) = match &profile {
+            Some(p) => self.decide(i, &policy, p),
+            None => (policy.reaction_ticks, policy.speed_scale),
+        };
+        // The sample-and-hold of a decision is loop lag for the heading and translation
+        // controllers of a profiled bot and of a bot with a command delay (section 4 of
+        // docs/fidelity/driver-bots.md). Otherwise the legacy gains apply.
+        self.drivers[i].drive.hold = if delayed || profile.is_some() {
+            hold
+        } else {
+            0
+        };
         let mut cmd = self.plan(i, input);
+        let wake = match &profile {
+            Some(p) => self.settle(i, p, &mut cmd),
+            None => None,
+        };
         let d = &mut self.drivers[i];
         let length = cmd.x.hypot(cmd.y);
-        if length > policy.speed_scale {
-            cmd.x *= policy.speed_scale / length;
-            cmd.y *= policy.speed_scale / length;
+        if length > cap {
+            cmd.x *= cap / length;
+            cmd.y *= cap / length;
         }
         let random =
             (self.seed ^ self.tick.wrapping_mul(2654435761) ^ (i as u32).wrapping_mul(2246822519))
@@ -41,7 +173,11 @@ impl Game {
         if length > 0.1 && !cmd.fire {
             cmd.turn += (2. * random as f32 / u32::MAX as f32 - 1.) * policy.steering_noise;
         }
-        d.memory.until = self.tick + policy.reaction_ticks;
+        d.memory.until = self.tick + hold;
+        if let Some(at) = wake.filter(|&at| at > self.tick) {
+            d.memory.until = d.memory.until.min(at);
+        }
+        d.drive.next_decision = d.memory.until;
         d.memory.command = cmd;
         cmd
     }
@@ -51,7 +187,7 @@ impl Game {
     // requires contact, alignment and time in station().
     pub(super) fn climb_choice(&self, i: usize) -> Option<usize> {
         let r = &self.season.robots[i];
-        let arm = r.arm.as_ref()?;
+        r.arm.as_ref()?;
         let phase = &self.season.phases[self.phase];
         let stations = self.season.stations.as_ref()?;
         let eligible = |t: &Station| {
@@ -84,7 +220,7 @@ impl Game {
                 }
                 let choice = sites
                     .iter()
-                    .filter(|(j, t)| !used.contains(j) && t.lift <= bot.arm.as_ref().unwrap().lift)
+                    .filter(|(j, t)| !used.contains(j) && self.scales(k, t))
                     .min_by(|(_, a), (_, b)| {
                         let cost = |t: &Station| {
                             (flat(t.center) - flat(bot.start)).norm() - t.points as f32
@@ -104,7 +240,7 @@ impl Game {
         stations
             .iter()
             .enumerate()
-            .filter(|(_, t)| eligible(t) && t.lift <= arm.lift)
+            .filter(|(_, t)| eligible(t) && self.scales(i, t))
             .filter(|(_, t)| {
                 !self.season.robots.iter().enumerate().any(|(j, other)| {
                     j != i
@@ -112,13 +248,11 @@ impl Game {
                         && other.side == r.side
                         && other.bot.is_some()
                         && other.can(Action::Climb)
-                        && other.arm.as_ref().is_some_and(|a| {
-                            stations.iter().any(|u| {
-                                eligible(u)
-                                    && u.lift <= a.lift
-                                    && (u.points > t.points || (u.points == t.points && j < i))
-                                    && (flat(t.center) - flat(u.center)).norm() < r.profile.size[1]
-                            })
+                        && stations.iter().any(|u| {
+                            eligible(u)
+                                && self.scales(j, u)
+                                && (u.points > t.points || (u.points == t.points && j < i))
+                                && (flat(t.center) - flat(u.center)).norm() < r.profile.size[1]
                         })
                 })
             })
@@ -156,14 +290,36 @@ impl Game {
 
     pub(super) fn collect(&mut self, i: usize, pos: Vector<f32>) -> Option<Vector<f32>> {
         let r = &self.season.robots[i];
+        let profile = self.profile(i).cloned();
+        let profile = profile.as_ref();
+        // Traffic cost per unit of congestion_awareness, m² (the piece cost is squared distance).
+        let crowding = profile
+            .and_then(|p| p.congestion_awareness)
+            .filter(|c| *c > 0.)
+            .map(|c| (c * 4., self.positions()));
+        let kept = profile.and_then(|p| match self.drivers[i].drive.kept(p, self.tick) {
+            Some(driver::Goal::Piece(k)) => Some(k),
+            _ => None,
+        });
         let mut best = None;
         let mut cost = f32::INFINITY;
+        let mut committed = None;
         for (k, ball) in self.balls.iter().enumerate() {
             let Life::Free(id) = ball.life else { continue };
+            if ball.owner.is_some_and(|o| o != r.side) {
+                continue;
+            }
             if self.drivers[i]
                 .memory
                 .avoid
                 .is_some_and(|(id, until)| id == k && self.tick < until)
+            {
+                continue;
+            }
+            if profile.is_some()
+                && self.drivers[i]
+                    .drive
+                    .banned(driver::Goal::Piece(k), self.tick)
             {
                 continue;
             }
@@ -180,8 +336,16 @@ impl Game {
                 continue;
             }
             let delta = flat((*p).into()) - pos;
+            if self.drivers[i].memory.shun.is_some_and(|(at, until)| {
+                self.tick < until && (pos + delta - at).norm() < SHUN_RADIUS
+            }) {
+                continue;
+            }
             if self.drivers[i].grid.barred_at(pos + delta) {
                 continue;
+            }
+            if kept == Some(k) {
+                committed = Some((k, delta));
             }
             let dist = delta.norm_squared();
             if dist >= cost {
@@ -190,13 +354,93 @@ impl Game {
             let claimed = self.drivers.iter().enumerate().any(|(j, d)| {
                 j != i && d.memory.piece == Some(k) && self.season.robots[j].side == r.side
             });
-            let price = dist + if claimed { 4. } else { 0. };
+            let mut price = dist + if claimed { 4. } else { 0. };
+            if let Some((weight, others)) = &crowding {
+                price += weight * driver::traffic(others, i, pos, pos + delta, driver::TRAFFIC);
+            }
             if price < cost {
                 cost = price;
                 best = Some((k, delta));
             }
         }
+        // A committed piece that is still there and still collectable is kept.
+        let best = committed.or(best);
         self.drivers[i].memory.piece = best.map(|(k, _)| k);
+        if profile.is_some() {
+            self.drivers[i].drive.next =
+                Some(best.map(|(k, delta)| (driver::Goal::Piece(k), delta.norm())));
+        }
         best.map(|(_, delta)| delta)
+    }
+    /// For a profiled bot whose assigned climb site is abandoned: the best other site it may
+    /// use in this phase that is not abandoned and that no teammate bot is assigned to or
+    /// heading for. A site within a chassis width of a teammate's site is the same physical
+    /// attachment (as in `climb_choice`). None when every other site is taken.
+    pub(super) fn climb_fallback(&self, i: usize) -> Option<usize> {
+        let r = &self.season.robots[i];
+        r.arm.as_ref()?;
+        let phase = &self.season.phases[self.phase];
+        let stations = self.season.stations.as_ref()?;
+        // Sites teammates use: the legacy assignment of each teammate bot that has not
+        // abandoned it, and the climb station a profiled teammate is committed to.
+        let taken: Vec<usize> = (0..self.season.robots.len())
+            .filter(|&k| {
+                let other = &self.season.robots[k];
+                k != i
+                    && other.side == r.side
+                    && other.bot.is_some()
+                    && self.human != Some(k)
+                    && other.can(Action::Climb)
+            })
+            .flat_map(|k| {
+                let drive = &self.drivers[k].drive;
+                let assigned = self
+                    .climb_choice(k)
+                    .filter(|&j| !drive.banned(driver::Goal::Station(j), self.tick));
+                let committed = match drive.goal {
+                    Some(driver::Goal::Station(j)) if stations[j].kind == Task::Climb => Some(j),
+                    _ => None,
+                };
+                assigned.into_iter().chain(committed)
+            })
+            .collect();
+        stations
+            .iter()
+            .enumerate()
+            .filter(|(j, t)| {
+                t.kind == Task::Climb
+                    && t.side == r.side
+                    && self.scales(i, t)
+                    && t.bot_phases
+                        .as_ref()
+                        .unwrap_or(&t.phases)
+                        .contains(&phase.id)
+                    && !self.drivers[i]
+                        .drive
+                        .banned(driver::Goal::Station(*j), self.tick)
+                    && !taken.iter().any(|&k| {
+                        (flat(t.center) - flat(stations[k].center)).norm() < r.profile.size[1]
+                    })
+            })
+            .max_by_key(|(_, t)| t.points)
+            .map(|(j, _)| j)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shunned_spot_is_skipped_until_it_expires() {
+        let s = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let mut g = Game::new(s, 1, None).unwrap();
+        let pos = vector![2., 2.5, 0.];
+        assert!(g.collect(0, pos).is_some());
+        // The only piece is at (2.6, 2.5).
+        g.drivers[0].memory.shun = Some((vector![2.6, 2.5, 0.], 10));
+        assert!(g.collect(0, pos).is_none());
+        g.tick = 10;
+        assert!(g.collect(0, pos).is_some());
     }
 }

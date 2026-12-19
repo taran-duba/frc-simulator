@@ -1,0 +1,169 @@
+{
+  "calibration": "Partial · profile synthetic-fitted-partial · synthetic data",
+  "conclusion": "SYNTHETIC data. Holdout comparison with dataset synthetic-holdout: NOT validated (3 metric(s) outside the outer limit): 3 of 6 simulated metric(s) within the target tolerance, 0 more within the outer limit, 3 outside; 1 not simulated. Tolerances are prospective targets; meeting them on these metrics does not make other behavior accurate.",
+  "counts": {
+    "not_simulated": 1,
+    "outside": 3,
+    "within_limit": 0,
+    "within_target": 3
+  },
+  "dataset": "synthetic-holdout",
+  "engine": "frc-sim 0.1.0",
+  "holdout": true,
+  "independence": "holdout dataset: none of its 2 source file hash(es) is among the 2 hashed source(s) of profile synthetic-fitted-partial",
+  "metrics": [
+    {
+      "detail": "full command from rest; 2 m/s reached between ticks 36 and 37",
+      "error": -0.11181719715879218,
+      "id": "accel-to-2",
+      "kind": {
+        "AccelTime": {
+          "speed": 2.0
+        }
+      },
+      "measured": 0.4814,
+      "relative": -0.23227502525715035,
+      "simulated": 0.3695828028412078,
+      "tolerance": {
+        "absolute": false,
+        "basis": "acceleration time 10%",
+        "limit": 0.1,
+        "target": 0.1
+      },
+      "trials": 1,
+      "unit": "s",
+      "verdict": "Outside"
+    },
+    {
+      "detail": "full command from rest; 3 m/s reached between ticks 55 and 56",
+      "error": -0.27372452914513057,
+      "id": "accel-to-3",
+      "kind": {
+        "AccelTime": {
+          "speed": 3.0
+        }
+      },
+      "measured": 0.8281,
+      "relative": -0.33054525920194494,
+      "simulated": 0.5543754708548694,
+      "tolerance": {
+        "absolute": false,
+        "basis": "acceleration time 10%",
+        "limit": 0.1,
+        "target": 0.1
+      },
+      "trials": 1,
+      "unit": "s",
+      "verdict": "Outside"
+    },
+    {
+      "detail": "full command from rest over 3 m",
+      "error": -0.13139994681068679,
+      "id": "cross-3m",
+      "kind": {
+        "Traversal": {
+          "distance": 3.0
+        }
+      },
+      "measured": 1.3071,
+      "relative": -0.10052784546758993,
+      "simulated": 1.1757000531893131,
+      "tolerance": {
+        "absolute": false,
+        "basis": "traversal time 10%",
+        "limit": 0.1,
+        "target": 0.1
+      },
+      "trials": 1,
+      "unit": "s",
+      "verdict": "Outside"
+    },
+    {
+      "detail": "full command from rest over 6 m",
+      "error": -0.024253989252884356,
+      "id": "cross-6m",
+      "kind": {
+        "Traversal": {
+          "distance": 6.0
+        }
+      },
+      "measured": 2.058,
+      "relative": -0.011785223154948668,
+      "simulated": 2.0337460107471155,
+      "tolerance": {
+        "absolute": false,
+        "basis": "traversal time 10%",
+        "limit": 0.1,
+        "target": 0.1
+      },
+      "trials": 1,
+      "unit": "s",
+      "verdict": "WithinTarget"
+    },
+    {
+      "detail": "the robot's commanded top speed 3.5 m/s is below 4.0054 m/s",
+      "error": null,
+      "id": "stop-from-top",
+      "kind": {
+        "StoppingDistance": {
+          "speed": 4.0054
+        }
+      },
+      "measured": 1.3794,
+      "relative": null,
+      "simulated": null,
+      "tolerance": {
+        "absolute": false,
+        "basis": "stopping distance 10-15%",
+        "limit": 0.15,
+        "target": 0.1
+      },
+      "trials": 0,
+      "unit": "m",
+      "verdict": "NotSimulated"
+    },
+    {
+      "detail": "4 preloaded pieces fired continuously; mean of 15 release spacings at most 1 s",
+      "error": -0.0017999999999999683,
+      "id": "shot-spacing",
+      "kind": "ShotInterval",
+      "measured": 0.2018,
+      "relative": -0.008919722497522141,
+      "simulated": 0.20000000000000004,
+      "tolerance": {
+        "absolute": false,
+        "basis": "mechanism actuation 10-15%",
+        "limit": 0.15,
+        "target": 0.1
+      },
+      "trials": 5,
+      "unit": "s",
+      "verdict": "WithinTarget"
+    },
+    {
+      "detail": "3 pieces waiting at the intake; mean of 9 intervals between pickups with no miss between them",
+      "error": -0.0020000000000000018,
+      "id": "intake-acquire",
+      "kind": "IntakeAcquire",
+      "measured": 0.252,
+      "relative": -0.007936507936507943,
+      "simulated": 0.25,
+      "tolerance": {
+        "absolute": false,
+        "basis": "mechanism actuation 10-15%",
+        "limit": 0.15,
+        "target": 0.1
+      },
+      "trials": 5,
+      "unit": "s",
+      "verdict": "WithinTarget"
+    }
+  ],
+  "profile": "synthetic-fitted-partial",
+  "profile_hash": "70d0c5f2ba645b40f9ed485b2691f1488598f4a627b34641b34c34ba45c95ab0",
+  "robot": "B1",
+  "role": "holdout",
+  "scenario": "SYNTHETIC empty 50 m × 20 m arena with the robot's season pieces and surface grip, no obstacles or opponents; the robot is driven through the human input path after 50 ticks of settling",
+  "synthetic": true,
+  "validated": false
+}

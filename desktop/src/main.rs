@@ -1,3 +1,4 @@
+mod calibration;
 mod diagnostics;
 mod experiment;
 mod library;
@@ -195,8 +196,9 @@ fn info(s: &Session) -> Result<Value> {
         .filter(|n| installed(n).is_ok())
         .collect();
     items.sort();
+    let quick = home()?.join("project.json");
     Ok(
-        json!({"projects":library::list()?,"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]
@@ -238,11 +240,29 @@ fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Proje
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
+        // A look script saves what it sees (a canvas data URL, page text) beside its log.
+        if let (Some(file), Some(text)) = (data["file"].as_str(), data["text"].as_str()) {
+            ensure!(
+                !file.starts_with('.')
+                    && file
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+                "walkthrough file name"
+            );
+            fs::write(
+                PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file),
+                text,
+            )?;
+            return Ok(Value::Null);
+        }
         eprintln!("WALK {}", data.as_str().context("message")?);
         return Ok(Value::Null);
     }
     if op.starts_with("experiment_") {
         return experiment::operation(shared, op, data);
+    }
+    if op.starts_with("calibration_") || op == "model_validate" {
+        return calibration::operation(shared, op, data);
     }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
@@ -408,6 +428,18 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 serde_json::from_value(data["mode"].clone())?,
             )?
         }
+        "press" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game
+                .press(serde_json::from_value(data["index"].clone())?)?
+        }
+        "button_mode" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game.button_mode(
+                serde_json::from_value(data["index"].clone())?,
+                data["auto"].as_bool().context("button mode")?,
+            )?
+        }
         "aim" => {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
             let slot: usize = serde_json::from_value(data["slot"].clone())?;
@@ -415,6 +447,15 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
             let robot = s.game.season.robots.get_mut(slot).context("slot")?;
             ensure!(!enabled || robot.can(Action::Fire), "Shooter disabled");
             robot.auto_aim = Some(enabled);
+            return info(&s);
+        }
+        "align" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            let slot: usize = serde_json::from_value(data["slot"].clone())?;
+            let enabled = data["enabled"].as_bool().context("align setting")?;
+            let robot = s.game.season.robots.get_mut(slot).context("slot")?;
+            ensure!(!enabled || robot.can(Action::Place), "Placing arm disabled");
+            robot.auto_align = Some(enabled);
             return info(&s);
         }
         "gate" => {
@@ -617,7 +658,7 @@ fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
                 .push(p.clone());
             }
             _ => anyhow::bail!(
-                "Unsupported file {}. Drop one .step, one season .json and one tag .json",
+                "Unsupported file {}. Drop a season folder or .zip, or one .step, one season .json and one tag .json",
                 p.display()
             ),
         }
@@ -634,14 +675,160 @@ fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
 fn installed_name(path: &std::path::Path) -> String {
     path.file_name().unwrap().to_string_lossy().into()
 }
-fn build_package(folder: bool, startup: bool, dropped: Option<Vec<PathBuf>>) -> Result<String> {
+/// Most entries and unpacked bytes a season zip may hold; real packages are far smaller.
+const ZIP_MAX_ENTRIES: usize = 5_000;
+const ZIP_MAX_BYTES: u64 = 1 << 30;
+/// Extracts regular files and folders only, counting real bytes written rather than trusting
+/// headers; refuses links, unsafe paths and anything over the limits, so a bad zip fails early.
+fn unpack_zip(zip: &std::path::Path, to: &std::path::Path, max_bytes: u64) -> Result<()> {
+    let mut ar = zip::ZipArchive::new(fs::File::open(zip)?)
+        .with_context(|| format!("{} is not a readable zip", zip.display()))?;
+    ensure!(ar.len() <= ZIP_MAX_ENTRIES, "The zip holds too many files");
+    let mut left = max_bytes;
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i)?;
+        let rel = f.enclosed_name().context("The zip has an unsafe path")?;
+        ensure!(
+            f.unix_mode().is_none_or(|m| m & 0o170000 != 0o120000),
+            "The zip contains a link"
+        );
+        let dest = to.join(rel);
+        if f.is_dir() {
+            fs::create_dir_all(&dest)?;
+            continue;
+        }
+        fs::create_dir_all(dest.parent().context("The zip has an unsafe path")?)?;
+        let mut out = fs::File::create_new(&dest).context("The zip repeats a file")?;
+        let n = std::io::copy(&mut std::io::Read::take(&mut f, left + 1), &mut out)?;
+        ensure!(
+            n <= left,
+            "The zip unpacks to more than {} MB",
+            max_bytes >> 20
+        );
+        left -= n;
+    }
+    Ok(())
+}
+/// Installs the one season folder inside a zip, at its root or one level down.
+fn install_zip(zip: &std::path::Path) -> Result<String> {
+    let tmp = tempfile::tempdir()?;
+    unpack_zip(zip, tmp.path(), ZIP_MAX_BYTES)?;
+    let root = tmp.path().to_path_buf();
+    let dir = if root.join("season.json").is_file() {
+        root
+    } else {
+        let subs: Vec<_> = fs::read_dir(&root)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir() && p.file_name() != Some("__MACOSX".as_ref()))
+            .collect();
+        match subs.as_slice() {
+            [d] if d.join("season.json").is_file() => d.clone(),
+            _ => anyhow::bail!(
+                "The zip must hold one season folder with season.json, apriltags.json and assets/"
+            ),
+        }
+    };
+    Ok(installed_name(&install(&dir)?))
+}
+/// Folder holding the bundled CLI, converter, kit and example seasons; the checkout in dev builds.
+fn resources() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let bin = exe.parent().context("Missing executable directory")?;
+    if bin.file_name() == Some("MacOS".as_ref()) {
+        return Ok(bin.with_file_name("Resources"));
+    }
+    // A build run from the checkout uses its live kit: target/release keeps the copy the last
+    // bundle left there, which goes stale.
+    let checkout = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    if exe.starts_with(checkout.join("target")) && checkout.join("kit").is_dir() {
+        return Ok(checkout);
+    }
+    // Windows NSIS installs resources beside the executable.
+    if bin.join("kit").is_dir() {
+        return Ok(bin.into());
+    }
+    Ok(checkout)
+}
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    fs::create_dir(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let kind = e.file_type()?;
+        if kind.is_dir() {
+            copy_tree(&e.path(), &to.join(e.file_name()))?;
+        } else if kind.is_file() {
+            fs::copy(e.path(), to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
+}
+/// Writes everything an outside coding agent needs to author and check a season: the CLI,
+/// the STEP converter, the kit (prompt, schema, mechanics) and the example seasons.
+fn write_kit(res: &std::path::Path, out: &std::path::Path) -> Result<()> {
+    ensure!(
+        out.symlink_metadata().is_err(),
+        "{} already exists. Choose another folder or remove it",
+        out.display()
+    );
+    let x = std::env::consts::EXE_SUFFIX;
+    let cli = [
+        res.join(format!("frc-sim{x}")),
+        res.join(format!("target/release/frc-sim{x}")),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+    .context("frc-sim missing. Run cargo build --release -p frc-sim")?;
+    let staging = tempfile::tempdir_in(out.parent().context("Missing destination")?)?;
+    let root = staging.path();
+    fs::copy(&cli, root.join(format!("frc-sim{x}")))?;
+    // Dev builds have no packaged converter; their CLI falls back to the checkout's venv.
+    let converter = res.join(format!("field-converter{x}"));
+    if converter.is_file() {
+        fs::copy(&converter, root.join(format!("field-converter{x}")))?;
+    }
+    // Only what an author needs: the studies and fetch scripts beside them are this project's own.
+    fs::create_dir(root.join("kit"))?;
+    for name in ["AGENT_PROMPT.md", "MECHANICS.md", "season.schema.json"] {
+        fs::copy(res.join("kit").join(name), root.join("kit").join(name))?;
+    }
+    copy_tree(&res.join("seasons"), &root.join("seasons"))?;
+    fs::copy(res.join("NOTICES.md"), root.join("NOTICES.md"))?;
+    fs::rename(staging.keep(), out)?;
+    Ok(())
+}
+#[tauri::command]
+async fn save_kit() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| -> Result<String> {
+        let parent = rfd::FileDialog::new()
+            .set_title("Where to save the season kit")
+            .pick_folder()
+            .context("Cancelled")?;
+        let out = parent.join("Fieldlab season kit");
+        write_kit(&resources()?, &out)?;
+        Ok(out.display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))
+}
+fn build_package(
+    folder: bool,
+    zip: bool,
+    startup: bool,
+    dropped: Option<Vec<PathBuf>>,
+) -> Result<String> {
+    let is_zip = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     let dropped = match dropped {
         Some(paths) => match paths.as_slice() {
             [dir] if dir.is_dir() => return Ok(installed_name(&install(dir)?)),
+            [file] if is_zip(file) => return install_zip(file),
             _ => Some(classify_drop(&paths)?),
         },
         None => None,
     };
+    if zip {
+        return install_zip(&select("Season zip", &["zip"])?);
+    }
     if folder {
         let path = rfd::FileDialog::new()
             .set_title("Season package")
@@ -687,6 +874,7 @@ fn build_package(folder: bool, startup: bool, dropped: Option<Vec<PathBuf>>) -> 
 #[tauri::command]
 async fn ingest(
     folder: bool,
+    zip: Option<bool>,
     startup: bool,
     paths: Option<Vec<PathBuf>>,
 ) -> Result<String, String> {
@@ -696,7 +884,8 @@ async fn ingest(
     CANCEL.store(false, Ordering::Relaxed);
     let r = tauri::async_runtime::spawn_blocking(move || {
         let start = Instant::now();
-        let result = build_package(folder, startup, paths).map_err(|e| format!("{e:#}"));
+        let result = build_package(folder, zip.unwrap_or(false), startup, paths)
+            .map_err(|e| format!("{e:#}"));
         eprintln!("IMPORT {:.3}s {result:?}", start.elapsed().as_secs_f64());
         result
     })
@@ -716,6 +905,18 @@ async fn mesh(state: State<'_, Shared>, indices: bool) -> Result<tauri::ipc::Res
     let path = installed(&name).map_err(|e| e.to_string())?;
     let bytes = mesh_data(&path.join("assets"), indices, &hidden).map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
+}
+#[tauri::command]
+async fn mesh_tints(state: State<'_, Shared>) -> Result<Vec<(u32, Option<String>)>, String> {
+    let (name, hidden) = {
+        let s = state.lock().unwrap();
+        (
+            s.pkg.clone().ok_or("No package")?,
+            s.game.season.hidden_parts.clone().unwrap_or_default(),
+        )
+    };
+    let path = installed(&name).map_err(|e| e.to_string())?;
+    frc_sim::package::mesh_tints(&path.join("assets"), &hidden).map_err(|e| e.to_string())
 }
 fn range() -> Project {
     Project {
@@ -791,14 +992,17 @@ fn main() {
     let builder = builder.on_page_load(|view, event| {
         if walkthrough_enabled() && matches!(event.event(), tauri::webview::PageLoadEvent::Finished)
         {
-            view.eval(include_str!("../../tests/walkthrough.js"))
-                .expect("native walkthrough");
+            // FIELDLAB_WALK_SCRIPT swaps in another script for the same isolated window (tests/look.py).
+            let script = std::env::var_os("FIELDLAB_WALK_SCRIPT")
+                .map(|p| fs::read_to_string(p).expect("walk script"))
+                .unwrap_or_else(|| include_str!("../../tests/walkthrough.js").into());
+            view.eval(script).expect("native walkthrough");
         }
     });
     builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh, open_url
+            command, frame, ingest, cancel, mesh, mesh_tints, open_url, save_kit
         ])
         .run(context)
         .unwrap()
@@ -807,6 +1011,117 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn season_kit_copies_cli_converter_kit_and_seasons() -> Result<()> {
+        let res = tempfile::tempdir()?;
+        let r = res.path();
+        let x = std::env::consts::EXE_SUFFIX;
+        fs::create_dir_all(r.join("kit/sub"))?;
+        fs::create_dir(r.join("seasons"))?;
+        for f in [
+            "kit/AGENT_PROMPT.md",
+            "kit/MECHANICS.md",
+            "kit/season.schema.json",
+            "kit/rebuilt.py",
+            "kit/sub/a.json",
+            "seasons/range.json",
+            "NOTICES.md",
+        ] {
+            fs::write(r.join(f), f)?;
+        }
+        fs::write(r.join(format!("frc-sim{x}")), "cli")?;
+        fs::write(r.join(format!("field-converter{x}")), "conv")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(
+                r.join(format!("frc-sim{x}")),
+                fs::Permissions::from_mode(0o755),
+            )?;
+        }
+        let dest = tempfile::tempdir()?;
+        let out = dest.path().join("kit");
+        write_kit(r, &out)?;
+        for f in [
+            "kit/AGENT_PROMPT.md",
+            "kit/MECHANICS.md",
+            "kit/season.schema.json",
+            "seasons/range.json",
+            "NOTICES.md",
+        ] {
+            assert_eq!(fs::read_to_string(out.join(f))?, f);
+        }
+        // This project's own studies stay behind.
+        assert!(!out.join("kit/rebuilt.py").exists() && !out.join("kit/sub").exists());
+        assert_eq!(
+            fs::read_to_string(out.join(format!("field-converter{x}")))?,
+            "conv"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(out.join(format!("frc-sim{x}")))?
+                .permissions()
+                .mode();
+            assert!(mode & 0o111 != 0, "CLI stays executable");
+        }
+        // Never overwrites, and a missing CLI fails before anything is written.
+        assert!(write_kit(r, &out).is_err());
+        fs::remove_file(r.join(format!("frc-sim{x}")))?;
+        let other = dest.path().join("other");
+        assert!(write_kit(r, &other).is_err() && !other.exists());
+        Ok(())
+    }
+    #[test]
+    fn zip_without_a_season_folder_is_refused() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let d = dir.path();
+        fs::create_dir(d.join("stuff"))?;
+        fs::write(d.join("stuff/readme.txt"), "x")?;
+        let zip = d.join("x.zip");
+        let ok = std::process::Command::new("tar")
+            .current_dir(d)
+            .args(["-a", "-cf", "x.zip", "stuff"])
+            .status()?
+            .success();
+        assert!(ok);
+        let e = install_zip(&zip).unwrap_err().to_string();
+        assert!(e.contains("one season folder"), "{e}");
+        fs::write(d.join("broken.zip"), "not a zip")?;
+        assert!(install_zip(&d.join("broken.zip")).is_err());
+        Ok(())
+    }
+    #[test]
+    fn zip_extraction_is_bounded_and_refuses_links_and_escapes() -> Result<()> {
+        use std::io::Write;
+        let dir = tempfile::tempdir()?;
+        let build = |name: &str, f: &dyn Fn(&mut zip::ZipWriter<fs::File>)| -> Result<PathBuf> {
+            let path = dir.path().join(name);
+            let mut w = zip::ZipWriter::new(fs::File::create(&path)?);
+            f(&mut w);
+            w.finish()?;
+            Ok(path)
+        };
+        let o = zip::write::SimpleFileOptions::default();
+        let big = build("big.zip", &|w| {
+            w.start_file("a.bin", o).unwrap();
+            w.write_all(&[0; 4096]).unwrap();
+        })?;
+        let e = unpack_zip(&big, &dir.path().join("o1"), 1024).unwrap_err();
+        assert!(e.to_string().contains("unpacks to more"), "{e}");
+        assert!(unpack_zip(&big, &dir.path().join("o2"), 4096).is_ok());
+        let up = build("up.zip", &|w| {
+            w.start_file("../evil", o).unwrap();
+        })?;
+        assert!(unpack_zip(&up, &dir.path().join("o3"), 1 << 20).is_err());
+        assert!(!dir.path().join("evil").exists());
+        let link = build("link.zip", &|w| {
+            w.add_symlink("l", "/etc/passwd", o).unwrap();
+        })?;
+        let e = unpack_zip(&link, &dir.path().join("o4"), 1 << 20).unwrap_err();
+        assert!(e.to_string().contains("link"), "{e}");
+        Ok(())
+    }
     #[test]
     fn open_url_only_accepts_web_links() {
         for url in [
@@ -834,6 +1149,10 @@ mod tests {
         assert!(operation(&s, "aim", json!({"slot":0,"epoch":0,"enabled":true})).is_err());
         let changed = operation(&s, "aim", json!({"slot":0,"epoch":1,"enabled":true})).unwrap();
         assert_eq!(changed["project"]["season"]["robots"][0]["auto_aim"], true);
+        // The test season's robots have no placing arm, so auto align can only be switched off.
+        assert!(operation(&s, "align", json!({"slot":0,"epoch":1,"enabled":true})).is_err());
+        let off = operation(&s, "align", json!({"slot":0,"epoch":1,"enabled":false})).unwrap();
+        assert_eq!(off["project"]["season"]["robots"][0]["auto_align"], false);
         assert_eq!(s.lock().unwrap().game.tick, 1);
         assert!(operation(&s, "step", Value::Null).is_err());
         assert!(operation(&s, "reset", Value::Null).is_err());
@@ -941,7 +1260,7 @@ mod tests {
         assert!(classify_drop(&[]).is_err());
         assert_eq!(classify_drop(&[season, stp.clone(), tags])?.0, stp);
         // A drop that fails classification never reaches validation, conversion or install.
-        assert!(build_package(false, false, Some(vec![stp])).is_err());
+        assert!(build_package(false, false, false, Some(vec![stp])).is_err());
         Ok(())
     }
 

@@ -178,14 +178,19 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     let exe = std::env::current_exe()?;
     let bin = exe.parent().context("missing executable directory")?;
     let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
-    // Windows NSIS installs resources beside the executable.
+    // Windows NSIS installs resources beside the executable, and a saved season kit
+    // keeps the converter beside its CLI.
     let bundled = if matches!(
         bin.file_name().and_then(|s| s.to_str()),
         Some("MacOS" | "Resources")
     ) {
         Some(bin.with_file_name("Resources").join(&name))
     } else {
-        Some(bin.join(&name)).filter(|p| cfg!(windows) && p.is_file())
+        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
+        // in target/release goes stale.
+        Some(bin.join(&name)).filter(|p| {
+            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
+        })
     };
     let mut command = if let Some(path) = bundled {
         Command::new(path)
@@ -432,4 +437,31 @@ pub fn mesh_data(cad: &Path, indices: bool, hidden: &[String]) -> Result<Vec<u8>
     }
     ensure!(offset == bytes.len(), "E_MESH invalid range");
     Ok(out)
+}
+
+/// Triangle count and CAD color of each visible part, in mesh order, so a view can tint
+/// the index buffer `mesh_data` returns. Parts converted without color give None.
+pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<String>)>> {
+    dir(cad)?;
+    let g: serde_json::Value = load(&cad.join(ASSETS[0]))?;
+    g["parts"]
+        .as_array()
+        .context("E_MESH parts")?
+        .iter()
+        .filter(|p| {
+            !hidden
+                .iter()
+                .any(|h| Some(h.as_str()) == p["name"].as_str())
+        })
+        .map(|p| {
+            let n = p["count"].as_u64().filter(|&n| n <= 16000000);
+            let color = p["color"].as_str().filter(|c| {
+                c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            });
+            Ok((
+                n.context("E_MESH invalid count")? as u32,
+                color.map(str::to_owned),
+            ))
+        })
+        .collect()
 }

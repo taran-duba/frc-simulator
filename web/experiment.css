@@ -1,0 +1,644 @@
+/* The comparison workspace. Tokens from style.css :root; rules from DESIGN.md. */
+.workspace h3 {
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 4px;
+}
+.workspace h4 {
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 14px;
+}
+.workspace section,
+.workspace article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.workspace .note,
+.workspace small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace .explain,
+.workspace .facts {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.workspace .question {
+  font-size: 15px;
+  font-weight: 600;
+}
+.workspace label.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+.workspace label.column textarea {
+  height: 64px;
+  font: 13px/1.45 var(--sans);
+}
+/* Kind choices: a ruled list with the explanation under each name. */
+.workspace .kinds {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.workspace .kinds legend,
+.workspace .seeds legend {
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.workspace label.kind {
+  justify-content: flex-start;
+  align-items: flex-start;
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.workspace label.kind span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.workspace label.kind input {
+  margin-top: 3px;
+  accent-color: var(--ink);
+}
+.workspace .seeds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.workspace .seeds .segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.workspace .errors {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 3px;
+  font-size: 13px;
+}
+.workspace table th,
+.workspace table td {
+  font-size: 12px;
+  padding: 6px 4px;
+}
+.workspace table td.m,
+.workspace table th .m {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.workspace table caption {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 0;
+}
+.workspace tr.primary-row th,
+.workspace tr.primary-row td {
+  font-weight: 700;
+}
+.workspace .changes td,
+.workspace .provenance td,
+.workspace .slots td {
+  text-align: left;
+}
+.workspace .chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 7px;
+  font-weight: 700;
+  font-size: 12px;
+}
+.workspace .chip.blue {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.workspace .chip.red {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+/* One block for every verdict, decisive or not, so none is quieter than another. */
+.workspace .verdict {
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  padding: 12px 14px;
+  gap: 6px;
+  background: var(--sheet);
+}
+.workspace .verdict .tag {
+  align-self: flex-start;
+  font: 700 11px var(--mono);
+  font-stretch: 87.5%;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.workspace .verdict-title {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.workspace .verdict p {
+  font-size: 13px;
+}
+.workspace .verdict .next {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.workspace .held,
+.workspace .limits {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.workspace .held li + li,
+.workspace .limits li + li {
+  margin-top: 3px;
+}
+/* Paired differences: ink dots, a muted interval bar, a hairline zero. */
+.workspace .strip {
+  margin: 0;
+}
+.workspace .strip svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.workspace .strip .zero {
+  stroke: var(--edge);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.workspace .strip .axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.workspace .strip .ci {
+  fill: var(--line);
+}
+.workspace .strip .mean {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.workspace .strip .dot {
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.workspace .strip text {
+  font: 11px var(--mono);
+  fill: var(--muted);
+}
+.workspace .strip figcaption {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace .job progress {
+  height: 8px;
+}
+.workspace .rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.workspace .rows > li {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.workspace .rows > li > p {
+  font-size: 13px;
+}
+/* Buttons keep their natural width (DESIGN.md: no full-width buttons). */
+.workspace section > button,
+.workspace article > button,
+.workspace > button {
+  align-self: flex-start;
+}
+/* Numbers never break inside a cell; names and long values may wrap between words. */
+.workspace table {
+  overflow-wrap: normal;
+}
+.workspace .metrics td,
+.workspace .sweep td {
+  white-space: nowrap;
+}
+.workspace .changes th,
+.workspace .provenance th,
+.workspace .slots th {
+  text-align: left;
+}
+.workspace .changes td.m {
+  overflow-wrap: anywhere;
+}
+
+/* --- Compare landing, wizard and history --- */
+.compare-hero {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding-top: 4px;
+}
+.compare-art {
+  width: 120px;
+  height: 72px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.compare-hero .lead {
+  margin: 4px 0 10px;
+}
+.workspace .empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--edge);
+  border-radius: 6px;
+}
+.how {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.how li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.stepper {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.stepper li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.stepper li span {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  font: 700 11px var(--mono);
+}
+.stepper li[aria-current="step"] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+.stepper li[aria-current="step"] span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+.stepper li.done {
+  color: var(--ink);
+  border-bottom-color: var(--hl);
+}
+.stepper li.done span {
+  background: var(--hl);
+  border-color: var(--hl);
+  color: var(--ink);
+}
+.stepper li.done .icon {
+  margin: 0;
+}
+.step-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.modal-foot button .icon.after {
+  margin: 0 0 0 6px;
+}
+/* In the wizard the kinds are picture cards in a 2×2 grid. */
+.modal .kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  border: 0;
+}
+.modal .kinds legend {
+  grid-column: 1 / -1;
+}
+.workspace .modal label.kind {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease);
+}
+.workspace .modal label.kind:hover {
+  border-color: var(--edge);
+}
+.workspace .modal label.kind.on {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.workspace .modal label.kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace .modal label.kind:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.kind-art {
+  width: 48px;
+  height: 32px;
+  color: var(--ink);
+}
+.workspace label.kind:not(.modal *) .kind-art {
+  display: none;
+}
+.workspace .modal label.kind b {
+  font-size: 14px;
+}
+.seed-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+button.seed-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: left;
+}
+button.seed-pick.on {
+  background: var(--sheet);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+button.seed-pick b {
+  font-size: 18px;
+}
+button.seed-pick small {
+  font-weight: 400;
+}
+.seed-dots {
+  width: 60px;
+  height: 18px;
+  fill: var(--ink);
+  margin-bottom: 4px;
+}
+.workspace .errors.quiet {
+  background: var(--paper);
+  color: var(--muted);
+}
+/* Report sections: the long parts of a result, folded under ruled headings. */
+.workspace details.section {
+  border-top: 2px solid var(--ink);
+  padding: 10px 0 4px;
+}
+.workspace details.section > summary {
+  font-size: 13px;
+}
+.modal .saved > h3 {
+  display: none;
+}
+.workspace .bars {
+  margin: 4px 0;
+}
+.modal .kinds legend {
+  display: none;
+}
+.modal .kind-note {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+/* The wizard keeps one height across steps, so Back and Next stay put. */
+dialog.modal[data-testid="wizard"] .modal-sheet {
+  min-height: min(600px, calc(100vh - 52px));
+}
+dialog.modal[data-testid="wizard"] .modal-body {
+  flex: 1;
+}
+/* A result takes the whole page: the field steps aside until Back to field. */
+main:has(.workspace.full) {
+  grid-template-columns: minmax(0, 1fr);
+}
+main:has(.workspace.full) > .work {
+  display: none;
+}
+main:has(.workspace.full) > aside {
+  border-left: 0;
+}
+.workspace.full {
+  width: 100%;
+  max-width: 1112px;
+  margin-inline: auto;
+  padding-inline: 16px;
+  padding-top: 16px;
+}
+.workspace .result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.workspace .compare-summary {
+  gap: 16px;
+  color: var(--ink);
+}
+.workspace h3.winner {
+  font-size: 26px;
+  line-height: 1.2;
+  border: 0;
+  padding: 0;
+}
+.workspace .compare-summary .lead {
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+/* The match scoreboard, larger: A is blue, B is red. */
+.workspace .compare-board {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  height: auto;
+  min-height: 112px;
+}
+.workspace .compare-board > div {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px 12px;
+  padding: 12px 20px;
+}
+.workspace .compare-board .side-name {
+  flex-basis: 100%;
+  font-size: 17px;
+}
+.workspace .compare-board .red {
+  order: 3;
+  text-align: right;
+}
+.workspace .compare-board .red .live {
+  order: -1;
+}
+.workspace .compare-board .red .side-name {
+  order: -2;
+}
+.workspace .compare-board .clock {
+  order: 2;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.workspace .compare-board .pts {
+  font-size: 58px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.workspace .compare-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
+}
+.workspace .key-stats th,
+.workspace .key-stats td {
+  font-size: 14px;
+  padding: 8px;
+}
+.workspace .key-stats td.m {
+  font-size: 13px;
+}
+.workspace .key-stats :is(th, td).side-a {
+  color: var(--blue-ink);
+}
+.workspace .key-stats :is(th, td).side-b {
+  color: var(--red-ink);
+}
+.workspace .key-stats .best {
+  font-weight: 700;
+}
+.workspace .key-stats .best.side-a {
+  background: var(--blue-tint);
+}
+.workspace .key-stats .best.side-b {
+  background: var(--red-tint);
+}
+.workspace .why h4 {
+  margin-top: 0;
+}
+.workspace .compare-summary :where(h3, h4, li, td) {
+  color: var(--ink);
+}
+.workspace .why ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+@media (max-width: 900px) {
+  .workspace .compare-columns {
+    grid-template-columns: 1fr;
+  }
+}
+/* The start picker: a small field in the wizard with one draggable robot. */
+.start-picker {
+  display: grid;
+  gap: 10px;
+}
+.start-picker svg {
+  display: block;
+  width: 100%;
+  background: var(--carpet);
+  border-radius: 4px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.start-picker .block {
+  fill: #5a605a;
+}
+.start-picker .block.blue,
+.start-picker .bot.blue {
+  fill: var(--blue);
+}
+.start-picker .block.red,
+.start-picker .bot.red {
+  fill: var(--red);
+}
+.start-picker .zone.blue {
+  fill: #8db4f0;
+}
+.start-picker .zone.red {
+  fill: #f4999c;
+}
+.start-picker .line {
+  stroke: #fff;
+  stroke-opacity: 0.45;
+  stroke-width: 0.04;
+  stroke-dasharray: 0.16 0.12;
+}
+.start-picker .bot {
+  cursor: pointer;
+  opacity: 0.6;
+}
+.start-picker .bot.on {
+  cursor: grab;
+  opacity: 1;
+  stroke: #fff;
+  stroke-width: 0.06;
+}
+.start-picker .bot .nose {
+  fill: #fff;
+  stroke: none;
+}
+.start-picker .bot text {
+  fill: #fff;
+  stroke: none;
+  font: 700 0.36px var(--sans);
+  text-anchor: middle;
+}
+.start-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.start-numbers input {
+  width: 68px;
+}
+.start-numbers button {
+  margin-left: auto;
+}

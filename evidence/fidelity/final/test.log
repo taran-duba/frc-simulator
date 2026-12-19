@@ -1,0 +1,460 @@
+# cargo test --release --locked --workspace -j 3
+# date: 2026-12-16T08:43:18Z  commit: ac21ac4  uncommitted paths: 0
+# load before: 1.79 1.35 0.95
+   Compiling frc-sim v0.1.0 (/home/user/fieldlab-tracks/fix)
+    Finished `release` profile [optimized] target(s) in 6.37s
+     Running unittests src/main.rs (target/release/deps/desktop-1bb1598dcd484516)
+
+running 42 tests
+test experiment::batch_intake_change_applies_both_fields ... ok
+test experiment::changes_to_a_missing_mechanism_are_rejected ... ok
+test calibration::template_import_and_export ... ok
+test calibration::apply_returns_a_project_and_does_not_change_the_session ... ok
+test calibration::model_validate_reports_holdout_only_for_independent_data ... ok
+test experiment::controlled_replay ... ok
+test experiment::comparison_export_roundtrip_and_rejection ... ok
+test experiment::store::tests::civil_dates_match_known_utc_times ... ok
+test experiment::store::tests::exclusive_fallback_write_never_replaces ... ok
+test experiment::multi_lane_shot_rate_change_applies_the_intended_ticks ... ok
+test experiment::tests::a_job_that_cannot_save_fails_with_a_message ... ok
+test experiment::tests::a_second_job_is_refused_while_one_runs_and_the_project_stays_live ... ok
+test experiment::tests::a_panicking_trial_is_reported_with_its_seed_and_the_app_survives ... ok
+test experiment::tests::archetype_and_alliance_requests_are_validated_and_diffed ... ok
+test experiment::original_request_still_works_and_older_records_still_verify ... ok
+test experiment::tests::cancel_before_any_seed_finishes_saves_nothing ... ok
+test experiment::tests::alliance_job_runs_with_the_margin_headline ... ok
+test experiment::tests::cancelled_sweep_keeps_whole_seeds_and_verifies ... ok
+test experiment::tests::cancel_of_a_real_engine_run_is_prompt ... ok
+test experiment::tests::cancel_keeps_only_finished_pairs_and_saves_a_cancelled_record ... ok
+test experiment::tests::fidelity_parameters_plan_and_unusable_ones_are_refused_with_the_reason ... ok
+test experiment::tests::delete_accepts_only_library_ids ... ok
+test experiment::tests::export_never_clobbers_without_the_overwrite_flag ... ok
+test experiment::tests::lessons_are_refused ... ok
+test experiment::tests::list_rebuilds_a_stale_row_and_keeps_the_display_name ... ok
+test experiment::tests::open_verifies_and_rejects_a_tampered_record ... ok
+test experiment::tests::record_ids_are_strict ... ok
+test experiment::every_offered_setting_writes_a_comparison_the_library_reads ... ok
+test experiment::tests::rename_changes_the_display_name_and_keeps_verify_passing ... ok
+test experiment::tests::import_stores_a_new_copy_and_rejects_invalid_records ... ok
+test experiment::tests::replacing_an_existing_export_asks_for_the_destination_once ... ok
+test experiment::tests::version_one_records_open_through_the_legacy_path ... ok
+test experiment::tests::worker_threads_never_exceed_the_core_default ... ok
+test portable::tests::synthetic_bundle_roundtrip_and_corruption ... ok
+test review_requires_live_epoch_confirmation_and_alignment ... ok
+test tests::desktop_lifecycle_and_corrupt_apply ... ok
+test tests::dropped_files_classified_or_rejected ... ok
+test tests::open_url_only_accepts_web_links ... ok
+test experiment::tests::job_runs_in_background_saves_and_lists_its_record ... ok
+test tests::route_file_roundtrip_and_rejection ... ok
+test experiment::tests::sensitivity_job_saves_a_verified_sweep ... ok
+test experiment::tests::trials_running_at_once_never_exceed_the_thread_cap ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+
+     Running unittests src/lib.rs (target/release/deps/frc_sim-8ec0f64a1c16fa53)
+
+running 20 tests
+test calibration::units::tests::hand_computed_factors ... ok
+test calibration::units::tests::decimal_half_ticks_round_away_from_zero ... ok
+test physics::tests::configurable_floor_and_perimeter ... ok
+test sim::drivetrain::tests::a_braking_tick_hands_over_to_the_drive_limit_at_zero ... ok
+test sim::drivetrain::tests::fitted_curve_interpolates_clamps_and_scales_with_mass ... ok
+test sim::drivetrain::tests::force_line_curve_and_caps ... ok
+test sim::drivetrain::tests::reachable_speed_is_where_force_runs_out ... ok
+test sim::drivetrain::tests::spinup_gates_the_first_release_only ... ok
+test sim::driver::tests::gains_keep_the_legacy_value_without_lag_and_bound_gain_times_lag ... ok
+test sim::navigation::tests::phase_change_drops_the_cached_waypoint ... ok
+test sim::driver::tests::traffic_counts_only_robots_ahead_within_the_radius ... ok
+test sim::navigation::tests::robot_inside_a_barred_cell_heads_out ... ok
+test sim::random::tests::draws_are_reproducible_and_streams_are_separate ... ok
+test sim::navigation::tests::short_range_target_across_a_barred_boundary_gets_no_shortcut ... ok
+test sim::random::tests::samples_respect_their_bounds ... ok
+test sim::reliability::tests::absent_fields_draw_nothing_and_present_ones_use_their_own_counter ... ok
+test sim::reliability::tests::jam_duration_is_independent_of_the_jam_draw_and_includes_recovery ... ok
+test sim::reliability::tests::zero_scatter_is_exactly_nominal_and_scatter_stays_bounded ... ok
+test sim::random::tests::uniform_and_normal_have_the_expected_moments ... ok
+test physics::tests::tube_preserves_mass_and_has_an_open_bore ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/deps/frc_sim-76ae7f3c7431342e)
+
+running 6 tests
+test tests::parameters_help_text_matches_the_parameter_tables ... ok
+test tests::parameters_lists_the_original_rows_and_all_with_the_flag ... ok
+test tests::new_paths_need_a_folder_that_takes_a_new_file ... ok
+test tests::the_build_hash_follows_a_link_to_the_executable ... ok
+test tests::an_unsupported_no_clobber_link_falls_back_to_an_exclusive_create ... ok
+test tests::save_new_writes_once_and_never_replaces ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/arena_baseline.rs (target/release/deps/arena_baseline-44033d6645a6e4f6)
+
+running 6 tests
+test arena_health_report_for_seeds_1_to_10 ... ignored, diagnostic report, run on demand
+test arena_field_and_hardware_are_point_symmetric ... ok
+test arena_declares_the_scoring_elements_an_experiment_needs ... ok
+test arena_is_a_labeled_synthetic_legacy_season_driven_only_by_bots ... ok
+test arena_replays_identically_and_seeds_differ ... ok
+test arena_ledgers_match_the_pre_extension_engine ... ok
+
+test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.04s
+
+     Running tests/calibration.rs (target/release/deps/calibration-3a26ad8f2f6328ac)
+
+running 34 tests
+test a_jam_time_with_a_recovery_time_is_noted ... ok
+test a_decimal_half_tick_rounds_up ... ok
+test a_profile_log_without_a_hash_cannot_prove_independence ... ok
+test a_range_reports_that_the_engine_mean_is_its_midpoint ... ok
+test an_export_of_a_robot_fitted_on_the_holdout_is_not_a_holdout_profile ... ok
+test a_scenario_that_runs_out_of_arena_is_not_simulated ... ok
+test an_sd_clamped_unevenly_reports_the_engine_mean ... ok
+test apply_skips_what_the_robot_cannot_use_and_says_why ... ok
+test apply_is_idempotent_and_leaves_unmentioned_fields_alone ... ok
+test apply_writes_exactly_the_listed_fields_and_reports_each ... ok
+test export_keeps_origin_provenance_only_for_quantities_it_wrote ... ok
+test export_reads_the_robot_back_as_a_profile ... ok
+test export_without_its_origin_keeps_the_synthetic_label ... ok
+test force_model_migration_from_a_force_or_a_curve ... ok
+test a_holdout_comparison_with_failures_is_not_called_validated ... ok
+test a_second_profile_keeps_the_earlier_calibration_in_status_and_synthetic_flag ... ok
+test intake_success_reports_attempts_and_standard_error ... ok
+test legacy_robots_are_unchanged_and_edits_are_detected ... ok
+test merged_counts_are_capped_and_stay_valid ... ok
+test holdout_rule_needs_an_independent_holdout_dataset ... ok
+test placement_and_climb_share_one_arm_time ... ok
+test profiles_round_trip_and_hash_canonically ... ok
+test ranges_match_the_engine_validators ... ok
+test shot_spacing_is_measured_between_distinct_release_times ... ok
+test cli_round_trip ... ok
+test model_validate_runs_the_engine_and_reports_per_metric_errors ... ok
+test shot_spacing_leaves_out_spacings_that_span_a_feed_jam ... ok
+test the_template_lists_every_quantity_and_does_not_validate ... ok
+test status_follows_the_provenance_of_applied_quantities ... ok
+test unit_conversions_match_hand_computed_values ... ok
+test holdout_needs_a_robot_calibrated_only_by_the_given_profile ... ok
+test validation_rejects_each_class_of_bad_input ... ok
+test unsimulated_metrics_and_bad_datasets_are_reported ... ok
+test spinup_leaves_out_runs_that_jam_before_the_first_release ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/engine.rs (target/release/deps/engine-08353809d47467ca)
+
+running 60 tests
+test avoidance_declarations_are_validated ... ok
+test assessment_holds_latch_across_coast_and_checks_clearance ... ok
+test actual_ramp_and_clearance ... ok
+test auto_meets_wall_then_hands_off ... ok
+test blocked_bot_backs_out_and_acquires_another_piece ... ok
+test bot_inside_a_barred_zone_leaves_it ... ok
+test bot_cycle_is_repeatable ... ok
+test climb_requires_physical_lift_and_reach ... ok
+test configured_acceleration_caps_drive_across_masses ... ok
+test count_precedes_shift_and_corrections_are_separate ... ok
+test bounded_data_rules_and_audit ... ok
+test descending_only ... ok
+test direct_support_and_pooled_settlement_preserve_identity ... ok
+test disabled_equipment_blocks_inputs_and_conflicting_routes ... ok
+test draft_diagnostics_identify_conflicting_objects_and_rule_context ... ok
+test drive_limits ... ok
+test deferred_sensor_and_grace_are_tick_exact ... ok
+test drum_lanes_stream_side_by_side_at_the_volley_rate ... ok
+test forward_input_uses_selected_frame ... ok
+test bot_routes_around_a_barred_zone_and_still_scores ... ok
+test full_hopper_blocks_pickup_until_release_and_flight_obeys_gravity ... ok
+test entries_have_distinct_activation_eligibility_and_attribution ... ok
+test high_center_of_mass_can_tip_over_a_low_obstacle ... ok
+test hybrid_reacts_at_phase_boundary_even_during_reaction_delay ... ok
+test holding_place_auto_aligns_from_out_of_reach ... ok
+test malformed_data ... ok
+test invalid_transitions_and_excess_pending_work_fail_closed ... ok
+test mixed_spawn_and_reference_validation ... ok
+test opponent_interaction_requires_matching_structure ... ok
+test oversized_project_and_linked_inputs_are_rejected ... ok
+test humans_and_authored_routes_still_take_the_penalty ... ok
+test placement_uses_time_and_single_slot ... ok
+test protected_climb_is_assessed_once_instead_of_stacking ... ok
+test regular_target_uses_center_clearance_at_edges_and_vertices ... ok
+test mixed_piece_selection_bonus_and_return ... ok
+test removed_piece_contact_with_second_robot ... ok
+test relay_transitions_freeze_credit_and_expire_in_order_across_phases ... ok
+test route_diagnostics_name_the_waypoint_and_cause ... ok
+test route_rotates_before_firing_and_rejects_unknown_actions ... ok
+test policy_validation_and_synthetic_cycle ... ok
+test rules_require_matching_trigger_context ... ok
+test rest_assessment_freezes_only_station_credit_and_respects_deadline ... ok
+test seats_that_share_tube_wall_are_rejected_and_touching_stacks_pass ... ok
+test sandbox_obstruction_and_time ... ok
+test shuttle_requires_an_explicit_policy_at_any_field_position ... ok
+test side_pickup_transfer_and_seeded_shot ... ok
+test simultaneous_entries_precede_phase_change_in_piece_order ... ok
+test tags_and_storage ... ok
+test tie_and_inactive_return ... ok
+test timed_source_respects_phase_and_stock ... ok
+test traction_limits_acceleration_and_speed_is_bounded ... ok
+test validation_distinguishes_limitations_and_blockers ... ok
+test wide_intake_takes_a_batch_in_one_pickup ... ok
+test wrong_type_does_not_trigger_slot_or_entry ... ok
+test turret_scores_while_driving_without_stopping ... ok
+test zone_penalty_checks_oriented_robot_at_release ... ok
+test zone_trigger_rearms_only_after_leaving ... ok
+test sealed_or_enclosed_goals_are_held_or_retargeted ... ok
+test zone_is_free_for_the_permitted_alliance_or_phase ... ok
+test bot_footprint_never_grazes_a_barred_zone_at_any_grid_offset ... ok
+
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s
+
+     Running tests/experiment.rs (target/release/deps/experiment-a38d9e861fbec0d2)
+
+running 45 tests
+test a_real_engine_fault_is_reported_per_trial ... ok
+test a_label_only_driver_block_counts_as_unprofiled_in_a_sweep ... ok
+test a_tie_for_the_best_mean_names_no_best_value ... ok
+test arm_time_is_refused_when_the_arm_neither_places_nor_climbs ... ok
+test archetype_and_alliance_experiments_run_and_verify ... ok
+test a_failing_trial_is_recorded_and_does_not_take_down_the_others ... ok
+test cli_bounds_the_seed_count_and_never_replaces_a_file ... ok
+test default_names_and_labels_are_readable_and_exact_values_stay_in_the_parameter ... ok
+test cancellation_keeps_only_complete_pairs ... ok
+test diff_and_held_constant_describe_exactly_what_changes ... ok
+test extreme_stored_values_are_rejected_without_overflow ... ok
+test cli_runs_verifies_and_refuses_to_overwrite ... ok
+test identical_spec_gives_identical_bytes_whatever_the_thread_count ... ok
+test lowering_top_speed_clamps_route_waypoints_it_owns ... ok
+test metrics_follow_the_ledger_and_keep_robot_points_apart_from_alliance_totals ... ok
+test metrics_separate_debits_opponent_awards_and_failures_on_synthetic_events ... ok
+test new_sweeps_refuse_parameters_that_cannot_reach_the_simulation ... ok
+test optional_metrics_are_exactly_those_a_finished_match_can_lack ... ok
+test provenance_says_modified_since_calibration ... ok
+test incomplete_runs_say_so_in_their_limitations ... ok
+test documented_baselines_of_absent_fields_are_what_the_engine_runs ... ok
+test provenance_states_calibration_inputs_driver_and_role ... ok
+test shot_and_intake_rates_match_every_shared_fixture_case ... ok
+test records_name_the_profiled_behaviour_a_first_driver_field_switches_on ... ok
+test single_variable_rejects_hand_chosen_values_in_secondary_fields ... ok
+test single_variable_changes_only_the_intended_fields_and_records_effective_values ... ok
+test sweep_analysis_flags_reversal_and_diminishing_returns_on_constructed_data ... ok
+test sweep_analysis_names_a_peak_and_never_emits_non_finite_gains ... ok
+test spec_validation_enforces_the_controlled_design ... ok
+test reproduce_compares_trials_not_wording ... ok
+test sweeps_refuse_optional_metrics_and_explain_missing_ones ... ok
+test sweep_spec_limits_and_cancellation ... ok
+test unavailable_parameters_and_no_op_values_are_rejected_with_clear_messages ... ok
+test uncalibrated_robots_are_counted_per_arm_and_say_so ... ok
+test timestamps_and_build_hash_enter_only_the_checksum ... ok
+test sweep_runs_every_value_on_matched_seeds_and_verifies ... ok
+test a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field ... ok
+test version_1_records_read_as_legacy_with_the_true_total_shot_rate ... ok
+test vocabulary_availability_caveats_and_baselines_match_the_shared_fixture ... ok
+test vocabulary_ids_units_bounds_and_owned_fields_match_the_shared_fixture ... ok
+test vocabulary_quantization_cases_build_the_same_single_variable_spec_as_the_workspace ... ok
+test zero_point_entries_count_either_alliance_target ... ok
+test verify_rejects_any_edited_score_trial_or_summary ... ok
+test version_1_records_of_every_key_read_even_when_the_robot_lacks_the_mechanism ... ok
+test version_1_records_of_every_shared_form_setting_read_as_entered ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.62s
+
+     Running tests/fidelity_contract.rs (target/release/deps/fidelity_contract-f62f0962ec281fdd)
+
+running 6 tests
+test calibration_reference_status_is_computed_not_declared ... ok
+test driver_contract_needs_a_bot_and_valid_ranges ... ok
+test drivetrain_contract_accepts_valid_and_rejects_out_of_range ... ok
+test piece_damping_is_bounded ... ok
+test reliability_contract_accepts_valid_and_rejects_out_of_range ... ok
+test legacy_seasons_replay_and_serialize_exactly_as_before ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/fidelity_driver.rs (target/release/deps/fidelity_driver-929ce124d203e259)
+
+running 24 tests
+test a_profiled_bot_is_never_pushed_into_a_declared_zone ... ok
+test a_closed_goal_is_dropped_even_while_committed ... ok
+test a_human_on_a_profiled_robot_drives_exactly_as_before ... ok
+test abandon_frees_a_bot_from_an_unreachable_nearest_target ... ok
+test a_hold_longer_than_abandon_ticks_does_not_abandon_reachable_objectives ... ok
+test abandon_frees_a_bot_from_an_unreachable_station ... ok
+test a_recovery_pause_never_counts_as_a_stalled_objective ... ok
+test align_delay_holds_the_first_trigger_for_the_drawn_dwell ... ok
+test congestion_awareness_splits_two_bots_between_equal_goals ... ok
+test absent_empty_and_label_only_profiles_replay_the_bundled_seasons_exactly ... ok
+test driver_draws_continue_across_phases ... ok
+test failures_before_the_profile_drives_do_not_start_a_pause ... ok
+test driver_and_reliability_streams_are_independent ... ok
+test reaction_jitter_spaces_decisions_by_the_drawn_hold ... ok
+test reconsider_keeps_the_committed_piece_when_a_nearer_one_appears ... ok
+test heading_converges_without_sustained_oscillation_at_any_validated_delay ... ok
+test execution_below_one_retries_the_trigger_at_later_decisions ... ok
+test aim_error_scatters_the_heading_at_release ... ok
+test throttle_variation_caps_travel_speed_per_decision ... ok
+test with_no_open_goal_a_profiled_bot_collects_then_stages ... ok
+test recovery_ticks_pause_the_driver_after_a_failure ... ok
+test risk_half_is_the_legacy_gate_and_scales_tolerance_either_way ... ok
+test zero_reaction_jitter_is_the_same_as_none ... ok
+test the_bundled_presets_complete_conserve_and_differ ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+     Running tests/fidelity_physics.rs (target/release/deps/fidelity_physics-8903d2ef8a5aed81)
+
+running 33 tests
+test a_curve_without_standstill_acceleration_is_rejected ... ok
+test a_disabled_robot_drops_commands_still_in_its_response_delay ... ok
+test approximation_drive_force_produces_no_pitch_moment ... ok
+test a_curve_that_reaches_zero_caps_the_top_speed ... ok
+test approximation_first_tick_of_a_match_has_no_floor_support ... ok
+test a_wall_stops_a_force_model_robot ... ok
+test approximation_legacy_braking_and_yaw_include_the_chassis_skid ... ok
+test approximation_piece_rebound_uses_half_the_configured_bounce ... ok
+test constant_force_gives_linear_velocity_time_to_speed_and_distance ... ok
+test bot_with_force_model_completes_a_cycle_on_the_range ... ok
+test differential_force_model_drives_only_along_its_heading ... ok
+test braking_stops_at_zero_and_never_accelerates_the_robot ... ok
+test a_legacy_robot_is_bit_identical_beside_a_force_model_robot ... ok
+test fitted_curve_is_reproduced_and_scaled_by_reference_mass ... ok
+test force_model_robot_places_and_climbs_like_a_legacy_robot ... ok
+test held_pieces_slow_acceleration ... ok
+test legacy_acceleration_is_unchanged_and_migration_removes_the_skid_deficit ... ok
+test disabled_force_model_robot_brakes_and_legacy_robot_still_slides ... ok
+test linear_force_drop_follows_the_exponential_approach ... ok
+test mass_halves_acceleration_until_traction_binds ... ok
+test piece_linear_damping_decays_free_flight_speed_as_rapier_predicts ... ok
+test response_delays_shift_onset_by_exactly_their_ticks ... ok
+test piece_angular_damping_shortens_roll_out_monotonically ... ok
+test rolling_speed_decays_at_two_sevenths_of_the_angular_damping ... ok
+test route_fire_waits_for_spinup_and_releases_once ... ok
+test spinup_is_idle_after_exactly_spinup_ticks_without_a_command ... ok
+test piece_damping_defaults_are_identical_to_legacy ... ok
+test spinup_delays_the_first_release_only_and_reapplies_after_idling ... ok
+test steering_keeps_authority_at_free_speed_and_never_exceeds_it ... ok
+test yaw_acceleration_time_and_angle ... ok
+test stopping_distance_follows_brake_decel_and_traction ... ok
+test the_robot_that_can_push_harder_wins_a_head_on_push ... ok
+test force_model_matches_are_deterministic_and_conserve_pieces ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests/fidelity_polish.rs (target/release/deps/fidelity_polish-eba8e3cf7b477a32)
+
+running 13 tests
+test a_kept_socket_is_released_when_a_teammate_heads_for_it ... ok
+test a_legacy_multi_lane_burst_is_unchanged ... ok
+test a_defender_holds_outside_a_declared_zone ... ok
+test a_zero_transfer_delay_still_opts_into_the_per_piece_handoff ... ok
+test a_profiled_bot_shoots_from_a_free_pose_when_its_stand_off_is_in_a_zone ... ok
+test bench_simulation_speed ... ignored, benchmark, run on demand by tools/bench_fidelity.sh
+test a_profiled_bot_skips_a_target_with_no_free_firing_pose ... ok
+test measure_controller_delay_figures ... ignored, measurement for the notes, run on demand
+test an_opt_in_multi_lane_burst_honours_every_pieces_handoff ... ok
+test a_split_burst_takes_one_jam_draw_per_attempt ... ok
+test climb_fallback_skips_the_site_a_teammate_is_assigned_to ... ok
+test the_full_fidelity_arena_replays_byte_for_byte_in_sequence_and_in_parallel ... ok
+test the_full_fidelity_arena_conserves_pieces_on_every_tick_over_five_seeds ... ok
+
+test result: ok. 11 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 7.99s
+
+     Running tests/fidelity_reliability.rs (target/release/deps/fidelity_reliability-27462559c46666c6)
+
+running 25 tests
+test a_failed_handoff_station_does_not_stock_its_source ... ok
+test a_failed_placement_into_a_blocked_seat_keeps_the_piece_in_the_gripper ... ok
+test a_failed_placement_drops_the_piece_at_the_seat_and_the_arm_retries_after_recovery ... ok
+test a_failed_placement_into_a_partly_blocked_seat_drops_the_piece_beside_it ... ok
+test a_climb_that_always_slips_never_latches_and_the_robot_comes_back_down ... ok
+test a_route_shot_waits_out_a_jam_or_is_missed_when_the_waypoint_moves_on ... ok
+test a_wide_intake_makes_one_attempt_per_piece_of_its_batch ... ok
+test a_failed_socket_placement_frees_the_tube_and_never_credits ... ok
+test an_assessed_climb_that_slips_is_never_latched_or_credited ... ok
+test a_jam_blocks_every_lane_for_the_drawn_time_and_keeps_the_piece ... ok
+test an_intake_that_always_misses_acquires_nothing_and_leaves_the_piece_free ... ok
+test another_robots_reliability_does_not_change_this_robots_draws ... ok
+test climb_attempts_follow_the_climb_stream_and_arm_delay_slows_the_lift ... ok
+test certain_placement_is_legacy_and_arm_delay_extends_travel_by_the_draw ... ok
+test intake_success_follows_its_stream_and_the_configured_rate ... ok
+test invalid_reliability_is_rejected_before_the_engine_runs ... ok
+test failure_only_settings_without_a_failure_chance_change_nothing ... ok
+test absent_empty_and_certain_reliability_replay_the_bundled_seasons_exactly ... ok
+test placement_attempts_follow_the_place_stream ... ok
+test jam_durations_follow_their_distribution ... ok
+test spinup_is_kept_through_a_jam_while_fire_is_held_and_paid_again_after_letting_go ... ok
+test transfer_delay_shifts_readiness_by_exactly_the_drawn_ticks ... ok
+test other_mechanisms_do_not_change_which_intake_attempts_miss ... ok
+test a_full_uncertain_match_completes_conserves_and_is_deterministic ... ok
+test shot_scatter_matches_the_configured_deviations_and_zero_is_nominal ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+     Running tests/fidelity_review.rs (target/release/deps/fidelity_review-2fca88c7c7e61025)
+
+running 8 tests
+test a_failed_placement_at_a_floor_level_seat_drops_the_piece_on_the_carpet ... ok
+test a_large_turn_at_the_default_yaw_acceleration_does_not_overshoot ... ok
+test a_slipped_climb_falls_under_gravity_and_retries_only_from_the_floor ... ok
+test normal_variation_is_documented_as_clamped_and_draws_land_on_the_bounds ... ok
+test turn_is_bitwise_legacy_without_a_limit_and_never_exceeds_the_braking_rate_with_one ... ok
+test a_force_model_robot_sliding_downhill_needs_a_brake_above_g_sin_theta_to_stop ... ok
+test a_force_model_robot_holds_on_a_slope_within_its_force_and_traction ... ok
+test heading_loop_does_not_overshoot_at_low_yaw_acceleration ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/reefscape.rs (target/release/deps/reefscape-0b6045bd3c7b9329)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reference.rs (target/release/deps/reference-a1e3c08c4affdf79)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/stats.rs (target/release/deps/stats-ed6f463c76699171)
+
+running 10 tests
+test a_constant_difference_is_described_as_this_metric_not_the_seeds ... ok
+test a_quantile_probability_that_is_not_a_number_gives_none ... ok
+test fixture_is_independent_and_synthetic ... ok
+test limitations_are_plain_and_cover_sample_size_simulation_and_inputs ... ok
+test quantiles_interpolate_linearly_between_closest_ranks ... ok
+test t_critical_values_agree_with_the_fixture_for_every_df ... ok
+test bad_input_gives_none_and_json_never_holds_nan_or_infinity ... ok
+test descriptive_and_paired_statistics_agree_with_the_independent_fixture ... ok
+test verdict_follows_the_documented_rule ... ok
+test t_critical_values_enclose_95_percent_of_the_density ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/telemetry.rs (target/release/deps/telemetry-c19682ac0f6f5103)
+
+running 14 tests
+test an_abandoned_placement_counts_as_a_failure ... ok
+test a_fitted_profile_is_fitted_sourced_and_synthetic ... ok
+test a_column_map_reads_an_export_with_other_names_and_units ... ok
+test fitting_recovers_the_generating_parameters ... ok
+test fitting_refuses_insufficient_data ... ok
+test fixtures_match_the_generator ... ok
+test input_validation_rejects_bad_logs ... ok
+test multi_lane_volleys_count_every_piece_in_the_rate ... ok
+test outcomes_measured_from_a_log_match_closed_forms ... ok
+test the_bounded_split_keeps_the_exact_column_and_row_limits ... ok
+test the_event_value_column_follows_the_map ... ok
+test comment_lines_are_bounded_and_still_scanned_for_synthetic ... ok
+test file_size_and_row_limits_are_enforced ... ok
+test a_wide_line_or_many_comments_stay_within_bounded_memory ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+   Doc-tests frc_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit: 0  wall: 39.0 s  load after: 1.78 1.40 0.99

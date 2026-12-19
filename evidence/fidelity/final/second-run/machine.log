@@ -1,0 +1,15 @@
+date: 2026-12-16T08:34:21Z
+commit: d417f20ebb35b6a9395fc772dbb1e4afd7299a34 branch: fidelity/fix
+status: 2 changed paths
+Architecture:                            x86_64
+CPU(s):                                  4
+Model name:                              Intel(R) Xeon(R) Processor @ 2.30GHz
+nproc: 4
+loadavg: 0.02 0.72 0.67 1/152 5183
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       476Mi        13Gi        16Mi       1.7Gi        15Gi
+Linux 6.18.44-fc-v2641 x86_64
+rustc 1.97.0 (2d8144b78 2026-07-07)
+cargo 1.97.0 (c980f4866 2026-06-30)
+v22.23.5
+npm 10.9.9

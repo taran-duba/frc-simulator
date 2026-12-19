@@ -52,8 +52,12 @@ record!(Socket {
     blocked_by: Option<String>
 });
 record!(Station {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
+    /// Climb stations a robot must be latched on to place here; it cannot be reached from the floor.
+    #[serde(default, skip_serializing_if="Option::is_none")] from_climb:Option<Vec<String>>,
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
@@ -72,6 +76,11 @@ record!(Arm {
     reach: f32,
     height: f32,
     lift: f32,
+    /// How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`
+    /// can stay legal; absent means it goes from the floor to the station in one lift.
+    #[serde(default, skip_serializing_if="Option::is_none")] stroke:Option<f32>,
+    /// Ticks one placement takes. Absent means `ticks`, the time for a climb.
+    #[serde(default, skip_serializing_if="Option::is_none")] place_ticks:Option<u32>,
     ticks: u32
 });
 choice!(Status {
@@ -109,8 +118,12 @@ record!(Throw {
     spread: f32
 });
 record!(Source {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     piece_type: Option<String>,
     throw: Option<Throw>,
+    /// Only this source's alliance can collect a piece it released, until one of its robots has.
+    #[serde(default, skip_serializing_if="Option::is_none")] reserved:Option<bool>,
     id: String,
     side: usize,
     stock: usize,
@@ -137,6 +150,8 @@ record!(Shuttle {
     landing_fraction: f32
 });
 record!(Target {
+    /// Name shown to the user instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
     #[serde(skip_serializing_if="Option::is_none")] shuttle:Option<Shuttle>,
     #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
     piece_type: Option<String>,
@@ -213,14 +228,268 @@ record!(Equipment {
     transfer_ticks:u32,
     elevation_spread:f32,
     /// Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.
-    #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>
+    #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>,
+    /// Ticks a shooter needs from idle before its first release. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] spinup_ticks:Option<u32>
 });
+/// Extra time or scatter drawn per event from a seeded stream. Bounds are validated per field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum Variation {
+    Fixed {
+        value: f32,
+    },
+    Uniform {
+        min: f32,
+        max: f32,
+    },
+    /// Clamped to [min, max]: a draw beyond a bound returns that bound (censored, not
+    /// redrawn). A bound within about two sd of the mean therefore holds a share of the draws
+    /// exactly at it, and asymmetric bounds move the mean drawn away from `mean`.
+    Normal {
+        mean: f32,
+        sd: f32,
+        min: f32,
+        max: f32,
+    },
+}
+impl Variation {
+    /// Smallest and largest value a draw can return.
+    pub fn bounds(&self) -> (f32, f32) {
+        match *self {
+            Variation::Fixed { value } => (value, value),
+            Variation::Uniform { min, max } | Variation::Normal { min, max, .. } => (min, max),
+        }
+    }
+    /// The value with no variability: the fixed value, the midpoint or the mean.
+    pub fn nominal(&self) -> f32 {
+        match *self {
+            Variation::Fixed { value } => value,
+            Variation::Uniform { min, max } => (min + max) / 2.,
+            Variation::Normal { mean, .. } => mean,
+        }
+    }
+    /// True when the distribution is well formed and stays inside [lo, hi].
+    pub fn within(&self, lo: f32, hi: f32) -> bool {
+        let (min, max) = self.bounds();
+        min >= lo
+            && max <= hi
+            && min <= max
+            && match *self {
+                Variation::Normal { mean, sd, .. } => {
+                    sd >= 0. && sd.is_finite() && (min..=max).contains(&mean)
+                }
+                _ => true,
+            }
+    }
+}
+// Opt-in force-limited drivetrain response. Absent keeps the legacy acceleration cap.
+// See docs/FIDELITY_SPEC.md section 2.1.
+record!(Drivetrain {
+    /// Peak tractive force at standstill for the whole robot, N.
+    max_force: f32,
+    /// Speed where available force reaches zero, m/s. Absent means constant force.
+    #[serde(default, skip_serializing_if="Option::is_none")] free_speed:Option<f32>,
+    /// Fitted net acceleration (m/s²) against speed (m/s) at reference_mass. Replaces the force line.
+    #[serde(default, skip_serializing_if="Option::is_none")] accel_curve:Option<Vec<[f32;2]>>,
+    /// Mass the curve was measured at, kg. Required with accel_curve.
+    #[serde(default, skip_serializing_if="Option::is_none")] reference_mass:Option<f32>,
+    /// Peak deceleration when the command opposes the motion, m/s².
+    #[serde(default, skip_serializing_if="Option::is_none")] brake_decel:Option<f32>,
+    /// Peak yaw acceleration, rad/s². Absent means the legacy 12.
+    #[serde(default, skip_serializing_if="Option::is_none")] yaw_accel:Option<f32>,
+    /// Ticks between a translation command and the drivetrain acting on it.
+    #[serde(default, skip_serializing_if="Option::is_none")] response_ticks:Option<u32>,
+    /// Ticks between a turn command and the drivetrain acting on it.
+    #[serde(default, skip_serializing_if="Option::is_none")] yaw_response_ticks:Option<u32>
+});
+impl Drivetrain {
+    pub fn valid(&self) -> bool {
+        (10.0..=5000.).contains(&self.max_force)
+            && self.free_speed.is_none_or(|v| (0.1..=20.).contains(&v))
+            && self.accel_curve.is_some() == self.reference_mass.is_some()
+            && self
+                .reference_mass
+                .is_none_or(|m| (1.0..=200.).contains(&m))
+            && self.accel_curve.as_ref().is_none_or(|c| {
+                (2..=16).contains(&c.len())
+                    && c[0][0] == 0.
+                    // A drivetrain with no acceleration at standstill never starts, and without
+                    // brake_decel never stops.
+                    && c[0][1] > 0.
+                    && c.iter()
+                        .all(|[v, a]| (0.0..=20.).contains(v) && (0.0..=30.).contains(a))
+                    && c.windows(2).all(|w| w[0][0] < w[1][0])
+            })
+            && self.brake_decel.is_none_or(|a| (0.1..=30.).contains(&a))
+            && self.yaw_accel.is_none_or(|a| (0.5..=100.).contains(&a))
+            && self.response_ticks.is_none_or(|n| n <= 50)
+            && self.yaw_response_ticks.is_none_or(|n| n <= 50)
+    }
+}
+// Opt-in mechanism reliability and variability. Absent means every action succeeds on time.
+// See docs/FIDELITY_SPEC.md section 2.2.
+record!(Reliability {
+    /// Chance one pickup attempt acquires a piece inside the intake zone.
+    #[serde(default, skip_serializing_if="Option::is_none")] intake_success:Option<f32>,
+    /// Extra ticks after a missed pickup before the intake tries again.
+    #[serde(default, skip_serializing_if="Option::is_none")] intake_retry_ticks:Option<u32>,
+    /// Extra handoff ticks per acquired piece, added to equipment.transfer_ticks.
+    #[serde(default, skip_serializing_if="Option::is_none")] transfer_delay:Option<Variation>,
+    /// Chance per shot attempt that the feed jams and nothing is released.
+    #[serde(default, skip_serializing_if="Option::is_none")] jam_chance:Option<f32>,
+    /// Ticks a jam blocks the shooter. Required when jam_chance is above zero.
+    #[serde(default, skip_serializing_if="Option::is_none")] jam_ticks:Option<Variation>,
+    /// Exit speed scatter per shot, standard deviation as a fraction of the commanded speed.
+    #[serde(default, skip_serializing_if="Option::is_none")] shot_speed_sd:Option<f32>,
+    /// Horizontal direction scatter per shot, standard deviation in radians.
+    #[serde(default, skip_serializing_if="Option::is_none")] shot_yaw_sd:Option<f32>,
+    /// Chance a placement that reaches its seat actually seats.
+    #[serde(default, skip_serializing_if="Option::is_none")] place_success:Option<f32>,
+    /// Extra arm ticks per placement or climb attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] arm_delay:Option<Variation>,
+    /// Chance a climb attempt latches.
+    #[serde(default, skip_serializing_if="Option::is_none")] climb_success:Option<f32>,
+    /// Ticks the affected mechanism is unavailable after a failed attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>
+});
+impl Reliability {
+    pub fn valid(&self) -> bool {
+        let chance = |p: Option<f32>, hi: f32| p.is_none_or(|p| (0.0..=hi).contains(&p));
+        chance(self.intake_success, 1.)
+            && chance(self.place_success, 1.)
+            && chance(self.climb_success, 1.)
+            && chance(self.jam_chance, 0.5)
+            && chance(self.shot_speed_sd, 0.2)
+            && chance(self.shot_yaw_sd, 0.2)
+            && self.intake_retry_ticks.is_none_or(|n| n <= 600)
+            && self.recovery_ticks.is_none_or(|n| n <= 1000)
+            && self
+                .transfer_delay
+                .as_ref()
+                .is_none_or(|v| v.within(0., 600.))
+            && self.arm_delay.as_ref().is_none_or(|v| v.within(0., 600.))
+            && self.jam_ticks.as_ref().is_none_or(|v| v.within(1., 1000.))
+            && (self.jam_chance.unwrap_or(0.) == 0. || self.jam_ticks.is_some())
+    }
+}
+// Opt-in driver behavior for a bot-controlled robot. Changes controller commands only.
+// See docs/FIDELITY_SPEC.md section 2.3.
+record!(DriverProfile {
+    /// Display name such as a preset. No effect on behavior.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Uniform extra ticks added to bot.reaction_ticks per decision.
+    #[serde(default, skip_serializing_if="Option::is_none")] reaction_jitter:Option<u32>,
+    /// Per decision the speed scale is multiplied by 1 minus a uniform draw up to this fraction.
+    #[serde(default, skip_serializing_if="Option::is_none")] throttle_variation:Option<f32>,
+    /// Heading error in radians drawn per aim or alignment attempt and held for that attempt.
+    #[serde(default, skip_serializing_if="Option::is_none")] aim_error:Option<f32>,
+    /// Dwell after alignment before the driver triggers a shot or placement, ticks.
+    #[serde(default, skip_serializing_if="Option::is_none")] align_delay:Option<Variation>,
+    /// Chance per decision that a ready mechanism action is actually triggered.
+    #[serde(default, skip_serializing_if="Option::is_none")] execution:Option<f32>,
+    /// Minimum ticks a chosen objective is kept unless it becomes unavailable.
+    #[serde(default, skip_serializing_if="Option::is_none")] reconsider_ticks:Option<u32>,
+    /// Ticks without progress before the objective is abandoned for an alternative.
+    #[serde(default, skip_serializing_if="Option::is_none")] abandon_ticks:Option<u32>,
+    /// Hesitation ticks after a missed or failed action.
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>,
+    /// 0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier.
+    #[serde(default, skip_serializing_if="Option::is_none")] congestion_awareness:Option<f32>,
+    /// 0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.
+    #[serde(default, skip_serializing_if="Option::is_none")] risk:Option<f32>,
+    /// True paces the match: the bot tops up its hopper before shooting while its goal stays open,
+    /// empties it once it starts, and leaves for a climb only when the time left requires it.
+    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
+});
+impl DriverProfile {
+    /// Sets nothing but `pacing`: a decision rule with no chance in it, so the robot's inputs
+    /// stay nominal.
+    pub fn only_paces(&self) -> bool {
+        let rest = Self {
+            pacing: None,
+            ..self.clone()
+        };
+        serde_json::to_value(rest).is_ok_and(|v| v.as_object().is_some_and(|o| o.is_empty()))
+    }
+    pub fn valid(&self) -> bool {
+        let unit = |v: Option<f32>| v.is_none_or(|v| (0.0..=1.).contains(&v));
+        self.label
+            .as_ref()
+            .is_none_or(|l| !l.trim().is_empty() && l.len() <= 64)
+            && self.reaction_jitter.is_none_or(|n| n <= 50)
+            && self
+                .throttle_variation
+                .is_none_or(|v| (0.0..=0.5).contains(&v))
+            && self.aim_error.is_none_or(|v| (0.0..=0.2).contains(&v))
+            && self.align_delay.as_ref().is_none_or(|v| v.within(0., 300.))
+            && self.execution.is_none_or(|v| (0.05..=1.).contains(&v))
+            && self.reconsider_ticks.is_none_or(|n| n <= 1000)
+            && self.abandon_ticks.is_none_or(|n| (50..=3000).contains(&n))
+            && self.recovery_ticks.is_none_or(|n| n <= 600)
+            && unit(self.congestion_awareness)
+            && unit(self.risk)
+    }
+}
+choice!(CalibrationStatus {
+    Uncalibrated,
+    Estimated,
+    Partial,
+    Calibrated
+});
+// Where a robot's numbers came from. Written when a calibration profile is applied.
+// See docs/FIDELITY_SPEC.md section 2.4.
+record!(CalibrationRef {
+    /// Calibration profile id.
+    id: String,
+    /// SHA-256 of the applied profile document.
+    hash: String,
+    /// Computed from the provenance of the applied quantities, never typed in.
+    status: CalibrationStatus,
+    measured: u32,
+    fitted: u32,
+    estimated: u32,
+    defaults: u32,
+    /// True when any source of the profile is synthetic test data.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
+    /// SHA-256 of the robot's calibrated fields at apply time. A mismatch means edited since.
+    fingerprint: String
+});
+impl CalibrationRef {
+    pub fn valid(&self) -> bool {
+        let digest = |s: &str| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit());
+        let total = self.measured + self.fitted + self.estimated + self.defaults;
+        let sourced = self.measured + self.fitted;
+        valid_id(&self.id)
+            && digest(&self.hash)
+            && digest(&self.fingerprint)
+            && total <= 256
+            && self.status
+                == if total > 0 && sourced == total {
+                    CalibrationStatus::Calibrated
+                } else if sourced > 0 {
+                    CalibrationStatus::Partial
+                } else if self.estimated > 0 {
+                    CalibrationStatus::Estimated
+                } else {
+                    CalibrationStatus::Uncalibrated
+                }
+    }
+}
 record!(Robot {
+    #[serde(default, skip_serializing_if="Option::is_none")] drivetrain:Option<Drivetrain>,
+    #[serde(default, skip_serializing_if="Option::is_none")] reliability:Option<Reliability>,
+    #[serde(default, skip_serializing_if="Option::is_none")] driver:Option<DriverProfile>,
+    #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
+    /// Bumper and battery figures for the season's robot limits. Absent means typical ones.
+    #[serde(default, skip_serializing_if="Option::is_none")] build:Option<crate::limits::Build>,
     equipment:Option<Equipment>,
     allowed_pieces: Option<Vec<String>>,
     preload_type: Option<String>,
     bot:Option<Bot>,
     auto_aim: Option<bool>,
+    #[serde(default, skip_serializing_if="Option::is_none")] auto_align:Option<bool>,
     arm: Option<Arm>,
     id: String,
     side: usize,
@@ -235,6 +504,12 @@ record!(Tube {
 });
 record!(Piece {
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
+    /// Display color as #RRGGBB. Presentation only.
+    #[serde(default, skip_serializing_if="Option::is_none")] color:Option<String>,
+    /// Spin damping. Absent means the legacy 1.2.
+    #[serde(default, skip_serializing_if="Option::is_none")] angular_damping:Option<f32>,
+    /// Lumped air drag and rolling loss. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] linear_damping:Option<f32>,
     id: String,
     radius: f32,
     mass: f32,
@@ -247,8 +522,40 @@ record!(Avoid {
     side: usize,
     #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
 });
+record!(Button {
+    /// Name shown on the button instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    id: String,
+    /// The alliance whose human player presses it.
+    side: usize
+});
+record!(Pinning {
+    /// Ticks in one counting period, also how long the robots must stay apart to end a count.
+    ticks: u32,
+    /// Separation, or travel from where the pin began, that pauses the count (m).
+    distance: f32
+});
+record!(StartZone {
+    side: usize,
+    /// The manual rule this comes from, shown when a robot breaks it.
+    source: String,
+    min: V,
+    max: V
+});
 record!(Season {
+    /// Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance
+    /// with none may start anywhere.
+    #[serde(skip_serializing_if="Option::is_none")] start_zones:Option<Vec<StartZone>>,
+    /// Construction limits every robot must meet. Absent means none are checked.
+    #[serde(skip_serializing_if="Option::is_none")] robot_limits:Option<crate::limits::RobotLimits>,
+    /// How pins are counted for `Pin` rules. Absent means pins are not watched.
+    #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
+    /// Buttons a human player presses during a match (a game-specific action). A `Button` rule
+    /// says what a press does. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] buttons:Option<Vec<Button>>,
+    /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
+    #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
@@ -303,6 +610,12 @@ record!(Quaternion {
     Y: f32,
     Z: f32
 });
+/// A display name: 1 to 40 printable characters.
+pub fn label_ok(label: &Option<String>) -> bool {
+    label.as_ref().is_none_or(|l| {
+        (1..=40).contains(&l.chars().count()) && l.trim() == l && !l.chars().any(char::is_control)
+    })
+}
 pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -355,6 +668,11 @@ fn obstacle(b: &Block) -> (Isometry3<f32>, Cuboid) {
     )
 }
 impl Robot {
+    /// Uncertain robots draw from seeded streams: any `reliability` or `driver` block. A robot
+    /// with neither is nominal. See docs/FIDELITY_SPEC.md section 2.2.
+    pub fn uncertain(&self) -> bool {
+        self.reliability.is_some() || self.driver.is_some()
+    }
     pub fn can(&self, action: Action) -> bool {
         let e = self.equipment.as_ref();
         match action {
@@ -378,6 +696,46 @@ impl Robot {
     }
 }
 impl Season {
+    /// The driver actions the app offers for each default robot, as the control bar derives them:
+    /// a control exists only when the robot has the mechanism and the season has something to use it on.
+    pub fn driver_controls(&self) -> Vec<(String, Vec<&'static str>)> {
+        let stations = self.stations.as_deref().unwrap_or_default();
+        self.robots
+            .iter()
+            .map(|r| {
+                let fits = |kind: &Option<String>| {
+                    self.piece_index(kind.as_deref())
+                        .is_some_and(|k| r.accepts(self, k))
+                };
+                let has = |task: Task| stations.iter().any(|t| t.side == r.side && t.kind == task);
+                let shoot = r.can(Action::Fire)
+                    && self
+                        .targets
+                        .iter()
+                        .any(|t| t.side == r.side && fits(&t.piece_type));
+                let place = r.can(Action::Place) && has(Task::Place);
+                let levels = stations
+                    .iter()
+                    .any(|t| t.side == r.side && t.socket.is_some());
+                let dump = self
+                    .sources
+                    .iter()
+                    .flatten()
+                    .any(|g| g.side == r.side && g.stock > 0 && !g.open);
+                let offered = [
+                    (r.can(Action::Intake), "Intake"),
+                    (shoot, "Shoot"),
+                    (shoot, "Drive to shoot"),
+                    (place && levels, "Pick scoring level"),
+                    (place, "Place"),
+                    (r.can(Action::Climb) && has(Task::Climb), "Climb"),
+                    (dump, "Human player dump"),
+                ];
+                let list = offered.into_iter().filter(|x| x.0).map(|x| x.1).collect();
+                (r.id.clone(), list)
+            })
+            .collect()
+    }
     pub fn pieces(&self) -> impl Iterator<Item = &Piece> {
         std::iter::once(&self.piece).chain(self.extra_pieces.iter().flatten())
     }
@@ -414,6 +772,10 @@ impl Season {
                 .is_none_or(|v| (0.05..=5.).contains(&v)),
             "E_RANGE /perimeter_height"
         );
+        ensure!(
+            self.surface_grip.is_none_or(|v| (0.2..=1.5).contains(&v)),
+            "E_RANGE /surface_grip"
+        );
         ensure!(self.version == 1, "E_VERSION /version expected 1");
         ensure!(
             valid_id(&self.id)
@@ -442,6 +804,16 @@ impl Season {
                     "E_RANGE /driver_station_y"
                 );
             }
+        }
+        let starts = self.start_zones.as_deref().unwrap_or_default();
+        ensure!(starts.len() <= 16, "E_LIMIT /start_zones");
+        for (i, z) in starts.iter().enumerate() {
+            ensure!(
+                z.side < 2
+                    && (1..=64).contains(&z.source.len())
+                    && (0..3).all(|k| z.min[k] >= 0. && z.min[k] < z.max[k] && z.max[k] < 100.),
+                "E_RANGE /start_zones/{i}"
+            );
         }
         ensure!(self.pieces().count() <= 16, "E_LIMIT /extra_pieces");
         let mut ids = HashSet::new();
@@ -516,6 +888,16 @@ impl Season {
                 t.kind == Task::Place || t.piece_type.is_none(),
                 "E_PIECE /stations/{i}"
             );
+            ensure!(
+                t.from_climb.as_ref().is_none_or(|ids| t.kind == Task::Place
+                    && t.socket.is_none()
+                    && t.transfer_to.is_none()
+                    && (1..=8).contains(&ids.len())
+                    && ids.iter().all(|id| stations
+                        .iter()
+                        .any(|c| c.kind == Task::Climb && c.side == t.side && c.id == *id))),
+                "E_STATION /stations/{i} ({}): from_climb needs a Place station with no socket or transfer_to and 1 to 8 Climb stations of its own alliance", t.id
+            );
             if let Some(a) = &t.assessment {
                 let end = self.phases.iter().position(|p| p.id == a.phase);
                 ensure!(
@@ -531,6 +913,7 @@ impl Season {
             }
             ensure!(
                 valid_id(&t.id)
+                    && label_ok(&t.label)
                     && ids.insert(&t.id)
                     && t.side < 2
                     && inside(t.center, 0.)
@@ -546,7 +929,7 @@ impl Season {
                         Task::Place => t.lift == 0.,
                         Task::Climb => (0.05..=3.).contains(&t.lift),
                     },
-                "E_STATION /stations/{i}"
+                "E_STATION /stations/{i} ({}): unique id, center inside the field, tolerance 0.01 to 3.15 rad, points 0 to 1000, 1 to 32 non-Coast phases, lift 0 for Place and 0.05 to 3 m for Climb", t.id
             );
         }
         // Seated tubes are not colliders, so two seats that can be filled together
@@ -668,7 +1051,8 @@ impl Season {
                     && b.size.iter().all(|s| (0.005..=50.).contains(s))
                     && b.pitch.abs() <= 3.15
                     && b.yaw.is_none_or(|a| a.abs() <= 7.),
-                "E_RANGE /blocks/{i}"
+                "E_RANGE /blocks/{i} ({}): center inside the field with z >= 0, each size 0.005 to 50 m, pitch within 3.15 rad, yaw within 7 rad",
+                b.id
             )
         }
         for p in self.pieces() {
@@ -678,10 +1062,15 @@ impl Season {
                     && (0.01..=20.).contains(&p.mass)
                     && (0.0..=1.).contains(&p.bounce)
                     && (0.0..=2.).contains(&p.friction)
+                    && p.angular_damping.is_none_or(|v| (0.0..=10.).contains(&v))
+                    && p.linear_damping.is_none_or(|v| (0.0..=5.).contains(&v))
                     && p.tube
                         .as_ref()
                         .is_none_or(|t| (0.04..=1.).contains(&t.length)
                             && (0.005..=r - 0.002).contains(&t.bore))
+                    && p.color.as_ref().is_none_or(|c| c.len() == 7
+                        && c.starts_with('#')
+                        && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
                     && p.spawns.len() <= 1024,
                 "E_RANGE /piece {}",
                 p.id
@@ -694,6 +1083,7 @@ impl Season {
             let r = self.check_piece(&source.piece_type)?.extent();
             ensure!(
                 valid_id(&source.id)
+                    && label_ok(&source.label)
                     && ids.insert(&source.id)
                     && source.side < 2
                     && source.stock <= 1024
@@ -704,12 +1094,13 @@ impl Season {
                     && inside(source.outlet, r)
                     && source.velocity.iter().all(|x| x.abs() <= 10.)
                     && (1..=60000).contains(&source.interval)
-                    && (1..=32).contains(&source.phases.len())
+                    // A transfer destination that only collects pieces needs no feeding phase.
+                    && (usize::from(source.stock > 0)..=32).contains(&source.phases.len())
                     && source.phases.iter().all(|id| self
                         .phases
                         .iter()
                         .any(|p| p.id == *id && p.control != Control::Coast)),
-                "E_SOURCE /sources/{i}"
+                "E_SOURCE /sources/{i} ({}): unique id, stock up to 1024 (0 only for a transfer_to destination), outlet inside the field by the piece's bounding radius, velocity within 10 m/s, interval 1 to 60000, 1 to 32 non-Coast phases (none needed with stock 0)", source.id
             );
             total += source.stock;
             if let Some(t) = &source.throw {
@@ -748,11 +1139,9 @@ impl Season {
                     "E_SHUTTLE /targets/{i}/shuttle"
                 );
             }
+            ensure!(label_ok(&t.label), "E_LABEL /targets/{i}");
+            // The sensor tests the piece's center, so a tube or ring scores like a sphere.
             let target_piece = self.check_piece(&t.piece_type)?;
-            ensure!(
-                target_piece.tube.is_none(),
-                "E_TARGET /targets/{i} plane sensors require spherical pieces"
-            );
             let r = target_piece.radius;
             if let Some(exits) = &t.outlets {
                 ensure!(
@@ -805,7 +1194,7 @@ impl Season {
                         .is_none_or(|v| t.return_to.is_some() && v.iter().all(|x| x.abs() <= 10.))
                     && t.return_to
                         .is_none_or(|v| inside(v, r) && t.delay > 0 && t.delay <= 60000),
-                "E_RANGE /targets/{i}"
+                "E_RANGE /targets/{i} ({}): the center must be inside the field by `radius` (also with a rectangle), radius at least the piece radius, a rectangle at least the piece diameter each way and inside the field", t.id
             )
         }
         ensure!((1..=6).contains(&self.robots.len()), "E_LIMIT /robots");
@@ -822,6 +1211,8 @@ impl Season {
                     (0.1..=3.).contains(&arm.reach)
                         && (0.1..=4.).contains(&arm.height)
                         && (0.0..=3.).contains(&arm.lift)
+                        && arm.stroke.is_none_or(|s| (0.05..=3.).contains(&s))
+                        && arm.place_ticks.is_none_or(|n| (1..=1000).contains(&n))
                         && (1..=6000).contains(&arm.ticks),
                     "E_ARM /robots/{i}"
                 )
@@ -834,6 +1225,24 @@ impl Season {
                     "E_BOT /robots/{i}/bot"
                 );
             }
+            ensure!(
+                a.drivetrain.as_ref().is_none_or(Drivetrain::valid),
+                "E_DRIVETRAIN /robots/{i}/drivetrain"
+            );
+            ensure!(
+                a.reliability.as_ref().is_none_or(Reliability::valid),
+                "E_RELIABILITY /robots/{i}/reliability"
+            );
+            ensure!(
+                a.driver
+                    .as_ref()
+                    .is_none_or(|d| a.bot.is_some() && d.valid()),
+                "E_DRIVER /robots/{i}/driver needs a bot policy and in-range values"
+            );
+            ensure!(
+                a.calibration.as_ref().is_none_or(CalibrationRef::valid),
+                "E_CALIBRATION /robots/{i}/calibration"
+            );
             let q = &a.profile;
             if let Some(e) = &a.equipment {
                 let width = match e.intake_edge {
@@ -842,9 +1251,11 @@ impl Season {
                 };
                 ensure!(
                     e.transfer_ticks <= 6000
+                        && e.spinup_ticks.is_none_or(|n| n <= 600)
                         && (0.0..=0.25).contains(&e.elevation_spread)
                         && e.intake_width.is_none_or(|w| w > 0. && w <= width)
                         && (e.shooter || a.auto_aim != Some(true))
+                        && (e.place || a.auto_align != Some(true))
                         && (a.arm.is_some() || !(e.climb || e.place)),
                     "E_EQUIPMENT /robots/{i}"
                 );
@@ -899,7 +1310,8 @@ impl Season {
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
                     && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
-                "E_PROFILE /robots/{i}"
+                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
+                a.id
             );
             let (pos, shape) = footprint(a);
             for (other, object) in self.robots[..i]
@@ -911,6 +1323,25 @@ impl Season {
                     !intersection_test(&pos, &shape, &other, &object)
                         .map_err(|_| anyhow::anyhow!("intersection"))?,
                     "E_OVERLAP /robots/{i}"
+                );
+            }
+            let mut legal = starts.iter().filter(|z| z.side == a.side).peekable();
+            if let Some(source) = legal.peek().map(|z| &z.source) {
+                let mut inside = false;
+                for z in legal {
+                    let (lo, hi) = (Vector3::from(z.min), Vector3::from(z.max));
+                    inside |= intersection_test(
+                        &pos,
+                        &shape,
+                        &Isometry3::from((lo + hi) * 0.5),
+                        &Cuboid::new((hi - lo) * 0.5),
+                    )
+                    .map_err(|_| anyhow::anyhow!("intersection"))?;
+                }
+                ensure!(
+                    inside,
+                    "E_START /robots/{i} {} must start with its bumpers over its alliance's starting line ({source})",
+                    a.id
                 );
             }
             ensure!(
@@ -987,6 +1418,7 @@ impl Season {
                 }
             }
         }
+        crate::limits::validate(self)?;
         crate::registration::validate(self)?;
         crate::rules::validate(self)
     }

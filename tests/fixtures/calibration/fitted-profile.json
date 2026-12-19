@@ -1,0 +1,270 @@
+{
+  "created": "2026-12-16",
+  "drivetrain": {
+    "accel_curve": {
+      "notes": "speed differentiated by a least-squares line over 9 samples, inside 3 standing start(s), binned in 8 equal speed bins up to 0.97 × top speed (bins with fewer than 5 windows dropped), plus the standstill intercept",
+      "points": [
+        [
+          0.0,
+          5.9448
+        ],
+        [
+          0.818945,
+          5.04507
+        ],
+        [
+          1.24294,
+          4.40155
+        ],
+        [
+          1.69965,
+          3.94481
+        ],
+        [
+          2.17969,
+          3.42065
+        ],
+        [
+          2.6764,
+          2.79249
+        ],
+        [
+          3.16861,
+          2.21932
+        ],
+        [
+          3.59289,
+          1.64061
+        ]
+      ],
+      "provenance": "Fitted",
+      "samples": 159,
+      "source": "drive-log",
+      "unit": [
+        "m/s",
+        "m/s^2"
+      ]
+    },
+    "brake_decel": {
+      "notes": "slope of a straight line through speed between 80% and 20% of top speed in each of 3 stop(s), averaged; assumes constant deceleration. sd is the spread between stops",
+      "provenance": "Fitted",
+      "samples": 52,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.0228653
+        }
+      },
+      "unit": "m/s^2",
+      "value": 6.97704
+    },
+    "mass": {
+      "notes": "entered on the command line, not read from a log; change provenance to Measured and name a source if it was weighed",
+      "provenance": "Estimated",
+      "unit": "kg",
+      "value": 55.0
+    },
+    "max_speed": {
+      "notes": "median planar speed (velocity columns) over samples at or above 0.97 × the 99th percentile; assumes the robot was commanded to its top speed and settled there",
+      "provenance": "Fitted",
+      "samples": 261,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.0212252
+        }
+      },
+      "unit": "m/s",
+      "value": 4.00108
+    },
+    "max_yaw_rate": {
+      "notes": "median yaw rate magnitude (omega column) over samples at or above 0.97 × the 99th percentile; assumes turns were commanded at the top yaw rate and settled",
+      "provenance": "Fitted",
+      "samples": 162,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.0297495
+        }
+      },
+      "unit": "rad/s",
+      "value": 6.00127
+    },
+    "response_delay": {
+      "notes": "time from the command step to the start of motion, the start found by subtracting the fitted curve's time to reach 10% to 40% of top speed from the moments those speeds are crossed (averaged); assumes the command column is logged when issued",
+      "provenance": "Fitted",
+      "samples": 3,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.00109921
+        }
+      },
+      "unit": "s",
+      "value": 0.0584588
+    },
+    "yaw_accel": {
+      "notes": "slope of a straight line through the yaw rate between 20% and 80% of its top value in each turn from rest, averaged; assumes constant yaw acceleration",
+      "provenance": "Fitted",
+      "samples": 24,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.16448
+        }
+      },
+      "unit": "rad/s^2",
+      "value": 14.9687
+    },
+    "yaw_response_delay": {
+      "notes": "time from the turn command step to the start of rotation, found by subtracting (10% to 40% of the top yaw rate) / yaw_accel from the moments those rates are crossed (averaged)",
+      "provenance": "Fitted",
+      "samples": 2,
+      "source": "drive-log",
+      "uncertainty": {
+        "Sd": {
+          "sd": 0.000506932
+        }
+      },
+      "unit": "s",
+      "value": 0.0395593
+    }
+  },
+  "format": "fieldlab-calibration",
+  "id": "synthetic-fitted",
+  "mechanisms": {
+    "climb": {
+      "success": {
+        "notes": "successes / attempts; sd is the standard error of the proportion",
+        "provenance": "Fitted",
+        "samples": 15,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.121716
+          }
+        },
+        "unit": "1",
+        "value": 0.666667
+      },
+      "time": {
+        "notes": "mean time from climb_start to climb_done or climb_failed",
+        "provenance": "Fitted",
+        "samples": 15,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.313067
+          }
+        },
+        "unit": "s",
+        "value": 3.00193
+      }
+    },
+    "intake": {
+      "acquire_time": {
+        "notes": "mean time from intake_attempt to intake_acquired over successful attempts",
+        "provenance": "Fitted",
+        "samples": 55,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.0295107
+          }
+        },
+        "unit": "s",
+        "value": 0.252545
+      },
+      "success": {
+        "notes": "successes / attempts; sd is the standard error of the proportion",
+        "provenance": "Fitted",
+        "samples": 60,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.0356812
+          }
+        },
+        "unit": "1",
+        "value": 0.916667
+      }
+    },
+    "placement": {
+      "success": {
+        "notes": "successes / attempts; sd is the standard error of the proportion",
+        "provenance": "Fitted",
+        "samples": 30,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.0327731
+          }
+        },
+        "unit": "1",
+        "value": 0.966667
+      },
+      "time": {
+        "notes": "mean time from place_start to place_done or place_failed",
+        "provenance": "Fitted",
+        "samples": 30,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.0818269
+          }
+        },
+        "unit": "s",
+        "value": 0.822533
+      }
+    },
+    "shooter": {
+      "jam_chance": {
+        "notes": "jam events / (shot + jam events); sd is the standard error of the proportion",
+        "provenance": "Fitted",
+        "samples": 48,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.0288424
+          }
+        },
+        "unit": "1",
+        "value": 0.0416667
+      },
+      "rate": {
+        "notes": "pieces per release time (1.000) / mean spacing of consecutive distinct shot times closer than 1 s (one burst) with no jam between them; assumes one shot event per piece and that shots sharing a timestamp left together; sd from the spacing spread to first order",
+        "provenance": "Fitted",
+        "samples": 36,
+        "source": "event-log",
+        "uncertainty": {
+          "Sd": {
+            "sd": 0.24893
+          }
+        },
+        "unit": "pieces/s",
+        "value": 4.93692
+      }
+    }
+  },
+  "name": "SYNTHETIC fitted example",
+  "notes": "Fitted by frc-sim calibration fit from 2 log(s). SYNTHETIC: the logs are generated test data, not a real robot. Fitted values carry the method and its assumptions in their notes.",
+  "sources": [
+    {
+      "description": "drive log calibration-drive.csv",
+      "file_sha256": "c8ea674f650e5efcbe4ed085b9a252c43799e5d54ea6476c79a7dab538acab41",
+      "id": "drive-log",
+      "kind": "Telemetry",
+      "samples": 1025,
+      "synthetic": true
+    },
+    {
+      "description": "event log calibration-events.csv",
+      "file_sha256": "fe7960629cedebc7eb92d36cb02d6c2d7c9668fa6ac008dff35b419b0e29c19a",
+      "id": "event-log",
+      "kind": "EventLog",
+      "samples": 258,
+      "synthetic": true
+    }
+  ],
+  "version": 1
+}

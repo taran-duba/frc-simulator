@@ -6,14 +6,18 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const one = (q) => document.querySelector(q);
   // Choice cards carry a bold title plus a description; match either form.
-  const button = (text) =>
-    Array.from(document.querySelectorAll("button")).find(
+  // Prefers a visible match: the robot builder stays mounted, hidden, on the Auto path tab.
+  const button = (text) => {
+    const all = Array.from(document.querySelectorAll("button")).filter(
       (b) =>
         b.textContent.trim() === text ||
         b.getAttribute("aria-label") === text ||
         b.querySelector(":scope > b")?.textContent.trim() === text,
     );
-  const options = () => Array.from(document.querySelectorAll('[role="option"]'));
+    return all.find((b) => b.getClientRects().length) ?? all[0];
+  };
+  // The newest list only: closed ones can linger while the window is hidden.
+  const options = () => Array.from((Array.from(document.querySelectorAll('[role="listbox"]')).at(-1) ?? document).querySelectorAll('[role="option"]'));
   async function choose(trigger, pick) {
     trigger.click();
     await wait("menu", () => options().length);
@@ -23,7 +27,9 @@
     item.focus();
     item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     // Synthetic keys and clicks are each ignored in some menu states; a real pointer is not.
-    const closed = () => !document.querySelector('[role="listbox"]');
+    // The trigger's state, not the list's presence: with the window hidden (a locked screen) the
+    // exit animation never ends and the closed list stays mounted.
+    const closed = () => trigger.getAttribute("aria-expanded") !== "true" || !document.querySelector('[role="listbox"]');
     try {
       await wait("menu closed", closed, 15);
     } catch {
@@ -53,7 +59,6 @@
     Autos: "build",
     Test: "compare",
     Overview: "project",
-    Library: "project",
     Season: "project",
   };
   const nav = (id) => one(`[data-testid="nav-${id}"]`);
@@ -88,12 +93,28 @@
   const check = (value, name) => {
     if (!value) throw Error(name);
   };
+  // Test-only: answer yes to every in-app confirmation sheet.
+  setInterval(() => one('dialog[data-testid="confirm"][open] [data-testid="confirm-yes"]')?.click(), 50);
+  // Opens a game from the Library: pick its card, then its open button (older versions are folded).
+  async function openGame(pkg) {
+    await open("Overview");
+    const id = pkg === "Practice field" ? "range" : pkg.split("@")[0];
+    await wait("game card " + id, () => one(`[data-game="${id}"]`));
+    one(`[data-game="${id}"]`).click();
+    await sleep(100);
+    const label = "Open game " + pkg;
+    if (!button(label)) {
+      one(".versions button.quiet")?.click();
+      await sleep(100);
+    }
+    return apply(label);
+  }
   try {
     await wait("initial field", () => one("canvas"));
     const initial = await invoke("info");
     if (initial.project.season.id === "reefscape-study") {
       check(initial.tags.tags.length === 22, "welded layout");
-      await open("Library");
+      await open("Overview");
       await open("Simulator");
       await click("Drive B1 now");
       await click("Pause");
@@ -141,22 +162,21 @@
       }
       const before = one("canvas").toDataURL();
       Array.from(document.querySelectorAll("label"))
-        .find((l) => l.textContent.trim() === "STEP")
+        .find((l) => l.textContent.trim() === "CAD")
         .querySelector("input")
         .click();
       await wait("STEP", () => one("canvas")?.toDataURL() !== before, 250);
       check(!one(".alert:not(.success)"), "no runtime errors");
       await report("STEP toggle changed paused pixels");
-      // Test-only: accept the restart prompt instead of opening a modal.
-      window.confirm = () => true;
       await open("Home");
       await click("Run a full match");
-      const summary = () =>
-        Array.from(document.querySelectorAll("summary")).find(
-          (s) => s.textContent.trim() === "Dislodged piece",
-        );
-      await wait("seated piece", () => summary(), 600);
+      // The referee sheet offers "Return a piece" only once a piece is seated.
+      const returnForm = () => one('[data-testid="ref-return"]');
+      await wait("seated piece", () => returnForm(), 600);
       await click("Pause");
+      // Returning a piece lives in Setup's referee tools sheet.
+      await click("Referee tools");
+      check(one('dialog.modal[open]'), "referee tools sheet");
       const snap = async () =>
         (
           await window.__TAURI_INTERNALS__.invoke("frame", {
@@ -174,8 +194,8 @@
           })
         ).snap;
       const seated = await snap();
-      summary().click();
-      const form = summary().parentElement.querySelector("form");
+      await click("Return a piece");
+      const form = returnForm();
       const station = Number(form.querySelector("select").value);
       check(seated.removable.includes(station), "selected slot is seated");
       const name = initial.project.season.stations[station].id;
@@ -207,7 +227,7 @@
     variant.dispatchEvent(new Event("input", { bubbles: true }));
     await click("Run and save both");
     await wait("saved", () => one('[data-testid="comparison"]'));
-    await click("Return to project");
+    await click("Exit lesson");
     await wait("restored", async () => !(await invoke("info")).lesson);
     check(
       JSON.stringify(initial.project) ===
@@ -215,7 +235,7 @@
       "restore",
     );
     await open("Test");
-    await wait("reopen comparison", () => one('[data-testid="comparison"]'));
+    await wait("reopen comparison", () => one('[data-testid="new-experiment"]'));
     await report("range lesson, two runs saved and reopened, restored project");
     await open("Season");
     check(
@@ -264,6 +284,11 @@
         configured = await invoke("info");
         continue;
       }
+      // The weight lives on the Frame tab, typed only once the parts estimate is switched off.
+      await click("Frame");
+      const estimate = one('[role="switch"][aria-label="Estimate weight"]');
+      if (estimate?.getAttribute("aria-checked") === "true") estimate.click();
+      await wait("mass field", () => one("input[name=mass]"));
       typeInto(one("input[name=mass]"), String(53 + i));
       configured = await apply("Apply to " + id);
       check(
@@ -334,9 +359,7 @@
     await saveFile("Export file…");
     await saveFile("Export folder…");
     for (const label of ["Open file…", "Open folder…"]) {
-      await open("Library");
-      await apply("Practice range");
-      await open("Overview");
+      await openGame("Practice field");
       const copy = await apply(label);
       check(
         JSON.stringify(copy.project) === JSON.stringify(changed.project),
@@ -344,8 +367,7 @@
       );
       await report(label + " matched all settings");
     }
-    await open("Library");
-    await apply(initial.project.package);
+    await openGame(initial.project.package);
     await open("Autos");
     const restored = await apply("Import & reset…");
     check(
@@ -356,7 +378,7 @@
     await report("route file restored");
     await open("Overview");
     await apply("Open file…");
-    await click("Quick save");
+    await click("Save");
     await wait("project written", async () => (await invoke("info")).hasSave);
     await report("edited mass and saved route " + JSON.stringify(route));
     const speed = Array.from(document.querySelectorAll('[role="combobox"]')).find(
@@ -380,7 +402,7 @@
     );
     await open("Results");
     await wait("final results", () =>
-      one("aside h3")?.textContent.includes("Final results"),
+      one("aside h3")?.textContent.includes("Final"),
     );
     await click("Export JSON…");
     await wait("result export", () =>
@@ -389,19 +411,16 @@
     await report("results written");
     await open("Overview");
     one('aside input[name="name"]').value = "walkthrough";
-    await click("Save as new project");
+    await click("Save under this name");
     await wait("named project", () => button("Save over"));
-    await open("Library");
-    await apply("Practice range");
-    await open("Overview");
+    await openGame("Practice field");
     const reopened = await apply("Open last quick save");
     check(
       JSON.stringify(changed.project) === JSON.stringify(reopened.project),
       "reopen",
     );
     await report("project reloaded");
-    await click("Delete");
-    await click("Yes, delete it");
+    await click("Delete walkthrough");
     await wait("project removed", () => !button("Save over"));
     await report("named project created and removed");
     const plan = one("canvas");
@@ -457,7 +476,12 @@
     await click("2D");
     await click("Pause");
     await apply("Reset");
-    await wait("reset", () => document.body.innerText.includes("tick 0 "));
+    // The tick readout left the page; the engine's own snapshot says where the match is.
+    await wait("reset", async () => {
+      const input = { x: 0, y: 0, turn: 0, intake: false, fire: false, place: false, climb: false };
+      const frame = await window.__TAURI_INTERNALS__.invoke("frame", { epoch: (await invoke("info")).epoch, input, sample: null });
+      return frame.snap.tick === 0;
+    });
     await report("PASS");
   } catch (e) {
     await report("FAIL " + String(e));

@@ -7,15 +7,81 @@ export type Waypoint = {
   wait: number;
   action: "Idle" | "Fire" | "Intake" | "Climb" | "Place";
 };
+/**
+ * Extra time or scatter drawn per event from a seeded stream (Variation in src/model.rs).
+ * Durations are engine ticks of 0.01 s. Exactly one of the three shapes.
+ */
+export type Variation =
+  | { Fixed: { value: number } }
+  | { Uniform: { min: number; max: number } }
+  | { Normal: { mean: number; sd: number; min: number; max: number } };
+/** Bot policy (Bot in src/model.rs, validated under E_BOT). */
+export type Bot = {
+  role: "Scorer" | "Hybrid" | "Defender";
+  speed_scale: number;
+  reaction_ticks: number;
+  steering_noise: number;
+};
+/** Opt-in force-limited drivetrain (Drivetrain in src/model.rs, docs/FIDELITY_SPEC.md 2.1). */
+export type Drivetrain = {
+  max_force: number;
+  free_speed?: number;
+  /** Fitted [speed m/s, acceleration m/s²] points at reference_mass. Written by a calibration profile only. */
+  accel_curve?: [number, number][];
+  reference_mass?: number;
+  brake_decel?: number;
+  yaw_accel?: number;
+  response_ticks?: number;
+  yaw_response_ticks?: number;
+};
+/** Opt-in mechanism reliability (Reliability in src/model.rs, docs/FIDELITY_SPEC.md 2.2). */
+export type Reliability = {
+  intake_success?: number;
+  intake_retry_ticks?: number;
+  transfer_delay?: Variation;
+  jam_chance?: number;
+  jam_ticks?: Variation;
+  shot_speed_sd?: number;
+  shot_yaw_sd?: number;
+  place_success?: number;
+  arm_delay?: Variation;
+  climb_success?: number;
+  recovery_ticks?: number;
+};
+/** Opt-in driver behavior for a bot-controlled robot (DriverProfile in src/model.rs, docs/FIDELITY_SPEC.md 2.3). */
+export type DriverProfile = {
+  label?: string;
+  reaction_jitter?: number;
+  throttle_variation?: number;
+  aim_error?: number;
+  align_delay?: Variation;
+  execution?: number;
+  reconsider_ticks?: number;
+  abandon_ticks?: number;
+  recovery_ticks?: number;
+  congestion_awareness?: number;
+  risk?: number;
+  /** True: tops up before shooting while the goal is open, and climbs only when time requires. */
+  pacing?: boolean;
+};
+export type CalibrationStatus = "Uncalibrated" | "Estimated" | "Partial" | "Calibrated";
+/** Where a robot's numbers came from (CalibrationRef in src/model.rs, docs/FIDELITY_SPEC.md 2.4). */
+export type CalibrationRef = {
+  id: string;
+  hash: string;
+  status: CalibrationStatus;
+  measured: number;
+  fitted: number;
+  estimated: number;
+  defaults: number;
+  /** Present only when true. */
+  synthetic?: boolean;
+  fingerprint: string;
+};
 export type Robot = {
   id: string;
   side: number;
-  bot?: {
-    role: "Scorer" | "Hybrid" | "Defender";
-    speed_scale: number;
-    reaction_ticks: number;
-    steering_noise: number;
-  } | null;
+  bot?: Bot | null;
   equipment?: {
     intake: boolean;
     shooter: boolean;
@@ -27,11 +93,24 @@ export type Robot = {
     transfer_ticks: number;
     elevation_spread: number;
     shoot_on_move?: boolean | null;
+    /** Ticks from a fire command at idle to the first release. Nominal, not random. Omitted when unset. */
+    spinup_ticks?: number;
   } | null;
+  // The four opt-in fidelity blocks are omitted when unset, never written as null.
+  /** When present the engine ignores profile.accel. */
+  drivetrain?: Drivetrain;
+  reliability?: Reliability;
+  driver?: DriverProfile;
+  calibration?: CalibrationRef;
   allowed_pieces?: string[] | null;
   preload_type?: string | null;
   auto_aim?: boolean | null;
-  arm?: { reach: number; height: number; lift: number; ticks: number } | null;
+  /** Absent or true: holding place steers a placing arm onto the open slot. */
+  auto_align?: boolean | null;
+  /** `stroke`: how far one pull brings the hook down; with it the robot climbs bar by bar. */
+  arm?: { reach: number; height: number; lift: number; ticks: number; stroke?: number; place_ticks?: number } | null;
+  /** Bumpers and battery, for the season's robot limits. Absent means typical ones (src/limits.rs). */
+  build?: { bumper: number; bumper_mass: number; battery_mass: number; estimated?: boolean };
   profile: {
     size: XYZ;
     drive: string;
@@ -45,10 +124,18 @@ export type Robot = {
 };
 export type Piece = {
   tube?: { length: number; bore: number };
+  /** Display color, #RRGGBB. */
+  color?: string;
   id: string;
   radius: number;
   spawns: XYZ[];
+  /** Absent keeps the legacy 1.2 (docs/FIDELITY_SPEC.md 2.5). */
+  angular_damping?: number;
+  /** Absent keeps 0. */
+  linear_damping?: number;
 };
+export type Limit = { max: number; source: string };
+export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper", Limit>> & { one_side?: string };
 export type Season = {
   id: string;
   revision: string;
@@ -56,13 +143,21 @@ export type Season = {
   variant: string;
   field: [number, number];
   perimeter_height?: number;
+  /** Multiplier on robot traction for force-limited drivetrains, 0.2 to 1.5. Absent means 1. */
+  surface_grip?: number;
   driver_station_y?: number[][] | null;
+  /** A robot's box must overlap one of its alliance's zones at the start. Absent means anywhere. */
+  /** Construction limits every robot must meet (src/limits.rs). Absent means none. */
+  robot_limits?: RobotLimits;
+  start_zones?: { side: number; source: string; min: XYZ; max: XYZ }[];
   cad_rotation: XYZ;
   cad_offset: XYZ;
   robots: Robot[];
   rules?: unknown[] | null;
   stations?:
     | {
+        /** Name shown instead of the id. */
+        label?: string;
         id: string;
         center: XYZ;
         socket?: { yaw: number; tilt: number; peg_radius: number };
@@ -71,12 +166,16 @@ export type Season = {
         points: number;
         phase_points?: Record<string, number>;
         transfer_to?: string;
+        from_climb?: string[];
         kind: string;
         side: number;
+        /** Climb stations: how far the robot must be lifted, meters. */
+        lift?: number;
         phases: string[];
       }[]
     | null;
   targets: {
+    label?: string;
     piece_type?: string;
     rectangle?: [number, number];
     sides?: number | null;
@@ -86,8 +185,11 @@ export type Season = {
     radius: number;
     points: number;
   }[];
+  /** Buttons a human player presses during a match; a Button rule says what a press does. */
+  buttons?: { id: string; side: number; label?: string }[] | null;
   sources?:
     | {
+        label?: string;
         id: string;
         side: number;
         outlet: XYZ;
@@ -174,8 +276,28 @@ export type Info = {
   tags: { tags: Tag[] } | null;
   epoch: number;
   hasSave: boolean;
+  /** Named saves, newest first, with the game each belongs to (desktop builds that report it). */
+  saves?: SaveEntry[];
+  /** The quick-save slot, when there is one. */
+  quick?: SaveEntry | null;
   installed: string[];
   projects: string[];
+};
+/** What a driver profile is doing (DriverReport in src/sim/driver.rs). Ticks of 0.01 s. */
+export type DriverReport = {
+  /** Tick of the latest decision; the command is held until `next`. */
+  decided: number;
+  next: number;
+  /** Committed objective, such as "Target hub", "Station shelf" or "Piece 3". */
+  objective: string | null;
+  /** Ticks the driver still waits, lined up, before triggering. */
+  dwell_remaining: number;
+  /** Ticks the driver still hesitates after a missed or failed action. */
+  hesitation_remaining: number;
+  /** Objectives currently abandoned, with the tick each may be chosen again. */
+  abandoned: [string, number][];
+  /** Aim offset of the current attempt, rad. */
+  aim_offset: number | null;
 };
 export type Frame = {
   benchmarkView: boolean | null;
@@ -200,6 +322,8 @@ export type Frame = {
       remaining: number;
       blocked: boolean;
     }[];
+    /** One per season button: pressed by the game (`auto`), and whether a press would act now. */
+    buttons?: { auto: boolean; ready: boolean }[];
     free: number;
     queued: number;
     processing: number;
@@ -226,6 +350,16 @@ export type Frame = {
       waypoint: number;
       controller: string;
       station: string | null;
+      // Optional engine fields, present only for robots that use the opt-in fidelity blocks
+      // (RobotState in src/sim.rs). Ticks of 0.01 s.
+      /** Ticks a fire command issued now would wait to spin up: the whole spin-up time while the shooter is idle. Only with equipment.spinup_ticks. */
+      spinup_remaining?: number;
+      /** Ticks until a jammed feed may release again. Only with reliability.jam_chance. */
+      jam_remaining?: number;
+      /** Ticks until the arm may start a placement or climb after a failed one. Only with reliability.place_success or climb_success. */
+      recovery_remaining?: number;
+      /** What the driver profile is doing. Only for a robot whose driver sets a behavioural field. */
+      driver?: DriverReport;
     }[];
     pieces: (XYZ | null)[];
     removable?: number[];
@@ -242,4 +376,14 @@ export type Entry = {
   delta: number;
   robot: number | null;
   side: number;
+};
+
+/** One saved project as the desktop lists it. `package` is null for the built-in practice field. */
+export type SaveEntry = {
+  name: string;
+  package: string | null;
+  season: string | null;
+  readable: boolean;
+  /** Unix seconds. */
+  modified: number | null;
 };

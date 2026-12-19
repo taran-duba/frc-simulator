@@ -4,8 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fieldlab FRC</title>
+    <script>
+      try {
+        var t = localStorage.getItem("fieldlab.theme");
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
-  <body style="margin: 0; background: #f6f6f2; color: #17171a">
+  <body style="margin: 0">
     <div id="root"></div>
     <script type="module" src="/web/main.tsx"></script>
   </body>

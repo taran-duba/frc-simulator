@@ -1,10 +1,17 @@
 mod bot;
+mod climb;
+pub mod driver;
+pub mod drivetrain;
+mod fouls;
 mod navigation;
+pub mod random;
+pub mod reliability;
 mod source;
 mod station;
 use crate::rules::{Change, Context, Effect, State, Trigger};
 use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
+pub use driver::DriverReport;
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 pub use source::SupplyMode;
@@ -73,6 +80,22 @@ pub struct RobotState {
     pub controller: String,
     pub station: Option<String>,
     pub auto: AutoReport,
+    /// Ticks a fire command issued now would wait for the shooter to spin up. Present only
+    /// for robots with `equipment.spinup_ticks`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spinup_remaining: Option<u32>,
+    /// Ticks until a jammed feed may release again. Present only for robots with
+    /// `reliability.jam_chance`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jam_remaining: Option<u32>,
+    /// Ticks until the arm may start a placement or climb again after a failed one. Present
+    /// only for robots with `reliability.place_success` or `reliability.climb_success`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_remaining: Option<u32>,
+    /// What the driver profile is doing. Present only for a robot whose `driver` sets a
+    /// behavioural field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<DriverReport>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -101,6 +124,16 @@ pub struct Snapshot {
     pub events: usize,
     pub rules: [State; 2],
     pub fault: Option<String>,
+    /// One entry per season button.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<ButtonState>,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ButtonState {
+    /// The game presses it; false leaves it to the human player.
+    pub auto: bool,
+    /// A press right now would do something.
+    pub ready: bool,
 }
 #[derive(Default, Clone, Serialize)]
 pub struct AutoReport {
@@ -135,6 +168,16 @@ struct Driver {
     climbed: bool,
     credited_stations: Vec<usize>,
     task: Option<(usize, u32, bool)>,
+    /// When a latched robot began reaching for a `from_climb` station.
+    reach: Option<u32>,
+    /// The human driver is holding place this tick.
+    placing: bool,
+    ascent: Option<climb::Ascent>,
+    /// Height a robot caught part way up a climb holds until it is judged.
+    hold: Option<f32>,
+    spin: drivetrain::Spinup,
+    mech: reliability::Mechanism,
+    drive: driver::State,
 }
 enum Life {
     Reserve(usize),
@@ -151,6 +194,10 @@ struct Ball {
     last: Option<usize>,
     previous: V,
     release: Option<Isometry<Real>>,
+    /// Put back on the field by a target and not yet in contact with anything but robots.
+    fresh: bool,
+    /// The alliance a reserved source released this piece to, until that alliance collects it.
+    owner: Option<usize>,
 }
 pub struct Game {
     pub season: Season,
@@ -173,6 +220,13 @@ pub struct Game {
     pending: BTreeMap<(u32, usize), (usize, Change)>,
     deactivated: [Option<u32>; 2],
     observed: std::collections::BTreeMap<(usize, usize, Option<usize>), u32>,
+    pins: BTreeMap<(usize, usize), fouls::Pin>,
+    /// Full periods of the pin being dispatched.
+    pin_periods: u32,
+    /// The season button being dispatched.
+    pressing: Option<usize>,
+    /// Buttons left to the human player; the others are pressed by the game whenever they act.
+    manual: Vec<bool>,
     phase: usize,
     end: u32,
     resting_ticks: u32,
@@ -180,6 +234,19 @@ pub struct Game {
 }
 fn flat([x, y, _]: V) -> Vector<f32> {
     vector![x, y, 0.]
+}
+/// How far from a station's centre a bot stands to work it: clear of the bumper, and inside the
+/// arm's reach (a stand-off past the reach never poses, so the bot would wait there all phase).
+fn stand_off(length: f32, reach: f32) -> f32 {
+    (length / 2. + 0.14).min(reach * 0.95)
+}
+/// A turret fires on the move only with the robot's automation on; without it the driver
+/// stops and faces the goal like any fixed shooter.
+fn shoots_on_move(r: &Robot) -> bool {
+    r.auto_aim != Some(false)
+        && r.equipment
+            .as_ref()
+            .is_some_and(|e| e.shoot_on_move == Some(true))
 }
 fn angle(v: f32) -> f32 {
     v.sin().atan2(v.cos())
@@ -221,6 +288,8 @@ impl Game {
                 last: None,
                 previous: v,
                 release: None,
+                fresh: false,
+                owner: None,
             }));
         }
         let mut drivers = vec![];
@@ -234,6 +303,8 @@ impl Game {
                     last: None,
                     previous: r.start,
                     release: None,
+                    fresh: false,
+                    owner: None,
                 })
             }
             drivers.push(Driver {
@@ -259,9 +330,17 @@ impl Game {
                 climbed: false,
                 credited_stations: Vec::new(),
                 task: None,
+                reach: None,
+                placing: false,
+                ascent: None,
+                hold: None,
+                spin: Default::default(),
+                mech: Default::default(),
+                drive: Default::default(),
             })
         }
         let gates = source::stage(&season, &mut balls);
+        let buttons = season.buttons.as_ref().map_or(0, |b| b.len());
         Ok(Self {
             gates,
             removed: Vec::new(),
@@ -284,6 +363,10 @@ impl Game {
             pending: Default::default(),
             deactivated: [None; 2],
             observed: Default::default(),
+            pins: Default::default(),
+            pin_periods: 0,
+            pressing: None,
+            manual: vec![false; buttons],
             phase: 0,
             resting_ticks: 0,
             assessed: false,
@@ -334,6 +417,8 @@ impl Game {
             last: None,
             previous: at,
             release: None,
+            fresh: false,
+            owner: None,
         });
         self.log("Spawn".into(), None, Some(id), 0, 0);
         Ok(())
@@ -343,12 +428,16 @@ impl Game {
             || self.tick >= self.end && (self.sandbox || self.phase + 1 == self.season.phases.len())
     }
     pub fn active(&self) -> [bool; 2] {
+        self.active_in(self.phase)
+    }
+    /// Which alliances may score in phase `k`, with the alliance leading now.
+    fn active_in(&self, k: usize) -> [bool; 2] {
         let leader = match self.count[0].cmp(&self.count[1]) {
             std::cmp::Ordering::Greater => 0,
             std::cmp::Ordering::Less => 1,
             _ => (self.seed.wrapping_mul(2654435761) >> 31) as usize,
         };
-        match self.season.phases[self.phase].active {
+        match self.season.phases[k].active {
             Active::Both => [true; 2],
             Active::None => [false; 2],
             Active::Leader => [leader == 0, leader == 1],
@@ -364,6 +453,77 @@ impl Game {
         objective: Option<usize>,
     ) {
         self.dispatch_event(on, side, robot, piece, objective, None);
+    }
+    /// What a rule condition can see for one event.
+    fn context<'a>(
+        &'a self,
+        on: Trigger,
+        side: usize,
+        robot: Option<usize>,
+        piece: Option<usize>,
+        objective: Option<usize>,
+        opponent: Option<(usize, &'a Contacts)>,
+    ) -> Context<'a> {
+        let driver = robot.map(|i| &self.drivers[i]);
+        let pose = if on == Trigger::Entry {
+            piece.and_then(|i| self.balls[i].release)
+        } else {
+            driver.map(|d| *self.world.bodies[d.body].position())
+        };
+        Context {
+            climbed: driver.is_some_and(|d| d.climbed),
+            opponent_state: &self.rules[1 - side],
+            group: objective.and_then(|j| {
+                if matches!(on, Trigger::Placement | Trigger::Dislodged) {
+                    self.season.stations.as_ref()?[j].group.as_deref()
+                } else {
+                    None
+                }
+            }),
+            opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
+            opponent_station: opponent
+                .and_then(|(j, _)| self.drivers[j].task)
+                .filter(|(_, _, latched)| *latched)
+                .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
+                .filter(|st| st.kind == Task::Climb)
+                .map(|st| st.id.as_str()),
+            opponent_blocks: opponent
+                .into_iter()
+                .flat_map(|(_, contacts)| {
+                    contacts
+                        .blocks
+                        .iter()
+                        .map(|&k| self.season.blocks[k].id.as_str())
+                })
+                .collect(),
+            piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
+            button: self
+                .pressing
+                .and_then(|k| Some(self.season.buttons.as_ref()?.get(k)?.id.as_str())),
+            side,
+            phase: &self.season.phases[self.phase].id,
+            objective: objective.map(|t| {
+                if matches!(on, Trigger::Climb | Trigger::Placement | Trigger::Dislodged) {
+                    self.season.stations.as_ref().unwrap()[t].id.as_str()
+                } else {
+                    self.season.targets[t].id.as_str()
+                }
+            }),
+            pos: pose.map(|p| p.translation.vector.into()),
+            footprint: pose
+                .zip(robot)
+                .map(|(p, i)| (p, self.season.robots[i].profile.size)),
+            robot_side: robot.map(|i| self.season.robots[i].side),
+            held: driver.map_or(0, |d| d.inventory.len()),
+            active: self.active()[side],
+            disabled: &self.disabled,
+            credited: false,
+            pin_periods: self.pin_periods,
+            entries: self.entries[side],
+            score: self.score[side],
+            opponent: self.score[1 - side],
+            state: &self.rules[side],
+        }
     }
     fn dispatch_event(
         &mut self,
@@ -386,75 +546,29 @@ impl Game {
             if rule.on != on {
                 continue;
             }
-            let driver = robot.map(|i| &self.drivers[i]);
-            let pose = if on == Trigger::Entry {
-                piece.and_then(|i| self.balls[i].release)
-            } else {
-                driver.map(|d| *self.world.bodies[d.body].position())
-            };
-            let ctx = Context {
-                climbed: driver.is_some_and(|d| d.climbed),
-                opponent_state: &self.rules[1 - side],
-                group: objective.and_then(|j| {
-                    if matches!(on, Trigger::Placement | Trigger::Dislodged) {
-                        self.season.stations.as_ref()?[j].group.as_deref()
-                    } else {
-                        None
-                    }
-                }),
-                opponent_bottom: opponent.map(|(j, _)| self.bottom(j)),
-                opponent_station: opponent
-                    .and_then(|(j, _)| self.drivers[j].task)
-                    .filter(|(_, _, latched)| *latched)
-                    .and_then(|(k, _, _)| self.season.stations.as_ref()?.get(k))
-                    .filter(|st| st.kind == Task::Climb)
-                    .map(|st| st.id.as_str()),
-                opponent_blocks: opponent
-                    .into_iter()
-                    .flat_map(|(_, contacts)| {
-                        contacts
-                            .blocks
-                            .iter()
-                            .map(|&k| self.season.blocks[k].id.as_str())
-                    })
-                    .collect(),
-                piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
-                side,
-                phase: &self.season.phases[self.phase].id,
-                objective: objective.map(|t| {
-                    if matches!(on, Trigger::Climb | Trigger::Placement | Trigger::Dislodged) {
-                        self.season.stations.as_ref().unwrap()[t].id.as_str()
-                    } else {
-                        self.season.targets[t].id.as_str()
-                    }
-                }),
-                pos: pose.map(|p| p.translation.vector.into()),
-                footprint: pose
-                    .zip(robot)
-                    .map(|(p, i)| (p, self.season.robots[i].profile.size)),
-                robot_side: robot.map(|i| self.season.robots[i].side),
-                held: driver.map_or(0, |d| d.inventory.len()),
-                active: self.active()[side],
-                disabled: &self.disabled,
-                credited,
-                entries: self.entries[side],
-                score: self.score[side],
-                opponent: self.score[1 - side],
-                state: &self.rules[side],
-            };
+            let mut ctx = self.context(on, side, robot, piece, objective, opponent);
+            ctx.credited = credited;
             if !rule.when.test(&ctx) {
                 continue;
             }
             // Rising edge per rule, actor and counterpart. A false tick rearms the rule.
             if matches!(
                 on,
-                Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                Trigger::RobotEnter
+                    | Trigger::OpponentContact
+                    | Trigger::OpponentInteraction
+                    | Trigger::Catch
             ) {
+                let gap = if on == Trigger::Catch {
+                    fouls::CATCH_GAP
+                } else {
+                    rule.rearm.unwrap_or(1)
+                };
                 let key = (index, robot.unwrap(), opponent.map(|(i, _)| i));
                 if self
                     .observed
                     .insert(key, self.tick)
-                    .is_some_and(|t| self.tick - t <= 1)
+                    .is_some_and(|t| self.tick - t <= gap)
                 {
                     continue;
                 }
@@ -474,7 +588,7 @@ impl Game {
                 let points = match e {
                     Effect::Transition { after, change } => {
                         if after == 0 {
-                            self.transition(change);
+                            self.transition(side, change);
                         } else {
                             if self.pending.len() >= 1024 {
                                 self.fault = Some(
@@ -525,8 +639,11 @@ impl Game {
             }
         }
     }
-    fn transition(&mut self, change: Change) {
+    fn transition(&mut self, side: usize, change: Change) {
         match change {
+            Change::Counter { key, value } => {
+                self.rules[side].counters.insert(key, value);
+            }
             Change::Target { id, enabled } => {
                 let changed = if enabled {
                     self.disabled.remove(&id)
@@ -553,8 +670,49 @@ impl Game {
             if self.fault.is_some() {
                 return;
             }
-            self.transition(change);
+            self.transition(side, change);
         }
+    }
+    /// Whether some Button rule would act on a press of this button now.
+    fn button_ready(&self, index: usize) -> bool {
+        let Some(b) = self.season.buttons.as_ref().and_then(|v| v.get(index)) else {
+            return false;
+        };
+        if self.done() {
+            return false;
+        }
+        let mut ctx = self.context(Trigger::Button, b.side, None, None, None, None);
+        ctx.button = Some(b.id.as_str());
+        self.season
+            .rules
+            .iter()
+            .flatten()
+            .any(|r| r.on == Trigger::Button && r.when.test(&ctx))
+    }
+    fn push_button(&mut self, index: usize) {
+        let side = self.season.buttons.as_ref().unwrap()[index].side;
+        self.pressing = Some(index);
+        self.dispatch(Trigger::Button, side, None, None, None);
+        self.pressing = None;
+    }
+    /// A human player presses a season button. A press that no rule acts on is still logged.
+    pub fn press(&mut self, index: usize) -> Result<()> {
+        ensure!(!self.done(), "Run ended");
+        let b = self
+            .season
+            .buttons
+            .as_ref()
+            .and_then(|v| v.get(index))
+            .context("Unknown button")?;
+        let (id, side) = (b.id.clone(), b.side);
+        self.log(format!("Press {id}"), None, None, side, 0);
+        self.push_button(index);
+        Ok(())
+    }
+    /// Leave a button to the human player (`auto` false) or let the game press it.
+    pub fn button_mode(&mut self, index: usize, auto: bool) -> Result<()> {
+        *self.manual.get_mut(index).context("Unknown button")? = !auto;
+        Ok(())
     }
     fn observe_robots(&mut self) {
         let Some(rules) = &self.season.rules else {
@@ -567,10 +725,11 @@ impl Game {
                 Trigger::OpponentContact | Trigger::OpponentInteraction
             )
         });
-        if !enter && !contact {
+        let pin = self.season.pinning.is_some();
+        if !enter && !contact && !pin {
             return;
         }
-        let contacts: Vec<_> = if contact {
+        let contacts: Vec<_> = if contact || pin {
             self.drivers
                 .iter()
                 .map(|d| self.world.contacts(d.body))
@@ -583,7 +742,7 @@ impl Game {
             if enter {
                 self.dispatch(Trigger::RobotEnter, side, Some(i), None, None);
             }
-            for (j, other) in contacts.iter().enumerate() {
+            for (j, other) in contacts.iter().enumerate().filter(|_| contact) {
                 if self.season.robots[j].side == side {
                     continue;
                 }
@@ -614,6 +773,9 @@ impl Game {
                     );
                 }
             }
+        }
+        if pin {
+            self.observe_pins(&contacts);
         }
     }
     fn boundary(&mut self, trigger: Trigger) {
@@ -670,6 +832,12 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            buttons: (0..self.manual.len())
+                .map(|k| ButtonState {
+                    auto: !self.manual[k],
+                    ready: self.button_ready(k),
+                })
+                .collect(),
             removable: self
                 .balls
                 .iter()
@@ -749,7 +917,9 @@ impl Game {
             robots: self
                 .drivers
                 .iter()
-                .map(|d| RobotState {
+                .zip(&self.season.robots)
+                .enumerate()
+                .map(|(i, (d, r))| RobotState {
                     pose: (&self.world.bodies[d.body]).into(),
                     auto: d.auto.clone(),
                     inventory: d.inventory.clone(),
@@ -761,6 +931,20 @@ impl Game {
                     station: d
                         .task
                         .map(|(j, _, _)| self.season.stations.as_ref().unwrap()[j].id.clone()),
+                    spinup_remaining: d
+                        .spin
+                        .remaining(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
+                    jam_remaining: r
+                        .reliability
+                        .as_ref()
+                        .and_then(|x| x.jam_chance)
+                        .map(|_| d.mech.jam_until.saturating_sub(self.tick)),
+                    recovery_remaining: r
+                        .reliability
+                        .as_ref()
+                        .filter(|x| x.place_success.is_some() || x.climb_success.is_some())
+                        .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
+                    driver: self.driver_report(i),
                 })
                 .collect(),
             free: self
@@ -829,6 +1013,7 @@ impl Game {
     }
     fn plan(&mut self, i: usize, mut input: Input) -> Input {
         let shadow = self.shadow(i);
+        let unpin = self.unpin(i);
         let climb = if self.season.robots[i].bot.is_some()
             && self.season.phases[self.phase].control == Control::Drive
         {
@@ -836,6 +1021,35 @@ impl Game {
         } else {
             None
         };
+        // Driver profile hooks (sim/driver.rs). All of them are skipped when `profile` is None,
+        // which is every robot without a behavioural driver field and every human-driven slot.
+        let profile = self.profile(i).cloned();
+        let climb = match (climb, &profile) {
+            (Some(j), Some(_))
+                if self.drivers[i]
+                    .drive
+                    .banned(driver::Goal::Station(j), self.tick) =>
+            {
+                self.climb_fallback(i)
+            }
+            _ => climb,
+        };
+        // A pacing driver (driver.pacing) scores until it has to leave for the climb, and tops
+        // up its hopper while its goal is open. Every other bot keeps the original behaviour.
+        let climb = climb.filter(|&j| !self.paces(i) || self.climb_due(i, j));
+        let fill = self.tops_up(i);
+        let (yaw_lag, move_lag) = self.lags(i);
+        // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
+        let alpha = self.season.robots[i]
+            .drivetrain
+            .as_ref()
+            .map(drivetrain::yaw_accel);
+        let crowding = profile
+            .as_ref()
+            .and_then(|p| p.congestion_awareness)
+            .filter(|c| *c > 0.)
+            .map(|c| (c, self.positions()));
+        let tolerance = profile.as_ref().map_or(1., |p| driver::tolerance(p.risk));
         let enabled = self.active()[self.season.robots[i].side];
         let phase = &self.season.phases[self.phase];
         let reserved: [_; 6] = std::array::from_fn(|k| {
@@ -843,22 +1057,64 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
-        let align = (self.human == Some(i))
+        // Single-place stations a teammate is already working: a bot that can shoot instead
+        // does not queue behind it.
+        let here = *self.world.bodies[self.drivers[i].body].translation();
+        let busy: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .enumerate()
+            .map(|(j, t)| {
+                let center = flat(t.center);
+                let mine = (center - flat(here.into())).norm();
+                self.drivers.iter().enumerate().any(|(k, other)| {
+                    let theirs = (center
+                        - flat((*self.world.bodies[other.body].translation()).into()))
+                    .norm();
+                    k != i
+                        && self.season.robots[k].side == self.season.robots[i].side
+                        && (other.task.is_some_and(|(n, _, _)| n == j)
+                            // Or heading for it from closer (ties go to the lower index).
+                            || t.socket.is_none()
+                                && other.memory.approach.is_some_and(|v| (v - center).norm() < 1.)
+                                && (theirs < mine || theirs == mine && k < i))
+                })
+            })
+            .collect();
+        // Stations this bot leaves to a human teammate who is lining up on them.
+        let yielded: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .map(|t| self.yielded(i, t))
+            .collect();
+        // Auto align is standard on any placing arm; only an explicit false opts out.
+        let align = (self.human == Some(i) && self.season.robots[i].auto_align != Some(false))
             .then(|| self.align(i, input))
             .flatten();
         let landing = self.shuttle(i);
+        // A bot that fires on the move holds fire where the shot would be a foul.
+        let bot = &self.season.robots[i];
+        let foul = if bot.bot.is_some() && shoots_on_move(bot) {
+            self.release_fouls(i)
+        } else {
+            vec![]
+        };
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         d.grid.set_phase(self.phase);
+        if profile.is_some() {
+            d.drive.next = Some(None);
+        }
         let r = &self.season.robots[i];
         let p = &r.profile;
         d.aim_angle = None;
         d.aim_speed = None;
         d.aim_yaw = None;
-        let turret = r
-            .equipment
-            .as_ref()
-            .is_some_and(|e| e.shoot_on_move == Some(true));
+        let turret = shoots_on_move(r);
         let previous_piece = d.memory.piece.take();
         let held = d.inventory.front().map(|&id| self.balls[id].kind);
         let compatible = |name: &Option<String>| {
@@ -928,7 +1184,13 @@ impl Game {
                         cmd.fire = true;
                     } else {
                         let error = angle(yaw - b.rotation().euler_angles().2);
-                        cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                        cmd.turn = driver::turn(
+                            error,
+                            driver::gain(5., yaw_lag),
+                            p.yaw_rate,
+                            alpha,
+                            b.angvel().z,
+                        );
                         cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
                     }
                     d.mode = if lob { "Shuttle" } else { "Turret" }.into();
@@ -937,21 +1199,39 @@ impl Game {
             }
             if let Some(target) = goal {
                 let mut cmd = input;
-                let delta = Vector::from(target.center)
-                    - b.translation()
-                    - b.rotation() * Vector::from(p.outlet);
-                let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
-                cmd.turn = (error * 5. / p.yaw_rate).clamp(-1., 1.);
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let delta = Vector::from(target.center) - origin;
+                // Lead for the robot's own motion: the launch inherits the chassis velocity.
+                let shot = ballistic(
+                    origin,
+                    Vector::from(target.center),
+                    *b.linvel(),
+                    p.launch,
+                    p.elevation,
+                    false,
+                )
+                .filter(|_| delta.xy().norm() > 0.01);
+                let heading = shot.map_or(delta.y.atan2(delta.x), |(yaw, _, _)| yaw);
+                let error = angle(heading - b.rotation().euler_angles().2);
+                // How fast the bearing to the goal swings as the robot drives past it. Turning at
+                // that rate keeps the aim on while moving; correcting the error alone lags behind.
+                let v = b.linvel();
+                let sweep = (delta.y * v.x - delta.x * v.y) / delta.xy().norm_squared().max(0.01);
+                let turn = driver::turn(
+                    error,
+                    driver::gain(5., yaw_lag),
+                    p.yaw_rate,
+                    alpha,
+                    b.angvel().z - sweep,
+                );
+                cmd.turn = (turn + sweep / p.yaw_rate).clamp(-1., 1.);
                 cmd.fire = false;
-                let dist = delta.xy().norm();
                 d.mode = "Out of range".into();
-                if let (Some((elevation, speed)), true) =
-                    (arc(dist, delta.z, p.launch, p.elevation), dist > 0.01)
-                {
+                if let Some((_, elevation, speed)) = shot {
                     // Rapier resolves the actual shot.
                     d.aim_angle = Some(elevation);
                     d.aim_speed = Some(speed);
-                    cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
+                    cmd.fire = error.abs() < 0.04 && (b.angvel().z - sweep).abs() < 0.35;
                     d.mode = if cmd.fire { "Aligned" } else { "Turning" }.into();
                 }
                 return cmd;
@@ -961,12 +1241,19 @@ impl Game {
         if let (true, Some((travel, heading))) = (human, align) {
             let b = &self.world.bodies[d.body];
             let error = angle(heading - b.rotation().euler_angles().2);
-            let v = travel.cap_magnitude(p.speed / 2.) * 2. / p.speed;
+            let k = driver::gain(2., move_lag);
+            let v = travel.cap_magnitude(p.speed / k) * k / p.speed;
             d.mode = "Aligning".into();
             return Input {
                 x: v.x,
                 y: v.y,
-                turn: (error * 4. / p.yaw_rate).clamp(-1., 1.),
+                turn: driver::turn(
+                    error,
+                    driver::gain(4., yaw_lag),
+                    p.yaw_rate,
+                    alpha,
+                    b.angvel().z,
+                ),
                 ..input
             };
         }
@@ -983,14 +1270,18 @@ impl Game {
         let b = &self.world.bodies[d.body];
         let pos = flat((*b.translation()).into());
         let yaw = b.rotation().euler_angles().2;
+        let omega = b.angvel().z;
         let (max_speed, yaw_rate) = (p.speed, p.yaw_rate);
+        // Proportional heading and position gains, lowered for a robot with loop lag so the
+        // loop stays stable (driver::gain). Without lag they are the legacy 4 and 2 per second.
+        let (k_turn, k_move) = (driver::gain(4., yaw_lag), driver::gain(2., move_lag));
         let steer = |delta: Vector<f32>, heading: f32, speed: f32| {
             let e = angle(heading - yaw);
-            let v = delta.cap_magnitude(speed / 2.) * 2. / max_speed;
+            let v = delta.cap_magnitude(speed / k_move) * k_move / max_speed;
             Input {
                 x: v.x,
                 y: v.y,
-                turn: (e * 4. / yaw_rate).clamp(-1., 1.),
+                turn: driver::turn(e, k_turn, yaw_rate, alpha, omega),
                 ..Default::default()
             }
         };
@@ -1017,30 +1308,105 @@ impl Game {
             if !near && self.tick - d.progress > 150 {
                 d.auto.stalled = true
             }
+            // Auto aim is standard on any shooter: a Fire waypoint faces the nearest goal itself
+            // (a turret aims in place), so the waypoint heading only matters without a goal.
+            let mut heading = w.heading;
+            let mut turret_ready = false;
+            if w.action == Action::Fire
+                && r.auto_aim != Some(false)
+                && r.can(Action::Fire)
+                && !d.inventory.is_empty()
+            {
+                let b = &self.world.bodies[d.body];
+                let outlet = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let goal = self
+                    .season
+                    .targets
+                    .iter()
+                    .filter(|t| {
+                        t.side == r.side
+                            && !self.disabled.contains(&t.id)
+                            && compatible(&t.piece_type)
+                    })
+                    .min_by(|a, c| {
+                        (flat(a.center) - b.translation())
+                            .norm_squared()
+                            .total_cmp(&(flat(c.center) - b.translation()).norm_squared())
+                    });
+                if let Some(t) = goal {
+                    let target = Vector::from(t.center);
+                    if turret {
+                        if let Some((yaw, elevation, speed)) =
+                            ballistic(outlet, target, *b.linvel(), p.launch, p.elevation, false)
+                        {
+                            d.aim_yaw = Some(yaw);
+                            d.aim_angle = Some(elevation);
+                            d.aim_speed = Some(speed);
+                            turret_ready = true;
+                        }
+                    } else {
+                        let to = target - outlet;
+                        // Face the goal even when it is out of range, as a human's aim does.
+                        heading = to.y.atan2(to.x);
+                        if let Some((elevation, speed)) =
+                            arc(to.xy().norm(), to.z, p.launch, p.elevation)
+                        {
+                            d.aim_angle = Some(elevation);
+                            d.aim_speed = Some(speed);
+                        }
+                    }
+                }
+            }
             let mut cmd = steer(
                 delta,
                 if !near && p.drive == Drive::Differential {
                     delta.y.atan2(delta.x)
                 } else {
-                    w.heading
+                    heading
                 },
                 w.speed,
             );
             cmd.intake = w.action == Action::Intake;
-            if near && angle(w.heading - yaw).abs() < 0.12 {
+            if near && (turret_ready || angle(heading - yaw).abs() < 0.12) {
                 let start = *d.arrived.get_or_insert(self.tick);
                 cmd.place = w.action == Action::Place;
                 cmd.climb = w.action == Action::Climb;
-                cmd.fire = w.action == Action::Fire && self.tick == start;
+                // One command on arrival. A shooter still spinning up, or clearing a jam, keeps
+                // it until it releases.
+                cmd.fire = w.action == Action::Fire
+                    && (self.tick == start
+                        || d.spin.waiting(self.tick)
+                        || d.mech.jammed(self.tick));
             }
             return cmd;
         }
         if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
-            if let Some(t) = stations
+            // Where the chassis stands to work a station: the socket approach point, or the
+            // arm's stand-off on the current bearing.
+            let stand = |t: &Station| {
+                let delta = flat(t.center) - pos;
+                match &t.socket {
+                    Some(socket) => {
+                        let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                        flat(t.center) + out * (arm.reach * 0.85).min(0.92)
+                    }
+                    None => {
+                        flat(t.center)
+                            - delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                                * stand_off(p.size[0], arm.reach)
+                    }
+                }
+            };
+            let options: Vec<(usize, &Station)> = stations
                 .iter()
                 .enumerate()
                 .filter(|(j, t)| {
-                    t.side == r.side
+                    // A profiled bot skips abandoned stations and ones it may only work from
+                    // inside a declared bot_avoid zone.
+                    profile.as_ref().is_none_or(|_| {
+                        !d.drive.banned(driver::Goal::Station(*j), self.tick)
+                            && !d.grid.barred_at(stand(t))
+                    }) && t.side == r.side
                         && t.bot_phases
                             .as_ref()
                             .unwrap_or(&t.phases)
@@ -1048,11 +1414,14 @@ impl Game {
                         && match t.kind {
                             Task::Climb => {
                                 r.can(Action::Climb)
-                                    && t.lift <= arm.lift
+                                    && climb::scales(r, stations, t)
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
                             Task::Place => r.can(Action::Place)
+                                && t.from_climb.is_none()
+                                && !yielded[*j]
+                                && !(busy[*j] && d.task.is_none() && r.can(Action::Fire))
                                 && compatible(&t.piece_type)
                                 && (t.transfer_to.is_none()
                                     || !r.can(Action::Fire)
@@ -1071,50 +1440,120 @@ impl Game {
                                 ),
                         }
                 })
-                .map(|(_, t)| t)
-                .max_by(|a, b| {
-                    let priority = |t: &Station| {
-                        if let Some(socket) = &t.socket {
-                            let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
-                            let goal = flat(t.center) + out * 0.92;
-                            let occupied = reserved
-                                .iter()
-                                .flatten()
-                                .any(|other| (goal - other).norm() < p.size[1] + 0.2);
-                            t.value(&phase.id) as f32
-                                - 0.45 * (goal - pos).norm()
-                                - if occupied { 8. } else { 0. }
-                        } else {
-                            t.points as f32
-                        }
-                    };
-                    priority(a).total_cmp(&priority(b))
+                .collect();
+            // A socket whose approach point a teammate is heading for.
+            let occupied = |t: &Station| {
+                t.socket.as_ref().is_some_and(|socket| {
+                    let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                    let goal = flat(t.center) + out * 0.92;
+                    reserved
+                        .iter()
+                        .flatten()
+                        .any(|other| (goal - other).norm() < p.size[1] + 0.2)
                 })
-            {
+            };
+            let priority = |t: &Station| {
+                let value = if let Some(socket) = &t.socket {
+                    let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
+                    let goal = flat(t.center) + out * 0.92;
+                    let occupied = occupied(t);
+                    t.value(&phase.id) as f32
+                        - 0.45 * (goal - pos).norm()
+                        - if occupied { 8. } else { 0. }
+                } else {
+                    t.points as f32
+                };
+                // Traffic costs up to 3 points per robot ahead, scaled by congestion_awareness.
+                match &crowding {
+                    Some((c, others)) => {
+                        value
+                            - c * 3.
+                                * driver::traffic(others, i, pos, flat(t.center), driver::TRAFFIC)
+                    }
+                    None => value,
+                }
+            };
+            // A committed station that is still available (eligible and not taken by a
+            // teammate) is kept for reconsider_ticks.
+            let kept = profile
+                .as_ref()
+                .and_then(|p| match d.drive.kept(p, self.tick) {
+                    Some(driver::Goal::Station(k)) => options
+                        .iter()
+                        .find(|(j, t)| *j == k && !occupied(t))
+                        .copied(),
+                    _ => None,
+                });
+            if let Some((j, t)) = kept.or_else(|| {
+                options
+                    .iter()
+                    .copied()
+                    .max_by(|(_, a), (_, b)| priority(a).total_cmp(&priority(b)))
+            }) {
                 d.mode = format!("{:?}", t.kind);
                 let delta = flat(t.center) - pos;
+                // The driver lines up on its own heading error for this attempt (aim_error).
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: Some(driver::Goal::Station(j)),
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let heading = |h: f32| offset.map_or(h, |o| h + o);
                 if let Some(socket) = &t.socket {
                     let out = vector![socket.yaw.cos(), socket.yaw.sin(), 0.];
                     let travel = delta + out * (arm.reach * 0.85).min(0.92);
                     d.memory.approach = Some(pos + travel);
+                    if profile.is_some() {
+                        let error = angle(heading(socket.yaw + std::f32::consts::PI) - yaw);
+                        d.drive
+                            .propose(driver::Goal::Station(j), driver::remaining(travel, error));
+                    }
                     let mut cmd = steer(
                         d.grid.steer(self.tick, pos, travel),
-                        socket.yaw + std::f32::consts::PI,
+                        heading(socket.yaw + std::f32::consts::PI),
                         p.speed,
                     );
-                    cmd.place = travel.norm() < 0.22;
+                    cmd.place = travel.norm() < 0.22 * tolerance;
                     return cmd;
                 }
-                let range = p.size[0] / 2. + 0.14;
-                let travel =
-                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
+                let off = stand_off(p.size[0], arm.reach);
+                let (mut travel, mut facing) =
+                    station::approach(self.season.field, t.center, pos, p.size[0] / 2., off);
+                if t.kind == Task::Climb {
+                    // Posts beside the rung and structure above it leave room for a chassis on
+                    // some bearings only: stand on the nearest one where it fits and can lift,
+                    // not wedged against a post or under a beam.
+                    let fit = (0usize..48).find_map(|n| {
+                        let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
+                        let h = facing + if n % 2 == 0 { -turn } else { turn };
+                        let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * off;
+                        self.world
+                            .fits([v.x, v.y], h, p.size, t.lift)
+                            .then_some((v - pos, h))
+                    });
+                    (travel, facing) = fit.unwrap_or((travel, facing));
+                }
+                if t.kind == Task::Place {
+                    d.memory.approach = Some(pos + travel);
+                }
+                if profile.is_some() {
+                    let error = angle(heading(facing) - yaw);
+                    d.drive
+                        .propose(driver::Goal::Station(j), driver::remaining(travel, error));
+                }
                 let mut cmd = steer(
                     d.grid.steer(self.tick, pos, travel),
-                    delta.y.atan2(delta.x),
+                    heading(facing),
                     p.speed,
                 );
                 cmd.climb = t.kind == Task::Climb;
                 cmd.place = t.kind == Task::Place;
+                // A bot climbs at the site it chose, not one it passes on the way (`candidates`).
+                if cmd.climb && r.bot.is_some() && !human {
+                    cmd.placement = Some(j);
+                }
                 return cmd;
             }
         }
@@ -1122,14 +1561,32 @@ impl Game {
             || r.bot.is_none() && self.tick.is_multiple_of(160)
         {
             d.memory.check_at = self.tick.saturating_add(160);
+            // A profiled bot is only stalled while it has an objective it is not lined up on:
+            // idling, a dwell or a hesitation are not stalls.
+            let working = profile.as_ref().is_none_or(|_| {
+                d.drive.goal.is_some() && !d.drive.ready && self.tick >= d.drive.hesitate
+            });
+            // Long enough to cross the field: a piece still not in hand is being pushed along.
+            let chasing = r.bot.is_some() && d.mode == "Collect" && previous_piece.is_some();
+            d.memory.chase = match d.memory.chase {
+                Some((id, n)) if chasing && previous_piece == Some(id) => Some((id, n + 1)),
+                _ => previous_piece.filter(|_| chasing).map(|id| (id, 0)),
+            };
+            let pushed = d.memory.chase.is_some_and(|(_, n)| n >= 4);
             if self.tick > 0
-                && (pos - flat(d.anchor)).norm() < 0.14
+                && working
+                && (pushed || (pos - flat(d.anchor)).norm() < 0.14)
                 && (d.mode == "Collect"
                     || (r.bot.is_some() && d.mode == "Aim" && !d.memory.command.fire && enabled))
             {
                 d.recover = self.tick + 65;
                 d.memory.retries += 1;
                 if d.mode == "Collect" {
+                    // Stalled again while already avoiding a piece here: the spot is the problem,
+                    // often a corner holding pieces the intake cannot reach. Work elsewhere.
+                    if d.memory.avoid.is_some_and(|(_, until)| self.tick < until) {
+                        d.memory.shun = Some((pos, self.tick.saturating_add(500)));
+                    }
                     d.memory.avoid = previous_piece.map(|id| (id, self.tick.saturating_add(500)));
                 }
             }
@@ -1137,6 +1594,10 @@ impl Game {
         }
         if self.tick < d.recover {
             d.mode = "Recover".into();
+            // Backing out keeps the objective (and its abandon clock).
+            if profile.is_some() {
+                d.drive.next = None;
+            }
             let sign = if (self.seed as usize + i).is_multiple_of(2) {
                 1.
             } else {
@@ -1156,6 +1617,10 @@ impl Game {
                 ..Default::default()
             };
         }
+        if let Some(goal) = unpin {
+            d.mode = "Back off".into();
+            return steer(goal - pos, yaw, p.speed);
+        }
         if let Some(goal) = shadow {
             d.mode = "Defend".into();
             let nav = d.grid.steer(self.tick, pos, goal - pos);
@@ -1170,6 +1635,14 @@ impl Game {
             {
                 d.aim_angle = Some(elevation);
                 d.aim_speed = Some(speed);
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: None,
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let aim = offset.map_or(aim, |o| aim + o);
                 if turret {
                     d.aim_yaw = Some(aim);
                     return Input {
@@ -1178,109 +1651,228 @@ impl Game {
                     };
                 }
                 let mut cmd = steer(Vector::zeros(), aim, p.speed);
-                cmd.fire = angle(aim - yaw).abs() < 0.05 && b.angvel().z.abs() < 0.35;
+                cmd.fire = angle(aim - yaw).abs() < 0.05 * tolerance && b.angvel().z.abs() < 0.35;
                 return cmd;
             }
         }
-        let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
-        if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
-            d.mode = if enabled || r.bot.is_none() {
-                "Aim"
-            } else {
-                "Stage"
-            }
-            .into();
-            let side = r.side;
-            let Some(t) = self
-                .season
-                .targets
-                .iter()
-                .filter(|t| {
-                    t.side == side && !self.disabled.contains(&t.id) && compatible(&t.piece_type)
-                })
-                .min_by(|a, b| {
-                    (flat(a.center) - pos)
-                        .norm_squared()
-                        .total_cmp(&(flat(b.center) - pos).norm_squared())
-                })
-            else {
-                return Input::default();
-            };
-            let delta = flat(t.center) - pos;
-            let vz = p.launch * p.elevation.sin();
-            let disc = vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
-            let reach =
-                p.outlet[0] + p.launch * p.elevation.cos() * (vz + disc.max(0.).sqrt()) / 9.81;
-            // Stand off where a speed-dialed shot is accurate, not at full-speed reach.
-            let range = reach.min(p.outlet[0] + 2.6);
-            let distance = delta.norm();
-            let heading = delta.y.atan2(delta.x);
-            let travel = if let Some(headings) = &t.approach {
-                let h = headings[i % headings.len()];
-                let preferred = delta - vector![h.cos(), h.sin(), 0.] * range;
-                if r.bot.is_some() {
-                    d.grid
-                        .approach(flat(t.center), h, range, d.memory.retries)
-                        .map_or(preferred, |v| v - pos)
+        let stockpile =
+            r.bot.is_some() && !human && d.inventory.len() < p.capacity && (!enabled || fill);
+        d.memory.emptying = enabled && !stockpile && !d.inventory.is_empty();
+        'aim: {
+            if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
+                d.mode = if enabled || r.bot.is_none() {
+                    "Aim"
                 } else {
-                    preferred
+                    "Stage"
                 }
-            } else {
-                delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
-            };
-            let nav = d.grid.steer(self.tick, pos, travel);
-            let mut cmd = steer(
-                nav,
-                if p.drive == Drive::Differential && travel.norm() > 0.2 {
-                    nav.y.atan2(nav.x)
+                .into();
+                let side = r.side;
+                let vz = p.launch * p.elevation.sin();
+                let lift =
+                    |t: &Target| vz * vz - 19.62 * (t.center[2] - b.translation().z - p.outlet[2]);
+                // Stand off where a speed-dialed shot is accurate, not at full-speed reach.
+                let stand_off = |t: &Target| {
+                    let reach = p.outlet[0]
+                        + p.launch * p.elevation.cos() * (vz + lift(t).max(0.).sqrt()) / 9.81;
+                    reach.min(p.outlet[0] + 2.6)
+                };
+                // For a profiled bot, a firing pose outside any declared bot_avoid zone: the
+                // stand-off on the current bearing, or else the nearest free pose around the
+                // target at the same range (Grid::approach). None when every pose is barred.
+                // Legacy bots keep the bearing stand-off (steering holds at the boundary), and
+                // targets with authored approach headings keep their own pose search.
+                let free_stand = |t: &Target| -> Option<Option<Vector<f32>>> {
+                    profile.as_ref()?;
+                    if t.approach.is_some() {
+                        return None;
+                    }
+                    let delta = flat(t.center) - pos;
+                    let range = stand_off(t);
+                    let spot = flat(t.center)
+                        - delta.try_normalize(0.001).unwrap_or_else(Vector::x) * range;
+                    if !d.grid.barred_at(spot) {
+                        return None;
+                    }
+                    Some(
+                        d.grid
+                            .approach(flat(t.center), delta.y.atan2(delta.x), range, 0)
+                            .filter(|v| !d.grid.barred_at(*v)),
+                    )
+                };
+                let options: Vec<(usize, &Target)> = self
+                    .season
+                    .targets
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, t)| {
+                        t.side == side
+                        && !self.disabled.contains(&t.id)
+                        && compatible(&t.piece_type)
+                        // A profiled bot skips abandoned targets and ones it cannot reach.
+                        && profile.as_ref().is_none_or(|_| {
+                            !d.drive.banned(driver::Goal::Target(*j), self.tick)
+                                && lift(t) >= 0.
+                                && !matches!(free_stand(t), Some(None))
+                        })
+                    })
+                    .collect();
+                let cost = |t: &Target| {
+                    let near = (flat(t.center) - pos).norm_squared();
+                    match &crowding {
+                        // Metres, plus up to 3 m per robot ahead scaled by congestion_awareness.
+                        Some((c, others)) => {
+                            near.sqrt()
+                                + c * 3.
+                                    * driver::traffic(
+                                        others,
+                                        i,
+                                        pos,
+                                        flat(t.center),
+                                        stand_off(t) + driver::TRAFFIC,
+                                    )
+                        }
+                        None => near,
+                    }
+                };
+                let kept = profile
+                    .as_ref()
+                    .and_then(|p| match d.drive.kept(p, self.tick) {
+                        Some(driver::Goal::Target(k)) => {
+                            options.iter().find(|(j, _)| *j == k).copied()
+                        }
+                        _ => None,
+                    });
+                let Some((j, t)) = kept.or_else(|| {
+                    options
+                        .iter()
+                        .copied()
+                        .min_by(|(_, a), (_, b)| cost(a).total_cmp(&cost(b)))
+                }) else {
+                    if profile.is_some() {
+                        // Nowhere to shoot: with room, collect more; full, wait near the nearest
+                        // goal of this alliance so a reopened goal is close.
+                        if r.can(Action::Intake) && d.inventory.len() < p.capacity {
+                            break 'aim;
+                        }
+                        if let Some(t) = self
+                            .season
+                            .targets
+                            .iter()
+                            .filter(|t| {
+                                t.side == side
+                                    && compatible(&t.piece_type)
+                                    && !matches!(free_stand(t), Some(None))
+                            })
+                            .min_by(|a, b| {
+                                (flat(a.center) - pos)
+                                    .norm_squared()
+                                    .total_cmp(&(flat(b.center) - pos).norm_squared())
+                            })
+                        {
+                            d.mode = "Stage".into();
+                            let delta = flat(t.center) - pos;
+                            let travel = match free_stand(t) {
+                                Some(Some(spot)) => spot - pos,
+                                _ => {
+                                    delta.try_normalize(0.001).unwrap_or_else(Vector::x)
+                                        * (delta.norm() - stand_off(t))
+                                }
+                            };
+                            let nav = d.grid.steer(self.tick, pos, travel);
+                            return steer(nav, delta.y.atan2(delta.x), p.speed);
+                        }
+                    }
+                    return Input::default();
+                };
+                let delta = flat(t.center) - pos;
+                let disc = lift(t);
+                let range = stand_off(t);
+                let distance = delta.norm();
+                let offset = profile.as_ref().and_then(|p| {
+                    let key = driver::Attempt {
+                        goal: Some(driver::Goal::Target(j)),
+                        held: d.inventory.len(),
+                    };
+                    d.drive.aim(p, key, self.seed, i, self.tick)
+                });
+                let heading = delta.y.atan2(delta.x);
+                let heading = offset.map_or(heading, |o| heading + o);
+                let travel = if let Some(headings) = &t.approach {
+                    let h = headings[i % headings.len()];
+                    let preferred = delta - vector![h.cos(), h.sin(), 0.] * range;
+                    if r.bot.is_some() {
+                        d.grid
+                            .approach(flat(t.center), h, range, d.memory.retries)
+                            .map_or(preferred, |v| v - pos)
+                    } else {
+                        preferred
+                    }
+                } else if let Some(Some(spot)) = free_stand(t) {
+                    spot - pos
                 } else {
-                    heading
-                },
-                p.speed,
-            );
-            if turret && !human {
-                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
-                if let Some((aim, elevation, speed)) = ballistic(
-                    origin,
-                    Vector::from(t.center),
-                    *b.linvel(),
-                    p.launch,
-                    p.elevation,
-                    false,
-                ) {
-                    d.aim_angle = Some(elevation);
-                    d.aim_speed = Some(speed);
-                    d.aim_yaw = Some(aim);
-                    cmd.fire = enabled;
-                    return cmd;
+                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
+                };
+                if profile.is_some() {
+                    let error = angle(heading - yaw);
+                    d.drive
+                        .propose(driver::Goal::Target(j), driver::remaining(travel, error));
                 }
-            }
-            cmd.fire = travel.norm() < t.radius * 0.55
-                && disc >= 0.
-                && (distance - range).abs() < t.radius * 0.45
-                && angle(heading - yaw).abs() < 0.05
-                && b.linvel().norm() < 0.28
-                && self.active()[side];
-            if cmd.fire {
-                let dz = t.center[2] - b.translation().z - p.outlet[2];
-                if let Some((elevation, speed)) = arc(
-                    (distance - p.outlet[0]).max(0.01),
-                    dz,
-                    p.launch,
-                    p.elevation,
-                ) {
-                    self.drivers[i].aim_angle = Some(elevation);
-                    self.drivers[i].aim_speed = Some(speed);
+                let nav = d.grid.steer(self.tick, pos, travel);
+                let mut cmd = steer(
+                    nav,
+                    if p.drive == Drive::Differential && travel.norm() > 0.2 {
+                        nav.y.atan2(nav.x)
+                    } else {
+                        heading
+                    },
+                    p.speed,
+                );
+                if turret && !human {
+                    let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                    if let Some((aim, elevation, speed)) = ballistic(
+                        origin,
+                        Vector::from(t.center),
+                        *b.linvel(),
+                        p.launch,
+                        p.elevation,
+                        false,
+                    ) {
+                        d.aim_angle = Some(elevation);
+                        d.aim_speed = Some(speed);
+                        d.aim_yaw = Some(offset.map_or(aim, |o| aim + o));
+                        cmd.fire = enabled && !foul.get(j).is_some_and(|f| *f);
+                        return cmd;
+                    }
                 }
-            }
-            if human {
+                // risk scales every tolerance around the legacy thresholds (exactly them at 0.5).
+                cmd.fire = travel.norm() < t.radius * 0.55 * tolerance
+                    && disc >= 0.
+                    && (distance - range).abs() < t.radius * 0.45 * tolerance
+                    && angle(heading - yaw).abs() < 0.05 * tolerance
+                    && b.linvel().norm() < 0.28 * tolerance
+                    && self.active()[side];
                 if cmd.fire {
-                    self.drivers[i].mode = "Ready to fire".into();
+                    let dz = t.center[2] - b.translation().z - p.outlet[2];
+                    if let Some((elevation, speed)) = arc(
+                        (distance - p.outlet[0]).max(0.01),
+                        dz,
+                        p.launch,
+                        p.elevation,
+                    ) {
+                        self.drivers[i].aim_angle = Some(elevation);
+                        self.drivers[i].aim_speed = Some(speed);
+                    }
                 }
-                cmd.fire &= input.fire;
+                if human {
+                    if cmd.fire {
+                        self.drivers[i].mode = "Ready to fire".into();
+                    }
+                    cmd.fire &= input.fire;
+                }
+                return cmd;
             }
-            return cmd;
         }
+        let d = &mut self.drivers[i];
         if !r.can(Action::Intake) || d.inventory.len() >= p.capacity {
             d.mode = "Hold".into();
             return Input::default();
@@ -1295,6 +1887,10 @@ impl Game {
         if r.bot.is_some() {
             let speed = p.speed;
             let Some(delta) = self.collect(i, pos) else {
+                if fill {
+                    // Nothing it may collect after all: shoot what it holds.
+                    self.drivers[i].memory.dry = self.tick + 200;
+                }
                 return Input::default();
             };
             let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
@@ -1306,7 +1902,7 @@ impl Game {
             .balls
             .iter()
             .filter_map(|ball| {
-                if !r.accepts(&self.season, ball.kind) {
+                if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != r.side) {
                     return None;
                 }
                 if let Life::Free(id) = ball.life {
@@ -1366,6 +1962,7 @@ impl Game {
         let r = &self.season.robots[i];
         let side = r.side;
         let p = &r.profile;
+        let rel = r.reliability.as_ref();
         self.world.drive(
             d.body,
             p,
@@ -1373,12 +1970,26 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
+        // A shooter with spin-up releases only once it has been commanded long enough.
+        let spun = !(cmd.fire && r.can(Action::Fire))
+            || d.spin
+                .command(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks));
         if ready
+            && spun
             && r.can(Action::Fire)
             && cmd.fire
             && self.tick >= d.fire
             && !d.inventory.is_empty()
         {
+            // One shot attempt: a tick on which the feed would release. A jam releases
+            // nothing, keeps the piece and blocks every lane until it clears.
+            if let Some(block) = rel.and_then(|x| d.mech.jam(x, self.seed, i)) {
+                d.fire = self.tick + block;
+                d.mech.jam_until = d.fire;
+                let piece = d.inventory.front().copied();
+                self.log("Feed jam".into(), Some(i), piece, side, 0);
+                return;
+            }
             let lanes = p.lanes.unwrap_or(1);
             let from = *b.position();
             let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
@@ -1388,9 +1999,23 @@ impl Game {
             let base = d.aim_angle.unwrap_or(p.elevation);
             let launch = d.aim_speed.unwrap_or(p.launch);
             let mut released = Vec::new();
+            // With a drawn handoff delay the pieces of one same-tick burst (fire_ticks < lanes)
+            // can become ready at different ticks, so each one waits for its own handoff. A
+            // robot without `transfer_delay` keeps the legacy burst, which checks only the
+            // first piece (pinned multi-lane ledgers depend on it).
+            let own_handoff = rel.is_some_and(|x| x.transfer_delay.is_some());
             // Lanes take turns across each interval: a steady stream at the same rate, not
             // a shotgun volley. Integer ticks split the interval (25 over 3 lanes: 8, 8, 9).
-            while let Some(id) = d.inventory.pop_front() {
+            while let Some(&id) = d.inventory.front() {
+                if own_handoff
+                    && !released.is_empty()
+                    && matches!(self.balls[id].life, Life::Held(at) if at > self.tick)
+                {
+                    // `d.fire` is this tick (the previous lane's gap was 0), so the piece
+                    // leaves on the tick its handoff ends, from the next lane in turn.
+                    break;
+                }
+                d.inventory.pop_front();
                 let lane = d.shot % lanes;
                 d.shot = d.shot.wrapping_add(1);
                 let kind = self.balls[id].kind;
@@ -1407,8 +2032,15 @@ impl Game {
                     let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
-                let velocity =
-                    drift + aim * vector![launch * elevation.cos(), 0., launch * elevation.sin()];
+                // Shot-to-shot scatter of the exit speed and the horizontal direction.
+                let (speed, swing) =
+                    rel.map_or((launch, 0.), |x| d.mech.scatter(x, self.seed, i, launch));
+                let mut exit = aim * vector![speed * elevation.cos(), 0., speed * elevation.sin()];
+                if swing != 0. {
+                    exit = rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), swing)
+                        * exit;
+                }
+                let velocity = drift + exit;
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
@@ -1419,6 +2051,8 @@ impl Game {
                     )),
                     previous: origin.into(),
                     release: Some(from),
+                    fresh: false,
+                    owner: None,
                 };
                 released.push(id);
                 let gap = ((lane + 1) * p.fire_ticks) / lanes - (lane * p.fire_ticks) / lanes;
@@ -1440,12 +2074,23 @@ impl Game {
         {
             let batch = p.pickup_batch.unwrap_or(1) as usize;
             let (at, turn) = (*b.translation(), *b.rotation());
-            let mut picked = Vec::new();
+            // Each piece the intake reaches for is one attempt, in piece order, and takes one
+            // place of the batch whether or not it is acquired.
+            let mut tried = Vec::new();
+            let mut missed = false;
             for (id, ball) in self.balls.iter_mut().enumerate() {
                 let Life::Free(handle) = ball.life else {
                     continue;
                 };
-                if !r.accepts(&self.season, ball.kind) {
+                if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
+                    continue;
+                }
+                // Where catching a piece a goal just released is a foul, a bot lets it land.
+                if ball.fresh
+                    && r.bot.is_some()
+                    && self.human != Some(i)
+                    && (self.season.rules.iter().flatten()).any(|x| x.on == Trigger::Catch)
+                {
                     continue;
                 }
                 let piece = self.season.piece_at(ball.kind);
@@ -1481,21 +2126,61 @@ impl Game {
                             .is_some_and(|height| v.z + p.size[2] / 2. <= height)))
                     && v.z + p.size[2] / 2. >= 0.
                 {
-                    self.world.remove(handle);
-                    ball.life = Life::Held(
-                        self.tick + r.equipment.as_ref().map_or(0, |e| e.transfer_ticks),
-                    );
-                    d.inventory.push_back(id);
-                    d.pickup = self.tick + p.pickup_ticks;
-                    picked.push(id);
-                    if picked.len() >= batch || d.inventory.len() >= p.capacity {
+                    let success = rel.and_then(|x| x.intake_success);
+                    if d.mech.succeeds(success, self.seed, random::INTAKE, i) {
+                        self.world.remove(handle);
+                        let handoff = d.mech.delay(
+                            rel.and_then(|x| x.transfer_delay.as_ref()),
+                            self.seed,
+                            random::TRANSFER,
+                            i,
+                        );
+                        ball.life = Life::Held(
+                            self.tick
+                                + r.equipment.as_ref().map_or(0, |e| e.transfer_ticks)
+                                + handoff,
+                        );
+                        d.inventory.push_back(id);
+                        ball.owner = None;
+                        if !missed {
+                            d.pickup = self.tick + p.pickup_ticks;
+                        }
+                        tried.push((id, true));
+                    } else {
+                        // The piece stays a free body, pushed off the intake edge.
+                        let normal = match r.intake_edge() {
+                            Edge::Front => Vector::x(),
+                            Edge::Rear => -Vector::x(),
+                            Edge::Left => Vector::y(),
+                            Edge::Right => -Vector::y(),
+                        };
+                        let away = turn * normal;
+                        if let Some(dir) = vector![away.x, away.y, 0.].try_normalize(0.001) {
+                            let body = &mut self.world.bodies[handle];
+                            body.apply_impulse(dir * (reliability::NUDGE * body.mass()), true);
+                        }
+                        missed = true;
+                        d.pickup = self.tick
+                            + p.pickup_ticks
+                            + rel.and_then(|x| x.intake_retry_ticks).unwrap_or(0)
+                            + reliability::recovery(r);
+                        tried.push((id, false));
+                    }
+                    if tried.len() >= batch || d.inventory.len() >= p.capacity {
                         break;
                     }
                 }
             }
-            for id in picked {
-                self.log("Pickup".into(), Some(i), Some(id), side, 0);
-                self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+            for (id, picked) in tried {
+                if picked {
+                    self.log("Pickup".into(), Some(i), Some(id), side, 0);
+                    self.dispatch(Trigger::Pickup, side, Some(i), Some(id), None);
+                    if std::mem::take(&mut self.balls[id].fresh) {
+                        self.dispatch(Trigger::Catch, side, Some(i), Some(id), None);
+                    }
+                } else {
+                    self.log("Intake miss".into(), Some(i), Some(id), side, 0);
+                }
             }
         }
     }
@@ -1568,6 +2253,12 @@ impl Game {
             self.boundary(Trigger::PhaseStart)
         }
         self.feed();
+        // A button nobody took over is pressed as soon as a press would do something.
+        for k in 0..self.manual.len() {
+            if !self.manual[k] && self.button_ready(k) {
+                self.push_button(k);
+            }
+        }
         let input = if [input.x, input.y, input.turn]
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.)
@@ -1577,10 +2268,14 @@ impl Game {
             Input::default()
         };
         for i in 0..self.drivers.len() {
+            self.load_drivetrain(i);
             let before = self.drivers[i].inventory.len();
+            self.drivers[i].placing = self.human == Some(i) && input.place;
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
-            if (d.mode == "Collect"
+            if self.profile(i).is_some() {
+                self.separate(i, &mut cmd);
+            } else if (d.mode == "Collect"
                 || d.mode == "Aim"
                 || (d.memory.approach.is_some() && !cmd.place))
                 && !cmd.fire
@@ -1599,9 +2294,29 @@ impl Game {
                     }
                 }
             }
+            if let Some(away) = self.make_way(i) {
+                cmd = Input {
+                    x: away.x,
+                    y: away.y,
+                    ..Default::default()
+                };
+            }
+            // Whatever chose the command, a bot does not drive itself into a declared zone.
+            // An authored route is the author's choice and is left alone.
+            if self.season.robots[i].bot.is_some()
+                && self.human != Some(i)
+                && self.drivers[i].mode != "Route"
+            {
+                let d = &self.drivers[i];
+                let here = flat((*self.world.bodies[d.body].translation()).into());
+                let kept = d.grid.keep_out(here, vector![cmd.x, cmd.y, 0.]);
+                (cmd.x, cmd.y) = (kept.x, kept.y);
+            }
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
                     self.station(i, Input::default());
+                } else {
+                    self.coast(i);
                 }
             } else if !self.station(i, cmd) {
                 self.actuate(i, cmd)
@@ -1655,10 +2370,12 @@ impl Game {
                         ball.previous = pos;
                         ball.last = None;
                         ball.release = None;
+                        ball.fresh = true;
                         self.log("Return".into(), None, Some(i), side, 0)
                     }
                 }
                 Life::Free(id) => {
+                    ball.fresh = ball.fresh && !self.world.touched(id);
                     let pos = (*self.world.bodies[id].translation()).into();
                     let old = std::mem::replace(&mut ball.previous, pos);
                     if let Some((target, t)) =
@@ -1709,6 +2426,7 @@ impl Game {
                     d.arrived = None;
                 }
             }
+            self.hang();
             if !self.assessed {
                 self.assess_latches();
             }
@@ -1822,4 +2540,15 @@ fn ballistic(
         flight = 0.5 * (flight + dist / (speed * elevation.cos()).max(0.1));
     }
     out
+}
+
+#[cfg(test)]
+mod stand_off_tests {
+    #[test]
+    fn a_short_arm_stands_inside_its_reach() {
+        // 0.875 m robot: the bumper stand-off (0.5775 m) is past a 0.552 m arm.
+        assert!(super::stand_off(0.875, 0.552) < 0.552);
+        // A long arm keeps the bumper stand-off.
+        assert_eq!(super::stand_off(0.875, 1.0), 0.875 / 2. + 0.14);
+    }
 }

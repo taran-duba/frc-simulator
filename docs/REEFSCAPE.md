@@ -25,6 +25,8 @@ target/release/frc-sim validate-season --package work/reef/study2
 target/release/frc-sim install-season --package work/reef/study2
 ```
 
+Add `--limits` for the 2025 robot limits (115 lb, 135 lb with bumpers, 120 in frame perimeter, 42 in starting height, 18 in extension, 4 in bumpers), the starting line, and default robots that meet them. study2 was made this way.
+
 Use a fresh revision and output folder for every change; keep study1 intact for the regression tests. In an open app choose **Projects → Seasons** (the list refreshes itself), then open `reefscape-study@…`.
 
 ## Controls

@@ -13,6 +13,10 @@ pub enum Trigger {
     RobotEnter,
     OpponentContact,
     OpponentInteraction,
+    /// A robot has held an opponent against the field for another full period of `pinning.ticks`.
+    Pin,
+    /// A robot took a piece a target released before it touched anything else.
+    Catch,
     PhaseStart,
     PhaseEnd,
     RobotPhaseEnd,
@@ -23,6 +27,8 @@ pub enum Trigger {
     Dislodged,
     Climb,
     Finish,
+    /// A human player pressed one of the season's `buttons` (or the game pressed it for them).
+    Button,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +40,10 @@ pub enum Condition {
     TargetEnabled(String),
     Climbed,
     Group(String),
-    OpponentCounterAtLeast { key: String, value: i32 },
+    OpponentCounterAtLeast {
+        key: String,
+        value: i32,
+    },
     Credited,
     Phase(String),
     Objective(String),
@@ -44,12 +53,25 @@ pub enum Condition {
     OpponentAbove(f32),
     Side(usize),
     RobotSide(usize),
-    Overlaps { min: V, max: V },
+    Overlaps {
+        min: V,
+        max: V,
+    },
     HeldAtLeast(usize),
+    /// On Pin: full periods counted so far, 1 on the first.
+    PinPeriodsAtLeast(u32),
     EntriesAtLeast(u32),
     ScoreAtLeast(i32),
-    CounterAtLeast { key: String, value: i32 },
-    Inside { min: V, max: V },
+    CounterAtLeast {
+        key: String,
+        value: i32,
+    },
+    /// On Button: the button that was pressed.
+    Button(String),
+    Inside {
+        min: V,
+        max: V,
+    },
     All(Vec<Condition>),
     Any(Vec<Condition>),
     Not(Box<Condition>),
@@ -57,8 +79,19 @@ pub enum Condition {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Change {
-    Target { id: String, enabled: bool },
-    Source { id: String, open: bool },
+    Target {
+        id: String,
+        enabled: bool,
+    },
+    Source {
+        id: String,
+        open: bool,
+    },
+    /// Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.
+    Counter {
+        key: String,
+        value: i32,
+    },
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +113,10 @@ pub struct Rule {
     pub on: Trigger,
     pub when: Condition,
     pub effects: Vec<Effect>,
+    /// Ticks the condition must stay false before this robot (and opponent) can trigger the rule
+    /// again. For RobotEnter and the opponent triggers; absent means 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rearm: Option<u32>,
 }
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct State {
@@ -94,6 +131,7 @@ pub struct Context<'a> {
     pub opponent_station: Option<&'a str>,
     pub opponent_blocks: Vec<&'a str>,
     pub piece_type: Option<&'a str>,
+    pub button: Option<&'a str>,
     pub phase: &'a str,
     pub side: usize,
     pub objective: Option<&'a str>,
@@ -104,6 +142,7 @@ pub struct Context<'a> {
     pub active: bool,
     pub disabled: &'a std::collections::BTreeSet<String>,
     pub credited: bool,
+    pub pin_periods: u32,
     pub entries: u32,
     pub score: i32,
     pub opponent: i32,
@@ -127,7 +166,11 @@ impl Condition {
             ensure!(
                 !matches!(
                     on,
-                    Trigger::Finish | Trigger::PhaseStart | Trigger::PhaseEnd | Trigger::Dislodged
+                    Trigger::Finish
+                        | Trigger::PhaseStart
+                        | Trigger::PhaseEnd
+                        | Trigger::Dislodged
+                        | Trigger::Button
                 ),
                 "E_CONTEXT {on:?} has no robot"
             );
@@ -154,6 +197,10 @@ impl Condition {
                     && blocks.iter().all(|id| s.blocks.iter().any(|b| b.id == *id)),
                 "E_CONTACT /rules opponent blocks"
             ),
+            Self::Button(id) => ensure!(
+                on == Trigger::Button && s.buttons.iter().flatten().any(|b| b.id == *id),
+                "E_BUTTON a Button condition needs a Button rule and a declared button"
+            ),
             Self::Climbed => ensure!(
                 on == Trigger::RobotPhaseEnd,
                 "E_CONTEXT Climbed needs RobotPhaseEnd"
@@ -175,11 +222,16 @@ impl Condition {
             }
             Self::Phase(id) => ensure!(s.phases.iter().any(|p| p.id == *id), "E_PHASE {id}"),
             Self::Credited => ensure!(on == Trigger::Entry, "E_CONTEXT Credited needs Entry"),
+            Self::PinPeriodsAtLeast(n) => ensure!(
+                on == Trigger::Pin && *n > 0,
+                "E_CONTEXT PinPeriodsAtLeast needs Pin and at least 1"
+            ),
             Self::PieceType(id) => {
                 ensure!(
                     matches!(
                         on,
                         Trigger::Pickup
+                            | Trigger::Catch
                             | Trigger::Release
                             | Trigger::Entry
                             | Trigger::Placement
@@ -256,6 +308,7 @@ impl Condition {
                 .iter()
                 .any(|id| c.opponent_blocks.contains(&id.as_str())),
             Self::PieceType(id) => Some(id.as_str()) == c.piece_type,
+            Self::Button(id) => Some(id.as_str()) == c.button,
             Self::Objective(id) => Some(id.as_str()) == c.objective,
             Self::Side(i) => *i == c.side,
             Self::RobotSide(i) => Some(*i) == c.robot_side,
@@ -271,6 +324,7 @@ impl Condition {
                 .unwrap_or(false)
             }),
             Self::HeldAtLeast(n) => c.held >= *n,
+            Self::PinPeriodsAtLeast(n) => c.pin_periods >= *n,
             Self::EntriesAtLeast(n) => c.entries >= *n,
             Self::ScoreAtLeast(n) => c.score >= *n,
             Self::CounterAtLeast { key, value } => {
@@ -300,6 +354,14 @@ pub fn validate(s: &Season) -> Result<()> {
     ensure!(rules.len() <= 128, "E_LIMIT /rules");
     let mut ids = HashSet::new();
     for (i, r) in rules.iter().enumerate() {
+        ensure!(
+            r.rearm.is_none_or(|n| (1..=6000).contains(&n)
+                && matches!(
+                    r.on,
+                    Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                )),
+            "E_REARM /rules/{i} ({}): rearm is 1 to 6000 ticks, on a RobotEnter, OpponentContact or OpponentInteraction rule", r.id
+        );
         ensure!(
             valid_id(&r.id)
                 && ids.insert(&r.id)
@@ -334,6 +396,9 @@ pub fn validate(s: &Season) -> Result<()> {
                             s.sources.iter().flatten().any(|t| t.id == *id),
                             "E_SOURCE /rules/{i}/effects {id}"
                         ),
+                        Change::Counter { key, .. } => {
+                            ensure!(valid_id(key), "E_COUNTER /rules/{i}/effects")
+                        }
                     }
                 }
                 Effect::CreditOpponentClimb(id) => ensure!(
@@ -360,19 +425,48 @@ pub fn validate(s: &Season) -> Result<()> {
             }
         }
     }
+    if let Some(p) = &s.pinning {
+        ensure!(
+            (1..=6000).contains(&p.ticks) && p.distance > 0. && p.distance <= 10.,
+            "E_PINNING ticks 1 to 6000 and distance above 0 to 10 m"
+        );
+    }
+    ensure!(
+        s.pinning.is_some() || rules.iter().all(|r| r.on != Trigger::Pin),
+        "E_PINNING a Pin rule needs the season's pinning block"
+    );
+    let buttons = s.buttons.as_deref().unwrap_or_default();
+    let mut names = HashSet::new();
+    ensure!(
+        buttons.len() <= 16
+            && buttons.iter().all(|b| valid_id(&b.id)
+                && names.insert(&b.id)
+                && b.side < 2
+                && b.label
+                    .as_ref()
+                    .is_none_or(|l| (1..=40).contains(&l.chars().count())
+                        && !l.chars().any(char::is_control))),
+        "E_BUTTON /buttons: at most 16, each with a unique id, side 0 or 1 and a label of 1 to 40 characters"
+    );
+    ensure!(
+        buttons.is_empty() || rules.iter().any(|r| r.on == Trigger::Button),
+        "E_BUTTON /buttons: a declared button needs a Button rule that says what a press does"
+    );
     let avoid = s.bot_avoid.as_deref().unwrap_or_default();
     ensure!(avoid.len() <= 32, "E_LIMIT /bot_avoid");
     for (i, a) in avoid.iter().enumerate() {
         let rule = rules.iter().find(|r| r.id == a.rule);
         ensure!(
             a.side < 2
-                && rule.is_some_and(|r| r.on == Trigger::RobotEnter
-                    && r.effects
+                && rule.is_some_and(|r| matches!(
+                    r.on,
+                    Trigger::RobotEnter | Trigger::OpponentContact | Trigger::OpponentInteraction
+                ) && r.effects
                         .iter()
                         .any(|e| matches!(e, Effect::Penalty(_) | Effect::OpponentAward(_)))
                     && !r.zones().is_empty())
                 && a.phases.iter().flatten().all(|id| s.phases.iter().any(|p| p.id == *id)),
-            "E_AVOID /bot_avoid/{i} needs side 0 or 1, a RobotEnter penalty rule with a zone, and known phases"
+            "E_AVOID /bot_avoid/{i} needs side 0 or 1, a RobotEnter or opponent contact penalty rule with a zone, and known phases"
         );
     }
     Ok(())

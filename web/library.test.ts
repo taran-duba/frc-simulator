@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fit, guess, partById, parts } from "./library";
+import { fit, fittable, guess, partById, parts } from "./library";
 import { build, fromSpec, presets, toSpec } from "./robots";
 import { range, travel, exitSpeed, intakeTiming } from "./units";
 import type { Robot } from "./types";
@@ -50,7 +50,8 @@ test("every preset and part id resolves", () => {
 });
 
 test("a library part is recognised from its own settings", () => {
-  for (const p of parts.filter((x) => x.system === "drive"))
+  // Reference entries have no settings and cannot be fitted.
+  for (const p of parts.filter((x) => x.system === "drive" && fittable(x)))
     expect(guess(fit(toSpec(robot), p), "drive")?.set).toEqual(p.set);
 });
 
@@ -70,7 +71,8 @@ test("travel and range physics", () => {
 test("intake rate picks an exact batch and interval", () => {
   expect(intakeTiming(60)).toEqual({ pickup_batch: 3, pickup_ticks: 5 });
   expect(intakeTiming(10)).toEqual({ pickup_batch: 1, pickup_ticks: 10 });
-  expect(intakeTiming(35)).toEqual({ pickup_batch: 7, pickup_ticks: 20 });
+  // Smallest batch within 2% (tests/fixtures/parameters.json); the closest-batch rule gave 7 every 20 ticks.
+  expect(intakeTiming(35)).toEqual({ pickup_batch: 6, pickup_ticks: 17 });
 });
 
 test("custom shooter parameters produce the same robot as a fitted turret", () => {

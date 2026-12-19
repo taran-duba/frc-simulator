@@ -35,14 +35,14 @@ export function Lesson({
       s.id +
         " / " +
         s.revision +
-        " is a temporary copy. Draft rules need human review. Find the driver below and choose Drive " +
+        " is a temporary copy. Draft rules need human review. Pick the driver under Setup and choose Drive " +
         r.id +
         " now to start sandbox.",
       p.sandbox && f.tick > 0 && p.human !== null,
     ],
     [
       "Move",
-      "Use the movement keys below the field. Travel at least 30 cm.",
+      "Use the movement keys shown under the field. Travel at least 30 cm.",
       Math.hypot(b.pose.pos[0] - r.start[0], b.pose.pos[1] - r.start[1]) >= 0.3,
     ],
     [
@@ -74,12 +74,12 @@ export function Lesson({
     ],
     [
       "Change one setting",
-      "Open Compare. Compare a different capacity or speed. Top speed limits travel, acceleration controls how quickly you get there. Capacity limits held pieces. Equal points can mean neither run filled up.",
+      "Open Compare. Change one setting, such as capacity or speed, keep everything else and replay. Top speed limits travel, acceleration controls how quickly you get there, capacity limits held pieces. This practice replay is one seed: one simulated match per setting, so a difference here can be luck.",
       compared,
     ],
     [
       "Build a route",
-      "Open Build robot, then Auto path. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
+      "Open Build, then Auto path. Click near your start, set a heading and action, then apply the route. Obstacles can stall it. This is simulation only.",
       s.robots.some((r) => r.route.length > 0),
     ],
     [
@@ -89,13 +89,33 @@ export function Lesson({
     ],
     [
       "Review results",
-      "Open Drive, then Results. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
+      "Open Drive, then the Results tab. Compare direct points with alliance totals and check for missed actions. Try another seed before relying on a difference.",
       page === "Results" && f.done,
+    ],
+    [
+      "Run several seeds",
+      "In your own project, Compare runs the same change on 5, 10 or 30 seeds. Each seed is a different simulated match, and A and B play the same seeds, so every seed gives one paired difference. 5 seeds is a quick look; a direction from 5 or 10 is provisional.",
+      true,
+    ],
+    [
+      "Read the interval",
+      "A result gives B minus A on average with a 95% interval. With at least 5 seeds, if the whole interval is on one side of zero, the result favors A or B. If it includes zero, the answer is inconclusive: these seeds cannot tell A and B apart. That is a valid answer, not a failure: the difference is smaller than the noise. Run 30 seeds or test a bigger change.",
+      true,
+    ],
+    [
+      "Change one thing",
+      "A robot archetype or alliance comparison changes many settings at once. It can tell you which configuration did better in the model, not which change caused it. To find the cause, change one setting and keep the rest.",
+      true,
+    ],
+    [
+      "Simulated, not real",
+      "Counts of simulated wins and every rate are outcomes of this model with these inputs, not the probability that a real robot wins a match. Read the limitations listed with each result before you decide anything.",
+      true,
     ],
   ];
   const [title, text, ready] = lessons[step] ?? [
     "Next exercise",
-    "Return to your project and repeat the comparison with its applied setup. Review limitations under Projects, then Edit season.",
+    "After the lesson, open Compare. Write your question, change one setting, run 10 seeds and read the headline interval before the table. Review the game's limitations under Library, then Game rules.",
     true,
   ];
   return (
@@ -122,7 +142,7 @@ export function Lesson({
           <button onClick={() => advance(step + 1)}>Skip step</button>
         </>
       )}
-      <button onClick={exit}>Return to project</button>
+      <button onClick={exit}>Exit lesson</button>
     </div>
   );
 }
