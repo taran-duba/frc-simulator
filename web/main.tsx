@@ -401,6 +401,18 @@ function App() {
       current = false;
     };
   }, [page, frame?.snap.events, info?.epoch]);
+  // Assists are always on: a robot the human drives that was saved with one switched off gets it back.
+  // With all bots they change nothing. This is a hook, so it must stay above the early return below.
+  const ps = info?.project,
+    hd = ps?.human == null ? undefined : ps?.season.robots[ps.human],
+    aimOff = !!hd && assists.canAim(hd) && ps!.season.targets.length > 0 && hd.auto_aim === false,
+    alignOff =
+      !!hd && assists.canAlign(hd) && (ps!.season.stations ?? []).some((t) => t.kind !== "Climb") && hd.auto_align === false;
+  useEffect(() => {
+    if (!info || busy || frame?.snap.done) return;
+    if (aimOff) void op("aim", { epoch: info.epoch, slot: info.project.human, enabled: true });
+    else if (alignOff) void op("align", { epoch: info.epoch, slot: info.project.human, enabled: true });
+  }, [aimOff, alignOff, busy, frame?.snap.done, info?.epoch, info?.project.human]);
   if (!info || !frame || frame.epoch !== info.epoch)
     return <p>{error || "Connecting to simulation…"}</p>;
   const p = info.project,
@@ -667,18 +679,6 @@ function App() {
       ))}
     </Select>
   );
-  // The assists belong to the robot the human drives; with all bots they change nothing.
-  const placing = (s.stations ?? []).some((t) => t.kind !== "Climb");
-  const aimable = !!driver && assists.canAim(driver) && s.targets.length > 0,
-    alignable = !!driver && assists.canAlign(driver) && placing;
-  // Assists are always on: a driven robot saved with one switched off gets it back.
-  const aimOff = aimable && driver?.auto_aim === false,
-    alignOff = alignable && driver?.auto_align === false;
-  useEffect(() => {
-    if (busy || f.done) return;
-    if (aimOff) void op("aim", { epoch: info.epoch, slot: p.human, enabled: true });
-    else if (alignOff) void op("align", { epoch: info.epoch, slot: p.human, enabled: true });
-  }, [aimOff, alignOff, busy, f.done, info.epoch, p.human]);
   // Only list what this season and the driven robot can actually do.
   const hints = (() => {
     const e = driver?.equipment,
