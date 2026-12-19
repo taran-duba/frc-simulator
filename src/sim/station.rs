@@ -55,6 +55,38 @@ fn same_credit(a: &Station, b: &Station) -> bool {
 const ALIGN_RANGE: f32 = 3.;
 /// Teammate bots stay this far from a station a driver is placing at, m.
 const CLEARING: f32 = 2.;
+/// Travel and heading that bring a chassis at `pos` to work a socketless station from `off`
+/// metres away: along its current bearing, except that a station on a field wall is approached
+/// square to that wall. Coming in on the diagonal wedges a chassis corner against the wall
+/// short of the station.
+pub(super) fn approach(
+    [l, w]: [f32; 2],
+    center: V,
+    pos: Vector<f32>,
+    half: f32,
+    off: f32,
+) -> (Vector<f32>, f32) {
+    let [x, y, _] = center;
+    let (gap, normal) = [
+        (x, Vector::x()),
+        (l - x, -Vector::x()),
+        (y, Vector::y()),
+        (w - y, -Vector::y()),
+    ]
+    .into_iter()
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .unwrap();
+    let delta = flat(center) - pos;
+    if gap < half + 0.3 {
+        let stand = flat(center) + normal * off.max(half + 0.05 - gap);
+        (stand - pos, (-normal.y).atan2(-normal.x))
+    } else {
+        (
+            delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - off),
+            delta.y.atan2(delta.x),
+        )
+    }
+}
 impl Game {
     pub fn dislodge(&mut self, j: usize) -> Result<()> {
         ensure!(!self.done() && self.ledger.len() < 100000, "Match closed");
@@ -277,32 +309,13 @@ impl Game {
                         * (arm.reach * 0.85).min(0.92),
                 socket.yaw + std::f32::consts::PI,
             ),
-            None => {
-                let off = (r.profile.size[0] / 2. + 0.14).min(arm.reach * 0.85);
-                let [l, w] = self.season.field;
-                let [x, y, _] = t.center;
-                // A station on a field wall is approached square to that wall: coming in on the
-                // diagonal wedges a chassis corner against the wall short of the station.
-                let (gap, normal) = [
-                    (x, Vector::x()),
-                    (l - x, -Vector::x()),
-                    (y, Vector::y()),
-                    (w - y, -Vector::y()),
-                ]
-                .into_iter()
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .unwrap();
-                let half = r.profile.size[0] / 2.;
-                if gap < half + 0.3 {
-                    let stand = flat(t.center) + normal * off.max(half + 0.05 - gap);
-                    (stand - pos, (-normal.y).atan2(-normal.x))
-                } else {
-                    (
-                        delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - off),
-                        delta.y.atan2(delta.x),
-                    )
-                }
-            }
+            None => approach(
+                self.season.field,
+                t.center,
+                pos,
+                r.profile.size[0] / 2.,
+                (r.profile.size[0] / 2. + 0.14).min(arm.reach * 0.85),
+            ),
         })
     }
 
@@ -418,7 +431,12 @@ impl Game {
                 i,
             );
         }
-        let travel = arm.ticks + d.mech.arm_extra;
+        let travel = d.mech.arm_extra
+            + if st.kind == Task::Place {
+                arm.place_ticks.unwrap_or(arm.ticks)
+            } else {
+                arm.ticks
+            };
         let elapsed = self.tick - start;
         let path = (st.kind == Task::Climb && !latched)
             .then(|| climb::bars(r, stations, st))
@@ -560,7 +578,10 @@ impl Game {
             self.drivers[i].reach = None;
             return;
         };
-        let travel = r.arm.as_ref().map_or(0, |a| a.ticks);
+        let travel = r
+            .arm
+            .as_ref()
+            .map_or(0, |a| a.place_ticks.unwrap_or(a.ticks));
         let seats = r.reliability.as_ref().and_then(|x| x.place_success);
         let side = r.side;
         let pause = reliability::recovery(r);
@@ -640,5 +661,25 @@ impl Game {
         for (i, j, awarded) in awards {
             self.credit_climb(i, j, awarded);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_wall_station_is_approached_square_to_its_wall() {
+        let field = [16., 8.];
+        // 0.26 m from the far side wall, robot off to one side: stand straight out from the wall.
+        let (travel, facing) = approach(field, [2., 7.74, 0.9], vector![3.5, 6.5, 0.], 0.43, 0.5);
+        let stand = vector![3.5, 6.5, 0.] + travel;
+        assert!(
+            (stand.x - 2.).abs() < 1e-5 && (stand.y - 7.24).abs() < 1e-5,
+            "{stand:?}"
+        );
+        assert!((facing - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        // In the open, the approach stays on the current bearing.
+        let (travel, facing) = approach(field, [8., 4., 0.9], vector![6., 4., 0.], 0.43, 0.5);
+        assert!((travel.x - 1.5).abs() < 1e-5 && travel.y.abs() < 1e-5 && facing.abs() < 1e-5);
     }
 }

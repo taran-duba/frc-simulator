@@ -79,6 +79,8 @@ record!(Arm {
     /// How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`
     /// can stay legal; absent means it goes from the floor to the station in one lift.
     #[serde(default, skip_serializing_if="Option::is_none")] stroke:Option<f32>,
+    /// Ticks one placement takes. Absent means `ticks`, the time for a climb.
+    #[serde(default, skip_serializing_if="Option::is_none")] place_ticks:Option<u32>,
     ticks: u32
 });
 choice!(Status {
@@ -1188,6 +1190,7 @@ impl Season {
                         && (0.1..=4.).contains(&arm.height)
                         && (0.0..=3.).contains(&arm.lift)
                         && arm.stroke.is_none_or(|s| (0.05..=3.).contains(&s))
+                        && arm.place_ticks.is_none_or(|n| (1..=1000).contains(&n))
                         && (1..=6000).contains(&arm.ticks),
                     "E_ARM /robots/{i}"
                 )

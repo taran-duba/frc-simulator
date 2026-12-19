@@ -30,6 +30,15 @@
           "format": "float",
           "type": "number"
         },
+        "place_ticks": {
+          "description": "Ticks one placement takes. Absent means `ticks`, the time for a climb.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "reach": {
           "format": "float",
           "type": "number"

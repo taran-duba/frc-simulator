@@ -296,6 +296,7 @@ fn station_fixture(kind: Task) -> Season {
         lift: 0.7,
         ticks: 60,
         stroke: None,
+        place_ticks: None,
     });
     s.stations = Some(vec![Station {
         label: None,
@@ -451,6 +452,21 @@ fn a_driver_holding_place_is_steered_in_from_afar_and_teammate_bots_clear_the_st
         .ledger
         .iter()
         .any(|e| e.kind == "Place slot" && e.robot == Some(0)));
+}
+#[test]
+fn a_placement_takes_place_ticks_when_the_arm_declares_them() {
+    let mut s = station_fixture(Task::Place);
+    s.robots[0].preload = 1;
+    s.robots[0].arm.as_mut().unwrap().place_ticks = Some(20);
+    let cmd = Input {
+        place: true,
+        ..Default::default()
+    };
+    let mut g = Game::new(s.clone(), 42, Some(0)).unwrap();
+    run(&mut g, 30, cmd);
+    assert_eq!(g.snapshot().score, [9, 0], "20 ticks, not the arm's 60");
+    s.robots[0].arm.as_mut().unwrap().place_ticks = Some(0);
+    assert!(s.validate().is_err());
 }
 #[test]
 fn holding_place_auto_aligns_from_out_of_reach() {

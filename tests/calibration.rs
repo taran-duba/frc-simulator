@@ -29,6 +29,7 @@ fn equipped() -> Season {
         lift: 0.3,
         ticks: 50,
         stroke: None,
+        place_ticks: None,
     });
     s.validate().unwrap();
     s

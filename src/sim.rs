@@ -969,6 +969,32 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
+        // Single-place stations a teammate is already working: a bot that can shoot instead
+        // does not queue behind it.
+        let here = *self.world.bodies[self.drivers[i].body].translation();
+        let busy: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .enumerate()
+            .map(|(j, t)| {
+                let center = flat(t.center);
+                let mine = (center - flat(here.into())).norm();
+                self.drivers.iter().enumerate().any(|(k, other)| {
+                    let theirs = (center
+                        - flat((*self.world.bodies[other.body].translation()).into()))
+                    .norm();
+                    k != i
+                        && self.season.robots[k].side == self.season.robots[i].side
+                        && (other.task.is_some_and(|(n, _, _)| n == j)
+                            // Or heading for it from closer (ties go to the lower index).
+                            || t.socket.is_none()
+                                && other.memory.approach.is_some_and(|v| (v - center).norm() < 1.)
+                                && (theirs < mine || theirs == mine && k < i))
+                })
+            })
+            .collect();
         // Stations this bot leaves to a human teammate who is lining up on them.
         let yielded: Vec<bool> = self
             .season
@@ -1315,6 +1341,7 @@ impl Game {
                             Task::Place => r.can(Action::Place)
                                 && t.from_climb.is_none()
                                 && !yielded[*j]
+                                && !(busy[*j] && d.task.is_none() && r.can(Action::Fire))
                                 && compatible(&t.piece_type)
                                 && (t.transfer_to.is_none()
                                     || !r.can(Action::Fire)
@@ -1411,17 +1438,24 @@ impl Game {
                     cmd.place = travel.norm() < 0.22 * tolerance;
                     return cmd;
                 }
-                let range = p.size[0] / 2. + 0.14;
-                let travel =
-                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
+                let (travel, facing) = station::approach(
+                    self.season.field,
+                    t.center,
+                    pos,
+                    p.size[0] / 2.,
+                    p.size[0] / 2. + 0.14,
+                );
+                if t.kind == Task::Place {
+                    d.memory.approach = Some(pos + travel);
+                }
                 if profile.is_some() {
-                    let error = angle(heading(delta.y.atan2(delta.x)) - yaw);
+                    let error = angle(heading(facing) - yaw);
                     d.drive
                         .propose(driver::Goal::Station(j), driver::remaining(travel, error));
                 }
                 let mut cmd = steer(
                     d.grid.steer(self.tick, pos, travel),
-                    heading(delta.y.atan2(delta.x)),
+                    heading(facing),
                     p.speed,
                 );
                 cmd.climb = t.kind == Task::Climb;
