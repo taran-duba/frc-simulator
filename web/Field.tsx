@@ -30,6 +30,22 @@ type Props = {
   onError: (s: string) => void;
 };
 /** Per-vertex colors for the CAD mesh from each part's triangle count and color; null when no part has one. */
+/**
+ * Where a source's human player is drawn: the marker's origin just inside the nearest field wall
+ * and its heading into the field, so the figure (0.96 m behind the origin) is outside the
+ * perimeter wherever the release point is.
+ */
+export function humanPlayerStand([l, w]: [number, number] | number[], [x, y]: number[]) {
+  const walls = [
+    { gap: x, at: [0, y], yaw: 0 },
+    { gap: l - x, at: [l, y], yaw: Math.PI },
+    { gap: y, at: [x, 0], yaw: Math.PI / 2 },
+    { gap: w - y, at: [x, w], yaw: -Math.PI / 2 },
+  ];
+  const near = walls.reduce((a, b) => (b.gap < a.gap ? b : a));
+  const inset = 0.46;
+  return { at: [near.at[0] + inset * Math.cos(near.yaw), near.at[1] + inset * Math.sin(near.yaw)], yaw: near.yaw };
+}
 export function cadColors(vertices: number, index: Uint32Array, tints: [number, string | null][]) {
   if (!tints.some(([, c]) => c)) return null;
   const out = new Float32Array(vertices * 3),
@@ -525,11 +541,12 @@ export function Perspective(props: Props) {
         goalLayer,
       );
     }
-    // Human-player markers sit behind each release point and face the feed direction.
-    const indicators = (s.sources ?? []).map(({ outlet, velocity, side }) => {
+    // Human-player markers stand outside the nearest wall and face the field.
+    const indicators = (s.sources ?? []).map(({ outlet, side }) => {
       const g = new T.Group();
-      g.position.set(...outlet);
-      g.rotation.z = Math.atan2(velocity[1], velocity[0]);
+      const stand = humanPlayerStand(s.field, outlet);
+      g.position.set(stand.at[0], stand.at[1], outlet[2]);
+      g.rotation.z = stand.yaw;
       goalLayer.add(g);
       const z = outlet[2];
       const shirt = colors[side];
