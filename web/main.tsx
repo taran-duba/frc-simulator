@@ -1,3 +1,4 @@
+import { controlNames } from "./controlNames";
 import { Select } from "./Select";
 import { Experiment } from "./Experiment";
 import { Workspace } from "./ExperimentWorkspace";
@@ -695,13 +696,14 @@ function App() {
       [padReady ? ["L"] : ["forward", "left", "back", "right"].map((a) => key(a as Act)), "move"],
       [padReady ? ["R"] : [key("turnLeft"), key("turnRight")], "turn"],
     ];
-    if (has.intake) all.push([[hold("intake")], "intake"]);
-    if (has.fire) all.push([[hold("fire")], "shoot"], [[hold("assist")], "drive to shoot"]);
+    const named = controlNames(s, driver);
+    if (has.intake) all.push([[hold("intake")], named.intake]);
+    if (has.fire) all.push([[hold("fire")], named.fire], [[hold("assist")], named.assist]);
     if (has.place && levels.length > 1)
       all.push([padReady ? ["D-pad"] : [key("level1"), key(("level" + Math.min(4, levels.length)) as Act)], "level"]);
-    if (has.place) all.push([[hold("place")], "place"]);
-    if (has.climb) all.push([[hold("climb")], "climb"]);
-    if (has.dump) all.push([[hold("dump")], "human player dump"]);
+    if (has.place) all.push([[hold("place")], named.place]);
+    if (has.climb) all.push([[hold("climb")], named.climb]);
+    if (has.dump) all.push([[hold("dump")], named.dump]);
     return all;
   })();
   const tools = {
