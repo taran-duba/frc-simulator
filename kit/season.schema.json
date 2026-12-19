@@ -236,6 +236,32 @@
       ],
       "type": "string"
     },
+    "Button": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "description": "Name shown on the button instead of the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "side": {
+          "description": "The alliance whose human player presses it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "side"
+      ],
+      "type": "object"
+    },
     "CalibrationRef": {
       "additionalProperties": false,
       "properties": {
@@ -668,6 +694,19 @@
           },
           "required": [
             "CounterAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "On Button: the button that was pressed.",
+          "properties": {
+            "Button": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Button"
           ],
           "type": "object"
         },
@@ -2612,6 +2651,11 @@
           "const": "Catch",
           "description": "A robot took a piece a target released before it touched anything else.",
           "type": "string"
+        },
+        {
+          "const": "Button",
+          "description": "A human player pressed one of the season's `buttons` (or the game pressed it for them).",
+          "type": "string"
         }
       ]
     },
@@ -2776,6 +2820,16 @@
     "bot_avoid": {
       "items": {
         "$ref": "#/$defs/Avoid"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "buttons": {
+      "description": "Buttons a human player presses during a match (a game-specific action). A `Button` rule\nsays what a press does. Absent means none.",
+      "items": {
+        "$ref": "#/$defs/Button"
       },
       "type": [
         "array",

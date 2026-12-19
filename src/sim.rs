@@ -124,6 +124,16 @@ pub struct Snapshot {
     pub events: usize,
     pub rules: [State; 2],
     pub fault: Option<String>,
+    /// One entry per season button.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<ButtonState>,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ButtonState {
+    /// The game presses it; false leaves it to the human player.
+    pub auto: bool,
+    /// A press right now would do something.
+    pub ready: bool,
 }
 #[derive(Default, Clone, Serialize)]
 pub struct AutoReport {
@@ -213,6 +223,10 @@ pub struct Game {
     pins: BTreeMap<(usize, usize), fouls::Pin>,
     /// Full periods of the pin being dispatched.
     pin_periods: u32,
+    /// The season button being dispatched.
+    pressing: Option<usize>,
+    /// Buttons left to the human player; the others are pressed by the game whenever they act.
+    manual: Vec<bool>,
     phase: usize,
     end: u32,
     resting_ticks: u32,
@@ -313,6 +327,7 @@ impl Game {
             })
         }
         let gates = source::stage(&season, &mut balls);
+        let buttons = season.buttons.as_ref().map_or(0, |b| b.len());
         Ok(Self {
             gates,
             removed: Vec::new(),
@@ -337,6 +352,8 @@ impl Game {
             observed: Default::default(),
             pins: Default::default(),
             pin_periods: 0,
+            pressing: None,
+            manual: vec![false; buttons],
             phase: 0,
             resting_ticks: 0,
             assessed: false,
@@ -463,6 +480,9 @@ impl Game {
                 })
                 .collect(),
             piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
+            button: self
+                .pressing
+                .and_then(|k| Some(self.season.buttons.as_ref()?.get(k)?.id.as_str())),
             side,
             phase: &self.season.phases[self.phase].id,
             objective: objective.map(|t| {
@@ -636,6 +656,47 @@ impl Game {
             self.transition(side, change);
         }
     }
+    /// Whether some Button rule would act on a press of this button now.
+    fn button_ready(&self, index: usize) -> bool {
+        let Some(b) = self.season.buttons.as_ref().and_then(|v| v.get(index)) else {
+            return false;
+        };
+        if self.done() {
+            return false;
+        }
+        let mut ctx = self.context(Trigger::Button, b.side, None, None, None, None);
+        ctx.button = Some(b.id.as_str());
+        self.season
+            .rules
+            .iter()
+            .flatten()
+            .any(|r| r.on == Trigger::Button && r.when.test(&ctx))
+    }
+    fn push_button(&mut self, index: usize) {
+        let side = self.season.buttons.as_ref().unwrap()[index].side;
+        self.pressing = Some(index);
+        self.dispatch(Trigger::Button, side, None, None, None);
+        self.pressing = None;
+    }
+    /// A human player presses a season button. A press that no rule acts on is still logged.
+    pub fn press(&mut self, index: usize) -> Result<()> {
+        ensure!(!self.done(), "Run ended");
+        let b = self
+            .season
+            .buttons
+            .as_ref()
+            .and_then(|v| v.get(index))
+            .context("Unknown button")?;
+        let (id, side) = (b.id.clone(), b.side);
+        self.log(format!("Press {id}"), None, None, side, 0);
+        self.push_button(index);
+        Ok(())
+    }
+    /// Leave a button to the human player (`auto` false) or let the game press it.
+    pub fn button_mode(&mut self, index: usize, auto: bool) -> Result<()> {
+        *self.manual.get_mut(index).context("Unknown button")? = !auto;
+        Ok(())
+    }
     fn observe_robots(&mut self) {
         let Some(rules) = &self.season.rules else {
             return;
@@ -754,6 +815,12 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            buttons: (0..self.manual.len())
+                .map(|k| ButtonState {
+                    auto: !self.manual[k],
+                    ready: self.button_ready(k),
+                })
+                .collect(),
             removable: self
                 .balls
                 .iter()
@@ -2145,6 +2212,12 @@ impl Game {
             self.boundary(Trigger::PhaseStart)
         }
         self.feed();
+        // A button nobody took over is pressed as soon as a press would do something.
+        for k in 0..self.manual.len() {
+            if !self.manual[k] && self.button_ready(k) {
+                self.push_button(k);
+            }
+        }
         let input = if [input.x, input.y, input.turn]
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.)

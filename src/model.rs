@@ -510,6 +510,13 @@ record!(Avoid {
     side: usize,
     #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
 });
+record!(Button {
+    /// Name shown on the button instead of the id.
+    #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    id: String,
+    /// The alliance whose human player presses it.
+    side: usize
+});
 record!(Pinning {
     /// Ticks in one counting period, also how long the robots must stay apart to end a count.
     ticks: u32,
@@ -532,6 +539,9 @@ record!(Season {
     /// How pins are counted for `Pin` rules. Absent means pins are not watched.
     #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
+    /// Buttons a human player presses during a match (a game-specific action). A `Button` rule
+    /// says what a press does. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] buttons:Option<Vec<Button>>,
     /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
     #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,

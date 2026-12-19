@@ -468,6 +468,66 @@ fn a_placement_takes_place_ticks_when_the_arm_declares_them() {
     s.robots[0].arm.as_mut().unwrap().place_ticks = Some(0);
     assert!(s.validate().is_err());
 }
+fn button_season() -> Season {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.buttons = serde_json::from_value(serde_json::json!([
+        {"id":"boost","side":0,"label":"Boost"}
+    ]))
+    .unwrap();
+    s.rules = Some(
+        serde_json::from_value(serde_json::json!([
+            {"id":"boost","on":"Button","source":"Exercise 1",
+             "when":{"All":[{"Button":"boost"},{"Not":{"CounterAtLeast":{"key":"used","value":1}}}]},
+             "effects":[{"Award":4},{"Set":{"key":"used","value":1}}]}
+        ]))
+        .unwrap(),
+    );
+    s
+}
+#[test]
+fn a_season_button_is_pressed_by_the_game_or_left_to_the_human_player() {
+    // Nobody took the button over: the game presses it as soon as a press does something.
+    let mut g = Game::new(button_season(), 42, None).unwrap();
+    assert_eq!(
+        g.snapshot().buttons,
+        [ButtonState {
+            auto: true,
+            ready: true
+        }]
+    );
+    run(&mut g, 3, Input::default());
+    assert_eq!(g.snapshot().score, [4, 0], "once, not every tick");
+    assert!(!g.snapshot().buttons[0].ready);
+    // Left to the human player, nothing happens until the press.
+    let mut g = Game::new(button_season(), 42, None).unwrap();
+    g.button_mode(0, false).unwrap();
+    run(&mut g, 50, Input::default());
+    assert_eq!(g.snapshot().score, [0, 0]);
+    g.press(0).unwrap();
+    assert_eq!(g.snapshot().score, [4, 0]);
+    // A press that does nothing is still on the record, and awards nothing.
+    g.press(0).unwrap();
+    assert_eq!(g.snapshot().score, [4, 0]);
+    assert_eq!(
+        g.ledger.iter().filter(|e| e.kind == "Press boost").count(),
+        2
+    );
+    assert!(g.press(1).is_err());
+    // A button needs a rule, and a Button condition needs a declared button and a Button rule.
+    let mut s = button_season();
+    s.rules = None;
+    assert!(s.validate().is_err());
+    let mut s = button_season();
+    s.buttons = None;
+    assert!(s.validate().is_err());
+    // A season without buttons reports none.
+    assert!(Game::new(range(), 42, None)
+        .unwrap()
+        .snapshot()
+        .buttons
+        .is_empty());
+}
 #[test]
 fn holding_place_auto_aligns_from_out_of_reach() {
     let mut s = station_fixture(Task::Place);

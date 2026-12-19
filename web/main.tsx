@@ -1490,7 +1490,7 @@ function App() {
                   ))}
               </div>
             )}
-            {f.sources.length > 0 && (
+            {(f.sources.length > 0 || (s.buttons?.length ?? 0) > 0) && (
               <div className="card">
                 <div className="card-head">
                   <h3>Human players</h3>
@@ -1530,6 +1530,33 @@ function App() {
                       ) : (
                         <span className="pill">Empty</span>
                       )}
+                    </div>
+                  );
+                })}
+                {(s.buttons ?? []).map((button, i) => {
+                  const state = f.buttons?.[i];
+                  const name = button.label ?? button.id;
+                  return (
+                    <div className="source" key={button.id}>
+                      <strong className={button.side === 0 ? "blue-ink" : "red-ink"}>{name}</strong>
+                      <button
+                        className="primary"
+                        disabled={busy || f.done || !state?.ready}
+                        title={state?.ready ? "Press " + name : name + " does nothing right now"}
+                        onClick={() => void op("press", { epoch: info.epoch, index: i })}
+                      >
+                        Press
+                      </button>
+                      <Select
+                        release
+                        aria-label={name + " button"}
+                        value={state?.auto === false ? "Manual" : "Auto"}
+                        disabled={busy || f.done}
+                        onValueChange={(v) => void op("button_mode", { epoch: info.epoch, index: i, auto: v === "Auto" })}
+                      >
+                        <option value="Auto">Auto press</option>
+                        <option value="Manual">I press it</option>
+                      </Select>
                     </div>
                   );
                 })}

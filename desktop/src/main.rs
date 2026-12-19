@@ -428,6 +428,18 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 serde_json::from_value(data["mode"].clone())?,
             )?
         }
+        "press" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game
+                .press(serde_json::from_value(data["index"].clone())?)?
+        }
+        "button_mode" => {
+            ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
+            s.game.button_mode(
+                serde_json::from_value(data["index"].clone())?,
+                data["auto"].as_bool().context("button mode")?,
+            )?
+        }
         "aim" => {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
             let slot: usize = serde_json::from_value(data["slot"].clone())?;

@@ -183,6 +183,8 @@ export type Season = {
     radius: number;
     points: number;
   }[];
+  /** Buttons a human player presses during a match; a Button rule says what a press does. */
+  buttons?: { id: string; side: number; label?: string }[] | null;
   sources?:
     | {
         label?: string;
@@ -318,6 +320,8 @@ export type Frame = {
       remaining: number;
       blocked: boolean;
     }[];
+    /** One per season button: pressed by the game (`auto`), and whether a press would act now. */
+    buttons?: { auto: boolean; ready: boolean }[];
     free: number;
     queued: number;
     processing: number;

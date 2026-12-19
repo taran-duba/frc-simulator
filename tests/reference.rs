@@ -494,6 +494,7 @@ fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
             opponent_bottom: None,
             opponent_station: None,
             opponent_blocks: vec![],
+            button: None,
             piece_type: None,
             phase: &s.phases.last().unwrap().id,
             side: 0,
