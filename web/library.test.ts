@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fit, guess, partById, parts } from "./library";
+import { fit, fittable, guess, partById, parts } from "./library";
 import { build, fromSpec, presets, toSpec } from "./robots";
 import { range, travel, exitSpeed, intakeTiming } from "./units";
 import type { Robot } from "./types";
@@ -50,7 +50,8 @@ test("every preset and part id resolves", () => {
 });
 
 test("a library part is recognised from its own settings", () => {
-  for (const p of parts.filter((x) => x.system === "drive"))
+  // Reference entries have no settings and cannot be fitted.
+  for (const p of parts.filter((x) => x.system === "drive" && fittable(x)))
     expect(guess(fit(toSpec(robot), p), "drive")?.set).toEqual(p.set);
 });
 

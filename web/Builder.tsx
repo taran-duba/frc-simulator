@@ -5,6 +5,7 @@ import { Glyph } from "./Glyph";
 import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { owns, partById, systems, type Spec, type System } from "./library";
+import { MechanismSearch } from "./MechanismSearch";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./FidelityControls";
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
@@ -74,6 +75,8 @@ export function Builder({
   const [draft, setDraft] = useState(baseDraft);
   const [step, setStep] = useState<Area>("drive");
   const [browsing, browse] = useState<System | "builds" | null>(null);
+  // A part chosen in the mechanism search, opened in its system's picker.
+  const [found, setFound] = useState<string>();
   const [saving, setSaving] = useState<string | null>(null);
   const [calibrating, calibrate] = useState(false);
   // Assists are always on: a robot saved with one switched off gets it back on Apply.
@@ -208,6 +211,15 @@ export function Builder({
             </button>
           ))}
         </div>
+        {!browsing && !locked && (
+          <MechanismSearch
+            placeholder="Find a mechanism…"
+            choose={(p) => {
+              setFound(p.id);
+              browse(p.system);
+            }}
+          />
+        )}
         {!browsing && (
           <button className="quiet" onClick={() => browse("builds")} disabled={locked}>
             Famous robots
@@ -239,7 +251,20 @@ export function Builder({
           }}
         />
       ) : browsing ? (
-        <PartPicker system={browsing} current={fitted[browsing]} units={units} close={() => browse(null)} pick={(p) => setPart(p.system, p.id)} />
+        <PartPicker
+          system={browsing}
+          current={fitted[browsing]}
+          focus={found}
+          units={units}
+          close={() => {
+            browse(null);
+            setFound(undefined);
+          }}
+          pick={(p) => {
+            setFound(undefined);
+            setPart(p.system, p.id);
+          }}
+        />
       ) : (
         <>
           {command && load && (
@@ -287,7 +312,7 @@ export function Builder({
                 <p>{current?.name ?? "Custom settings"}</p>
                 <small>{current ? current.summary : "Hand-tuned values that match no library part."}</small>
               </div>
-              <button onClick={() => browse(system)}>Swap part</button>
+              <button onClick={() => (setFound(undefined), browse(system))}>Swap part</button>
             </div>
             {current?.limits && <p className="note">{current.limits}</p>}
             {step === "drive" && (

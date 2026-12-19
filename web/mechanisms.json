@@ -92,7 +92,36 @@
    "arm_height": 0.969,
    "arm_ticks": 60
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "lift",
+   "one stage",
+   "carriage",
+   "vertical slide",
+   "chain or belt lift"
+  ],
+  "aliases": [
+   "1 stage elevator",
+   "single stage lift"
+  ],
+  "tags": {
+   "seasons": [
+    2019,
+    2025
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "elevator-continuous",
@@ -192,7 +221,34 @@
    "arm_height": 1.579,
    "arm_ticks": 30
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "multi stage lift",
+   "continuous rigging",
+   "belt elevator",
+   "tall reach",
+   "telescoping stages"
+  ],
+  "aliases": [
+   "continuous elevator",
+   "2 stage elevator"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2025
+   ],
+   "gamePieces": [
+    "cube",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "elevator-cascade",
@@ -287,7 +343,31 @@
    "arm_height": 1.579,
    "arm_ticks": 80
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "multi stage lift",
+   "cascade rigging",
+   "fast stages",
+   "tall reach"
+  ],
+  "aliases": [
+   "cascade elevator",
+   "cascade lift"
+  ],
+  "tags": {
+   "seasons": [
+    2023
+   ],
+   "gamePieces": [
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "elevator-tilted",
@@ -389,7 +469,35 @@
    "arm_height": 0.918,
    "arm_ticks": 100
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "slanted lift",
+   "angled elevator",
+   "reach forward and up",
+   "scoring height"
+  ],
+  "aliases": [
+   "tilted elevator",
+   "slanted elevator",
+   "angled elevator"
+  ],
+  "tags": {
+   "seasons": [
+    2023,
+    2025
+   ],
+   "gamePieces": [
+    "cone",
+    "cube",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "elevator-wrist",
@@ -498,7 +606,38 @@
    "arm_height": 1.579,
    "arm_ticks": 50
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "wrist",
+   "end effector angle",
+   "pivoting intake on lift",
+   "scoring height"
+  ],
+  "aliases": [
+   "elevator and wrist"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2019,
+    2023,
+    2025
+   ],
+   "gamePieces": [
+    "cube",
+    "coral",
+    "algae",
+    "cone",
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "laterator",
@@ -583,7 +722,31 @@
    "arm_height": 0.918,
    "arm_ticks": 80
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "horizontal elevator",
+   "sideways slide",
+   "extend forward",
+   "linear extension",
+   "reach"
+  ],
+  "aliases": [
+   "horizontal elevator",
+   "lateral elevator"
+  ],
+  "tags": {
+   "seasons": [
+    2023
+   ],
+   "gamePieces": [
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "elevator-arm",
@@ -685,7 +848,35 @@
    "arm_height": 1.884,
    "arm_ticks": 100
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "elevator",
+   "arm on lift",
+   "pivot on carriage",
+   "reach and height",
+   "scoring both sides"
+  ],
+  "aliases": [
+   "elevator with arm",
+   "elevator plus arm"
+  ],
+  "tags": {
+   "seasons": [
+    2019,
+    2025
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "pivot-arm",
@@ -772,7 +963,35 @@
    "arm_height": 1.579,
    "arm_ticks": 100
   },
-  "limits": null
+  "limits": null,
+  "level": "family",
+  "keywords": [
+   "arm",
+   "pivot",
+   "single joint",
+   "shoulder",
+   "swing to score"
+  ],
+  "aliases": [
+   "single jointed arm",
+   "pivot arm",
+   "shoulder arm"
+  ],
+  "tags": {
+   "seasons": [
+    2007,
+    2010,
+    2018
+   ],
+   "gamePieces": [
+    "cube",
+    "inner tube",
+    "ball"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "double-jointed-arm",
@@ -884,7 +1103,34 @@
    "arm_height": 0.918,
    "arm_ticks": 150
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "pivot-arm",
+  "keywords": [
+   "arm",
+   "two joints",
+   "shoulder and elbow",
+   "reach any height",
+   "articulated"
+  ],
+  "aliases": [
+   "double jointed arm",
+   "dja",
+   "two jointed arm"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2023
+   ],
+   "gamePieces": [
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "telescoping-arm",
@@ -1006,7 +1252,36 @@
    "arm_height": 0.918,
    "arm_ticks": 100
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "arm",
+   "extending arm",
+   "telescope",
+   "pivot and extend",
+   "reach"
+  ],
+  "aliases": [
+   "pink arm",
+   "telescopic arm",
+   "2910 arm",
+   "extending arm"
+  ],
+  "tags": {
+   "seasons": [
+    2011,
+    2018,
+    2023
+   ],
+   "gamePieces": [
+    "inner tube",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "four-six-bar-linkage",
@@ -1103,7 +1378,39 @@
    "arm_height": 0.664,
    "arm_ticks": 50
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "linkage",
+   "four bar",
+   "six bar",
+   "parallel arm",
+   "keeps end level"
+  ],
+  "aliases": [
+   "4 bar",
+   "6 bar",
+   "fourbar",
+   "sixbar"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2019,
+    2025
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball",
+    "cube",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "roller-claw",
@@ -1195,7 +1502,33 @@
    "arm_height": 0.512,
    "arm_ticks": 30
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "claw",
+   "rollers",
+   "grab and spit",
+   "end effector",
+   "gripper"
+  ],
+  "aliases": [
+   "roller gripper",
+   "roller end effector"
+  ],
+  "tags": {
+   "seasons": [
+    2011,
+    2023
+   ],
+   "gamePieces": [
+    "inner tube",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "pneumatic-claw",
@@ -1282,7 +1615,37 @@
    "arm_height": 0.512,
    "arm_ticks": 20
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "claw",
+   "pneumatics",
+   "pincher",
+   "grab",
+   "gripper"
+  ],
+  "aliases": [
+   "pneumatic gripper",
+   "piston claw"
+  ],
+  "tags": {
+   "seasons": [
+    2011,
+    2015,
+    2019
+   ],
+   "gamePieces": [
+    "inner tube",
+    "tote",
+    "container",
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "hatch-panel-2019",
@@ -1391,7 +1754,35 @@
    "arm_height": 1.655,
    "arm_ticks": 30
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "hatch panel",
+   "velcro",
+   "deep space",
+   "disc placer",
+   "2019"
+  ],
+  "aliases": [
+   "hatch mechanism",
+   "hatch grabber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2019,
+  "tags": {
+   "seasons": [
+    2019
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "coral-algae-end-effector-2025",
@@ -1486,7 +1877,35 @@
    "arm_height": 1.579,
    "arm_ticks": 30
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "coral",
+   "algae",
+   "reefscape",
+   "end effector",
+   "2025",
+   "reef"
+  ],
+  "aliases": [
+   "coral end effector",
+   "algae end effector"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2025,
+  "tags": {
+   "seasons": [
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "place"
+   ]
+  }
  },
  {
   "id": "swerve-drive",
@@ -1601,7 +2020,35 @@
    "yaw_rate": 8.762,
    "grip": 1.1
   },
-  "limits": "Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "family",
+  "keywords": [
+   "swerve",
+   "holonomic",
+   "modules",
+   "strafe",
+   "field oriented",
+   "coaxial"
+  ],
+  "aliases": [
+   "swerve drive",
+   "coaxial swerve"
+  ],
+  "tags": {
+   "seasons": [
+    2022,
+    2023
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "swerve-sds-mk4-family",
@@ -1663,9 +2110,32 @@
     "label": "Wheel diameter",
     "value": "4 in (nominal)",
     "source": 4
+   },
+   {
+    "label": "MK4i drive ratios",
+    "value": "L1 8.14, L2 6.75, L3 6.12:1",
+    "source": 9
+   },
+   {
+    "label": "MK4i steering",
+    "value": "150/7:1",
+    "source": 2
+   },
+   {
+    "label": "MK4n steering",
+    "value": "18.75:1",
+    "source": 11
    }
   ],
-  "examples": [],
+  "examples": [
+   {
+    "team": 4322,
+    "year": 2025,
+    "game": "Reefscape",
+    "note": "MK4i swerve",
+    "source": 12
+   }
+  ],
   "pros": [
    "Proven, widely used, easy to find spares and code",
    "Steel gears last multiple seasons",
@@ -1720,6 +2190,26 @@
     "id": 8,
     "title": "VEX traction wheels (CoF 1.1 on FRC carpet)",
     "url": "https://www.vexrobotics.com/traction-wheels.html"
+   },
+   {
+    "id": 9,
+    "title": "AndyMark: SDS MK4i swerve modules",
+    "url": "https://andymark.com/products/sds-mk4i-swerve-modules"
+   },
+   {
+    "id": 10,
+    "title": "Swerve Drive Specialties home",
+    "url": "https://www.swervedrivespecialties.com/"
+   },
+   {
+    "id": 11,
+    "title": "AndyMark: SDS MK4n swerve modules",
+    "url": "https://andymark.com/products/sds-mk4n-swerve-modules"
+   },
+   {
+    "id": 12,
+    "title": "4322: TURBO (2025)",
+    "url": "https://frc4322.com/2025/03/14/turbo-2025/"
    }
   ],
   "confidence": "high",
@@ -1731,7 +2221,68 @@
    "yaw_rate": 8.762,
    "grip": 1.1
   },
-  "limits": "Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "product",
+  "parentId": "swerve-drive",
+  "keywords": [
+   "swerve module",
+   "mk4",
+   "mk4i",
+   "mk4n",
+   "l1 l2 l3",
+   "inverted motor"
+  ],
+  "aliases": [
+   "MK4",
+   "Mark 4",
+   "SDS"
+  ],
+  "cots": [
+   {
+    "vendor": "SDS",
+    "product": "MK4i",
+    "available": true,
+    "source": 10
+   },
+   {
+    "vendor": "SDS",
+    "product": "MK4n",
+    "available": true,
+    "source": 10
+   },
+   {
+    "vendor": "SDS",
+    "product": "MK4c",
+    "available": true,
+    "source": 10
+   }
+  ],
+  "weightKg": {
+   "value": 2.72,
+   "unit": "kg",
+   "provenance": "derived",
+   "basis": "MK4i with NEO, 6.0 lb x 0.4536, per module",
+   "source": 2
+  },
+  "status": "active",
+  "relatedIds": [
+   "swerve-sds-mk5",
+   "swerve-rev-maxswerve",
+   "swerve-wcp-x2"
+  ],
+  "statusNote": "MK4, MK4i, MK4n and MK4c are listed on the SDS home page [10]",
+  "tags": {
+   "seasons": [
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "swerve-sds-mk5",
@@ -1821,7 +2372,28 @@
    "yaw_rate": 9.826,
    "grip": 1.1
   },
-  "limits": "Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "product",
+  "parentId": "swerve-drive",
+  "keywords": [
+   "swerve module",
+   "mk5",
+   "mk5n",
+   "mk5i",
+   "sds",
+   "2026"
+  ],
+  "aliases": [
+   "MK5",
+   "Mark 5"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "swerve-rev-maxswerve",
@@ -1943,7 +2515,36 @@
    "yaw_rate": 8.901,
    "grip": 1.1
   },
-  "limits": "No published traction, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published traction, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "product",
+  "parentId": "swerve-drive",
+  "keywords": [
+   "swerve module",
+   "rev",
+   "maxswerve",
+   "3 in wheel",
+   "neo vortex"
+  ],
+  "aliases": [
+   "MAXSwerve",
+   "max swerve",
+   "REV swerve"
+  ],
+  "tags": {
+   "seasons": [
+    2022,
+    2023
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "swerve-wcp-x2",
@@ -2051,7 +2652,35 @@
    "yaw_rate": 9.547,
    "grip": 1.1
   },
-  "limits": "Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "product",
+  "parentId": "swerve-drive",
+  "keywords": [
+   "swerve module",
+   "wcp",
+   "x2",
+   "x2i",
+   "x2t",
+   "west coast products"
+  ],
+  "aliases": [
+   "Swerve X2",
+   "X2i",
+   "X2t",
+   "WCP swerve"
+  ],
+  "tags": {
+   "seasons": [
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "kop-tank-am14u",
@@ -2151,7 +2780,29 @@
    "yaw_rate": 5.236,
    "grip": 0.95
   },
-  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "product",
+  "keywords": [
+   "tank",
+   "kit of parts",
+   "kitbot",
+   "chassis",
+   "rookie",
+   "beginner drivetrain"
+  ],
+  "aliases": [
+   "AM14U",
+   "kitbot",
+   "KOP chassis",
+   "kop drive"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "west-coast-drive-6wd",
@@ -2261,7 +2912,36 @@
    "yaw_rate": 5.236,
    "grip": 1.1
   },
-  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "keywords": [
+   "tank",
+   "six wheel",
+   "drop center",
+   "skid steer",
+   "differential"
+  ],
+  "aliases": [
+   "WCD",
+   "west coast",
+   "6wd",
+   "drop center"
+  ],
+  "tags": {
+   "seasons": [
+    2019,
+    2020
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball",
+    "power cell"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "tank-8wd",
@@ -2341,7 +3021,32 @@
    "yaw_rate": 3.84,
    "grip": 1.3
   },
-  "limits": "No published traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "keywords": [
+   "tank",
+   "eight wheel",
+   "skid steer",
+   "pushing",
+   "differential"
+  ],
+  "aliases": [
+   "8wd",
+   "eight wheel drive"
+  ],
+  "tags": {
+   "seasons": [
+    2012,
+    2016
+   ],
+   "gamePieces": [
+    "ball",
+    "boulder"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "tank-two-speed-shifting",
@@ -2426,7 +3131,33 @@
    "yaw_rate": 5.236,
    "grip": 1.1
   },
-  "limits": "No published traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "keywords": [
+   "tank",
+   "shifting gearbox",
+   "two speed",
+   "high and low gear",
+   "pushing"
+  ],
+  "aliases": [
+   "shifter",
+   "2 speed",
+   "dog shifter"
+  ],
+  "tags": {
+   "seasons": [
+    2014,
+    2018
+   ],
+   "gamePieces": [
+    "ball",
+    "cube"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "mecanum-drive",
@@ -2529,7 +3260,31 @@
    "yaw_rate": 5.236,
    "grip": 0.7
   },
-  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published turn rate; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "family",
+  "keywords": [
+   "mecanum",
+   "holonomic",
+   "strafe",
+   "rollers at 45 degrees",
+   "four wheel"
+  ],
+  "aliases": [
+   "mecanum",
+   "mechanum",
+   "macanum"
+  ],
+  "tags": {
+   "seasons": [
+    2005
+   ],
+   "gamePieces": [
+    "tetra"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "omni-holonomic-kiwi",
@@ -2602,7 +3357,32 @@
    "yaw_rate": 6.981,
    "grip": 0.6
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "family",
+  "keywords": [
+   "omni wheels",
+   "holonomic",
+   "x drive",
+   "kiwi",
+   "three wheel",
+   "strafe"
+  ],
+  "aliases": [
+   "x-drive",
+   "kiwi drive",
+   "killough"
+  ],
+  "tags": {
+   "seasons": [
+    2007
+   ],
+   "gamePieces": [
+    "inner tube"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "h-drive-slide",
@@ -2657,7 +3437,26 @@
    "yaw_rate": 6.283,
    "grip": 0.8
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "family",
+  "keywords": [
+   "omni wheels",
+   "h drive",
+   "slide drive",
+   "center strafe wheel",
+   "strafe"
+  ],
+  "aliases": [
+   "h-drive",
+   "slide drive"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "butterfly-octocanum",
@@ -2712,7 +3511,26 @@
    "yaw_rate": 5.236,
    "grip": 1.0
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "family",
+  "keywords": [
+   "butterfly",
+   "octocanum",
+   "switchable drive",
+   "mecanum and traction",
+   "strafe"
+  ],
+  "aliases": [
+   "octocanum",
+   "butterfly drive"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "tank-treads",
@@ -2769,7 +3587,32 @@
    "yaw_rate": 2.618,
    "grip": 1.4
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "keywords": [
+   "treads",
+   "tracks",
+   "tank",
+   "rough terrain",
+   "obstacles"
+  ],
+  "aliases": [
+   "tracked drive",
+   "track drive",
+   "tank tracks"
+  ],
+  "tags": {
+   "seasons": [
+    2016
+   ],
+   "gamePieces": [
+    "boulder",
+    "ball"
+   ],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "crab-drive",
@@ -2829,7 +3672,27 @@
    "yaw_rate": 5.236,
    "grip": 1.1
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "parentId": "swerve-drive",
+  "keywords": [
+   "crab",
+   "all wheels steer together",
+   "unicorn",
+   "strafe",
+   "steering"
+  ],
+  "aliases": [
+   "crab steering",
+   "unison swerve"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "two-wheel-caster",
@@ -2878,7 +3741,26 @@
    "yaw_rate": 6.981,
    "grip": 0.9
   },
-  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case."
+  "limits": "No published speed, traction, turn rate, acceleration; typical estimates are used. Acceleration is near the traction limit, so treat it as a best case.",
+  "level": "variant",
+  "keywords": [
+   "two wheel",
+   "caster",
+   "simple drive",
+   "differential",
+   "beginner drivetrain"
+  ],
+  "aliases": [
+   "casterbot",
+   "2wd"
+  ],
+  "tags": {
+   "seasons": [],
+   "gamePieces": [],
+   "actions": [
+    "traverse"
+   ]
+  }
  },
  {
   "id": "rope-climber-ratchet-winch",
@@ -2968,7 +3850,36 @@
    "climb": true,
    "lift": 0.572
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "rope climb",
+   "winch",
+   "spool",
+   "ratchet",
+   "steamworks",
+   "2017"
+  ],
+  "aliases": [
+   "rope climber",
+   "winch climber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2017,
+  "tags": {
+   "seasons": [
+    2017
+   ],
+   "gamePieces": [
+    "fuel",
+    "gear",
+    "ball"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "telescoping-hook-climber",
@@ -3097,7 +4008,34 @@
    "climb": true,
    "lift": 0.508
   },
-  "limits": "The rules only require leaving the carpet; 20 in of lift is a typical estimate."
+  "limits": "The rules only require leaving the carpet; 20 in of lift is a typical estimate.",
+  "level": "family",
+  "keywords": [
+   "climber",
+   "hook",
+   "telescoping",
+   "hang",
+   "bar",
+   "rung"
+  ],
+  "aliases": [
+   "telescoping climber",
+   "hook climber"
+  ],
+  "tags": {
+   "seasons": [
+    2020,
+    2022
+   ],
+   "gamePieces": [
+    "power cell",
+    "ball",
+    "cargo"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "traversal-rung-climber",
@@ -3210,7 +4148,36 @@
    "lift": 1.524,
    "stroke": 0.5
   },
-  "limits": "The rules only require leaving the carpet; 60 in of lift is a typical estimate."
+  "limits": "The rules only require leaving the carpet; 60 in of lift is a typical estimate.",
+  "level": "season-specific",
+  "parentId": "telescoping-hook-climber",
+  "keywords": [
+   "traversal",
+   "rung to rung",
+   "rapid react",
+   "2022",
+   "hang",
+   "bar"
+  ],
+  "aliases": [
+   "traversal climber",
+   "high bar climber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2022,
+  "tags": {
+   "seasons": [
+    2022
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "hab-stilts-lift",
@@ -3300,7 +4267,37 @@
    "climb": true,
    "lift": 0.559
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "stilts",
+   "legs",
+   "hab",
+   "deep space",
+   "2019",
+   "level 3"
+  ],
+  "aliases": [
+   "stilt climber",
+   "hab lift",
+   "climbing legs"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2019,
+  "tags": {
+   "seasons": [
+    2019
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "elevator-driven-hab-lift",
@@ -3380,7 +4377,35 @@
    "climb": true,
    "lift": 0.559
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "parentId": "hab-stilts-lift",
+  "keywords": [
+   "hab",
+   "elevator climb",
+   "deep space",
+   "2019",
+   "level 3"
+  ],
+  "aliases": [
+   "elevator climber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2019,
+  "tags": {
+   "seasons": [
+    2019
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "buddy-climb-forks",
@@ -3472,7 +4497,31 @@
    "climb": true,
    "lift": 0.394
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "buddy climb",
+   "forks",
+   "ramp",
+   "lift partner",
+   "carry teammate"
+  ],
+  "aliases": [
+   "buddy lift",
+   "forklift",
+   "ramps"
+  ],
+  "tags": {
+   "seasons": [
+    2018
+   ],
+   "gamePieces": [
+    "cube"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "chain-hook-climber-trap",
@@ -3562,7 +4611,35 @@
    "climb": true,
    "lift": 0.406
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "parentId": "telescoping-hook-climber",
+  "keywords": [
+   "chain",
+   "hook",
+   "trap",
+   "crescendo",
+   "2024",
+   "stage"
+  ],
+  "aliases": [
+   "chain climber",
+   "trap climber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2024,
+  "tags": {
+   "seasons": [
+    2024
+   ],
+   "gamePieces": [
+    "note"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "cage-claw-climber",
@@ -3652,7 +4729,35 @@
    "climb": true,
    "lift": 0.254
   },
-  "limits": "The rules only require leaving the carpet; 10 in of lift is a typical estimate."
+  "limits": "The rules only require leaving the carpet; 10 in of lift is a typical estimate.",
+  "level": "season-specific",
+  "keywords": [
+   "cage",
+   "deep cage",
+   "shallow cage",
+   "reefscape",
+   "2025",
+   "claw"
+  ],
+  "aliases": [
+   "cage climber",
+   "deep climb"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2025,
+  "tags": {
+   "seasons": [
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "drive-on-balance-platform",
@@ -3748,7 +4853,37 @@
   "set": {
    "climb": false
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "balance",
+   "charge station",
+   "bridge",
+   "drive on",
+   "platform",
+   "auto balance"
+  ],
+  "aliases": [
+   "charge station",
+   "balance bridge"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2023,
+  "tags": {
+   "seasons": [
+    2012,
+    2023
+   ],
+   "gamePieces": [
+    "ball",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "pyramid-ladder-climber",
@@ -3829,7 +4964,32 @@
    "lift": 1.524,
    "stroke": 0.5
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "pyramid",
+   "ladder climb",
+   "ultimate ascent",
+   "2013",
+   "bars"
+  ],
+  "aliases": [
+   "pyramid climber"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2013,
+  "tags": {
+   "seasons": [
+    2013
+   ],
+   "gamePieces": [
+    "disc"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "tower-rung-climber",
@@ -3887,6 +5047,13 @@
     "game": "Rebuilt",
     "note": "Chose not to build L3: weight, hopper volume and build hours cost more than the endgame seconds were worth.",
     "source": 4
+   },
+   {
+    "team": 6908,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Single-motor winch climber",
+    "source": 5
    }
   ],
   "pros": [
@@ -3923,6 +5090,11 @@
     "id": 4,
     "title": "Team 7415 2026 Technical Binder",
     "url": "https://2026.team7415.com/"
+   },
+   {
+    "id": 5,
+    "title": "6908: 2026 robot code",
+    "url": "https://github.com/frc6908/2026-Robot"
    }
   ],
   "confidence": "medium",
@@ -3932,7 +5104,38 @@
    "lift": 1.3,
    "stroke": 0.5
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "parentId": "telescoping-hook-climber",
+  "keywords": [
+   "tower",
+   "rung",
+   "level 3 climb",
+   "2026 rebuilt",
+   "winch climber",
+   "ladder"
+  ],
+  "aliases": [
+   "tower climber"
+  ],
+  "cots": [],
+  "status": "active",
+  "relatedIds": [
+   "traversal-rung-climber"
+  ],
+  "statusNote": "2026 game element",
+  "tags": {
+   "seasons": [
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "ball"
+   ],
+   "actions": [
+    "climb"
+   ]
+  }
  },
  {
   "id": "full-width-otb-roller",
@@ -4077,7 +5280,39 @@
    "reach": 0.254,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "family",
+  "keywords": [
+   "intake",
+   "over the bumper",
+   "full width",
+   "roller",
+   "floor pickup",
+   "ground intake"
+  ],
+  "aliases": [
+   "OTB",
+   "full width intake",
+   "slapdown"
+  ],
+  "tags": {
+   "seasons": [
+    2017,
+    2020,
+    2022,
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "gear",
+    "ball",
+    "power cell",
+    "cargo"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "linear-deploy-otb",
@@ -4178,7 +5413,36 @@
    "reach": 0.254,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "over the bumper",
+   "linear slide",
+   "rack and pinion",
+   "deploy",
+   "floor pickup"
+  ],
+  "aliases": [
+   "linear intake",
+   "sliding intake"
+  ],
+  "tags": {
+   "seasons": [
+    2023,
+    2026
+   ],
+   "gamePieces": [
+    "cone",
+    "cube",
+    "fuel",
+    "ball"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "narrow-end-effector-intake",
@@ -4257,7 +5521,32 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published width, reach, pickup time; the value here is a typical estimate."
+  "limits": "No published width, reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "keywords": [
+   "intake",
+   "end effector",
+   "narrow",
+   "on the arm",
+   "center pickup"
+  ],
+  "aliases": [
+   "end effector intake",
+   "arm intake"
+  ],
+  "tags": {
+   "seasons": [
+    2019
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "under-the-bumper",
@@ -4336,7 +5625,31 @@
    "reach": 0,
    "pickup_ticks": 12
   },
-  "limits": "No published pickup time; the value here is a typical estimate."
+  "limits": "No published pickup time; the value here is a typical estimate.",
+  "level": "family",
+  "keywords": [
+   "intake",
+   "under the bumper",
+   "in frame",
+   "floor pickup",
+   "touch it own it"
+  ],
+  "aliases": [
+   "UTB",
+   "under bumper",
+   "in-frame intake"
+  ],
+  "tags": {
+   "seasons": [
+    2024
+   ],
+   "gamePieces": [
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "rear-side-intake",
@@ -4395,7 +5708,30 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "keywords": [
+   "intake",
+   "rear",
+   "side",
+   "back of robot",
+   "floor pickup"
+  ],
+  "aliases": [
+   "side intake",
+   "rear intake"
+  ],
+  "tags": {
+   "seasons": [
+    2024
+   ],
+   "gamePieces": [
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "dual-intake",
@@ -4476,7 +5812,34 @@
    "reach": 0.254,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "two intakes",
+   "front and back",
+   "both sides",
+   "floor pickup"
+  ],
+  "aliases": [
+   "double intake",
+   "front and back intake"
+  ],
+  "tags": {
+   "seasons": [
+    2022,
+    2024
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "ground-roller-claw",
@@ -4586,7 +5949,33 @@
    "reach": 0.102,
    "pickup_ticks": 35
   },
-  "limits": "No published width, reach, pickup time; the value here is a typical estimate."
+  "limits": "No published width, reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "keywords": [
+   "intake",
+   "claw",
+   "pincher",
+   "ground pickup",
+   "cube",
+   "cone"
+  ],
+  "aliases": [
+   "ground claw",
+   "pincher intake"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2023
+   ],
+   "gamePieces": [
+    "cube",
+    "cone"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "suction-vacuum",
@@ -4674,7 +6063,38 @@
    "reach": 0.102,
    "pickup_ticks": 35
   },
-  "limits": "No published width, reach, pickup time; the value here is a typical estimate."
+  "limits": "No published width, reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "keywords": [
+   "suction",
+   "vacuum",
+   "gripper",
+   "suction cup",
+   "pump"
+  ],
+  "aliases": [
+   "vacuum gripper",
+   "suction cup"
+  ],
+  "tags": {
+   "seasons": [
+    2019,
+    2023,
+    2025
+   ],
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball",
+    "cone",
+    "cube",
+    "coral",
+    "algae"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "station-funnel-chute",
@@ -4765,7 +6185,35 @@
    "reach": 0.305,
    "pickup_ticks": 20
   },
-  "limits": "No published pickup height, pickup time; the value here is a typical estimate."
+  "limits": "No published pickup height, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "keywords": [
+   "funnel",
+   "chute",
+   "human player",
+   "station",
+   "source",
+   "feeder"
+  ],
+  "aliases": [
+   "funnel intake",
+   "station intake",
+   "chute"
+  ],
+  "tags": {
+   "seasons": [
+    2024,
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae",
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "mecanum-vectoring-centering",
@@ -4868,7 +6316,36 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published width, reach, pickup time; the value here is a typical estimate."
+  "limits": "No published width, reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "centering",
+   "vectoring",
+   "mecanum rollers",
+   "omni rollers",
+   "funnel pieces"
+  ],
+  "aliases": [
+   "vectoring intake",
+   "centering wheels"
+  ],
+  "tags": {
+   "seasons": [
+    2020,
+    2021,
+    2024
+   ],
+   "gamePieces": [
+    "power cell",
+    "ball",
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "compliant-flex-wheel-roller",
@@ -4986,7 +6463,34 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "compliant wheels",
+   "flex wheels",
+   "grip",
+   "roller"
+  ],
+  "aliases": [
+   "compliant wheel intake",
+   "flex wheel"
+  ],
+  "tags": {
+   "seasons": [
+    2018,
+    2020
+   ],
+   "gamePieces": [
+    "cube",
+    "power cell",
+    "ball"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "tube-roller-tubing",
@@ -5109,7 +6613,38 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "tube roller",
+   "surgical tubing",
+   "silicone",
+   "roller"
+  ],
+  "aliases": [
+   "tubing roller",
+   "surgical tubing intake"
+  ],
+  "tags": {
+   "seasons": [
+    2017,
+    2024,
+    2025
+   ],
+   "gamePieces": [
+    "fuel",
+    "gear",
+    "ball",
+    "coral",
+    "algae",
+    "note"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "polycord-belt-intake",
@@ -5212,7 +6747,37 @@
    "reach": 0.102,
    "pickup_ticks": 12
   },
-  "limits": "No published reach, pickup time; the value here is a typical estimate."
+  "limits": "No published reach, pickup time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "full-width-otb-roller",
+  "keywords": [
+   "intake",
+   "polycord",
+   "round belt",
+   "belts",
+   "roller"
+  ],
+  "aliases": [
+   "polycord",
+   "round belt intake"
+  ],
+  "tags": {
+   "seasons": [
+    2017,
+    2022,
+    2024
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "note",
+    "fuel",
+    "gear"
+   ],
+   "actions": [
+    "collect"
+   ]
+  }
  },
  {
   "id": "single-piece-holder",
@@ -5306,7 +6871,35 @@
    "capacity": 1,
    "transfer_ticks": 50
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "keywords": [
+   "storage",
+   "one piece",
+   "end effector",
+   "beam break",
+   "holder"
+  ],
+  "aliases": [
+   "single holder"
+  ],
+  "tags": {
+   "seasons": [
+    2023,
+    2024,
+    2025
+   ],
+   "gamePieces": [
+    "coral",
+    "algae",
+    "note",
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "two-piece-serializer-2022",
@@ -5381,7 +6974,36 @@
    "capacity": 2,
    "transfer_ticks": 15
   },
-  "limits": "No published handoff time; the value here is a typical estimate."
+  "limits": "No published handoff time; the value here is a typical estimate.",
+  "level": "season-specific",
+  "parentId": "beam-break-conveyor-indexer",
+  "keywords": [
+   "serializer",
+   "two balls",
+   "color sorting",
+   "rapid react",
+   "2022",
+   "reject opponent cargo"
+  ],
+  "aliases": [
+   "serializer",
+   "color sorter"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2022,
+  "tags": {
+   "seasons": [
+    2022
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "five-ball-belt-tower-2020",
@@ -5480,7 +7102,36 @@
    "capacity": 5,
    "transfer_ticks": 15
   },
-  "limits": "No published handoff time; the value here is a typical estimate."
+  "limits": "No published handoff time; the value here is a typical estimate.",
+  "level": "season-specific",
+  "parentId": "beam-break-conveyor-indexer",
+  "keywords": [
+   "tower",
+   "five balls",
+   "belt indexer",
+   "infinite recharge",
+   "2020",
+   "vertical"
+  ],
+  "aliases": [
+   "ball tower",
+   "vertical indexer"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2020,
+  "tags": {
+   "seasons": [
+    2020
+   ],
+   "gamePieces": [
+    "power cell",
+    "ball"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "spindexer",
@@ -5560,7 +7211,32 @@
    "capacity": 5,
    "transfer_ticks": 15
   },
-  "limits": "No published handoff time; the value here is a typical estimate."
+  "limits": "No published handoff time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "beam-break-conveyor-indexer",
+  "keywords": [
+   "spindexer",
+   "rotating drum",
+   "spinning floor",
+   "indexer",
+   "balls"
+  ],
+  "aliases": [
+   "spindexor",
+   "spin indexer"
+  ],
+  "tags": {
+   "seasons": [
+    2020
+   ],
+   "gamePieces": [
+    "power cell",
+    "ball"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "large-hopper-roller-floor",
@@ -5635,7 +7311,32 @@
    "capacity": 64,
    "transfer_ticks": 5
   },
-  "limits": "No published handoff time; the value here is a typical estimate. Holds 140 in the source; the sim caps storage at 64."
+  "limits": "No published handoff time; the value here is a typical estimate. Holds 140 in the source; the sim caps storage at 64.",
+  "level": "family",
+  "keywords": [
+   "hopper",
+   "magazine",
+   "roller floor",
+   "lots of balls",
+   "fuel"
+  ],
+  "aliases": [
+   "hopper",
+   "magazine"
+  ],
+  "tags": {
+   "seasons": [
+    2017
+   ],
+   "gamePieces": [
+    "fuel",
+    "gear",
+    "ball"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "expanding-net-hopper-2026",
@@ -5749,7 +7450,33 @@
    "capacity": 64,
    "transfer_ticks": 5
   },
-  "limits": "No published handoff time; the value here is a typical estimate. Holds 80 in the source; the sim caps storage at 64."
+  "limits": "No published handoff time; the value here is a typical estimate. Holds 80 in the source; the sim caps storage at 64.",
+  "level": "season-specific",
+  "parentId": "large-hopper-roller-floor",
+  "keywords": [
+   "hopper",
+   "net",
+   "expanding",
+   "rebuilt",
+   "2026",
+   "fuel"
+  ],
+  "aliases": [
+   "net hopper",
+   "expanding hopper"
+  ],
+  "tags": {
+   "seasons": [
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "ball"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "big-dumper",
@@ -5826,7 +7553,34 @@
    "capacity": 54,
    "transfer_ticks": 5
   },
-  "limits": "No published handoff time; the value here is a typical estimate."
+  "limits": "No published handoff time; the value here is a typical estimate.",
+  "level": "variant",
+  "parentId": "large-hopper-roller-floor",
+  "keywords": [
+   "dumper",
+   "dump",
+   "bulk hopper",
+   "empty all at once",
+   "low goal"
+  ],
+  "aliases": [
+   "dumper",
+   "dump bed"
+  ],
+  "tags": {
+   "seasons": [
+    2017,
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "ball",
+    "gear"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "beam-break-conveyor-indexer",
@@ -5930,7 +7684,37 @@
    "capacity": 5,
    "transfer_ticks": 15
   },
-  "limits": "No published handoff time; the value here is a typical estimate."
+  "limits": "No published handoff time; the value here is a typical estimate.",
+  "level": "family",
+  "keywords": [
+   "indexer",
+   "conveyor",
+   "beam break",
+   "sensors",
+   "feed shooter"
+  ],
+  "aliases": [
+   "indexer",
+   "conveyor",
+   "magazine"
+  ],
+  "tags": {
+   "seasons": [
+    2020,
+    2025,
+    2026
+   ],
+   "gamePieces": [
+    "power cell",
+    "ball",
+    "coral",
+    "algae",
+    "fuel"
+   ],
+   "actions": [
+    "index"
+   ]
+  }
  },
  {
   "id": "single-flywheel-fixed-hood",
@@ -6040,7 +7824,32 @@
    "fire_ticks": 25,
    "elevation_spread": 0.0349
   },
-  "limits": null
+  "limits": null,
+  "level": "family",
+  "keywords": [
+   "shooter",
+   "flywheel",
+   "hood",
+   "fixed angle",
+   "launcher",
+   "balls"
+  ],
+  "aliases": [
+   "fixed hood shooter",
+   "flywheel shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "ball"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "single-flywheel-adjustable-hood",
@@ -6159,7 +7968,32 @@
    "fire_ticks": 33,
    "elevation_spread": 0.0262
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "flywheel",
+   "adjustable hood",
+   "variable angle",
+   "shoot from anywhere"
+  ],
+  "aliases": [
+   "adjustable hood",
+   "variable hood shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2022
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "flywheel-with-hood-rollers",
@@ -6283,7 +8117,34 @@
    "fire_ticks": 20,
    "elevation_spread": 0.0262
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "flywheel",
+   "hood rollers",
+   "backspin",
+   "top roller"
+  ],
+  "aliases": [
+   "backspin shooter",
+   "hood roller shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2022,
+    2026
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "fuel"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "dual-counter-rotating-wheels",
@@ -6383,7 +8244,32 @@
    "fire_ticks": 33,
    "elevation_spread": 0.0349
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "two wheels",
+   "counter rotating",
+   "pinch shooter",
+   "matched speed"
+  ],
+  "aliases": [
+   "dual wheel shooter",
+   "counter rotating shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2022
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "differential-top-bottom-wheels",
@@ -6502,7 +8388,31 @@
    "fire_ticks": 50,
    "elevation_spread": 0.0262
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "top and bottom wheels",
+   "spin control",
+   "differential speed",
+   "note"
+  ],
+  "aliases": [
+   "differential shooter",
+   "split speed shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2024
+   ],
+   "gamePieces": [
+    "note"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "turreted-shooter",
@@ -6607,7 +8517,36 @@
    "elevation_spread": 0.0262,
    "shoot_on_move": true
   },
-  "limits": "The sim aims by turning the chassis, so a turret shows up as faster aiming and a higher shot rate."
+  "limits": "The sim aims by turning the chassis, so a turret shows up as faster aiming and a higher shot rate.",
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "turret",
+   "aim while driving",
+   "shoot on the move",
+   "rotating"
+  ],
+  "aliases": [
+   "turret",
+   "turret shooter"
+  ],
+  "tags": {
+   "seasons": [
+    2016,
+    2022,
+    2024
+   ],
+   "gamePieces": [
+    "cargo",
+    "ball",
+    "note",
+    "boulder"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "wide-drum-multilane",
@@ -6665,6 +8604,13 @@
     "game": "Rebuilt",
     "note": "Three-motor flywheel with 2 in Stealth top wheels; 8-9 balls/s",
     "source": 2
+   },
+   {
+    "team": 254,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Full width drum shooter with an adjustable hood for shooting and passing",
+    "source": 6
    }
   ],
   "pros": [
@@ -6706,6 +8652,11 @@
     "id": 5,
     "title": "Chief Delphi: Variable Shots Due to Different Fuel Hardness (2026)",
     "url": "https://www.chiefdelphi.com/t/variable-shots-due-to-different-fuel-hardness/518722"
+   },
+   {
+    "id": 6,
+    "title": "Team 254: 2026",
+    "url": "https://www.team254.com/frc/2026/"
    }
   ],
   "confidence": "medium",
@@ -6720,7 +8671,40 @@
    "elevation_spread": 0.0524,
    "lanes": 3
   },
-  "limits": null
+  "limits": null,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "drum shooter",
+   "full width shooter",
+   "shoot many balls",
+   "passing fuel",
+   "adjustable hood",
+   "2026 fuel"
+  ],
+  "aliases": [
+   "drum",
+   "multilane shooter"
+  ],
+  "cots": [],
+  "status": "active",
+  "relatedIds": [
+   "single-flywheel-adjustable-hood",
+   "turreted-shooter"
+  ],
+  "statusNote": "Used by 254 in 2026 [6]",
+  "tags": {
+   "seasons": [
+    2026
+   ],
+   "gamePieces": [
+    "fuel",
+    "ball"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "linear-disc-shooter",
@@ -6805,7 +8789,33 @@
    "fire_ticks": 33,
    "elevation_spread": 0.0262
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "keywords": [
+   "frisbee",
+   "disc",
+   "linear shooter",
+   "ultimate ascent",
+   "2013"
+  ],
+  "aliases": [
+   "frisbee shooter",
+   "disc shooter"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2013,
+  "tags": {
+   "seasons": [
+    2013
+   ],
+   "gamePieces": [
+    "disc"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "catapult",
@@ -6938,7 +8948,33 @@
    "fire_ticks": 333,
    "elevation_spread": 0.0524
   },
-  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates."
+  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates.",
+  "level": "family",
+  "keywords": [
+   "catapult",
+   "throw",
+   "arm launcher",
+   "spring",
+   "big ball"
+  ],
+  "aliases": [
+   "catapult",
+   "launcher arm"
+  ],
+  "tags": {
+   "seasons": [
+    2012,
+    2014,
+    2016
+   ],
+   "gamePieces": [
+    "ball",
+    "boulder"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "linear-puncher",
@@ -7039,7 +9075,32 @@
    "fire_ticks": 333,
    "elevation_spread": 0.0524
   },
-  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates."
+  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates.",
+  "level": "variant",
+  "keywords": [
+   "puncher",
+   "kicker",
+   "linear",
+   "spring",
+   "punch"
+  ],
+  "aliases": [
+   "puncher",
+   "kicker"
+  ],
+  "tags": {
+   "seasons": [
+    2014,
+    2016
+   ],
+   "gamePieces": [
+    "ball",
+    "boulder"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "pneumatic-launcher",
@@ -7141,7 +9202,33 @@
    "fire_ticks": 333,
    "elevation_spread": 0.0611
   },
-  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates."
+  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates.",
+  "level": "variant",
+  "parentId": "catapult",
+  "keywords": [
+   "pneumatics",
+   "cylinder",
+   "launcher",
+   "punch",
+   "catapult"
+  ],
+  "aliases": [
+   "pneumatic catapult",
+   "piston launcher"
+  ],
+  "tags": {
+   "seasons": [
+    2014,
+    2016
+   ],
+   "gamePieces": [
+    "ball",
+    "boulder"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "low-goal-roller-spitter",
@@ -7206,7 +9293,31 @@
    "fire_ticks": 33,
    "elevation_spread": 0.1047
   },
-  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates."
+  "limits": "Not a wheeled shooter. Flywheel speed here stands in for its launch speed; numbers are estimates.",
+  "level": "variant",
+  "keywords": [
+   "low goal",
+   "spitter",
+   "reverse intake",
+   "roller",
+   "eject"
+  ],
+  "aliases": [
+   "spitter",
+   "low goal scorer"
+  ],
+  "tags": {
+   "seasons": [
+    2023
+   ],
+   "gamePieces": [
+    "cone",
+    "cube"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
  },
  {
   "id": "pivoting-note-shooter",
@@ -7318,6 +9429,473 @@
    "fire_ticks": 100,
    "elevation_spread": 0.0175
   },
-  "limits": null
+  "limits": null,
+  "level": "season-specific",
+  "parentId": "single-flywheel-fixed-hood",
+  "keywords": [
+   "shooter",
+   "pivot",
+   "note",
+   "crescendo",
+   "2024",
+   "angle"
+  ],
+  "aliases": [
+   "pivot shooter",
+   "note shooter"
+  ],
+  "status": "obsolete",
+  "statusNote": "Built for a game element that only that season used.",
+  "until": 2024,
+  "tags": {
+   "seasons": [
+    2024
+   ],
+   "gamePieces": [
+    "note"
+   ],
+   "actions": [
+    "launch"
+   ]
+  }
+ },
+ {
+  "id": "swerve-sds-mk5n",
+  "name": "SDS MK5n swerve module",
+  "short": "MK5n",
+  "system": "drive",
+  "level": "product",
+  "parentId": "swerve-sds-mk5",
+  "relatedIds": [
+   "swerve-sds-mk4-family",
+   "swerve-wcp-x2"
+  ],
+  "fit": "inherit",
+  "keywords": [
+   "swerve module",
+   "sealed swerve",
+   "narrow swerve",
+   "kraken x44 steering",
+   "mk5",
+   "2026 rebuilt",
+   "wide intake between modules"
+  ],
+  "aliases": [
+   "MK5n",
+   "MK5 n",
+   "SDS MK5"
+  ],
+  "tags": {
+   "gamePieces": [
+    "fuel",
+    "ball"
+   ],
+   "seasons": [
+    2026
+   ],
+   "actions": [
+    "traverse"
+   ],
+   "actuation": [
+    "brushless motor"
+   ],
+   "skill": "intermediate",
+   "cost": "high"
+  },
+  "since": 2026,
+  "sinceNote": "Preorders opened May 2025 for September 2025 shipping [2]",
+  "until": null,
+  "status": "active",
+  "statusNote": "Listed for sale on the SDS home page [1]",
+  "glyph": "swerve",
+  "summary": "Compact inverted-motor SDS swerve module with an all-gear housing and quick-change drive ratio.",
+  "detail": "SDS sells the MK5n as its smallest inverted-motor module, with a 5 in by 7.5 in footprint. It drives a 4 in wheel with a Kraken X60 and steers with a Kraken X44, all through gears with no belts. Teams picked it in 2026 for the wider wheel and the enclosed design that keeps carpet dust out.",
+  "howItWorks": [
+   "Drive motor turns the wheel through an enclosed gear train",
+   "Steer motor rotates the module through the main steering gear",
+   "Drive ratio is changed by swapping the motor pinion only"
+  ],
+  "specs": [
+   {
+    "label": "Footprint",
+    "value": "5 in x 7.5 in",
+    "source": 3
+   },
+   {
+    "label": "Wheel",
+    "value": "4 in",
+    "source": 3
+   },
+   {
+    "label": "Price",
+    "value": "from $395 (preorder $365 with all 3 ratios)",
+    "source": 1
+   }
+  ],
+  "cots": [
+   {
+    "vendor": "Swerve Drive Specialties",
+    "product": "MK5n",
+    "yearsSold": "2025-",
+    "available": true,
+    "source": 1
+   }
+  ],
+  "footprint": {
+   "widthM": {
+    "value": 0.127,
+    "unit": "m",
+    "provenance": "derived",
+    "basis": "5 in x 0.0254, per module",
+    "source": 3
+   },
+   "depthM": {
+    "value": 0.1905,
+    "unit": "m",
+    "provenance": "derived",
+    "basis": "7.5 in x 0.0254, per module",
+    "source": 3
+   }
+  },
+  "examples": [
+   {
+    "team": 254,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Four-wheel SDS MK5n swerve",
+    "source": 4
+   },
+   {
+    "team": 3284,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Preordered and built on MK5n",
+    "source": 5
+   }
+  ],
+  "pros": [
+   "Enclosed gears keep debris out",
+   "Wider wheel",
+   "Pinion-only ratio change"
+  ],
+  "cons": [
+   "No upgrade kit from the MK4 family",
+   "Wheel swap needs 3 screws"
+  ],
+  "failureModes": [
+   "Gear selector screws loosening (one user threadlocked them)"
+  ],
+  "limits": "Wheel wear and dust ingress are not simulated.",
+  "notes": "Research report, December 2026. Spectrum 3847 reports R1 at about 14.4 ft/s (4.4 m/s) with FOC; that is the only number used. Acceleration, turn rate and grip are not published, so fitting this module keeps the MK5 family's estimated values for them.",
+  "sim": {
+   "drive": {
+    "type": {
+     "value": "Swerve",
+     "provenance": "derived",
+     "basis": "product is a swerve module"
+    },
+    "speed": {
+     "value": 4.4,
+     "unit": "m/s",
+     "provenance": "team-reported",
+     "basis": "Spectrum 3847: MK5n R1 about 14.4 ft/s, roughly 4.4 m/s, with FOC",
+     "source": 3
+    },
+    "accel": {
+     "value": null,
+     "unit": "m/s^2",
+     "provenance": "unknown"
+    },
+    "yawRate": {
+     "value": null,
+     "unit": "rad/s",
+     "provenance": "unknown"
+    },
+    "grip": {
+     "value": null,
+     "provenance": "unknown"
+    }
+   },
+   "unmodeled": [
+    "Ratio swap between events"
+   ]
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "Swerve Drive Specialties home",
+    "url": "https://www.swervedrivespecialties.com/"
+   },
+   {
+    "id": 2,
+    "title": "Chief Delphi: SDS MK5n swerve module",
+    "url": "https://www.chiefdelphi.com/t/sds-mk5n-swerve-module/501256"
+   },
+   {
+    "id": 3,
+    "title": "Spectrum 3847 swerve training",
+    "url": "https://spectrum3847.org/training/swerve/"
+   },
+   {
+    "id": 4,
+    "title": "Team 254: 2026",
+    "url": "https://www.team254.com/frc/2026/"
+   },
+   {
+    "id": 5,
+    "title": "Chief Delphi: FRC Team 3284 2026 build thread",
+    "url": "https://www.chiefdelphi.com/t/frc-team-3284-2026-build-thread-open-alliance/508129/3"
+   }
+  ],
+  "confidence": "high"
+ },
+ {
+  "id": "swerve-differential",
+  "name": "Differential swerve",
+  "short": "Diffy swerve",
+  "system": "drive",
+  "level": "variant",
+  "parentId": "swerve-drive",
+  "relatedIds": [
+   "swerve-sds-mk4-family"
+  ],
+  "fit": "reference",
+  "keywords": [
+   "two motors per module",
+   "differential gearbox swerve",
+   "diffy",
+   "8 motor swerve",
+   "motor rule"
+  ],
+  "aliases": [
+   "diffy swerve",
+   "diff swerve"
+  ],
+  "tags": {
+   "gamePieces": [
+    "note"
+   ],
+   "seasons": [
+    2024
+   ],
+   "actions": [
+    "traverse"
+   ],
+   "actuation": [
+    "brushless motor"
+   ],
+   "skill": "advanced",
+   "cost": "high"
+  },
+  "since": null,
+  "sinceNote": "First season not found in sources",
+  "until": 2023,
+  "status": "restricted",
+  "statusNote": "R502 limits robots to 4 propulsion motors (2024 to 2026). Both motors in a differential module propel the wheel, so 4 modules need 8. That reading is inferred from the rule; no FIRST source names differential swerve.",
+  "ruleRefs": [
+   {
+    "season": 2026,
+    "rule": "R502",
+    "source": 2
+   },
+   {
+    "season": 2024,
+    "rule": "Motor rule change: 4 drive motors",
+    "source": 1
+   }
+  ],
+  "glyph": "swerve",
+  "summary": "Swerve where two motors per module combine through a differential to both drive and steer the wheel.",
+  "detail": "Instead of one drive and one steer motor, both motors feed a differential: their speed difference sets the wheel angle and their sum sets the wheel speed. Teams chose it to put more motor power into the carpet. Since 2024 the 4 propulsion motor rule limits it to two modules or fewer.",
+  "specs": [
+   {
+    "label": "Layout",
+    "value": "Two motors per module, combined through a differential",
+    "source": 3
+   }
+  ],
+  "examples": [
+   {
+    "team": 1574,
+    "year": 2024,
+    "game": "Crescendo",
+    "note": "Off-season design (posted March 2024); the team stopped after the rule changes",
+    "source": 3
+   }
+  ],
+  "pros": [
+   "All motors contribute to propulsion"
+  ],
+  "cons": [
+   "Complex control",
+   "Restricted by R502"
+  ],
+  "failureModes": [
+   "Control instability at high speed (community report)"
+  ],
+  "limits": "Reference only: no published speed or acceleration, and the simulator does not check motor counts, so it cannot be fitted.",
+  "notes": "Research report, December 2026, spot-checked. FIRST's 2024 blog limits teams to \"four motors that enable the robot to move around the field\" [1]. 1574's own words say only \"due to the recent rule changes\"; the link to the four-motor limit comes from the rest of the thread [3].",
+  "sim": {
+   "drive": {
+    "type": {
+     "value": "Swerve",
+     "provenance": "derived",
+     "basis": "holonomic module drive"
+    },
+    "speed": {
+     "value": null,
+     "unit": "m/s",
+     "provenance": "unknown"
+    },
+    "accel": {
+     "value": null,
+     "unit": "m/s^2",
+     "provenance": "unknown"
+    },
+    "yawRate": {
+     "value": null,
+     "unit": "rad/s",
+     "provenance": "unknown"
+    },
+    "grip": {
+     "value": null,
+     "provenance": "unknown"
+    }
+   },
+   "unmodeled": [
+    "Propulsion motor count"
+   ]
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "FIRST: Motor Rule Changes for the 2024 Season",
+    "url": "https://www.firstinspires.org/community-blog/2023-motor-rule-changes-for-the-2024-season"
+   },
+   {
+    "id": 2,
+    "title": "2026 Game Manual",
+    "url": "https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf"
+   },
+   {
+    "id": 3,
+    "title": "Chief Delphi: Differential swerves in FRC?",
+    "url": "https://www.chiefdelphi.com/t/differential-swerves-in-frc/459981"
+   }
+  ],
+  "confidence": "medium"
+ },
+ {
+  "id": "suction-climber-2019",
+  "name": "Suction-pad HAB climber",
+  "short": "Suction climb",
+  "system": "endgame",
+  "level": "season-specific",
+  "parentId": "hab-stilts-lift",
+  "relatedIds": [
+   "elevator-driven-hab-lift"
+  ],
+  "fit": "inherit",
+  "keywords": [
+   "vacuum climber",
+   "suction cup",
+   "hab level 3",
+   "2019 deep space",
+   "kickstand"
+  ],
+  "aliases": [
+   "suction climber",
+   "vacuum climb"
+  ],
+  "tags": {
+   "gamePieces": [
+    "cargo",
+    "hatch panel",
+    "ball"
+   ],
+   "seasons": [
+    2019
+   ],
+   "actions": [
+    "climb"
+   ],
+   "actuation": [
+    "vacuum",
+    "brushless motor"
+   ],
+   "skill": "advanced",
+   "cost": "medium"
+  },
+  "since": 2019,
+  "until": 2019,
+  "status": "obsolete",
+  "statusNote": "The HAB platform was specific to Destination: Deep Space [1]",
+  "glyph": "elevator",
+  "summary": "A vacuum pad grips the HAB edge while the elevator pulls a carriage down to lift the robot.",
+  "detail": "254's 2019 robot climbed onto HAB level 3 with a suction pad deployed by a bistable over-center linkage, on a robot with a single-stage elevator and a double-jointed arm.",
+  "howItWorks": [
+   "Deploy the pad with a bistable over-center linkage",
+   "Seal the pad on the HAB",
+   "Lift the robot onto level 3"
+  ],
+  "examples": [
+   {
+    "team": 254,
+    "year": 2019,
+    "game": "Deep Space",
+    "note": "Suction-pad climber, used at the Houston Championship",
+    "source": 2
+   }
+  ],
+  "pros": [
+   "Compact footprint",
+   "No arm loads, so no wrist brakes needed"
+  ],
+  "cons": [
+   "Needs a vacuum seal on textured HDPE"
+  ],
+  "failureModes": [
+   "Loss of vacuum pressure (the state machine waits for pressure)"
+  ],
+  "limits": null,
+  "notes": "Research report, December 2026, spot-checked: 254's 2019 page confirms the suction pad and linkage [1]. The report also says it replaced a \"stinger\" climber and was pulled down by a kickstand on the elevator carriage, and that 254 credited 1619; those details are attributed to the binder and forum thread [2][3] and were not checked. The lift height is not in the sources, so fitting this climber keeps the stilt lift's estimated HAB lift.",
+  "sim": {
+   "endgame": {
+    "climb": {
+     "value": true,
+     "provenance": "team-reported",
+     "source": 1
+    },
+    "lift": {
+     "value": null,
+     "unit": "m",
+     "provenance": "unknown",
+     "basis": "needs the 2019 manual HAB level 3 height"
+    },
+    "stroke": {
+     "value": null,
+     "unit": "m",
+     "provenance": "unknown"
+    }
+   }
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "Team 254: 2019",
+    "url": "https://www.team254.com/frc/2019/"
+   },
+   {
+    "id": 2,
+    "title": "Team 254 2019 Technical Binder",
+    "url": "https://media.team254.com/resources/Team_254_Tech_Binder_2019.pdf"
+   },
+   {
+    "id": 3,
+    "title": "Chief Delphi: Team 254 presents Backlash technical binder 2019 (page 2)",
+    "url": "https://www.chiefdelphi.com/t/team-254-presents-backlash-technical-binder-2019/361570?page=2"
+   }
+  ],
+  "confidence": "medium"
  }
 ]

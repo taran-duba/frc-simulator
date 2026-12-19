@@ -1,4 +1,5 @@
 import researched from "./mechanisms.json";
+import { knownSettings, switchOf, type CatalogFields } from "./mechanism";
 // Mechanism knowledge base. Types adapted from frc-meta-lab
 // (src/knowledge/mechanisms) and extended. Every number is an estimate in SI
 // units (m, kg, rad, 0.01 s ticks) chosen to land inside the sim's validated
@@ -103,7 +104,7 @@ export type Part = {
   failureModes?: string[];
   sources?: { id: number; title: string; url: string }[];
   confidence?: "high" | "medium" | "low";
-};
+} & CatalogFields;
 const none = (system: System, id: string, name: string, summary: string, cons: string, set: Partial<Spec>): Part => ({
   id, system, name, short: name, since: null, glyph: "none", summary, pros: ["Saves weight, space and build time"], cons: [cons], set,
 });
@@ -115,7 +116,26 @@ const absent: Part[] = [
   none("endgame", "no-climb", "No endgame", "Stays on the carpet and keeps scoring.", "No endgame points", { climb: false }),
 ];
 /** Researched mechanisms (web/mechanisms.json, built from cited sources) plus a "none" choice per system. */
-export const parts: Part[] = [...(researched as unknown as Part[]), ...absent];
+export const parts: Part[] = [...withSettings(researched as unknown as Raw[]), ...absent];
+type Raw = Omit<Part, "set"> & { set?: Partial<Spec> };
+/**
+ * Entries researched on the catalog schema carry sourced `sim` values instead of `set`. A reference
+ * entry gets no settings and is never fitted; an inheriting one takes its parent's settings with every
+ * known value on top, so an unknown number keeps the family's estimate rather than a new guess.
+ */
+function withSettings(list: Raw[]): Part[] {
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const settle = (p: Raw, seen = new Set<string>()): Partial<Spec> => {
+    if (p.set) return p.set;
+    if (p.fit === "reference" || seen.has(p.id)) return {};
+    seen.add(p.id);
+    const parent = p.parentId ? byId.get(p.parentId) : undefined;
+    return { ...switchOf[p.system], ...(parent ? settle(parent, seen) : {}), ...knownSettings(p.sim) };
+  };
+  return list.map((p) => ({ ...p, set: settle(p) }));
+}
+/** A part the builder can fit: reference entries are there to read about only. */
+export const fittable = (p: Part) => p.fit !== "reference";
 export const partById = (id: string) => parts.find((p) => p.id === id);
 
 /** What a part leaves at its default when it does not name the key. */
@@ -137,7 +157,7 @@ export function fit(spec: Spec, p: Part): Spec {
 /** The library part whose settings best match the spec, for robots built by hand. */
 export function guess(spec: Spec, system: System): Part | undefined {
   let best: Part | undefined, score = Infinity, compared = 0;
-  for (const p of parts.filter((x) => x.system === system)) {
+  for (const p of parts.filter((x) => x.system === system && fittable(x))) {
     // A key the part does not name is compared with what fitting the part would leave there.
     const set = { ...defaults[system], ...p.set };
     let d = 0, n = 0;

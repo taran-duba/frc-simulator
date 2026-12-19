@@ -3,7 +3,7 @@ import rangeRaw from "../seasons/range.json?raw";
 import casesRaw from "../tests/fixtures/limits.json?raw";
 import weights from "./weights.json";
 import { passages, suggest } from "./frame";
-import { parts } from "./library";
+import { parts, fittable } from "./library";
 import { illegal, measure } from "./limits";
 import { build, fitPart, flush, fromSpec, merge, presets, presetSpec, savedSpec, toSpec, type Fitted } from "./robots";
 import type { Robot, Season } from "./types";
@@ -72,7 +72,8 @@ describe("robot limits", () => {
 describe("weight estimate", () => {
   const frame = { length: 27 * 0.0254, width: 27 * 0.0254, height: 0.5 };
   it("has an entry for every part, light to heavy", () => {
-    for (const p of parts) {
+    // Reference entries are never fitted, so they carry no weight.
+    for (const p of parts.filter(fittable)) {
       const kg = (weights.parts as Record<string, { kg: number[] }>)[p.id]?.kg;
       expect(kg, p.id).toBeDefined();
       expect(kg[0] <= kg[1] && kg[1] <= kg[2], p.id).toBe(true);

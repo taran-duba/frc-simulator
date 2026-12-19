@@ -1,5 +1,15 @@
 # Implementation handoff · December 16, 2026
 
+
+## December 19: mechanism catalog and search
+
+- **Schema.** `web/mechanism.ts` adds catalog fields to every part: level, parent, related ids, keywords, aliases, tags, status with rule references, how it works, COTS rows, and sourced `sim` values (`SimValue`, which records provenance and leaves unknowns null). Older entries keep `set`. A new entry is fitted as its parent's settings with its known values on top (`fit: "inherit"`), or not at all (`fit: "reference"`). `fittable` and `guess` skip reference entries.
+- **Data.** `python3 tools/mechanisms/catalog.py` (idempotent) migrated the 76 entries and merged `tools/mechanisms/research-2026-12.json`. Of the 79 entries, 3 are new: SDS MK5n, differential swerve (reference only, restricted under R502) and 254's 2019 suction climber. The MK4 family, the wide drum and the tower climber gained examples, specs and sources. No existing text or simulator value changed. Before import, the research claims were spot-checked against the source pages and fixed; see docs/MECHANISM_CATALOG.md, which also lists the 38-id backlog.
+- **Search.** `web/search.ts` ranks names, aliases, keywords, products, seasons and game pieces, and handles synonym groups, misspellings and one-letter typos. `web/MechanismSearch.tsx` is an ARIA combobox (arrows, Enter, Escape). It sits in the Build band (opens the right picker at the part) and at the top of each part picker (scoped to that system). Checked in Chromium on a harness page: typing, keyboard pick, scroll to the part, and a reference entry with no Fit button.
+- **Weights.** `web/weights.json` gives the two new fittable parts the estimate of their family (MK5) or closest relative (elevator-powered lift), labeled as such.
+- **Regression.** `npm run build` passed; `npx vitest run`: 30 files passed, 1 skipped; 540 tests passed, 46 skipped. This includes the new `web/catalog.test.ts`, which tests the report's example queries. No Rust changed, so cargo was not run. Not run: the native app.
+- **Next.** Research runs per system for the backlog in docs/MECHANISM_CATALOG.md, then parent family roots `tank-drive` and `elevator`.
+
 ## December 17: building a new game with a coding agent, from the app
 
 - **No clone needed.** Add a game → "Make a new game with a coding agent…" walks through four steps. Save kit folder writes the bundled `frc-sim`, `field-converter`, `kit/`, `seasons/` and `NOTICES.md` into a new "Fieldlab season kit" folder (`save_kit`, `write_kit` in `desktop/src/main.rs`). Copy prompt puts `web/agentPrompt.ts` on the clipboard: a short preamble plus `kit/AGENT_PROMPT.md`, so the kit file stays the one source. The agent exports `<id>@<revision>/` and a `.zip` instead of installing.

@@ -1,0 +1,616 @@
+[
+ {
+  "id": "swerve-sds-mk5n",
+  "name": "SDS MK5n swerve module",
+  "short": "MK5n",
+  "system": "drive",
+  "level": "product",
+  "parentId": "swerve-sds-mk5",
+  "relatedIds": [
+   "swerve-sds-mk4-family",
+   "swerve-wcp-x2"
+  ],
+  "fit": "inherit",
+  "keywords": [
+   "swerve module",
+   "sealed swerve",
+   "narrow swerve",
+   "kraken x44 steering",
+   "mk5",
+   "2026 rebuilt",
+   "wide intake between modules"
+  ],
+  "aliases": [
+   "MK5n",
+   "MK5 n",
+   "SDS MK5"
+  ],
+  "tags": {
+   "gamePieces": [
+    "fuel"
+   ],
+   "seasons": [
+    2026
+   ],
+   "actions": [
+    "traverse"
+   ],
+   "actuation": [
+    "brushless motor"
+   ],
+   "skill": "intermediate",
+   "cost": "high"
+  },
+  "since": 2026,
+  "sinceNote": "Preorders opened May 2025 for September 2025 shipping [2]",
+  "until": null,
+  "status": "active",
+  "statusNote": "Listed for sale on the SDS home page [1]",
+  "glyph": "swerve",
+  "summary": "Compact inverted-motor SDS swerve module with an all-gear housing and quick-change drive ratio.",
+  "detail": "SDS sells the MK5n as its smallest inverted-motor module, with a 5 in by 7.5 in footprint. It drives a 4 in wheel with a Kraken X60 and steers with a Kraken X44, all through gears with no belts. Teams picked it in 2026 for the wider wheel and the enclosed design that keeps carpet dust out.",
+  "howItWorks": [
+   "Drive motor turns the wheel through an enclosed gear train",
+   "Steer motor rotates the module through the main steering gear",
+   "Drive ratio is changed by swapping the motor pinion only"
+  ],
+  "specs": [
+   {
+    "label": "Footprint",
+    "value": "5 in x 7.5 in",
+    "source": 3
+   },
+   {
+    "label": "Wheel",
+    "value": "4 in",
+    "source": 3
+   },
+   {
+    "label": "Price",
+    "value": "from $395 (preorder $365 with all 3 ratios)",
+    "source": 1
+   }
+  ],
+  "cots": [
+   {
+    "vendor": "Swerve Drive Specialties",
+    "product": "MK5n",
+    "yearsSold": "2025-",
+    "available": true,
+    "source": 1
+   }
+  ],
+  "footprint": {
+   "widthM": {
+    "value": 0.127,
+    "unit": "m",
+    "provenance": "derived",
+    "basis": "5 in x 0.0254, per module",
+    "source": 3
+   },
+   "depthM": {
+    "value": 0.1905,
+    "unit": "m",
+    "provenance": "derived",
+    "basis": "7.5 in x 0.0254, per module",
+    "source": 3
+   }
+  },
+  "examples": [
+   {
+    "team": 254,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Four-wheel SDS MK5n swerve",
+    "source": 4
+   },
+   {
+    "team": 3284,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Preordered and built on MK5n",
+    "source": 5
+   }
+  ],
+  "pros": [
+   "Enclosed gears keep debris out",
+   "Wider wheel",
+   "Pinion-only ratio change"
+  ],
+  "cons": [
+   "No upgrade kit from the MK4 family",
+   "Wheel swap needs 3 screws"
+  ],
+  "failureModes": [
+   "Gear selector screws loosening (one user threadlocked them)"
+  ],
+  "limits": "Wheel wear and dust ingress are not simulated.",
+  "notes": "Research report, December 2026. Spectrum 3847 reports R1 at about 14.4 ft/s (4.4 m/s) with FOC; that is the only number used. Acceleration, turn rate and grip are not published, so fitting this module keeps the MK5 family's estimated values for them.",
+  "sim": {
+   "drive": {
+    "type": {
+     "value": "Swerve",
+     "provenance": "derived",
+     "basis": "product is a swerve module"
+    },
+    "speed": {
+     "value": 4.4,
+     "unit": "m/s",
+     "provenance": "team-reported",
+     "basis": "Spectrum 3847: MK5n R1 about 14.4 ft/s, roughly 4.4 m/s, with FOC",
+     "source": 3
+    },
+    "accel": {
+     "value": null,
+     "unit": "m/s^2",
+     "provenance": "unknown"
+    },
+    "yawRate": {
+     "value": null,
+     "unit": "rad/s",
+     "provenance": "unknown"
+    },
+    "grip": {
+     "value": null,
+     "provenance": "unknown"
+    }
+   },
+   "unmodeled": [
+    "Ratio swap between events"
+   ]
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "Swerve Drive Specialties home",
+    "url": "https://www.swervedrivespecialties.com/"
+   },
+   {
+    "id": 2,
+    "title": "Chief Delphi: SDS MK5n swerve module",
+    "url": "https://www.chiefdelphi.com/t/sds-mk5n-swerve-module/501256"
+   },
+   {
+    "id": 3,
+    "title": "Spectrum 3847 swerve training",
+    "url": "https://spectrum3847.org/training/swerve/"
+   },
+   {
+    "id": 4,
+    "title": "Team 254: 2026",
+    "url": "https://www.team254.com/frc/2026/"
+   },
+   {
+    "id": 5,
+    "title": "Chief Delphi: FRC Team 3284 2026 build thread",
+    "url": "https://www.chiefdelphi.com/t/frc-team-3284-2026-build-thread-open-alliance/508129/3"
+   }
+  ],
+  "confidence": "high"
+ },
+ {
+  "id": "swerve-differential",
+  "name": "Differential swerve",
+  "short": "Diffy swerve",
+  "system": "drive",
+  "level": "variant",
+  "parentId": "swerve-drive",
+  "relatedIds": [
+   "swerve-sds-mk4-family"
+  ],
+  "fit": "reference",
+  "keywords": [
+   "two motors per module",
+   "differential gearbox swerve",
+   "diffy",
+   "8 motor swerve",
+   "motor rule"
+  ],
+  "aliases": [
+   "diffy swerve",
+   "diff swerve"
+  ],
+  "tags": {
+   "gamePieces": [],
+   "seasons": [],
+   "actions": [
+    "traverse"
+   ],
+   "actuation": [
+    "brushless motor"
+   ],
+   "skill": "advanced",
+   "cost": "high"
+  },
+  "since": null,
+  "sinceNote": "First season not found in sources",
+  "until": 2023,
+  "status": "restricted",
+  "statusNote": "R502 limits robots to 4 propulsion motors (2024 to 2026). Both motors in a differential module propel the wheel, so 4 modules need 8. That reading is inferred from the rule; no FIRST source names differential swerve.",
+  "ruleRefs": [
+   {
+    "season": 2026,
+    "rule": "R502",
+    "source": 2
+   },
+   {
+    "season": 2024,
+    "rule": "Motor rule change: 4 drive motors",
+    "source": 1
+   }
+  ],
+  "glyph": "swerve",
+  "summary": "Swerve where two motors per module combine through a differential to both drive and steer the wheel.",
+  "detail": "Instead of one drive and one steer motor, both motors feed a differential: their speed difference sets the wheel angle and their sum sets the wheel speed. Teams chose it to put more motor power into the carpet. Since 2024 the 4 propulsion motor rule limits it to two modules or fewer.",
+  "specs": [
+   {
+    "label": "Layout",
+    "value": "Two motors per module, combined through a differential",
+    "source": 3
+   }
+  ],
+  "examples": [
+   {
+    "team": 1574,
+    "year": 2024,
+    "game": "Crescendo",
+    "note": "Off-season design (posted March 2024); the team stopped after the rule changes",
+    "source": 3
+   }
+  ],
+  "pros": [
+   "All motors contribute to propulsion"
+  ],
+  "cons": [
+   "Complex control",
+   "Restricted by R502"
+  ],
+  "failureModes": [
+   "Control instability at high speed (community report)"
+  ],
+  "limits": "Reference only: no published speed or acceleration, and the simulator does not check motor counts, so it cannot be fitted.",
+  "notes": "Research report, December 2026, spot-checked. FIRST's 2024 blog limits teams to \"four motors that enable the robot to move around the field\" [1]. 1574's own words say only \"due to the recent rule changes\"; the link to the four-motor limit comes from the rest of the thread [3].",
+  "sim": {
+   "drive": {
+    "type": {
+     "value": "Swerve",
+     "provenance": "derived",
+     "basis": "holonomic module drive"
+    },
+    "speed": {
+     "value": null,
+     "unit": "m/s",
+     "provenance": "unknown"
+    },
+    "accel": {
+     "value": null,
+     "unit": "m/s^2",
+     "provenance": "unknown"
+    },
+    "yawRate": {
+     "value": null,
+     "unit": "rad/s",
+     "provenance": "unknown"
+    },
+    "grip": {
+     "value": null,
+     "provenance": "unknown"
+    }
+   },
+   "unmodeled": [
+    "Propulsion motor count"
+   ]
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "FIRST: Motor Rule Changes for the 2024 Season",
+    "url": "https://www.firstinspires.org/community-blog/2023-motor-rule-changes-for-the-2024-season"
+   },
+   {
+    "id": 2,
+    "title": "2026 Game Manual",
+    "url": "https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf"
+   },
+   {
+    "id": 3,
+    "title": "Chief Delphi: Differential swerves in FRC?",
+    "url": "https://www.chiefdelphi.com/t/differential-swerves-in-frc/459981"
+   }
+  ],
+  "confidence": "medium"
+ },
+ {
+  "id": "swerve-sds-mk4-family",
+  "merge": true,
+  "level": "product",
+  "parentId": "swerve-drive",
+  "relatedIds": [
+   "swerve-sds-mk5",
+   "swerve-rev-maxswerve",
+   "swerve-wcp-x2"
+  ],
+  "keywords": [
+   "swerve module",
+   "mk4",
+   "mk4i",
+   "mk4n",
+   "l1 l2 l3",
+   "inverted motor"
+  ],
+  "aliases": [
+   "MK4",
+   "Mark 4",
+   "SDS"
+  ],
+  "status": "active",
+  "statusNote": "MK4, MK4i, MK4n and MK4c are listed on the SDS home page [r3]",
+  "specs": [
+   {
+    "label": "MK4i drive ratios",
+    "value": "L1 8.14, L2 6.75, L3 6.12:1",
+    "source": "r2"
+   },
+   {
+    "label": "MK4i steering",
+    "value": "150/7:1",
+    "source": "r1"
+   },
+   {
+    "label": "MK4n steering",
+    "value": "18.75:1",
+    "source": "r4"
+   }
+  ],
+  "cots": [
+   {
+    "vendor": "SDS",
+    "product": "MK4i",
+    "available": true,
+    "source": "r3"
+   },
+   {
+    "vendor": "SDS",
+    "product": "MK4n",
+    "available": true,
+    "source": "r3"
+   },
+   {
+    "vendor": "SDS",
+    "product": "MK4c",
+    "available": true,
+    "source": "r3"
+   }
+  ],
+  "weightKg": {
+   "value": 2.72,
+   "unit": "kg",
+   "provenance": "derived",
+   "basis": "MK4i with NEO, 6.0 lb x 0.4536, per module",
+   "source": "r1"
+  },
+  "examples": [
+   {
+    "team": 4322,
+    "year": 2025,
+    "game": "Reefscape",
+    "note": "MK4i swerve",
+    "source": "r5"
+   }
+  ],
+  "sources": [
+   {
+    "id": "r1",
+    "title": "SDS MK4i swerve module",
+    "url": "https://www.swervedrivespecialties.com/products/mk4i-swerve-module"
+   },
+   {
+    "id": "r2",
+    "title": "AndyMark: SDS MK4i swerve modules",
+    "url": "https://andymark.com/products/sds-mk4i-swerve-modules"
+   },
+   {
+    "id": "r3",
+    "title": "Swerve Drive Specialties home",
+    "url": "https://www.swervedrivespecialties.com/"
+   },
+   {
+    "id": "r4",
+    "title": "AndyMark: SDS MK4n swerve modules",
+    "url": "https://andymark.com/products/sds-mk4n-swerve-modules"
+   },
+   {
+    "id": "r5",
+    "title": "4322: TURBO (2025)",
+    "url": "https://frc4322.com/2025/03/14/turbo-2025/"
+   }
+  ]
+ },
+ {
+  "id": "wide-drum-multilane",
+  "merge": true,
+  "level": "variant",
+  "parentId": "single-flywheel-fixed-hood",
+  "relatedIds": [
+   "single-flywheel-adjustable-hood",
+   "turreted-shooter"
+  ],
+  "keywords": [
+   "drum shooter",
+   "full width shooter",
+   "shoot many balls",
+   "passing fuel",
+   "adjustable hood",
+   "2026 fuel"
+  ],
+  "aliases": [
+   "drum",
+   "multilane shooter"
+  ],
+  "status": "active",
+  "statusNote": "Used by 254 in 2026 [r1]",
+  "examples": [
+   {
+    "team": 254,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Full width drum shooter with an adjustable hood for shooting and passing",
+    "source": "r1"
+   }
+  ],
+  "sources": [
+   {
+    "id": "r1",
+    "title": "Team 254: 2026",
+    "url": "https://www.team254.com/frc/2026/"
+   }
+  ]
+ },
+ {
+  "id": "suction-climber-2019",
+  "name": "Suction-pad HAB climber",
+  "short": "Suction climb",
+  "system": "endgame",
+  "level": "season-specific",
+  "parentId": "hab-stilts-lift",
+  "relatedIds": [
+   "elevator-driven-hab-lift"
+  ],
+  "fit": "inherit",
+  "keywords": [
+   "vacuum climber",
+   "suction cup",
+   "hab level 3",
+   "2019 deep space",
+   "kickstand"
+  ],
+  "aliases": [
+   "suction climber",
+   "vacuum climb"
+  ],
+  "tags": {
+   "gamePieces": [],
+   "seasons": [
+    2019
+   ],
+   "actions": [
+    "climb"
+   ],
+   "actuation": [
+    "vacuum",
+    "brushless motor"
+   ],
+   "skill": "advanced",
+   "cost": "medium"
+  },
+  "since": 2019,
+  "until": 2019,
+  "status": "obsolete",
+  "statusNote": "The HAB platform was specific to Destination: Deep Space [1]",
+  "glyph": "elevator",
+  "summary": "A vacuum pad grips the HAB edge while the elevator pulls a carriage down to lift the robot.",
+  "detail": "254's 2019 robot climbed onto HAB level 3 with a suction pad deployed by a bistable over-center linkage, on a robot with a single-stage elevator and a double-jointed arm.",
+  "howItWorks": [
+   "Deploy the pad with a bistable over-center linkage",
+   "Seal the pad on the HAB",
+   "Lift the robot onto level 3"
+  ],
+  "examples": [
+   {
+    "team": 254,
+    "year": 2019,
+    "game": "Deep Space",
+    "note": "Suction-pad climber, used at the Houston Championship",
+    "source": 2
+   }
+  ],
+  "pros": [
+   "Compact footprint",
+   "No arm loads, so no wrist brakes needed"
+  ],
+  "cons": [
+   "Needs a vacuum seal on textured HDPE"
+  ],
+  "failureModes": [
+   "Loss of vacuum pressure (the state machine waits for pressure)"
+  ],
+  "limits": null,
+  "notes": "Research report, December 2026, spot-checked: 254's 2019 page confirms the suction pad and linkage [1]. The report also says it replaced a \"stinger\" climber and was pulled down by a kickstand on the elevator carriage, and that 254 credited 1619; those details are attributed to the binder and forum thread [2][3] and were not checked. The lift height is not in the sources, so fitting this climber keeps the stilt lift's estimated HAB lift.",
+  "sim": {
+   "endgame": {
+    "climb": {
+     "value": true,
+     "provenance": "team-reported",
+     "source": 1
+    },
+    "lift": {
+     "value": null,
+     "unit": "m",
+     "provenance": "unknown",
+     "basis": "needs the 2019 manual HAB level 3 height"
+    },
+    "stroke": {
+     "value": null,
+     "unit": "m",
+     "provenance": "unknown"
+    }
+   }
+  },
+  "sources": [
+   {
+    "id": 1,
+    "title": "Team 254: 2019",
+    "url": "https://www.team254.com/frc/2019/"
+   },
+   {
+    "id": 2,
+    "title": "Team 254 2019 Technical Binder",
+    "url": "https://media.team254.com/resources/Team_254_Tech_Binder_2019.pdf"
+   },
+   {
+    "id": 3,
+    "title": "Chief Delphi: Team 254 presents Backlash technical binder 2019 (page 2)",
+    "url": "https://www.chiefdelphi.com/t/team-254-presents-backlash-technical-binder-2019/361570?page=2"
+   }
+  ],
+  "confidence": "medium"
+ },
+ {
+  "id": "tower-rung-climber",
+  "merge": true,
+  "level": "season-specific",
+  "parentId": "telescoping-hook-climber",
+  "relatedIds": [
+   "traversal-rung-climber"
+  ],
+  "keywords": [
+   "tower",
+   "rung",
+   "level 3 climb",
+   "2026 rebuilt",
+   "winch climber",
+   "ladder"
+  ],
+  "aliases": [
+   "tower climber"
+  ],
+  "status": "active",
+  "statusNote": "2026 game element",
+  "examples": [
+   {
+    "team": 6908,
+    "year": 2026,
+    "game": "Rebuilt",
+    "note": "Single-motor winch climber",
+    "source": "r1"
+   }
+  ],
+  "sources": [
+   {
+    "id": "r1",
+    "title": "6908: 2026 robot code",
+    "url": "https://github.com/frc6908/2026-Robot"
+   }
+  ]
+ }
+]

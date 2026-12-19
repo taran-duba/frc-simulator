@@ -50,6 +50,10 @@
    "kg": [10.2, 10.9, 11.8],
    "basis": "Four modules ready to run, from the vendor weights cited in this part’s details."
   },
+  "swerve-sds-mk5n": {
+   "kg": [10.2, 10.9, 11.8],
+   "basis": "The MK5 family estimate: the sources give no MK5n-only weight."
+  },
   "swerve-rev-maxswerve": {
    "kg": [6.9, 7.6, 8.6],
    "basis": "Four modules ready to run, from the vendor weights cited in this part’s details."
@@ -268,6 +272,10 @@
   },
   "elevator-driven-hab-lift": {
    "kg": [1.8, 3, 5]
+  },
+  "suction-climber-2019": {
+   "kg": [1.8, 3, 5],
+   "basis": "Engineering estimate copied from the elevator-powered lift, since this climber also lifts with the elevator. No weight in the sources."
   },
   "buddy-climb-forks": {
    "kg": [5, 7.8, 11]

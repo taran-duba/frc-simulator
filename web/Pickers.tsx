@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Glyph } from "./Glyph";
-import { parts, partById, type Part, type System } from "./library";
+import { fittable, parts, partById, type Part, type System } from "./library";
+import { MechanismSearch } from "./MechanismSearch";
 import { archetypes, deleteArchetype, driveEstimate, motorDrivetrain, presets, type Archetype, type Fitted, type Preset } from "./robots";
 import { intakeRate, shotRate } from "./parameters";
 import { num, show, type UnitSystem } from "./units";
@@ -35,6 +36,7 @@ const nouns: Record<System, string> = {
 };
 /** The two or three numbers that tell parts in one system apart. */
 export function keyNumbers(p: Part, u: UnitSystem) {
+  if (!fittable(p)) return "reference only";
   const s = p.set;
   switch (p.system) {
     case "drive":
@@ -55,6 +57,15 @@ export function keyNumbers(p: Part, u: UnitSystem) {
       return s.climb === false ? "no climb" : `${show(s.lift!, "length", u)} lift`;
   }
 }
+const levelLabel = { family: "Family", variant: "Variant", product: "Product", "season-specific": "Built for one game" } as const;
+const statusText = {
+  active: "Still built",
+  declining: "Used less each year",
+  obsolete: "Its game element is gone",
+  restricted: "Restricted by the rules",
+  illegal: "Illegal under the rules",
+  discontinued: "No longer sold",
+} as const;
 function Detail({ p }: { p: Part }) {
   const cite = (n?: number) => {
     const src = p.sources?.find((s) => s.id === n);
@@ -62,9 +73,35 @@ function Detail({ p }: { p: Part }) {
       <Source url={src.url}>[{n}]</Source>
     ) : null;
   };
+  const parent = p.parentId ? partById(p.parentId) : undefined;
+  const related = (p.relatedIds ?? []).map(partById).filter((x): x is Part => !!x);
   return (
     <div className="detail">
+      {(p.status || p.level) && (
+        <p className="aka">
+          {[p.level && levelLabel[p.level], parent && "part of " + parent.name, p.status && statusText[p.status]].filter(Boolean).join(" · ")}
+          {p.statusNote && <> · {p.statusNote}</>}
+        </p>
+      )}
+      {!!p.ruleRefs?.length && (
+        <p className="review">
+          Rules:{" "}
+          {p.ruleRefs.map((r, i) => (
+            <span key={i}>
+              {i ? "; " : ""}
+              {r.season} {r.rule} {cite(r.source)}
+            </span>
+          ))}
+        </p>
+      )}
       <p>{p.detail ?? p.summary}</p>
+      {!!p.howItWorks?.length && (
+        <ol className="how" aria-label="How it works">
+          {p.howItWorks.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
+      )}
       <div className="procon">
         <ul aria-label="Strengths">
           {p.pros.map((x) => (
@@ -102,7 +139,21 @@ function Detail({ p }: { p: Part }) {
           ))}
         </p>
       )}
+      {!!p.cots?.length && (
+        <p>
+          Sold as{" "}
+          {p.cots.map((c, i) => (
+            <span key={i}>
+              {i ? "; " : ""}
+              {c.vendor} {c.product}
+              {c.available === false ? " (no longer sold)" : ""} {cite(c.source)}
+            </span>
+          ))}
+        </p>
+      )}
       {!!p.failureModes?.length && <p>Watch for: {p.failureModes.join("; ")}.</p>}
+      {!!p.aliases?.length && <p className="aka">Also called: {p.aliases.join(", ")}</p>}
+      {!!related.length && <p className="aka">Compare with: {related.map((x) => x.name).join(", ")}</p>}
       {p.limits && <p className="review">{p.limits}</p>}
       {(p.notes || p.confidence) && (
         <p className="m explain-block">
@@ -128,14 +179,26 @@ export function PartPicker({
   units,
   pick,
   close,
+  focus,
 }: {
   system: System;
   current?: string;
   units: UnitSystem;
   pick: (p: Part) => void;
   close: () => void;
+  /** A part to open and scroll to, as chosen in a search. */
+  focus?: string;
 }) {
-  const [open, setOpen] = useState(current);
+  const [open, setOpen] = useState(focus ?? current);
+  const list$ = useRef<HTMLUListElement>(null);
+  const reveal = (id: string) => {
+    setOpen(id);
+    // After the row opens, bring it into view.
+    requestAnimationFrame(() => list$.current?.querySelector(`[data-part="${id}"]`)?.scrollIntoView?.({ block: "nearest" }));
+  };
+  useEffect(() => {
+    if (focus) reveal(focus);
+  }, [focus]);
   const list = parts.filter((p) => p.system === system).sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
   return (
     <section className="picker" aria-label={"Choose a " + nouns[system]}>
@@ -145,10 +208,11 @@ export function PartPicker({
           Back to settings
         </button>
       </div>
+      <MechanismSearch system={system} choose={(p) => reveal(p.id)} />
       <p className="note">Numbers are typical estimates. Fitting a part replaces this system's settings; nothing applies until you press Apply.</p>
-      <ul className="parts">
+      <ul className="parts" ref={list$}>
         {list.map((p) => (
-          <li key={p.id} className={(p.id === current ? "current " : "") + (open === p.id ? "open" : "")}>
+          <li key={p.id} data-part={p.id} className={(p.id === current ? "current " : "") + (open === p.id ? "open" : "")}>
             <button className="part-row" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? undefined : p.id)}>
               <Glyph kind={p.glyph} size={40} />
               <span>
@@ -162,9 +226,13 @@ export function PartPicker({
             {open === p.id && (
               <>
                 <Detail p={p} />
-                <button className="primary" disabled={p.id === current} onClick={() => pick(p)}>
-                  {p.id === current ? "Already fitted" : "Fit " + p.name}
-                </button>
+                {fittable(p) ? (
+                  <button className="primary" disabled={p.id === current} onClick={() => pick(p)}>
+                    {p.id === current ? "Already fitted" : "Fit " + p.name}
+                  </button>
+                ) : (
+                  <p className="review">Reference only. {p.limits ?? "There are no sourced numbers to simulate it with."}</p>
+                )}
               </>
             )}
           </li>
