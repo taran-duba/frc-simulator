@@ -19,6 +19,9 @@ pub(super) struct Grid {
     phase: usize,
     next: Route,
     until: u32,
+    // Field size and the distance from a wall at which the footprint can turn in place.
+    field: [f32; 2],
+    turn: f32,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -36,6 +39,8 @@ impl Grid {
             phase: usize::MAX,
             next: Route::Direct,
             until: 0,
+            field: s.field,
+            turn: p.size[0].hypot(p.size[1]) / 2. + 0.04,
         };
         let margin = p.size[0].max(p.size[1]) * 0.55;
         for i in 0..grid.open.len() {
@@ -155,6 +160,12 @@ impl Grid {
         let row = ((p.y / CELL) as usize).min(self.open.len() / self.width - 1);
         row * self.width + ((p.x / CELL) as usize).min(self.width - 1)
     }
+    /// Too close to a field wall for the footprint to turn in place: a corner would meet the
+    /// wall before the robot faces away from it.
+    pub fn cramped(&self, p: Vector<f32>) -> bool {
+        let [l, w] = self.field;
+        p.x < self.turn || p.y < self.turn || p.x > l - self.turn || p.y > w - self.turn
+    }
     // Search nearby firing poses when the requested point lies inside an obstacle.
     pub fn approach(
         &self,
@@ -163,13 +174,24 @@ impl Grid {
         range: f32,
         retries: usize,
     ) -> Option<Vector<f32>> {
+        self.approach_where(target, heading, range, retries, |_| true)
+    }
+    /// `approach` restricted to poses that also satisfy `ok`.
+    pub fn approach_where(
+        &self,
+        target: Vector<f32>,
+        heading: f32,
+        range: f32,
+        retries: usize,
+        ok: impl Fn(Vector<f32>) -> bool,
+    ) -> Option<Vector<f32>> {
         let mut skipped = 0;
         for n in 0usize..48 {
             let offset = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
             let h = heading + if n % 2 == 0 { -offset } else { offset };
             let v = target - vector![h.cos(), h.sin(), 0.] * range;
             let index = self.index(v);
-            if self.walk(index) && (self.point(index) - v).norm() < CELL {
+            if self.walk(index) && (self.point(index) - v).norm() < CELL && ok(v) {
                 if skipped == retries % 5 {
                     return Some(v);
                 }

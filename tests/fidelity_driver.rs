@@ -681,8 +681,14 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
             .collect::<Vec<_>>()
     });
     // A bot with long delays and a jittered hold still lines up and scores: every shot leaves
-    // within the 0.05 rad gate (plus one tick of turning).
-    for delay in [25, 50] {
+    // within the 0.05 rad gate (plus one tick of turning). Several seeds, so the bound does not
+    // rest on one lucky trajectory (platform libm differences pick another). Not every seed
+    // makes three shots at 0.5 s: on seed 32 the bot pushes wall-hugging balls along the wall.
+    for (delay, seed) in [42]
+        .into_iter()
+        .chain(0..16)
+        .flat_map(|k| [(25, k), (50, k)])
+    {
         let mut s = cycle(4);
         s.robots[0].drivetrain = Some(
             serde_json::from_value(json!({"max_force": 312.0, "response_ticks": delay,
@@ -691,7 +697,7 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
         );
         s.robots[0].driver = profile(json!({"reaction_jitter": 20}));
         let target = s.targets[0].center;
-        let mut g = Game::new(s, 42, None).unwrap();
+        let mut g = Game::new(s, seed, None).unwrap();
         let mut errors = vec![];
         while !g.done() {
             let [x, y, _] = pos(&g, 0);
@@ -703,11 +709,14 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
             }
         }
         audit(&g);
-        println!("delay {delay}: release heading errors {errors:?}");
+        println!("delay {delay} seed {seed}: release heading errors {errors:?}");
         // Slower with half a second of delay: at least three of the four balls in 40 s.
-        assert!(errors.len() >= 3, "{errors:?}");
-        assert!(errors.iter().all(|e| e.abs() < 0.06), "{errors:?}");
-        assert!(g.snapshot().score[0] >= 9);
+        assert!(errors.len() >= 3, "seed {seed}: {errors:?}");
+        assert!(
+            errors.iter().all(|e| e.abs() < 0.06),
+            "seed {seed}: {errors:?}"
+        );
+        assert!(g.snapshot().score[0] >= 9, "seed {seed}");
     }
 }
 
