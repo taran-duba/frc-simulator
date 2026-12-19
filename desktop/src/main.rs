@@ -675,20 +675,44 @@ fn classify_drop(paths: &[PathBuf]) -> Result<(PathBuf, PathBuf, PathBuf)> {
 fn installed_name(path: &std::path::Path) -> String {
     path.file_name().unwrap().to_string_lossy().into()
 }
+/// Most entries and unpacked bytes a season zip may hold; real packages are far smaller.
+const ZIP_MAX_ENTRIES: usize = 5_000;
+const ZIP_MAX_BYTES: u64 = 1 << 30;
+/// Extracts regular files and folders only, counting real bytes written rather than trusting
+/// headers; refuses links, unsafe paths and anything over the limits, so a bad zip fails early.
+fn unpack_zip(zip: &std::path::Path, to: &std::path::Path, max_bytes: u64) -> Result<()> {
+    let mut ar = zip::ZipArchive::new(fs::File::open(zip)?)
+        .with_context(|| format!("{} is not a readable zip", zip.display()))?;
+    ensure!(ar.len() <= ZIP_MAX_ENTRIES, "The zip holds too many files");
+    let mut left = max_bytes;
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i)?;
+        let rel = f.enclosed_name().context("The zip has an unsafe path")?;
+        ensure!(
+            f.unix_mode().is_none_or(|m| m & 0o170000 != 0o120000),
+            "The zip contains a link"
+        );
+        let dest = to.join(rel);
+        if f.is_dir() {
+            fs::create_dir_all(&dest)?;
+            continue;
+        }
+        fs::create_dir_all(dest.parent().context("The zip has an unsafe path")?)?;
+        let mut out = fs::File::create_new(&dest).context("The zip repeats a file")?;
+        let n = std::io::copy(&mut std::io::Read::take(&mut f, left + 1), &mut out)?;
+        ensure!(
+            n <= left,
+            "The zip unpacks to more than {} MB",
+            max_bytes >> 20
+        );
+        left -= n;
+    }
+    Ok(())
+}
 /// Installs the one season folder inside a zip, at its root or one level down.
 fn install_zip(zip: &std::path::Path) -> Result<String> {
     let tmp = tempfile::tempdir()?;
-    // bsdtar ships with macOS and Windows 10+, reads zip and refuses absolute and `..` entries.
-    // shortcut: no unpacked size cap, add one if zips come from untrusted strangers.
-    let ok = std::process::Command::new("tar")
-        .arg("-xf")
-        .arg(zip)
-        .arg("-C")
-        .arg(tmp.path())
-        .status()
-        .context("tar unavailable")?
-        .success();
-    ensure!(ok, "Could not unpack {}", zip.display());
+    unpack_zip(zip, tmp.path(), ZIP_MAX_BYTES)?;
     let root = tmp.path().to_path_buf();
     let dir = if root.join("season.json").is_file() {
         root
@@ -1065,6 +1089,37 @@ mod tests {
         assert!(e.contains("one season folder"), "{e}");
         fs::write(d.join("broken.zip"), "not a zip")?;
         assert!(install_zip(&d.join("broken.zip")).is_err());
+        Ok(())
+    }
+    #[test]
+    fn zip_extraction_is_bounded_and_refuses_links_and_escapes() -> Result<()> {
+        use std::io::Write;
+        let dir = tempfile::tempdir()?;
+        let build = |name: &str, f: &dyn Fn(&mut zip::ZipWriter<fs::File>)| -> Result<PathBuf> {
+            let path = dir.path().join(name);
+            let mut w = zip::ZipWriter::new(fs::File::create(&path)?);
+            f(&mut w);
+            w.finish()?;
+            Ok(path)
+        };
+        let o = zip::write::SimpleFileOptions::default();
+        let big = build("big.zip", &|w| {
+            w.start_file("a.bin", o).unwrap();
+            w.write_all(&[0; 4096]).unwrap();
+        })?;
+        let e = unpack_zip(&big, &dir.path().join("o1"), 1024).unwrap_err();
+        assert!(e.to_string().contains("unpacks to more"), "{e}");
+        assert!(unpack_zip(&big, &dir.path().join("o2"), 4096).is_ok());
+        let up = build("up.zip", &|w| {
+            w.start_file("../evil", o).unwrap();
+        })?;
+        assert!(unpack_zip(&up, &dir.path().join("o3"), 1 << 20).is_err());
+        assert!(!dir.path().join("evil").exists());
+        let link = build("link.zip", &|w| {
+            w.add_symlink("l", "/etc/passwd", o).unwrap();
+        })?;
+        let e = unpack_zip(&link, &dir.path().join("o4"), 1 << 20).unwrap_err();
+        assert!(e.to_string().contains("link"), "{e}");
         Ok(())
     }
     #[test]
