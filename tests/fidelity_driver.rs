@@ -68,14 +68,14 @@ fn play(s: Season, seed: u32) -> Game {
 fn audit(g: &Game) {
     let snap = g.snapshot();
     assert_eq!(snap.fault, None);
-    for side in 0..2 {
+    for (side, &score) in snap.score.iter().enumerate() {
         let sum: i32 = g
             .ledger
             .iter()
             .filter(|e| e.side == side)
             .map(|e| e.delta)
             .sum();
-        assert_eq!(sum, snap.score[side], "side {side}");
+        assert_eq!(sum, score, "side {side}");
     }
     for e in &g.ledger {
         if e.delta != 0 {

@@ -74,11 +74,20 @@ jobs:
           python -m venv work/venv
           work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
       - run: npm run bundle:win
+      - name: Frozen converter beside the CLI converts a generated STEP cube
+        run: |
+          Copy-Item work\bin\field-converter.exe target\release\
+          work\venv\Scripts\python.exe tests/cube.py
+          if ($LASTEXITCODE -ne 0) { throw "cube" }
+      - run: |
+          $installer = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($installer.Count -ne 1) { throw "expected one NSIS installer, found $($installer.Count)" }
+          Copy-Item $installer[0].FullName "fieldlab-v${{ needs.check.outputs.version }}-windows-x64-setup.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: fieldlab-windows-release
           if-no-files-found: error
-          path: target/release/bundle/nsis/*.exe
+          path: fieldlab-v*-windows-x64-setup.exe
   publish:
     needs: [check, mac, windows]
     runs-on: ubuntu-latest

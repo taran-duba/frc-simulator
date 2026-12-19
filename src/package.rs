@@ -85,9 +85,15 @@ pub fn converter() -> String {
 fn verify(p: &Path) -> Result<Cache> {
     dir(p)?;
     let c: Cache = load(&p.join("cache.json"))?;
+    // Earlier converters whose mesh output matches the current one: adef80 predates the
+    // current requirements, 16fa20 differs only in the CPU limit Windows cannot set.
     ensure!(
         c.converter == converter()
-            || c.converter == "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+            || [
+                "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+                "16fa2061aca2c4aa2a0dcfbdc90cb147abe760c2f8043783442a0ed38b2e2a7b"
+            ]
+            .contains(&c.converter.as_str()),
         "E_STALE converter"
     );
     let g: serde_json::Value = load(&p.join(ASSETS[0]))?;

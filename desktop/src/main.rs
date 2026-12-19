@@ -1076,15 +1076,12 @@ mod tests {
     fn zip_without_a_season_folder_is_refused() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let d = dir.path();
-        fs::create_dir(d.join("stuff"))?;
-        fs::write(d.join("stuff/readme.txt"), "x")?;
         let zip = d.join("x.zip");
-        let ok = std::process::Command::new("tar")
-            .current_dir(d)
-            .args(["-a", "-cf", "x.zip", "stuff"])
-            .status()?
-            .success();
-        assert!(ok);
+        // Written in-process: GNU tar (Linux) cannot write zips, unlike bsdtar.
+        let mut w = zip::ZipWriter::new(fs::File::create(&zip)?);
+        w.start_file("stuff/readme.txt", zip::write::SimpleFileOptions::default())?;
+        std::io::Write::write_all(&mut w, b"x")?;
+        w.finish()?;
         let e = install_zip(&zip).unwrap_err().to_string();
         assert!(e.contains("one season folder"), "{e}");
         fs::write(d.join("broken.zip"), "not a zip")?;

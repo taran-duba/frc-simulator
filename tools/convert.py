@@ -2,11 +2,13 @@
 import array
 import json
 import collections
-import resource
 import sys
 from pathlib import Path
 
-resource.setrlimit(resource.RLIMIT_CPU, (540, 550))
+# Windows has no RLIMIT_CPU; there the caller's 600 s wall-clock kill is the only limit.
+if sys.platform != 'win32':
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU, (540, 550))
 from OCP.BRep import BRep_Tool
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.IFSelect import IFSelect_RetDone
