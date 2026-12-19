@@ -240,6 +240,14 @@ fn flat([x, y, _]: V) -> Vector<f32> {
 fn stand_off(length: f32, reach: f32) -> f32 {
     (length / 2. + 0.14).min(reach * 0.95)
 }
+/// A turret fires on the move only with the robot's automation on; without it the driver
+/// stops and faces the goal like any fixed shooter.
+fn shoots_on_move(r: &Robot) -> bool {
+    r.auto_aim != Some(false)
+        && r.equipment
+            .as_ref()
+            .is_some_and(|e| e.shoot_on_move == Some(true))
+}
 fn angle(v: f32) -> f32 {
     v.sin().atan2(v.cos())
 }
@@ -420,12 +428,16 @@ impl Game {
             || self.tick >= self.end && (self.sandbox || self.phase + 1 == self.season.phases.len())
     }
     pub fn active(&self) -> [bool; 2] {
+        self.active_in(self.phase)
+    }
+    /// Which alliances may score in phase `k`, with the alliance leading now.
+    fn active_in(&self, k: usize) -> [bool; 2] {
         let leader = match self.count[0].cmp(&self.count[1]) {
             std::cmp::Ordering::Greater => 0,
             std::cmp::Ordering::Less => 1,
             _ => (self.seed.wrapping_mul(2654435761) >> 31) as usize,
         };
-        match self.season.phases[self.phase].active {
+        match self.season.phases[k].active {
             Active::Both => [true; 2],
             Active::None => [false; 2],
             Active::Leader => [leader == 0, leader == 1],
@@ -1022,6 +1034,10 @@ impl Game {
             }
             _ => climb,
         };
+        // A pacing driver (driver.pacing) scores until it has to leave for the climb, and tops
+        // up its hopper while its goal is open. Every other bot keeps the original behaviour.
+        let climb = climb.filter(|&j| !self.paces(i) || self.climb_due(i, j));
+        let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
         let alpha = self.season.robots[i]
@@ -1082,12 +1098,7 @@ impl Game {
         let landing = self.shuttle(i);
         // A bot that fires on the move holds fire where the shot would be a foul.
         let bot = &self.season.robots[i];
-        let foul = if bot.bot.is_some()
-            && bot
-                .equipment
-                .as_ref()
-                .is_some_and(|e| e.shoot_on_move == Some(true))
-        {
+        let foul = if bot.bot.is_some() && shoots_on_move(bot) {
             self.release_fouls(i)
         } else {
             vec![]
@@ -1103,10 +1114,7 @@ impl Game {
         d.aim_angle = None;
         d.aim_speed = None;
         d.aim_yaw = None;
-        let turret = r
-            .equipment
-            .as_ref()
-            .is_some_and(|e| e.shoot_on_move == Some(true));
+        let turret = shoots_on_move(r);
         let previous_piece = d.memory.piece.take();
         let held = d.inventory.front().map(|&id| self.balls[id].kind);
         let compatible = |name: &Option<String>| {
@@ -1510,13 +1518,23 @@ impl Game {
                     cmd.place = travel.norm() < 0.22 * tolerance;
                     return cmd;
                 }
-                let (travel, facing) = station::approach(
-                    self.season.field,
-                    t.center,
-                    pos,
-                    p.size[0] / 2.,
-                    stand_off(p.size[0], arm.reach),
-                );
+                let off = stand_off(p.size[0], arm.reach);
+                let (mut travel, mut facing) =
+                    station::approach(self.season.field, t.center, pos, p.size[0] / 2., off);
+                if t.kind == Task::Climb {
+                    // Posts beside the rung and structure above it leave room for a chassis on
+                    // some bearings only: stand on the nearest one where it fits and can lift,
+                    // not wedged against a post or under a beam.
+                    let fit = (0usize..48).find_map(|n| {
+                        let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
+                        let h = facing + if n % 2 == 0 { -turn } else { turn };
+                        let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * off;
+                        self.world
+                            .fits([v.x, v.y], h, p.size, t.lift)
+                            .then_some((v - pos, h))
+                    });
+                    (travel, facing) = fit.unwrap_or((travel, facing));
+                }
                 if t.kind == Task::Place {
                     d.memory.approach = Some(pos + travel);
                 }
@@ -1532,6 +1550,10 @@ impl Game {
                 );
                 cmd.climb = t.kind == Task::Climb;
                 cmd.place = t.kind == Task::Place;
+                // A bot climbs at the site it chose, not one it passes on the way (`candidates`).
+                if cmd.climb && r.bot.is_some() && !human {
+                    cmd.placement = Some(j);
+                }
                 return cmd;
             }
         }
@@ -1633,7 +1655,9 @@ impl Game {
                 return cmd;
             }
         }
-        let stockpile = r.bot.is_some() && !human && !enabled && d.inventory.len() < p.capacity;
+        let stockpile =
+            r.bot.is_some() && !human && d.inventory.len() < p.capacity && (!enabled || fill);
+        d.memory.emptying = enabled && !stockpile && !d.inventory.is_empty();
         'aim: {
             if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
                 d.mode = if enabled || r.bot.is_none() {
@@ -1863,6 +1887,10 @@ impl Game {
         if r.bot.is_some() {
             let speed = p.speed;
             let Some(delta) = self.collect(i, pos) else {
+                if fill {
+                    // Nothing it may collect after all: shoot what it holds.
+                    self.drivers[i].memory.dry = self.tick + 200;
+                }
                 return Input::default();
             };
             let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
@@ -2055,6 +2083,14 @@ impl Game {
                     continue;
                 };
                 if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
+                    continue;
+                }
+                // Where catching a piece a goal just released is a foul, a bot lets it land.
+                if ball.fresh
+                    && r.bot.is_some()
+                    && self.human != Some(i)
+                    && (self.season.rules.iter().flatten()).any(|x| x.on == Trigger::Catch)
+                {
                     continue;
                 }
                 let piece = self.season.piece_at(ball.kind);

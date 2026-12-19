@@ -61,6 +61,8 @@ export type DriverProfile = {
   recovery_ticks?: number;
   congestion_awareness?: number;
   risk?: number;
+  /** True: tops up before shooting while the goal is open, and climbs only when time requires. */
+  pacing?: boolean;
 };
 export type CalibrationStatus = "Uncalibrated" | "Estimated" | "Partial" | "Calibrated";
 /** Where a robot's numbers came from (CalibrationRef in src/model.rs, docs/FIDELITY_SPEC.md 2.4). */

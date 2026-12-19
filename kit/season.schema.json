@@ -884,6 +884,13 @@
             "null"
           ]
         },
+        "pacing": {
+          "description": "True paces the match: the bot tops up its hopper before shooting while its goal stays open,\nempties it once it starts, and leaves for a climb only when the time left requires it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "reaction_jitter": {
           "description": "Uniform extra ticks added to bot.reaction_ticks per decision.",
           "format": "uint32",

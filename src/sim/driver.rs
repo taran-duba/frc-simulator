@@ -27,6 +27,9 @@ pub const REAIM: u32 = 300;
 pub const TRAFFIC: f32 = 1.5;
 /// A goal counts as progress when `remaining` is this much below the best so far (m).
 const STEP: f32 = 0.05;
+/// Ticks a driver with no `align_delay` takes to line a station up by hand when the robot's
+/// automation is off: the Experienced driver preset's dwell (data/driver-presets.json), uncalibrated.
+const MANUAL_LINE_UP: Variation = Variation::Uniform { min: 15., max: 50. };
 /// Weight of the line-up heading error in `remaining` (m per rad): turning 0.1 rad toward the
 /// line-up heading counts as much progress as 5 cm of travel.
 const ALIGN: f32 = 0.5;
@@ -199,6 +202,7 @@ pub fn behavioural(p: &DriverProfile) -> bool {
         || p.recovery_ticks.is_some()
         || p.congestion_awareness.is_some()
         || p.risk.is_some()
+        || p.pacing == Some(true)
 }
 
 /// Proportional gain `k` (1/s) limited so that gain × lag stays at `LOOP_LAG`. A lag of zero
@@ -268,6 +272,10 @@ pub(super) fn traffic(
 
 impl Game {
     /// The driver profile that drives robot `i` on this tick, if any.
+    /// Whether robot `i` is a bot whose driver paces the match (`driver.pacing`).
+    pub(super) fn paces(&self, i: usize) -> bool {
+        self.profile(i).is_some_and(|p| p.pacing == Some(true))
+    }
     pub(super) fn profile(&self, i: usize) -> Option<&DriverProfile> {
         self.season.robots[i]
             .driver
@@ -424,6 +432,9 @@ impl Game {
         let wants_station = cmd.place || cmd.climb;
         let posed = !busy && wants_station && self.candidates(i, *cmd).next().is_some();
         let held = self.drivers[i].inventory.len();
+        // Without automation the driver lines a station up by hand before the usual dwell.
+        let line_up = (wants_station && self.season.robots[i].auto_align == Some(false))
+            .then(|| p.align_delay.clone().unwrap_or(MANUAL_LINE_UP));
         let d = &mut self.drivers[i].drive;
         if let Some(next) = d.next.take() {
             let goal = next.map(|(g, _)| g);
@@ -455,7 +466,7 @@ impl Game {
             d.progress = tick;
             return Some(d.hesitate);
         }
-        let gated = p.align_delay.is_some() || p.execution.is_some();
+        let gated = p.align_delay.is_some() || p.execution.is_some() || line_up.is_some();
         let ready = !busy && (cmd.fire || posed);
         d.ready = ready;
         if ready {
@@ -481,12 +492,20 @@ impl Game {
             return None;
         }
         d.executing = None;
-        if let Some(v) = &p.align_delay {
+        let line_up = line_up.filter(|_| !cmd.fire);
+        if p.align_delay.is_some() || line_up.is_some() {
             let end = match d.dwell {
                 Some((k, end)) if k == key => end,
                 _ => {
-                    let n = d.draw(random::DRIVER_ALIGN);
-                    let end = tick + random::ticks(v, seed, random::DRIVER_ALIGN, i as u32, n);
+                    let mut end = tick;
+                    if let Some(v) = &p.align_delay {
+                        let n = d.draw(random::DRIVER_ALIGN);
+                        end += random::ticks(v, seed, random::DRIVER_ALIGN, i as u32, n);
+                    }
+                    if let Some(v) = &line_up {
+                        let n = d.draw(random::DRIVER_LINE_UP);
+                        end += random::ticks(v, seed, random::DRIVER_LINE_UP, i as u32, n);
+                    }
                     d.dwell = Some((key, end));
                     end
                 }

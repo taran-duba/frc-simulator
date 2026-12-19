@@ -50,6 +50,9 @@ describe("plain summary", () => {
     const s = summed(r, "metric");
     expect(s.title).toBe("Too close to call");
     expect(s.why).toEqual([]);
+    // It says how big a gap this many matches could have shown.
+    metric(r, "focus.direct_points").paired!.ci95 = [-6, 10];
+    expect(summed(r, "metric").lead).toMatch(/a gap under about 8 points cannot be told from luck/);
   });
 });
 

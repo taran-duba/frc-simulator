@@ -158,6 +158,18 @@ group("driver tab", () => {
     });
     expect(page).toContain(`Presets are ${presetFile.provenance.toLowerCase()}. ${presetFile.note}`);
   });
+  test("match pacing shows what comparisons run: on unless the robot switched it off", () => {
+    const unset = panel(readDraft(robot));
+    expect(unset).toContain("Paces the match");
+    expect(unset).toContain("fills its hopper before shooting");
+    expect(unset).toContain("never set for this robot: comparisons pace it anyway");
+    const on = panel(setField(readDraft(robot), "driver", "pacing", true));
+    expect(on).toContain("fills its hopper before shooting");
+    expect(on).not.toContain("never set for this robot");
+    const off = panel(setField(readDraft(robot), "driver", "pacing", false));
+    expect(off).toContain("shoots each piece as it picks it up");
+    expect(off).not.toContain("fills its hopper before shooting");
+  });
   test("each role says what the engine does with it", () => {
     for (const [role, says] of [
       ["Hybrid", "shadows an opponent whenever it is not"],

@@ -40,6 +40,7 @@ import {
   variationProblem,
   variations,
   withPreset,
+  current,
   withSeconds,
   type Area,
   type Draft,
@@ -47,7 +48,7 @@ import {
 import { cases, draftWith, ranges } from "./fidelity.cases";
 import { FIDELITY_RANGE, FIDELITY_TICKS } from "./parameters";
 import { applied, merge, toSpec } from "./robots";
-import type { CalibrationRef, Robot, Season, Variation } from "./types";
+import type { CalibrationRef, DriverProfile, Robot, Season, Variation } from "./types";
 
 const bundled = import.meta.glob<{ default: Season }>("../seasons/*.json", { eager: true });
 const seasons = Object.entries(bundled).map(([path, m]) => ({ name: path.split("/").pop()!, season: m.default }));
@@ -499,6 +500,21 @@ group("bot policy and driver presets", () => {
   test("a preset keeps the robot's role", () => {
     const defender = { ...readDraft(robot), bot: { ...robot.bot!, role: "Defender" as const } };
     expect(withPreset(defender, "elite").bot!.role).toBe("Defender");
+  });
+  test("a profile saved before presets paced the match takes its preset's pacing; one that says either way keeps it", () => {
+    const filed = presetFile.presets[2];
+    const { pacing: _, ...old } = filed.driver;
+    expect(filed.driver.pacing).toBe(true);
+    expect(current(old as DriverProfile)).toEqual(filed.driver);
+    // Edited numbers still carry the preset's name, so they are brought up to date too.
+    expect(current({ ...old, risk: 0.1, label: filed.label + EDITED } as DriverProfile)!.pacing).toBe(true);
+    expect(current({ ...old, pacing: false } as DriverProfile)!.pacing).toBe(false);
+    expect(current({ risk: 0.4 })).toEqual({ risk: 0.4 });
+    expect(current(undefined)).toBeUndefined();
+    // The builder's switch stores off as false, so loading does not switch it back on.
+    const off = setField({ bot: plainBot, driver: filed.driver as DriverProfile }, "driver", "pacing", false);
+    expect(off.driver!.pacing).toBe(false);
+    expect(readDraft({ driver: settled(off).driver } as Robot).driver!.pacing).toBe(false);
   });
   test("editing a value marks the label, and restoring it clears the mark", () => {
     const d = withPreset(readDraft(robot), "experienced"),

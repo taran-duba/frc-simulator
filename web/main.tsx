@@ -27,7 +27,7 @@ import {
 } from "./controls";
 import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
-import { assists, merge } from "./robots";
+import { merge } from "./robots";
 import { Home } from "./Home";
 import { Results } from "./Results";
 import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from "./ui";
@@ -402,18 +402,6 @@ function App() {
       current = false;
     };
   }, [page, frame?.snap.events, info?.epoch]);
-  // Assists are always on: a robot the human drives that was saved with one switched off gets it back.
-  // With all bots they change nothing. This is a hook, so it must stay above the early return below.
-  const ps = info?.project,
-    hd = ps?.human == null ? undefined : ps?.season.robots[ps.human],
-    aimOff = !!hd && assists.canAim(hd) && ps!.season.targets.length > 0 && hd.auto_aim === false,
-    alignOff =
-      !!hd && assists.canAlign(hd) && (ps!.season.stations ?? []).some((t) => t.kind !== "Climb") && hd.auto_align === false;
-  useEffect(() => {
-    if (!info || busy || frame?.snap.done) return;
-    if (aimOff) void op("aim", { epoch: info.epoch, slot: info.project.human, enabled: true });
-    else if (alignOff) void op("align", { epoch: info.epoch, slot: info.project.human, enabled: true });
-  }, [aimOff, alignOff, busy, frame?.snap.done, info?.epoch, info?.project.human]);
   if (!info || !frame || frame.epoch !== info.epoch)
     return <p>{error || "Connecting to simulation…"}</p>;
   const p = info.project,

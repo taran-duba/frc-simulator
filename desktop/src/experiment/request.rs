@@ -296,8 +296,36 @@ pub(crate) fn line_up(req: &mut Request, season: &mut Season, stock: &[Robot]) -
         .context("E_SEASON the field for this comparison is not a valid configuration")
 }
 
+/// Every bot in a comparison paces the match as a drive team would (`driver.pacing`: fill the
+/// hopper before shooting, climb late) unless its robot says otherwise. A bot that shoots each
+/// piece as it picks it up scores less than half as much, which hides what a build is worth.
+fn paced(season: &mut Season) {
+    for r in season.robots.iter_mut().filter(|r| r.bot.is_some()) {
+        let driver = r
+            .driver
+            .take()
+            .or_else(|| serde_json::from_value(json!({})).ok());
+        r.driver = driver.map(|mut d| {
+            d.pacing.get_or_insert(true);
+            d
+        });
+    }
+}
+
 /// Builds the plan from the request and the current project's season.
 pub(crate) fn plan(req: &Request, season: &Season) -> Result<Plan> {
+    let mut plan = build(req, season)?;
+    match &mut plan {
+        Plan::Experiment { spec, .. } => {
+            paced(&mut spec.baseline.season);
+            paced(&mut spec.variant.season);
+        }
+        Plan::Sweep { spec, .. } => paced(&mut spec.season),
+    }
+    Ok(plan)
+}
+
+fn build(req: &Request, season: &Season) -> Result<Plan> {
     ensure!(
         req.slot < season.robots.len(),
         "E_SLOT robot slot {} does not exist; the project has {} robots",

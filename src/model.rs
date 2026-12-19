@@ -397,9 +397,21 @@ record!(DriverProfile {
     /// 0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier.
     #[serde(default, skip_serializing_if="Option::is_none")] congestion_awareness:Option<f32>,
     /// 0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.
-    #[serde(default, skip_serializing_if="Option::is_none")] risk:Option<f32>
+    #[serde(default, skip_serializing_if="Option::is_none")] risk:Option<f32>,
+    /// True paces the match: the bot tops up its hopper before shooting while its goal stays open,
+    /// empties it once it starts, and leaves for a climb only when the time left requires it.
+    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
 });
 impl DriverProfile {
+    /// Sets nothing but `pacing`: a decision rule with no chance in it, so the robot's inputs
+    /// stay nominal.
+    pub fn only_paces(&self) -> bool {
+        let rest = Self {
+            pacing: None,
+            ..self.clone()
+        };
+        serde_json::to_value(rest).is_ok_and(|v| v.as_object().is_some_and(|o| o.is_empty()))
+    }
     pub fn valid(&self) -> bool {
         let unit = |v: Option<f32>| v.is_none_or(|v| (0.0..=1.).contains(&v));
         self.label

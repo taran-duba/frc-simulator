@@ -69,6 +69,14 @@ export const assists = {
   canAlign: (r: Robot) => !!r.arm && (r.equipment?.place ?? true),
   align: (r: Robot) => !!r.arm && (r.equipment?.place ?? true) && r.auto_align !== false,
 };
+/** Whether the robot's automation is on. A robot without a shooter carries auto_aim false by necessity, so only a shooter's says off. */
+export const automated = (r: Robot) => !(assists.canAim(r) && r.auto_aim === false) && r.auto_align !== false;
+/**
+ * The automation fields to write. Off is valid on any robot; on writes auto aim only where the robot
+ * has a shooter (the engine rejects it otherwise) and leaves auto align at its default.
+ */
+export const automation = (on: boolean, shooter: boolean): Pick<Robot, "auto_aim" | "auto_align"> =>
+  on ? { auto_aim: shooter || undefined, auto_align: undefined } : { auto_aim: false, auto_align: false };
 /**
  * The spec with a new frame size. Arm and hook settings are measured from the robot's middle, so
  * they move the other way: the mechanism keeps its height off the floor and its reach past the frame.
@@ -114,8 +122,8 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
       elevation: q.elevation,
     },
     preload: Math.min(r.preload, q.capacity),
-    // Assists are always on with their mechanism. The engine forbids auto aim without a shooter
-    // and rejects auto align switched on without a placing arm.
+    // Automation is on with its mechanism unless the Builder switches it off (it writes false then).
+    // The engine forbids auto aim without a shooter and rejects auto align on without a placing arm.
     auto_aim: q.shooter,
     auto_align: q.arm && q.place ? undefined : r.auto_align === true ? undefined : r.auto_align,
     equipment: {

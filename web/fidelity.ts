@@ -188,7 +188,7 @@ const order: Record<"drivetrain" | "reliability" | "driver" | "bot", string[]> =
   bot: ["role", "speed_scale", "reaction_ticks", "steering_noise"],
   drivetrain: ["max_force", "free_speed", "accel_curve", "reference_mass", "brake_decel", "yaw_accel", "response_ticks", "yaw_response_ticks"],
   reliability: ["intake_success", "intake_retry_ticks", "transfer_delay", "jam_chance", "jam_ticks", "shot_speed_sd", "shot_yaw_sd", "place_success", "arm_delay", "climb_success", "recovery_ticks"],
-  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk"],
+  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk", "pacing"],
 };
 const blocks = ["bot", "drivetrain", "reliability", "driver"] as const;
 /** The block with unset keys dropped and keys in the engine's own order, or undefined when nothing is left. */
@@ -207,7 +207,7 @@ export function readDraft(r: Robot): Draft {
   if (r.bot) d.bot = r.bot;
   if (r.drivetrain) d.drivetrain = r.drivetrain;
   if (r.reliability) d.reliability = r.reliability;
-  if (r.driver) d.driver = r.driver;
+  if (r.driver) d.driver = current(r.driver);
   if (typeof r.equipment?.spinup_ticks === "number") d.spinup_ticks = r.equipment.spinup_ticks;
   return d;
 }
@@ -226,7 +226,7 @@ export function settled(d: Draft): Draft {
  * reliability field removes the block. A driver profile left with nothing but its label is
  * removed too, and a preset label is kept in step with whether its values were edited.
  */
-export function setField(d: Draft, block: "drivetrain" | "reliability" | "driver" | "bot" | "equipment", key: string, v: number | string | Variation | undefined): Draft {
+export function setField(d: Draft, block: "drivetrain" | "reliability" | "driver" | "bot" | "equipment", key: string, v: number | string | boolean | Variation | undefined): Draft {
   if (block === "equipment") {
     const { spinup_ticks: _, ...rest } = d;
     return v === undefined ? rest : { ...rest, spinup_ticks: v as number };
@@ -490,6 +490,14 @@ export function presetState(d: Draft): { preset: DriverPreset | null; edited: bo
   const bot = (["speed_scale", "reaction_ticks", "steering_noise"] as const).every((k) => d.bot![k] === preset.bot[k]);
   return { preset, edited: !bot || behavior(d.driver) !== behavior(preset.driver) };
 }
+/**
+ * A profile saved from a preset before the preset gained `pacing` takes the preset's value. One
+ * that says either way keeps its own, so the builder stores "off" as false, never as unset.
+ */
+export function current<T extends DriverProfile | undefined>(p: T): T {
+  const preset = p && driverPresets.find((x) => x.label === plain(p.label));
+  return preset?.driver.pacing !== undefined && p!.pacing === undefined ? { ...p!, pacing: preset.driver.pacing } : p;
+}
 /** The draft with its profile label saying whether the preset's values were edited. */
 export function relabel(d: Draft): Draft {
   if (!d.driver) return d;
@@ -507,9 +515,9 @@ export function withPreset(d: Draft, id: string): Draft {
 
 // --- Labels ------------------------------------------------------------------------------
 
-/** Nominal (neither reliability nor a driver profile) or uncertain, with what is switched on (docs/FIDELITY_SPEC.md 2.2). */
+/** Nominal (neither reliability nor a driver profile; one that only sets pacing has no chance in it) or uncertain, with what is switched on (docs/FIDELITY_SPEC.md 2.2). */
 export function certainty(r: Pick<Robot, "reliability" | "driver">): { label: "Nominal" | "Uncertain"; on: string[] } {
-  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver ? ["driver profile"] : [])];
+  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver && behavior({ ...r.driver, pacing: undefined }) !== "{}" || r.driver?.label ? ["driver profile"] : [])];
   return { label: on.length ? "Uncertain" : "Nominal", on };
 }
 export const certaintyText = (r: Pick<Robot, "reliability" | "driver">) => {

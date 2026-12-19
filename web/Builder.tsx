@@ -10,7 +10,7 @@ import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fide
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { assists, applied as patchOf, fitPart, fitting, identify, intakeEdge, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
+import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Project, Robot, Season } from "./types";
@@ -79,14 +79,15 @@ export function Builder({
   const [found, setFound] = useState<string>();
   const [saving, setSaving] = useState<string | null>(null);
   const [calibrating, calibrate] = useState(false);
-  // Assists are always on: a robot saved with one switched off gets it back on Apply.
-  const aimMoved = spec.shooter && assists.canAim(r) && r.auto_aim === false,
-    alignMoved = spec.arm && spec.place && assists.canAlign(r) && r.auto_align === false;
+  // One switch for the robot's automation: auto aim (with shooting on the move) and auto align.
+  const wasAuto = automated(r);
+  const [auto, setAuto] = useState(wasAuto);
+  const autoMoved = auto !== wasAuto;
   const moved = changedPaths(r, draft),
     edited = touched(r, draft),
     specChanged = !equal(spec, base);
-  const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "") || aimMoved || alignMoved;
-  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length + (aimMoved ? 1 : 0) + (alignMoved ? 1 : 0);
+  const changed = specChanged || moved.length > 0 || name !== (stored.name ?? "") || autoMoved;
+  const count = (Object.keys(spec) as (keyof Spec)[]).filter((k) => spec[k] !== base[k]).length + moved.length + (autoMoved ? 1 : 0);
   useEffect(() => dirty(changed), [changed]);
   // The engine's calibration label for the applied robot: it alone can tell, from the stored
   // fingerprint, whether the robot was edited after its profile was applied.
@@ -162,8 +163,7 @@ export function Builder({
   // seasons, and for a robot whose arm only climbs, the Endgame tab carries it instead.
   const armRows = armTabCarries(placing, spec);
   const marked = (id: Area) =>
-    (id === "shooter" && aimMoved) ||
-    (id === "arm" && alignMoved) ||
+    (id === "driver" && autoMoved) ||
     (edited.has(id) && (id !== "arm" || armRows)) ||
     // When the Endgame tab carries the arm's rows, their edits mark it.
     (id === "endgame" && !armRows && edited.has("arm")) ||
@@ -303,7 +303,25 @@ export function Builder({
           {step === "frame" ? (
             <FrameTab season={season} robot={r} spec={spec} base={base} fitted={fitted} built={built} ctx={ctx} locked={locked} set={setSpec} />
           ) : !system ? (
-            <DriverPanel id={r.id} draft={draft} base={baseDraft} speed={spec.speed} units={units} locked={locked} set={setDraft} />
+            <>
+              <fieldset className="sheet" disabled={locked}>
+                <div className={"spec" + (autoMoved ? " changed" : "")}>
+                  <span className="k">
+                    Automation
+                    <Tip label="About automation">Software that aims, shoots on the move and lines up stations for the driver.</Tip>
+                  </span>
+                  <div className="v">
+                    <Switch name="Automation" on={auto} set={setAuto} label={auto ? "On" : "Off"} />
+                    <p className="explain m">
+                      {auto
+                        ? "aims by itself, a turret fires on the move, and stations line up automatically"
+                        : "the driver stops and faces the goal to shoot, and lines up each station by hand (an uncalibrated delay)"}
+                    </p>
+                  </div>
+                </div>
+              </fieldset>
+              <DriverPanel id={r.id} draft={draft} base={baseDraft} speed={spec.speed} units={units} locked={locked} set={setDraft} />
+            </>
           ) : (
           <fieldset className="sheet" disabled={locked} role="tabpanel">
             <div className="part">
@@ -476,10 +494,7 @@ export function Builder({
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
               const patch = patchOf(r, applied, specChanged, draft);
-              // Assists are written only where the applied robot can use them; a season without
-              // placing slots applies the arm without placement, so auto align stays unset there.
-              if (aimMoved && applied.shooter) patch.auto_aim = true;
-              if (alignMoved && applied.arm && applied.place) patch.auto_align = true;
+              if (!auto || autoMoved) Object.assign(patch, automation(auto, applied.shooter));
               apply(patch);
             }}
           >

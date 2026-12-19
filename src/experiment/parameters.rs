@@ -181,6 +181,7 @@ fn driver(r: &mut Robot) -> &mut DriverProfile {
         recovery_ticks: None,
         congestion_awareness: None,
         risk: None,
+        pacing: None,
     })
 }
 

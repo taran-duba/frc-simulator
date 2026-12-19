@@ -357,14 +357,27 @@ impl Game {
                     Task::Climb => r.can(Action::Climb) && cmd.climb && self.scales(i, station),
                 }
         };
+        // A bot's plan names its climb site; passing a teammate's does not take it, though either
+        // end of the chosen site's group will do. A climb already under way goes on wherever the
+        // plan looks next.
+        let chosen = cmd
+            .placement
+            .filter(|_| r.bot.is_some() && self.human != Some(i) && driver.task.is_none());
         stations.iter().enumerate().filter(move |(j, s)| {
-            (s.socket.is_none()
-                || cmd.placement.is_none_or(|k| {
-                    k == *j
-                        || stations
+            !(s.kind == Task::Climb
+                && chosen.is_some_and(|k| {
+                    k != *j
+                        && !stations
                             .get(k)
                             .is_some_and(|a| a.group.is_some() && a.group == s.group)
                 }))
+                && (s.socket.is_none()
+                    || cmd.placement.is_none_or(|k| {
+                        k == *j
+                            || stations
+                                .get(k)
+                                .is_some_and(|a| a.group.is_some() && a.group == s.group)
+                    }))
                 && eligible(s)
                 && !self
                     .balls
@@ -467,7 +480,10 @@ impl Game {
                 self.log(format!("Detached {}", st.id), Some(i), None, side, 0);
                 return true;
             }
-            correction *= 1. - (r.profile.size[0] / 2. + 0.12) / dist.max(0.01);
+            // Held at the bumper, but never farther out than the arm reaches: a short hook
+            // would otherwise be pulled off the bar it has just taken.
+            let hold = (r.profile.size[0] / 2. + 0.12).min(arm.reach * 0.95);
+            correction *= 1. - hold / dist.max(0.01);
             correction.z = goal - b.translation().z;
             let dv = (correction * 8. - b.linvel() + Vector::z() * (9.81 * crate::DT))
                 .cap_magnitude(0.28);

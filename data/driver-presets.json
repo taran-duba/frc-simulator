@@ -19,7 +19,8 @@
         "abandon_ticks": 500,
         "recovery_ticks": 120,
         "congestion_awareness": 0.3,
-        "risk": 0.3
+        "risk": 0.3,
+        "pacing": true
       }
     },
     {
@@ -38,7 +39,8 @@
         "abandon_ticks": 350,
         "recovery_ticks": 60,
         "congestion_awareness": 0.6,
-        "risk": 0.5
+        "risk": 0.5,
+        "pacing": true
       }
     },
     {
@@ -57,7 +59,8 @@
         "abandon_ticks": 250,
         "recovery_ticks": 25,
         "congestion_awareness": 0.85,
-        "risk": 0.65
+        "risk": 0.65,
+        "pacing": true
       }
     }
   ]

@@ -18,8 +18,9 @@ pub const DRIVER_THROTTLE: u32 = 9;
 pub const DRIVER_AIM: u32 = 10;
 pub const DRIVER_ALIGN: u32 = 11;
 pub const DRIVER_EXECUTION: u32 = 12;
+pub const DRIVER_LINE_UP: u32 = 13;
 /// Number of streams, for per-actor attempt counters indexed by stream id.
-pub const STREAMS: usize = 13;
+pub const STREAMS: usize = 14;
 
 fn mix(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

@@ -83,7 +83,10 @@ export function summed(r: ExperimentRecord, units: UnitSystem): Summed {
         ? "They score about the same"
         : "Too close to call";
   const ahead = win ? p.better : p.worse;
-  const leadText = `${round(Math.max(a, b))} points a match${own ? " scored by the robot" : ""} against ${round(Math.min(a, b))}. ${W} scored more in ${ahead} of ${p.n} matches.`;
+  // What this many matches could have told apart: half the 95% interval of the difference.
+  const half = p.ci95 ? (p.ci95[1] - p.ci95[0]) / 2 : null,
+    reach = decided || p.verdict === "NoDifference" || half == null ? "" : ` With ${p.n} matches a gap under about ${round(half)} points cannot be told from luck${p.n < 30 ? "; more matches narrow that" : ""}.`;
+  const leadText = `${round(Math.max(a, b))} points a match${own ? " scored by the robot" : ""} against ${round(Math.min(a, b))}. ${W} scored more in ${ahead} of ${p.n} matches.${reach}`;
   const foul =
     undone || Math.max(fa, fb) >= 15
       ? `Fouls by the whole alliance gave the other side ${round(fa)} points a match with ${A} and ${round(fb)} with ${B}, not necessarily this robot's.${undone ? ` The extra is at least ${W}'s scoring lead; the match results show the net effect.` : ""}`

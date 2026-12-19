@@ -680,7 +680,8 @@ pub fn robot_provenance(season: &Season) -> Vec<RobotProvenance> {
             index,
             id: r.id.clone(),
             side: r.side,
-            inputs: if r.reliability.is_some() || r.driver.is_some() {
+            inputs: if r.reliability.is_some() || r.driver.as_ref().is_some_and(|d| !d.only_paces())
+            {
                 Inputs::Uncertain
             } else {
                 Inputs::Nominal

@@ -131,8 +131,30 @@ The binary built from this worktree (567d36f plus this stage) gave the same ledg
 event count, entries, rule state and configuration hash for all five seeds, and byte-identical
 `--events` files.
 
-These pins must never be re-pinned to make an engine change pass. Only a deliberate edit of
-`seasons/arena.json` justifies new values, and they must again come from the 812fab1 binary.
+### Re-recorded December 19, 2026
+
+The table above is the historical record; `tests/arena_baseline.rs` no longer holds it. The
+owner chose to re-record the pins after two bot corrections that move every bot's routes: the
+navigation grid is centred on the field (it favoured one alliance), and a climber stands where
+its chassis fits. Recorded with the corrected engine by
+`frc-sim smoke --definition seasons/arena.json --seed N` on macOS 27.0.1 arm64, rustc 1.99.1,
+same season SHA-256. The test compares on macOS arm64 and is ignored elsewhere.
+
+| Seed | Ledger SHA-256 | Score B-R | Events |
+|---|---|---|---|
+| 1 | `103a3695c2ad2fc54a6d4b70130f23efca1d2c15160a6999bc443ae649607993` | 299-285 | 1135 |
+| 2 | `3617b4673153bd7cbcb449fca13f8d845ea462526146f4c99965ac884e3956d4` | 294-297 | 1142 |
+| 3 | `4739924273da9a6b6b9badabff9b4d048091896ded79b365eb8f63562d2f5986` | 306-310 | 1193 |
+| 42 | `e833c05d5d53727ebdc4ed4c694cd5184d274665be9321255ee0b29b7e8d5b24` | 296-303 | 1160 |
+| 43 | `53f488e6f98aa5fd2faf6631c1cb020ba904434e12640de6593345a64a63bbc7` | 311-303 | 1200 |
+
+The old values could not be checked first. In an emulated linux x86_64 container (rustc 1.99)
+the 812fab1 binary gave 293-310 at seed 1, not 322-309, and the last commit before the
+corrections gave 289-297: the container does not reproduce the recording machine, and the
+engine had already moved from 812fab1 there. No Linux pins exist for the corrected engine.
+
+Do not re-pin to make an engine change pass. A mismatch means the engine changed how a season
+without fidelity fields replays: fix the engine, or have the owner accept the change.
 
 ## What was built
 
@@ -149,7 +171,7 @@ Tests in `tests/arena_baseline.rs`:
 | `arena_is_a_labeled_synthetic_legacy_season_driven_only_by_bots` | always | validates; synthetic label; no extension key in the file or in its round trip through the current model; six robots, three per side, each with a bot policy and no route; a Defender, a Hybrid, a swerve and a differential drive; phase lengths; 134 balls |
 | `arena_declares_the_scoring_elements_an_experiment_needs` | always | read from the JSON itself: synthetic label, no `evidence`, 105 s teleop plus 30 s endgame of Drive and a Coast tail; per alliance one returning goal, one stocked source, a `shelf` placement group, endgame-only climbs, the three archetypes (3-lane batch shooter, faster single-lane shooter with less capacity, non-shooting arm robot that places and climbs), a RobotEnter foul against the opponent with a matching `bot_avoid` entry; a Finish rule with a `Rank` effect on a counted threshold; every counter a ranking rule reads is written |
 | `arena_field_and_hardware_are_point_symmetric` | always | every blue block, goal, chute, station and keep zone has a red twin turned half a turn about the field center with equal sizes, points, phases and timing (15 pairs); spawns map onto themselves; mirrored robots have equal profile, equipment and preload; the lifters' arms differ in `lift` (0.3 / 0.7) only |
-| `arena_ledgers_match_the_pre_extension_engine` | linux x86_64, ignored elsewhere | first that `seasons/arena.json` still has the SHA-256 the pins were recorded for, so a season edit is not mistaken for engine drift; then seeds 1, 2, 3, 42, 43 to completion, conservation every 50 ticks and at the end, no fault, then ledger hash, score and event count against the pins |
+| `arena_ledgers_match_the_recorded_engine` | macOS arm64, ignored elsewhere | first that `seasons/arena.json` still has the SHA-256 the pins were recorded for, so a season edit is not mistaken for engine drift; then seeds 1, 2, 3, 42, 43 to completion, conservation every 50 ticks and at the end, no fault, then ledger hash, score and event count against the pins |
 | `arena_replays_identically_and_seeds_differ` | always | seed 7 twice gives one ledger, seed 8 a different one, both alliances score |
 | `arena_health_report_for_seeds_1_to_10` | on demand (`--ignored`) | the per-robot report below; fails if a robot travels under 40 m, sits idle for 1500 ticks, a shooter has under 10 pickups or releases or under 5 actions in the last third, a lifter places under 3, the Defender shadows under 5000 ticks or at a mean gap over 6 m, a keep foul is recorded, no hang is credited in ten matches, or two seeds share a ledger |
 

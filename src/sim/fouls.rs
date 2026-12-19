@@ -281,6 +281,43 @@ mod tests {
         }
     }
 
+    // A piece kept fresh in front of the intake: a driver takes it and is called for the catch,
+    // a bot leaves it alone.
+    #[test]
+    fn a_bot_lets_a_piece_from_a_target_land_where_catching_is_a_foul() {
+        for bot in [false, true] {
+            let s = season(|v| {
+                v["rules"] = json!([{"id":"catch","source":"Test","on":"Catch","when":"Always","effects":[{"OpponentAward":5}]}]);
+                v["robots"][0]["route"] = json!([]);
+                v["robots"][0]["preload"] = json!(0);
+                if bot {
+                    v["robots"][0]["bot"] = json!({"role":"Scorer","speed_scale":1.,"reaction_ticks":1,"steering_noise":0.});
+                }
+            });
+            let mut g = Game::new(s, 1, (!bot).then_some(0)).unwrap();
+            g.practice(None).unwrap();
+            // The range's one staged piece, 1.6 m ahead of the robot.
+            let id = 0;
+            for _ in 0..300 {
+                g.balls[id].fresh = matches!(g.balls[id].life, Life::Free(_));
+                g.step(Input {
+                    x: 0.5,
+                    intake: true,
+                    ..Input::default()
+                });
+            }
+            let taken = g
+                .ledger
+                .iter()
+                .any(|e| e.kind == "Pickup" && e.piece == Some(id));
+            assert_eq!(
+                (taken, fouls(&g).len()),
+                (!bot, usize::from(!bot)),
+                "bot {bot}"
+            );
+        }
+    }
+
     #[test]
     fn a_release_foul_is_seen_before_the_shot() {
         let zone = |x: f64| {

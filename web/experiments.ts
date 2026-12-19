@@ -24,6 +24,7 @@ import {
 } from "./parameters";
 import { flush, fromSpec, merge, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
 import { illegal } from "./limits";
+import { current } from "./fidelity";
 
 // --- Record shapes -----------------------------------------------------------------------
 
@@ -291,7 +292,7 @@ export const kindHelp: Record<Kind, string> = {
 };
 export const SEED_PRESETS = [5, 10, 30] as const;
 export const SEED_NOTE =
-  "5 seeds is a quick look. A direction from 5 or 10 seeds is provisional; 30 seeds gives a steadier interval.";
+  "5 seeds is a quick look. A direction from 5 or 10 seeds is provisional; 30 seeds gives a steadier interval. In a full match the other robots add most of the luck: use 30 there, and read the robot's own points before the match score.";
 /** Shown wherever a rate, a count of simulated wins or a share of seeds appears. */
 export const SIMULATED_NOTE =
   "Simulated outcomes under this model with these inputs, not probabilities of real match outcomes.";
@@ -915,6 +916,8 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
       // Both builds keep their front bumper on the chosen spot, whatever their length.
       ...(f.start ? { start: flush(f.start, r.profile.size, x.profile.size) } : {}),
       ...(x.bot ? { bot: { ...x.bot, role: f.role as NonNullable<Robot["bot"]>["role"] } } : {}),
+      // A build saved before driver presets paced the match runs as its preset does now.
+      ...(x.driver ? { driver: current(x.driver) } : {}),
     });
     const built = f.source ? rebuild(robots, saved, f.slot, f.source, units, season) : null,
       first = f.sourceA ? rebuild(robots, saved, f.slot, f.sourceA, units, season) : { robot: r, blocks: [], notices: [] };

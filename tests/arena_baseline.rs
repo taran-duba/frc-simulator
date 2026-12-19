@@ -10,47 +10,49 @@ const ARENA: &str = include_str!("../seasons/arena.json");
 
 /// (seed, ledger hash, final score, ledger length).
 ///
-/// Provenance: recorded on 2026-12-15 with the pre-extension engine, the release binary built
-/// from commit 812fab1, by running
-/// `frc-sim-812fab1 smoke --definition seasons/arena.json --seed N`
-/// (fields `ledger`, `score` and `events`) on linux x86_64 (glibc 2.39, rustc 1.97.0).
-/// seasons/arena.json had SHA-256
+/// Provenance: recorded on 2026-12-19 with this engine by running
+/// `frc-sim smoke --definition seasons/arena.json --seed N` (fields `ledger`, `score` and
+/// `events`) on macOS 27.0.1 arm64, rustc 1.99.1. seasons/arena.json had SHA-256
 /// ec4cbfe276abde05dcbcd8e7a88fb1d23000554a307956eb1a837879ef8374ec at the time.
 ///
-/// These values must never be re-pinned to make an engine change pass. A mismatch on the
-/// recording platform means a season without fidelity fields no longer replays as it did
-/// before the extension: fix the engine. Only a deliberate edit of seasons/arena.json
-/// justifies new pins, and those must again come from the 812fab1 binary.
+/// They replace the pins taken from the pre-extension 812fab1 binary on linux x86_64. The
+/// owner chose to re-record them when two bot corrections moved every bot's routes: the
+/// navigation grid is centred on the field, and a climber stands where its chassis fits
+/// (STATUS.md, December 19). The old values could not be checked: 812fab1 itself gives other
+/// ledgers in an emulated x86_64 container with rustc 1.99.
+///
+/// Do not re-pin to make an engine change pass. A mismatch means a season without fidelity
+/// fields no longer replays as recorded: fix the engine, or have the owner accept the change.
 const PINS: [(u32, &str, [i32; 2], usize); 5] = [
     (
         1,
-        "2602cb4527283e0ca8bf1160dc93162cbbcfee31d24eb10ec93b0c44b960af6b",
-        [322, 309],
-        1240,
+        "103a3695c2ad2fc54a6d4b70130f23efca1d2c15160a6999bc443ae649607993",
+        [299, 285],
+        1135,
     ),
     (
         2,
-        "714efeeb47197adb2a7038ee711ede9fcf4c4dd6161f96e1f4f553b5abf1ae92",
-        [305, 299],
-        1176,
+        "3617b4673153bd7cbcb449fca13f8d845ea462526146f4c99965ac884e3956d4",
+        [294, 297],
+        1142,
     ),
     (
         3,
-        "a8a760ad48a714846ad0f6927dc106ec3cc66cad0201de9481211a2367b5d059",
-        [294, 307],
-        1167,
+        "4739924273da9a6b6b9badabff9b4d048091896ded79b365eb8f63562d2f5986",
+        [306, 310],
+        1193,
     ),
     (
         42,
-        "ca40bc1760d4f0aa7a0578912c8034179b31514a163488e877c23d0dcc1620df",
-        [302, 297],
-        1162,
+        "e833c05d5d53727ebdc4ed4c694cd5184d274665be9321255ee0b29b7e8d5b24",
+        [296, 303],
+        1160,
     ),
     (
         43,
-        "dcd9495245a0e432129e8e2aee3976c83b9bed8575cbb3682b4a62ce111fe9d6",
-        [292, 311],
-        1178,
+        "53f488e6f98aa5fd2faf6631c1cb020ba904434e12640de6593345a64a63bbc7",
+        [311, 303],
+        1200,
     ),
 ];
 
@@ -444,15 +446,15 @@ fn arena_field_and_hardware_are_point_symmetric() {
 // try it. `arena_replays_identically_and_seeds_differ` runs everywhere.
 #[test]
 #[cfg_attr(
-    not(all(target_os = "linux", target_arch = "x86_64")),
-    ignore = "pins were recorded on linux x86_64 with the 812fab1 binary"
+    not(all(target_os = "macos", target_arch = "aarch64")),
+    ignore = "pins were recorded on macOS arm64"
 )]
-fn arena_ledgers_match_the_pre_extension_engine() {
+fn arena_ledgers_match_the_recorded_engine() {
     // Tells a season edit apart from engine drift: the pins belong to exactly this file.
     assert_eq!(
         hash(ARENA.as_bytes()),
         ARENA_SHA256,
-        "seasons/arena.json changed: record new pins with the 812fab1 binary, not this engine"
+        "seasons/arena.json changed: record new pins before changing the engine"
     );
     for (seed, ledger, score, events) in PINS {
         let (g, _) = play(seed, false);

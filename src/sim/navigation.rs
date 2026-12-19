@@ -9,6 +9,8 @@ enum Route {
 }
 pub(super) struct Grid {
     width: usize,
+    // Cells are centred on the field, so both alliances' ends quantise alike.
+    origin: Vector<f32>,
     open: Vec<bool>,
     // Cells a bot must not enter: (cell mask, phase indices; empty means every phase).
     zones: Vec<(Vec<bool>, Vec<usize>)>,
@@ -23,11 +25,13 @@ impl Grid {
         let p = &r.profile;
         let [l, w] = s.field;
         let width = (l / CELL).ceil() as usize;
+        let rows = (w / CELL).ceil() as usize;
         let mut grid = Self {
             width,
-            open: vec![true; width * (w / CELL).ceil() as usize],
+            origin: vector![l - width as f32 * CELL, w - rows as f32 * CELL, 0.] / 2.,
+            open: vec![true; width * rows],
             zones: vec![],
-            barred: vec![false; width * (w / CELL).ceil() as usize],
+            barred: vec![false; width * rows],
             bars: false,
             phase: usize::MAX,
             next: Route::Direct,
@@ -144,8 +148,10 @@ impl Grid {
             (i / self.width) as f32 + 0.5,
             0.
         ] * CELL
+            + self.origin
     }
     fn index(&self, p: Vector<f32>) -> usize {
+        let p = p - self.origin;
         let row = ((p.y / CELL) as usize).min(self.open.len() / self.width - 1);
         row * self.width + ((p.x / CELL) as usize).min(self.width - 1)
     }
@@ -309,6 +315,23 @@ mod tests {
             serde_json::from_value(serde_json::json!([{"rule":"foul","side":0,"phases":phases}]))
                 .unwrap();
         Grid::new(&s, &s.robots[0])
+    }
+    // Blocks placed half a turn apart about the field centre close mirrored cells, so neither
+    // alliance gets the wider gap. range.json is 10 m by 5 m: not a whole number of cells.
+    #[test]
+    fn open_cells_are_the_same_from_both_ends_of_the_field() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let [l, w] = s.field;
+        let block = |id: &str, x: f32, y: f32| -> Block {
+            serde_json::from_value(serde_json::json!({"id": id, "center": [x, y, 0.4],
+                "size": [0.3, 0.3, 0.8], "pitch": 0.0}))
+            .unwrap()
+        };
+        s.blocks = vec![block("a", 2.1, 1.7), block("b", l - 2.1, w - 1.7)];
+        let g = Grid::new(&s, &s.robots[0]);
+        let n = g.open.len();
+        assert!(g.open.contains(&false) && (0..n).all(|i| g.open[i] == g.open[n - 1 - i]));
+        assert!((g.point(0) + g.point(n - 1) - vector![l, w, 0.]).norm() < 1e-4);
     }
     #[test]
     fn short_range_target_across_a_barred_boundary_gets_no_shortcut() {

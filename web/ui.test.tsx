@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Bars, Modal, Switch, Tip } from "./ui";
-import { assists } from "./robots";
+import { assists, automated, automation } from "./robots";
 import { stepErrors } from "./ExperimentWorkspace";
 import type { Robot } from "./types";
 
@@ -67,5 +67,21 @@ describe("shared pieces", () => {
     const tip = renderToStaticMarkup(<Tip label="About speed">crosses the field in 3.9 s</Tip>);
     expect(tip).toContain('role="tooltip"');
     expect(tip).toContain("crosses the field in 3.9 s");
+  });
+});
+
+describe("robot automation switch", () => {
+  const shooter = { id: "B1", equipment: { shooter: true } } as unknown as Parameters<typeof automated>[0];
+  test("reads off only from a shooter's auto aim or a switched-off auto align", () => {
+    expect(automated(shooter)).toBe(true);
+    expect(automated({ ...shooter, auto_aim: false })).toBe(false);
+    expect(automated({ ...shooter, auto_align: false })).toBe(false);
+    // Removing a shooter writes auto_aim false; that is not the switch.
+    expect(automated({ ...shooter, equipment: { shooter: false }, auto_aim: false } as typeof shooter)).toBe(true);
+  });
+  test("writes both fields off, and auto aim on only with a shooter", () => {
+    expect(automation(false, true)).toEqual({ auto_aim: false, auto_align: false });
+    expect(automation(true, true)).toEqual({ auto_aim: true, auto_align: undefined });
+    expect(automation(true, false)).toEqual({ auto_aim: undefined, auto_align: undefined });
   });
 });

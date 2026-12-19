@@ -458,6 +458,25 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
           The engine uses this profile only while the bot drives {id}: never while a person drives it or in a Coast phase, and in auto only when {id} has no route. A profile with only a label changes nothing. Its random draws are seeded per robot, so the same seed and settings repeat the same match.
         </p>
       )}
+      {bot && (
+        <div className={"spec" + (draft.driver?.pacing !== base.driver?.pacing ? " changed" : "")}>
+          <span className="k">
+            Match pacing<Tip>when it shoots and when it leaves to climb</Tip>
+          </span>
+          <div className="v">
+            <label className="inline">
+              <input type="checkbox" name="pacing" checked={draft.driver?.pacing !== false} onChange={(e) => set(setField(draft, "driver", "pacing", e.target.checked))} />
+              Paces the match
+            </label>
+            <p className="explain m">
+              {draft.driver?.pacing !== false
+                ? "fills its hopper before shooting while its goal stays open, empties it once it starts, and leaves for a climb only when the time left requires it"
+                : "shoots each piece as it picks it up, and starts its climb as soon as the endgame opens"}
+              {draft.driver?.pacing === undefined && " · never set for this robot: comparisons pace it anyway, practice and matches do not until this switch has been set"}
+            </p>
+          </div>
+        </div>
+      )}
       {bot &&
         fields
           .filter((f) => f.block === "driver")

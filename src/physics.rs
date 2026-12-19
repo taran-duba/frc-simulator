@@ -299,6 +299,19 @@ impl Physics {
                     .unwrap_or(true)
         })
     }
+    /// A chassis of `size` centred at `at` and turned to `yaw` touches no fixed part of the
+    /// field, there or lifted straight up by as much as `rise`. Parts under 6 cm (base plates,
+    /// feet) are driven over and do not count.
+    pub fn fits(&self, at: [f32; 2], yaw: f32, size: V, rise: f32) -> bool {
+        let half = (size[2] + rise - 0.06) / 2.;
+        let shape = Cuboid::new(vector![size[0] / 2., size[1] / 2., half]);
+        let pos = Isometry::new(vector![at[0], at[1], 0.06 + half], Vector::z() * yaw);
+        !self.colliders.iter().any(|(_, c)| {
+            c.parent().is_none_or(|b| self.bodies[b].is_fixed())
+                && rapier3d::parry::query::intersection_test(&pos, &shape, c.position(), c.shape())
+                    .unwrap_or(true)
+        })
+    }
     pub fn remove(&mut self, id: RigidBodyHandle) {
         self.bodies.remove(
             id,

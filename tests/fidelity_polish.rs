@@ -474,7 +474,8 @@ fn climbs(with_z: bool) -> Season {
     };
     let mut sites = vec![site("X", 3., 1.6), site("Y", 3., 7.)];
     if with_z {
-        sites.push(site("Z", 11., 1.2));
+        // Near enough to latch well inside the 300 ticks that Y stays abandoned.
+        sites.push(site("Z", 9., 2.));
     }
     s.stations = Some(sites);
     let arm = Arm {
@@ -568,6 +569,100 @@ fn climb_fallback_skips_the_site_a_teammate_is_assigned_to() {
             assert!(robot1_climbs.is_empty(), "{robot1_climbs:?}");
         }
     }
+}
+
+// A hook that reaches only 7.5 cm past the bumper still finishes its climb: the robot is held
+// inside the arm's reach, not at the usual half length plus 12 cm.
+#[test]
+fn a_short_reach_climber_stays_on_the_bar_it_took() {
+    let mut s = climbs(false);
+    s.id = "synthetic-climb-short-reach".into();
+    s.blocks.clear();
+    let mut sites = s.stations.take().unwrap();
+    sites.truncate(1);
+    s.stations = Some(sites);
+    s.robots.truncate(1);
+    let half = s.robots[0].profile.size[0] / 2.;
+    s.robots[0].arm.as_mut().unwrap().reach = half + 0.075;
+    s.validate().unwrap();
+    let mut g = Game::new(s, 42, None).unwrap();
+    while !g.done() {
+        step(&mut g, Input::default());
+    }
+    audit(&g);
+    let climbs = g.ledger.iter().filter(|e| e.kind == "Climb X").count();
+    assert_eq!(climbs, 1, "{:?}", g.snapshot().robots[0].pose.pos);
+}
+
+// B2 starts within reach of X, the site B1 is assigned, on its way to its own site W. It leaves
+// X to B1 and climbs W.
+#[test]
+fn a_bot_passing_a_teammates_climb_site_does_not_take_it() {
+    let mut s = climbs(false);
+    s.id = "synthetic-climb-passing".into();
+    s.blocks.clear();
+    let mut sites = s.stations.take().unwrap();
+    sites[1].id = "W".into();
+    sites[1].center = [3., 3.6, 0.8];
+    s.stations = Some(sites);
+    s.robots[1].start = [2.4, 1.6, 0.];
+    s.robots[1].driver = None;
+    s.validate().unwrap();
+    let mut g = Game::new(s, 42, None).unwrap();
+    while !g.done() {
+        step(&mut g, Input::default());
+    }
+    audit(&g);
+    let climbs: Vec<_> = (g.ledger.iter())
+        .filter(|e| e.kind.starts_with("Climb ") && e.delta > 0)
+        .map(|e| (e.kind.as_str(), e.robot))
+        .collect();
+    assert_eq!(climbs.len(), 2, "{climbs:?}");
+    assert!(climbs.contains(&("Climb X", Some(0))) && climbs.contains(&("Climb W", Some(1))));
+}
+
+// A rung between two posts closer together than the chassis is wide can only be worked from in
+// front. A bot arriving from the side stands there, not against a post out of its arm's reach.
+#[test]
+fn a_climber_arriving_beside_the_posts_stands_where_its_chassis_fits() {
+    let mut s = range();
+    s.id = "synthetic-climb-posts".into();
+    s.field = [12., 9.];
+    let post = |id: &str, y: f32| -> Block {
+        serde_json::from_value(json!({"id": id, "center": [6., y, 0.9],
+            "size": [0.1, 0.1, 1.8], "pitch": 0.0}))
+        .unwrap()
+    };
+    s.blocks = vec![post("post-s", 4.2), post("post-n", 4.8)];
+    s.piece.spawns.clear();
+    s.targets.clear();
+    s.phases[0].ticks = 2000;
+    s.stations = Some(vec![serde_json::from_value(
+        json!({"id": "X", "kind": "Climb",
+        "side": 0, "center": [6., 4.5, 0.8], "tolerance": 0.4, "lift": 0.45, "points": 9,
+        "phases": ["practice"]}),
+    )
+    .unwrap()]);
+    let r = &mut s.robots[0];
+    r.start = [6., 7.5, -std::f32::consts::FRAC_PI_2];
+    r.preload = 0;
+    r.arm = Some(Arm {
+        reach: 0.6,
+        height: 1.5,
+        lift: 0.7,
+        ticks: 60,
+        stroke: None,
+        place_ticks: None,
+    });
+    r.bot = bot(8);
+    s.validate().unwrap();
+    let mut g = Game::new(s, 42, None).unwrap();
+    while !g.done() {
+        step(&mut g, Input::default());
+    }
+    audit(&g);
+    let climbs = g.ledger.iter().filter(|e| e.kind == "Climb X").count();
+    assert_eq!(climbs, 1, "{:?}", g.snapshot().robots[0].pose.pos);
 }
 
 /// Synthetic range floor with a declared penalty box around the shooting stand-off on the

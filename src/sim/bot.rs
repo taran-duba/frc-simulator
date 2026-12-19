@@ -17,9 +17,106 @@ pub(super) struct Memory {
     /// A place to collect nothing near until the tick: the bot stalled there repeatedly.
     pub shun: Option<(Vector<f32>, u32)>,
     pub retries: usize,
+    /// No topping up before this tick: the last look for another piece found none.
+    pub dry: u32,
+    /// Shooting what it holds: no topping up until the hopper is empty.
+    pub emptying: bool,
 }
 
+/// How much farther than its goal a piece may be for a bot to top up before shooting (m).
+/// A heuristic, not a measurement.
+const FILL_DETOUR: f32 = 2.;
+
 impl Game {
+    /// Ticks left in the current phase and the ones straight after it for which `open` holds.
+    fn window(&self, open: impl Fn(usize) -> bool) -> u32 {
+        if !open(self.phase) {
+            return 0;
+        }
+        let later = (self.phase + 1..self.season.phases.len())
+            .take_while(|&k| open(k))
+            .map(|k| self.season.phases[k].ticks);
+        later.fold(self.end.saturating_sub(self.tick), u32::saturating_add)
+    }
+    /// Whether a pacing bot holding pieces should collect more before it shoots: a piece is
+    /// about as near as the goal, and the goal stays open long enough to empty a fuller hopper.
+    /// A turret is left out: it already shoots while it collects.
+    pub(super) fn tops_up(&self, i: usize) -> bool {
+        let r = &self.season.robots[i];
+        let (d, p) = (&self.drivers[i], &r.profile);
+        let held = d.inventory.len();
+        if !self.paces(i)
+            || held == 0
+            || held >= p.capacity
+            || self.tick < d.memory.dry
+            || d.memory.emptying
+            || !r.can(Action::Intake)
+            || shoots_on_move(r)
+        {
+            return false;
+        }
+        let pos = flat((*self.world.bodies[d.body].translation()).into());
+        let nearest = |points: &mut dyn Iterator<Item = Vector<f32>>| {
+            points.map(|v| (v - pos).norm()).min_by(f32::total_cmp)
+        };
+        let goal = nearest(
+            &mut self
+                .season
+                .targets
+                .iter()
+                .filter(|t| t.side == r.side && !self.disabled.contains(&t.id))
+                .map(|t| flat(t.center)),
+        );
+        let piece = nearest(&mut self.balls.iter().filter_map(|ball| match ball.life {
+            Life::Free(id)
+                if r.accepts(&self.season, ball.kind) && ball.owner.is_none_or(|o| o == r.side) =>
+            {
+                Some(flat((*self.world.bodies[id].translation()).into()))
+            }
+            _ => None,
+        }));
+        let (Some(goal), Some(piece)) = (goal, piece) else {
+            return false;
+        };
+        let open = self.window(|k| {
+            let phase = &self.season.phases[k];
+            phase.control != Control::Coast && self.active_in(k)[r.side]
+        });
+        // Half again the straight-line drive back, the time to empty a full hopper, and 1 s.
+        let speed = p.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
+        let need = 150. * goal / speed + (p.capacity as u32 * p.fire_ticks) as f32 + 100.;
+        piece <= goal + FILL_DETOUR && open as f32 > need
+    }
+    /// Whether it is time for a pacing bot to leave for climb station `j`: what is left of the
+    /// station's phases is no more than twice the drive there and the pulls, plus 10 s and 5 s
+    /// for each teammate that also climbs.
+    /// Until then the bot keeps scoring.
+    pub(super) fn climb_due(&self, i: usize, j: usize) -> bool {
+        let r = &self.season.robots[i];
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let (Some(t), Some(arm)) = (stations.get(j), r.arm.as_ref()) else {
+            return true;
+        };
+        let left = self.window(|k| {
+            let phase = &self.season.phases[k];
+            phase.control == Control::Drive
+                && t.bot_phases
+                    .as_ref()
+                    .unwrap_or(&t.phases)
+                    .contains(&phase.id)
+        });
+        let pos = flat((*self.world.bodies[self.drivers[i].body].translation()).into());
+        let speed = r.profile.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
+        let pulls = climb::bars(r, stations, t).map_or(1, |b| b.len());
+        // Teammates heading for the same structure get in each other's way: 5 s more for each.
+        let mates = (self.season.robots.iter().enumerate())
+            .filter(|(k, o)| *k != i && o.side == r.side && self.climb_choice(*k).is_some())
+            .count();
+        let need = 200. * (flat(t.center) - pos).norm() / speed
+            + 2. * (pulls as u32 * arm.ticks) as f32
+            + 500. * (2 + mates) as f32;
+        left as f32 <= need
+    }
     pub(super) fn control(&mut self, i: usize, input: Input) -> Input {
         let phase = &self.season.phases[self.phase];
         let r = &self.season.robots[i];

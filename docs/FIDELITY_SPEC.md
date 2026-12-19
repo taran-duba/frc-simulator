@@ -126,6 +126,7 @@ Requires `bot`. The existing `bot` fields keep their meaning (`role`, `speed_sca
 | `recovery_ticks` | ticks | 0–600 | Hesitation after a missed or failed action |
 | `congestion_awareness` | 0–1 | | 0 ignores traffic. Higher values prefer objectives away from other robots and yield earlier |
 | `risk` | 0–1 | | 0 conservative, 1 aggressive: scales how much misalignment and range error the driver accepts before triggering |
+| `pacing` | true/false | | true paces the match: tops up the hopper before shooting while the goal stays open, empties it once it starts, and leaves for a climb only when the time left requires it. Unset is off in the engine; the desktop app turns it on for every bot in a comparison that does not set it |
 
 Driver fields change controller commands only. They never touch scoring. Robots without `driver`,
 or whose `driver` holds only `label`, keep the exact legacy bot behavior. Any other driver field

@@ -820,6 +820,11 @@ fn a_head_to_head_request_sets_both_builds_and_the_field() -> Result<()> {
         assert_eq!(base[0]["profile"]["speed"], 2.);
         assert_eq!(variant[0]["profile"]["speed"], 3.);
         assert_eq!(base[1..], variant[1..]);
+        // Every bot paces the match unless its robot says otherwise.
+        assert!(base
+            .iter()
+            .chain(&variant)
+            .all(|r| r["driver"]["pacing"] == true));
         let mut ids: Vec<_> = base.iter().map(|r| r["id"].to_string()).collect();
         ids.sort();
         ids.dedup();
@@ -833,6 +838,18 @@ fn a_head_to_head_request_sets_both_builds_and_the_field() -> Result<()> {
     for r in [&mut a, &mut b] {
         r["start"] = json!(mate.start);
     }
+    // A build with pacing switched off keeps it off.
+    b["driver"] = json!({"pacing": false});
+    let off = head_to_head(&project, &a, &b, "Solo", &stock)?;
+    assert_eq!(
+        off["baseline"]["season"]["robots"][0]["driver"]["pacing"],
+        true
+    );
+    assert_eq!(
+        off["variant"]["season"]["robots"][0]["driver"]["pacing"],
+        false
+    );
+    b["driver"] = Value::Null;
     let moved = head_to_head(&project, &a, &b, "Full", &stock)?;
     let robots = moved["baseline"]["season"]["robots"].as_array().unwrap();
     assert_eq!(robots.len(), stock.len());

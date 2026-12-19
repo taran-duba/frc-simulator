@@ -1278,3 +1278,103 @@ fn failures_before_the_profile_drives_do_not_start_a_pause() {
     run(&mut g, 15);
     assert!(report(&g, 0).hesitation_remaining > 0);
 }
+
+// Automation off: a profiled bot lines each station up by hand, a dwell drawn before the usual
+// one (the driver's align_delay, or the uncalibrated fallback when it has none). On is unchanged.
+#[test]
+fn a_bot_without_auto_align_lines_up_its_first_placement_by_hand() {
+    let first = |align: Option<bool>| {
+        let mut s = season("stack");
+        for r in s.robots.iter_mut() {
+            r.bot = policy(10);
+            r.driver = profile(json!({"aim_error": 0.0}));
+            if r.equipment.as_ref().is_none_or(|e| e.place) {
+                r.auto_align = align;
+            }
+        }
+        let g = play(s, 42);
+        let tick = g
+            .ledger
+            .iter()
+            .find(|e| e.kind.starts_with("Place"))
+            .map(|e| e.tick);
+        (tick, hash(&serde_json::to_vec(&g.ledger).unwrap()))
+    };
+    let (on, ledger) = first(None);
+    let (off, _) = first(Some(false));
+    let (on, off) = (
+        on.expect("a placement with automation"),
+        off.expect("a placement without"),
+    );
+    // The fallback dwell is at least 15 ticks.
+    assert!(off >= on + 15, "on {on}, off {off}");
+    // Switched on explicitly is the default.
+    assert_eq!(first(Some(true)).1, ledger);
+}
+
+// (15) pacing: while its goal is open the driver tops up the hopper before shooting and then
+// empties it, instead of shooting each ball as it is picked up. Same profile without the field:
+// the legacy single-ball cycle.
+#[test]
+fn pacing_fills_the_hopper_before_shooting_and_then_empties_it() {
+    let run_with = |pacing: bool| {
+        let mut s = cycle(16);
+        s.robots[0].driver = profile(if pacing {
+            json!({"reaction_jitter": 0, "pacing": true})
+        } else {
+            json!({"reaction_jitter": 0})
+        });
+        let mut g = Game::new(s, 42, None).unwrap();
+        let mut most = 0;
+        while !g.done() {
+            step(&mut g);
+            most = most.max(g.snapshot().robots[0].inventory.len());
+        }
+        audit(&g);
+        (most, count(&g, "Entry basket"), count(&g, "Pickup"))
+    };
+    let (single, paced) = (run_with(false), run_with(true));
+    println!("most held, entries, pickups: without {single:?}, pacing {paced:?}");
+    assert_eq!(single.0, 1, "{single:?}");
+    assert_eq!(paced.0, 4, "{paced:?}");
+    assert!(paced.1 > single.1, "{paced:?} {single:?}");
+}
+
+// (16) pacing: the driver keeps scoring until the time left is what the drive to the bar and
+// the pull need (twice over, plus 5 s), instead of leaving when the climb phase opens. It
+// still finishes the climb.
+#[test]
+fn pacing_leaves_for_the_climb_late_and_still_finishes_it() {
+    let run_with = |pacing: bool| {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+        s.robots[2].driver = profile(if pacing {
+            json!({"reaction_jitter": 0, "pacing": true})
+        } else {
+            json!({"reaction_jitter": 0})
+        });
+        let endgame: u32 = s.phases.iter().take(6).map(|p| p.ticks).sum();
+        let g = play(s, 42);
+        let after = |kind: &str| {
+            g.ledger
+                .iter()
+                .filter(|e| e.robot == Some(2) && e.tick > endgame && e.kind.starts_with(kind))
+                .count()
+        };
+        let latch = g
+            .ledger
+            .iter()
+            .find(|e| e.robot == Some(2) && e.tick > endgame && e.kind.starts_with("Latch "))
+            .map(|e| e.tick - endgame);
+        (latch, after("Climb "), after("Pickup"))
+    };
+    let (early, late) = (run_with(false), run_with(true));
+    println!(
+        "latch tick into endgame, climbs, pickups in endgame: without {early:?}, pacing {late:?}"
+    );
+    assert_eq!((early.1, late.1), (1, 1));
+    assert!(
+        late.0.unwrap() > early.0.unwrap() + 500,
+        "{late:?} {early:?}"
+    );
+    assert!(late.2 > early.2, "{late:?} {early:?}");
+}
