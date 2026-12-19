@@ -424,6 +424,35 @@ fn placement_uses_time_and_single_slot() {
     assert_eq!(snap.pieces[1], Some([1.5, 2.5, 0.8]));
 }
 #[test]
+fn a_driver_holding_place_is_steered_in_from_afar_and_teammate_bots_clear_the_station() {
+    let mut s = station_fixture(Task::Place);
+    s.piece.spawns.clear();
+    s.robots[0].preload = 1;
+    s.robots[0].start = [4.3, 2.5, 0.];
+    // A teammate bot parked between the driver and the station.
+    let mut mate = s.robots[0].clone();
+    mate.id = "mate".into();
+    mate.preload = 0;
+    mate.start = [2.4, 2.5, 0.];
+    mate.bot = Some(policy(Role::Scorer));
+    s.robots.push(mate);
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(
+        &mut g,
+        600,
+        Input {
+            place: true,
+            ..Default::default()
+        },
+    );
+    let snap = g.snapshot();
+    assert_eq!(snap.score, [9, 0], "{:?}", snap.robots[0].pose.pos);
+    assert!(g
+        .ledger
+        .iter()
+        .any(|e| e.kind == "Place slot" && e.robot == Some(0)));
+}
+#[test]
 fn holding_place_auto_aligns_from_out_of_reach() {
     let mut s = station_fixture(Task::Place);
     s.robots[0].preload = 1;

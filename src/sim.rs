@@ -160,6 +160,8 @@ struct Driver {
     task: Option<(usize, u32, bool)>,
     /// When a latched robot began reaching for a `from_climb` station.
     reach: Option<u32>,
+    /// The human driver is holding place this tick.
+    placing: bool,
     ascent: Option<climb::Ascent>,
     /// Height a robot caught part way up a climb holds until it is judged.
     hold: Option<f32>,
@@ -302,6 +304,7 @@ impl Game {
                 credited_stations: Vec::new(),
                 task: None,
                 reach: None,
+                placing: false,
                 ascent: None,
                 hold: None,
                 spin: Default::default(),
@@ -966,6 +969,14 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
+        // Stations this bot leaves to a human teammate who is lining up on them.
+        let yielded: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .map(|t| self.yielded(i, t))
+            .collect();
         // Auto align is standard on any placing arm; only an explicit false opts out.
         let align = (self.human == Some(i) && self.season.robots[i].auto_align != Some(false))
             .then(|| self.align(i, input))
@@ -1303,6 +1314,7 @@ impl Game {
                             }
                             Task::Place => r.can(Action::Place)
                                 && t.from_climb.is_none()
+                                && !yielded[*j]
                                 && compatible(&t.piece_type)
                                 && (t.transfer_to.is_none()
                                     || !r.can(Action::Fire)
@@ -2110,6 +2122,7 @@ impl Game {
         for i in 0..self.drivers.len() {
             self.load_drivetrain(i);
             let before = self.drivers[i].inventory.len();
+            self.drivers[i].placing = self.human == Some(i) && input.place;
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
             if self.profile(i).is_some() {
@@ -2132,6 +2145,13 @@ impl Game {
                         cmd.y += f * (diff.y + diff.x);
                     }
                 }
+            }
+            if let Some(away) = self.make_way(i) {
+                cmd = Input {
+                    x: away.x,
+                    y: away.y,
+                    ..Default::default()
+                };
             }
             // Whatever chose the command, a bot does not drive itself into a declared zone.
             // An authored route is the author's choice and is left alone.
