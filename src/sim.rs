@@ -1082,27 +1082,39 @@ impl Game {
             }
             if let Some(target) = goal {
                 let mut cmd = input;
-                let delta = Vector::from(target.center)
-                    - b.translation()
-                    - b.rotation() * Vector::from(p.outlet);
-                let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
-                cmd.turn = driver::turn(
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let delta = Vector::from(target.center) - origin;
+                // Lead for the robot's own motion: the launch inherits the chassis velocity.
+                let shot = ballistic(
+                    origin,
+                    Vector::from(target.center),
+                    *b.linvel(),
+                    p.launch,
+                    p.elevation,
+                    false,
+                )
+                .filter(|_| delta.xy().norm() > 0.01);
+                let heading = shot.map_or(delta.y.atan2(delta.x), |(yaw, _, _)| yaw);
+                let error = angle(heading - b.rotation().euler_angles().2);
+                // How fast the bearing to the goal swings as the robot drives past it. Turning at
+                // that rate keeps the aim on while moving; correcting the error alone lags behind.
+                let v = b.linvel();
+                let sweep = (delta.y * v.x - delta.x * v.y) / delta.xy().norm_squared().max(0.01);
+                let turn = driver::turn(
                     error,
                     driver::gain(5., yaw_lag),
                     p.yaw_rate,
                     alpha,
-                    b.angvel().z,
+                    b.angvel().z - sweep,
                 );
+                cmd.turn = (turn + sweep / p.yaw_rate).clamp(-1., 1.);
                 cmd.fire = false;
-                let dist = delta.xy().norm();
                 d.mode = "Out of range".into();
-                if let (Some((elevation, speed)), true) =
-                    (arc(dist, delta.z, p.launch, p.elevation), dist > 0.01)
-                {
+                if let Some((_, elevation, speed)) = shot {
                     // Rapier resolves the actual shot.
                     d.aim_angle = Some(elevation);
                     d.aim_speed = Some(speed);
-                    cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
+                    cmd.fire = error.abs() < 0.04 && (b.angvel().z - sweep).abs() < 0.35;
                     d.mode = if cmd.fire { "Aligned" } else { "Turning" }.into();
                 }
                 return cmd;

@@ -377,6 +377,36 @@ fn a_reserved_source_piece_is_left_to_its_alliance() {
     }
 }
 #[test]
+fn a_driver_holding_shoot_scores_while_strafing() {
+    let mut s = range();
+    s.piece.spawns.clear();
+    s.targets[0].radius = 0.3;
+    s.robots[0].start = [4.4, 0.8, 0.];
+    s.robots[0].preload = 3;
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    let mut moving = 0;
+    for _ in 0..400 {
+        let before = g.ledger.len();
+        g.step(Input {
+            movement: Movement::Field,
+            y: 0.5,
+            fire: true,
+            ..Default::default()
+        });
+        let speed = g.snapshot().robots[0].pose.vel[1];
+        moving += g.ledger[before..]
+            .iter()
+            .filter(|e| e.kind == "Release" && speed > 1.)
+            .count();
+    }
+    let entries = g.ledger.iter().filter(|e| e.kind == "Entry basket").count();
+    assert!(moving >= 2, "shots must leave a moving robot: {moving}");
+    assert!(
+        entries >= moving,
+        "{entries} of {moving} moving shots scored"
+    );
+}
+#[test]
 fn placement_uses_time_and_single_slot() {
     let mut s = station_fixture(Task::Place);
     s.robots[0].preload = 2;
