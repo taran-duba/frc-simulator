@@ -509,6 +509,7 @@ fn shelves(pen: bool, driver: Option<Value>) -> Season {
         lift: 0.7,
         ticks: 60,
         stroke: None,
+        place_ticks: None,
     });
     r.equipment = Some(
         serde_json::from_value(json!({"intake": true, "shooter": false, "place": true,

@@ -106,7 +106,7 @@ export type Robot = {
   /** Absent or true: holding place steers a placing arm onto the open slot. */
   auto_align?: boolean | null;
   /** `stroke`: how far one pull brings the hook down; with it the robot climbs bar by bar. */
-  arm?: { reach: number; height: number; lift: number; ticks: number; stroke?: number } | null;
+  arm?: { reach: number; height: number; lift: number; ticks: number; stroke?: number; place_ticks?: number } | null;
   /** Bumpers and battery, for the season's robot limits. Absent means typical ones (src/limits.rs). */
   build?: { bumper: number; bumper_mass: number; battery_mass: number; estimated?: boolean };
   profile: {
@@ -183,6 +183,8 @@ export type Season = {
     radius: number;
     points: number;
   }[];
+  /** Buttons a human player presses during a match; a Button rule says what a press does. */
+  buttons?: { id: string; side: number; label?: string }[] | null;
   sources?:
     | {
         label?: string;
@@ -318,6 +320,8 @@ export type Frame = {
       remaining: number;
       blocked: boolean;
     }[];
+    /** One per season button: pressed by the game (`auto`), and whether a press would act now. */
+    buttons?: { auto: boolean; ready: boolean }[];
     free: number;
     queued: number;
     processing: number;

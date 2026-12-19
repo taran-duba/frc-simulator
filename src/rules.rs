@@ -27,6 +27,8 @@ pub enum Trigger {
     Dislodged,
     Climb,
     Finish,
+    /// A human player pressed one of the season's `buttons` (or the game pressed it for them).
+    Button,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -64,6 +66,8 @@ pub enum Condition {
         key: String,
         value: i32,
     },
+    /// On Button: the button that was pressed.
+    Button(String),
     Inside {
         min: V,
         max: V,
@@ -127,6 +131,7 @@ pub struct Context<'a> {
     pub opponent_station: Option<&'a str>,
     pub opponent_blocks: Vec<&'a str>,
     pub piece_type: Option<&'a str>,
+    pub button: Option<&'a str>,
     pub phase: &'a str,
     pub side: usize,
     pub objective: Option<&'a str>,
@@ -161,7 +166,11 @@ impl Condition {
             ensure!(
                 !matches!(
                     on,
-                    Trigger::Finish | Trigger::PhaseStart | Trigger::PhaseEnd | Trigger::Dislodged
+                    Trigger::Finish
+                        | Trigger::PhaseStart
+                        | Trigger::PhaseEnd
+                        | Trigger::Dislodged
+                        | Trigger::Button
                 ),
                 "E_CONTEXT {on:?} has no robot"
             );
@@ -187,6 +196,10 @@ impl Condition {
                     && (1..=64).contains(&blocks.len())
                     && blocks.iter().all(|id| s.blocks.iter().any(|b| b.id == *id)),
                 "E_CONTACT /rules opponent blocks"
+            ),
+            Self::Button(id) => ensure!(
+                on == Trigger::Button && s.buttons.iter().flatten().any(|b| b.id == *id),
+                "E_BUTTON a Button condition needs a Button rule and a declared button"
             ),
             Self::Climbed => ensure!(
                 on == Trigger::RobotPhaseEnd,
@@ -295,6 +308,7 @@ impl Condition {
                 .iter()
                 .any(|id| c.opponent_blocks.contains(&id.as_str())),
             Self::PieceType(id) => Some(id.as_str()) == c.piece_type,
+            Self::Button(id) => Some(id.as_str()) == c.button,
             Self::Objective(id) => Some(id.as_str()) == c.objective,
             Self::Side(i) => *i == c.side,
             Self::RobotSide(i) => Some(*i) == c.robot_side,
@@ -420,6 +434,23 @@ pub fn validate(s: &Season) -> Result<()> {
     ensure!(
         s.pinning.is_some() || rules.iter().all(|r| r.on != Trigger::Pin),
         "E_PINNING a Pin rule needs the season's pinning block"
+    );
+    let buttons = s.buttons.as_deref().unwrap_or_default();
+    let mut names = HashSet::new();
+    ensure!(
+        buttons.len() <= 16
+            && buttons.iter().all(|b| valid_id(&b.id)
+                && names.insert(&b.id)
+                && b.side < 2
+                && b.label
+                    .as_ref()
+                    .is_none_or(|l| (1..=40).contains(&l.chars().count())
+                        && !l.chars().any(char::is_control))),
+        "E_BUTTON /buttons: at most 16, each with a unique id, side 0 or 1 and a label of 1 to 40 characters"
+    );
+    ensure!(
+        buttons.is_empty() || rules.iter().any(|r| r.on == Trigger::Button),
+        "E_BUTTON /buttons: a declared button needs a Button rule that says what a press does"
     );
     let avoid = s.bot_avoid.as_deref().unwrap_or_default();
     ensure!(avoid.len() <= 32, "E_LIMIT /bot_avoid");

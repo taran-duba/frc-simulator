@@ -483,6 +483,7 @@ fn climbs(with_z: bool) -> Season {
         lift: 0.7,
         ticks: 60,
         stroke: None,
+        place_ticks: None,
     };
     let mut other = s.robots[0].clone();
     let r = &mut s.robots[0];

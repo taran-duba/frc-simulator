@@ -124,6 +124,16 @@ pub struct Snapshot {
     pub events: usize,
     pub rules: [State; 2],
     pub fault: Option<String>,
+    /// One entry per season button.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<ButtonState>,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ButtonState {
+    /// The game presses it; false leaves it to the human player.
+    pub auto: bool,
+    /// A press right now would do something.
+    pub ready: bool,
 }
 #[derive(Default, Clone, Serialize)]
 pub struct AutoReport {
@@ -160,6 +170,8 @@ struct Driver {
     task: Option<(usize, u32, bool)>,
     /// When a latched robot began reaching for a `from_climb` station.
     reach: Option<u32>,
+    /// The human driver is holding place this tick.
+    placing: bool,
     ascent: Option<climb::Ascent>,
     /// Height a robot caught part way up a climb holds until it is judged.
     hold: Option<f32>,
@@ -211,6 +223,10 @@ pub struct Game {
     pins: BTreeMap<(usize, usize), fouls::Pin>,
     /// Full periods of the pin being dispatched.
     pin_periods: u32,
+    /// The season button being dispatched.
+    pressing: Option<usize>,
+    /// Buttons left to the human player; the others are pressed by the game whenever they act.
+    manual: Vec<bool>,
     phase: usize,
     end: u32,
     resting_ticks: u32,
@@ -302,6 +318,7 @@ impl Game {
                 credited_stations: Vec::new(),
                 task: None,
                 reach: None,
+                placing: false,
                 ascent: None,
                 hold: None,
                 spin: Default::default(),
@@ -310,6 +327,7 @@ impl Game {
             })
         }
         let gates = source::stage(&season, &mut balls);
+        let buttons = season.buttons.as_ref().map_or(0, |b| b.len());
         Ok(Self {
             gates,
             removed: Vec::new(),
@@ -334,6 +352,8 @@ impl Game {
             observed: Default::default(),
             pins: Default::default(),
             pin_periods: 0,
+            pressing: None,
+            manual: vec![false; buttons],
             phase: 0,
             resting_ticks: 0,
             assessed: false,
@@ -460,6 +480,9 @@ impl Game {
                 })
                 .collect(),
             piece_type: piece.map(|id| self.season.piece_at(self.balls[id].kind).id.as_str()),
+            button: self
+                .pressing
+                .and_then(|k| Some(self.season.buttons.as_ref()?.get(k)?.id.as_str())),
             side,
             phase: &self.season.phases[self.phase].id,
             objective: objective.map(|t| {
@@ -633,6 +656,47 @@ impl Game {
             self.transition(side, change);
         }
     }
+    /// Whether some Button rule would act on a press of this button now.
+    fn button_ready(&self, index: usize) -> bool {
+        let Some(b) = self.season.buttons.as_ref().and_then(|v| v.get(index)) else {
+            return false;
+        };
+        if self.done() {
+            return false;
+        }
+        let mut ctx = self.context(Trigger::Button, b.side, None, None, None, None);
+        ctx.button = Some(b.id.as_str());
+        self.season
+            .rules
+            .iter()
+            .flatten()
+            .any(|r| r.on == Trigger::Button && r.when.test(&ctx))
+    }
+    fn push_button(&mut self, index: usize) {
+        let side = self.season.buttons.as_ref().unwrap()[index].side;
+        self.pressing = Some(index);
+        self.dispatch(Trigger::Button, side, None, None, None);
+        self.pressing = None;
+    }
+    /// A human player presses a season button. A press that no rule acts on is still logged.
+    pub fn press(&mut self, index: usize) -> Result<()> {
+        ensure!(!self.done(), "Run ended");
+        let b = self
+            .season
+            .buttons
+            .as_ref()
+            .and_then(|v| v.get(index))
+            .context("Unknown button")?;
+        let (id, side) = (b.id.clone(), b.side);
+        self.log(format!("Press {id}"), None, None, side, 0);
+        self.push_button(index);
+        Ok(())
+    }
+    /// Leave a button to the human player (`auto` false) or let the game press it.
+    pub fn button_mode(&mut self, index: usize, auto: bool) -> Result<()> {
+        *self.manual.get_mut(index).context("Unknown button")? = !auto;
+        Ok(())
+    }
     fn observe_robots(&mut self) {
         let Some(rules) = &self.season.rules else {
             return;
@@ -751,6 +815,12 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            buttons: (0..self.manual.len())
+                .map(|k| ButtonState {
+                    auto: !self.manual[k],
+                    ready: self.button_ready(k),
+                })
+                .collect(),
             removable: self
                 .balls
                 .iter()
@@ -966,6 +1036,40 @@ impl Game {
             (k != i && self.season.robots[k].side == self.season.robots[i].side)
                 .then_some(other.memory.approach)?
         });
+        // Single-place stations a teammate is already working: a bot that can shoot instead
+        // does not queue behind it.
+        let here = *self.world.bodies[self.drivers[i].body].translation();
+        let busy: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .enumerate()
+            .map(|(j, t)| {
+                let center = flat(t.center);
+                let mine = (center - flat(here.into())).norm();
+                self.drivers.iter().enumerate().any(|(k, other)| {
+                    let theirs = (center
+                        - flat((*self.world.bodies[other.body].translation()).into()))
+                    .norm();
+                    k != i
+                        && self.season.robots[k].side == self.season.robots[i].side
+                        && (other.task.is_some_and(|(n, _, _)| n == j)
+                            // Or heading for it from closer (ties go to the lower index).
+                            || t.socket.is_none()
+                                && other.memory.approach.is_some_and(|v| (v - center).norm() < 1.)
+                                && (theirs < mine || theirs == mine && k < i))
+                })
+            })
+            .collect();
+        // Stations this bot leaves to a human teammate who is lining up on them.
+        let yielded: Vec<bool> = self
+            .season
+            .stations
+            .iter()
+            .flatten()
+            .map(|t| self.yielded(i, t))
+            .collect();
         // Auto align is standard on any placing arm; only an explicit false opts out.
         let align = (self.human == Some(i) && self.season.robots[i].auto_align != Some(false))
             .then(|| self.align(i, input))
@@ -1082,27 +1186,39 @@ impl Game {
             }
             if let Some(target) = goal {
                 let mut cmd = input;
-                let delta = Vector::from(target.center)
-                    - b.translation()
-                    - b.rotation() * Vector::from(p.outlet);
-                let error = angle(delta.y.atan2(delta.x) - b.rotation().euler_angles().2);
-                cmd.turn = driver::turn(
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                let delta = Vector::from(target.center) - origin;
+                // Lead for the robot's own motion: the launch inherits the chassis velocity.
+                let shot = ballistic(
+                    origin,
+                    Vector::from(target.center),
+                    *b.linvel(),
+                    p.launch,
+                    p.elevation,
+                    false,
+                )
+                .filter(|_| delta.xy().norm() > 0.01);
+                let heading = shot.map_or(delta.y.atan2(delta.x), |(yaw, _, _)| yaw);
+                let error = angle(heading - b.rotation().euler_angles().2);
+                // How fast the bearing to the goal swings as the robot drives past it. Turning at
+                // that rate keeps the aim on while moving; correcting the error alone lags behind.
+                let v = b.linvel();
+                let sweep = (delta.y * v.x - delta.x * v.y) / delta.xy().norm_squared().max(0.01);
+                let turn = driver::turn(
                     error,
                     driver::gain(5., yaw_lag),
                     p.yaw_rate,
                     alpha,
-                    b.angvel().z,
+                    b.angvel().z - sweep,
                 );
+                cmd.turn = (turn + sweep / p.yaw_rate).clamp(-1., 1.);
                 cmd.fire = false;
-                let dist = delta.xy().norm();
                 d.mode = "Out of range".into();
-                if let (Some((elevation, speed)), true) =
-                    (arc(dist, delta.z, p.launch, p.elevation), dist > 0.01)
-                {
+                if let Some((_, elevation, speed)) = shot {
                     // Rapier resolves the actual shot.
                     d.aim_angle = Some(elevation);
                     d.aim_speed = Some(speed);
-                    cmd.fire = error.abs() < 0.04 && b.angvel().z.abs() < 0.35;
+                    cmd.fire = error.abs() < 0.04 && (b.angvel().z - sweep).abs() < 0.35;
                     d.mode = if cmd.fire { "Aligned" } else { "Turning" }.into();
                 }
                 return cmd;
@@ -1291,6 +1407,8 @@ impl Game {
                             }
                             Task::Place => r.can(Action::Place)
                                 && t.from_climb.is_none()
+                                && !yielded[*j]
+                                && !(busy[*j] && d.task.is_none() && r.can(Action::Fire))
                                 && compatible(&t.piece_type)
                                 && (t.transfer_to.is_none()
                                     || !r.can(Action::Fire)
@@ -1387,17 +1505,24 @@ impl Game {
                     cmd.place = travel.norm() < 0.22 * tolerance;
                     return cmd;
                 }
-                let range = p.size[0] / 2. + 0.14;
-                let travel =
-                    delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (delta.norm() - range);
+                let (travel, facing) = station::approach(
+                    self.season.field,
+                    t.center,
+                    pos,
+                    p.size[0] / 2.,
+                    p.size[0] / 2. + 0.14,
+                );
+                if t.kind == Task::Place {
+                    d.memory.approach = Some(pos + travel);
+                }
                 if profile.is_some() {
-                    let error = angle(heading(delta.y.atan2(delta.x)) - yaw);
+                    let error = angle(heading(facing) - yaw);
                     d.drive
                         .propose(driver::Goal::Station(j), driver::remaining(travel, error));
                 }
                 let mut cmd = steer(
                     d.grid.steer(self.tick, pos, travel),
-                    heading(delta.y.atan2(delta.x)),
+                    heading(facing),
                     p.speed,
                 );
                 cmd.climb = t.kind == Task::Climb;
@@ -2087,6 +2212,12 @@ impl Game {
             self.boundary(Trigger::PhaseStart)
         }
         self.feed();
+        // A button nobody took over is pressed as soon as a press would do something.
+        for k in 0..self.manual.len() {
+            if !self.manual[k] && self.button_ready(k) {
+                self.push_button(k);
+            }
+        }
         let input = if [input.x, input.y, input.turn]
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.)
@@ -2098,6 +2229,7 @@ impl Game {
         for i in 0..self.drivers.len() {
             self.load_drivetrain(i);
             let before = self.drivers[i].inventory.len();
+            self.drivers[i].placing = self.human == Some(i) && input.place;
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
             if self.profile(i).is_some() {
@@ -2120,6 +2252,13 @@ impl Game {
                         cmd.y += f * (diff.y + diff.x);
                     }
                 }
+            }
+            if let Some(away) = self.make_way(i) {
+                cmd = Input {
+                    x: away.x,
+                    y: away.y,
+                    ..Default::default()
+                };
             }
             // Whatever chose the command, a bot does not drive itself into a declared zone.
             // An authored route is the author's choice and is left alone.

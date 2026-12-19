@@ -1228,6 +1228,7 @@ fn station_fixture(kind: Task) -> Season {
         lift: 0.7,
         ticks: 60,
         stroke: None,
+        place_ticks: None,
     });
     s.stations = Some(
         serde_json::from_value(json!([{"id": "slot", "kind": kind, "side": 0,

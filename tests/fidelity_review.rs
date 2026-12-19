@@ -71,6 +71,7 @@ fn station_fixture(kind: Task, z: f32) -> Season {
         lift: 0.7,
         ticks: 60,
         stroke: None,
+        place_ticks: None,
     });
     s.stations = Some(vec![Station {
         label: None,
