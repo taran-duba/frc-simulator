@@ -235,6 +235,11 @@ pub struct Game {
 fn flat([x, y, _]: V) -> Vector<f32> {
     vector![x, y, 0.]
 }
+/// How far from a station's centre a bot stands to work it: clear of the bumper, and inside the
+/// arm's reach (a stand-off past the reach never poses, so the bot would wait there all phase).
+fn stand_off(length: f32, reach: f32) -> f32 {
+    (length / 2. + 0.14).min(reach * 0.95)
+}
 fn angle(v: f32) -> f32 {
     v.sin().atan2(v.cos())
 }
@@ -1380,7 +1385,7 @@ impl Game {
                     None => {
                         flat(t.center)
                             - delta.try_normalize(0.001).unwrap_or_else(Vector::x)
-                                * (p.size[0] / 2. + 0.14)
+                                * stand_off(p.size[0], arm.reach)
                     }
                 }
             };
@@ -1510,7 +1515,7 @@ impl Game {
                     t.center,
                     pos,
                     p.size[0] / 2.,
-                    p.size[0] / 2. + 0.14,
+                    stand_off(p.size[0], arm.reach),
                 );
                 if t.kind == Task::Place {
                     d.memory.approach = Some(pos + travel);
@@ -2499,4 +2504,15 @@ fn ballistic(
         flight = 0.5 * (flight + dist / (speed * elevation.cos()).max(0.1));
     }
     out
+}
+
+#[cfg(test)]
+mod stand_off_tests {
+    #[test]
+    fn a_short_arm_stands_inside_its_reach() {
+        // 0.875 m robot: the bumper stand-off (0.5775 m) is past a 0.552 m arm.
+        assert!(super::stand_off(0.875, 0.552) < 0.552);
+        // A long arm keeps the bumper stand-off.
+        assert_eq!(super::stand_off(0.875, 1.0), 0.875 / 2. + 0.14);
+    }
 }
