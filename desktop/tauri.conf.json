@@ -1,6 +1,6 @@
 {
   "productName": "Fieldlab FRC",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "org.fieldlab.frc",
   "build": { "frontendDist": "../dist" },
   "app": {
