@@ -162,10 +162,8 @@ group("driver tab", () => {
     const unset = panel(readDraft(robot));
     expect(unset).toContain("Paces the match");
     expect(unset).toContain("fills its hopper before shooting");
-    expect(unset).toContain("never set for this robot: comparisons pace it anyway");
     const on = panel(setField(readDraft(robot), "driver", "pacing", true));
     expect(on).toContain("fills its hopper before shooting");
-    expect(on).not.toContain("never set for this robot");
     const off = panel(setField(readDraft(robot), "driver", "pacing", false));
     expect(off).toContain("shoots each piece as it picks it up");
     expect(off).not.toContain("fills its hopper before shooting");

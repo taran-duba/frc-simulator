@@ -7,6 +7,9 @@ import { ask } from "./confirm";
 import { Icon, Modal, Tip } from "./ui";
 import type { Info, SaveEntry } from "./types";
 
+const ONSHAPE_FIELD =
+  "https://cad.onshape.com/documents/8a691e28680da30504859fce/w/c6aa636fb23edb3f1e272fb1/e/f4e47c668796f504844c94a0";
+
 type Props = {
   info: Info;
   locked: boolean;
@@ -101,7 +104,7 @@ export function GameLibrary({
 }: Props & {
   drops: boolean;
   busy: boolean;
-  ingest: (kind: "folder" | "zip" | "cad") => void;
+  ingest: (kind: "folder" | "zip" | "cad" | "rebuilt") => void;
   refresh: () => void;
 }) {
   // Games can be installed from the command line while the app is open.
@@ -294,6 +297,19 @@ export function GameLibrary({
       </section>
       <Modal open={sheet === "add"} close={() => shut("add")} title="Add a game" icon="plus" size="small">
         <div className="add-options">
+          <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("rebuilt"))}>
+            <Icon name="download" size={20} />
+            <b>Add the REBUILT sample game…</b>
+            <span>Pick the official field .step. Rules and tags are built in</span>
+          </button>
+          <button
+            className="tool wide"
+            onClick={() => void invoke("open_url", { url: ONSHAPE_FIELD }).catch(() => undefined)}
+          >
+            <Icon name="file" size={20} />
+            <b>Get the field CAD from Onshape</b>
+            <span>Opens FIRST's REBUILT field in your browser. Sign in, then export it as STEP</span>
+          </button>
           <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("folder"))}>
             <Icon name="file" size={20} />
             <b>Install game folder…</b>

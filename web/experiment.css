@@ -331,7 +331,7 @@
 .stepper li.done span {
   background: var(--hl);
   border-color: var(--hl);
-  color: var(--ink);
+  color: var(--on-hl);
 }
 .stepper li.done .icon {
   margin: 0;

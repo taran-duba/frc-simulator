@@ -148,7 +148,7 @@ export function Builder({
   const applied = placing ? spec : { ...spec, place: false, arm: spec.climb };
   const checked = review(r, applied, units),
     // Judged with everything that is fitted, including an arm this game has no use for.
-    built = merge(r, patchOf(r, spec, specChanged, draft)),
+    built = merge(r, patchOf(r, spec, specChanged, draft, season.field)),
     broken = illegal(season.robot_limits, built, units),
     // The weight a rulebook and a scale mean: the robot without its bumpers and battery.
     carried = built.build ?? TYPICAL_BUILD,
@@ -235,7 +235,7 @@ export function Builder({
       {browsing === "builds" ? (
         <BuildPicker
           units={units}
-          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, presetSpec(r, spec, p, season, units).spec, true, draft)), units)}
+          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, presetSpec(r, spec, p, season, units).spec, true, draft, season.field)), units)}
           close={() => browse(null)}
           pick={(parts, n, saved, preset) => {
             const made = preset ? presetSpec(r, spec, preset, season, units) : savedSpec(r, saved!, season.robot_limits, units);
@@ -244,8 +244,9 @@ export function Builder({
             setTrimmed(made.notes);
             setName(n);
             if (preset) {
-              // A famous robot arrives fully set up: force-limited drivetrain and driver profile.
+              // A famous robot arrives fully set up: force-limited drivetrain, driver profile and automation.
               setDraft(presetDraft(draft, preset));
+              setAuto(true);
             }
             browse(null);
           }}
@@ -493,7 +494,7 @@ export function Builder({
             title={blocks.length ? "Fix what is named above first" : "Applying restarts the match"}
             onClick={() => {
               remember(season.id, r.id, { parts: fitted, wheel: { wheel_d: spec.wheel_d, transfer: spec.transfer }, name: name || undefined });
-              const patch = patchOf(r, applied, specChanged, draft);
+              const patch = patchOf(r, applied, specChanged, draft, season.field);
               if (!auto || autoMoved) Object.assign(patch, automation(auto, applied.shooter));
               apply(patch);
             }}

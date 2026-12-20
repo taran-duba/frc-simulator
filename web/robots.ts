@@ -20,6 +20,12 @@ export function fitWidth(s: Spec, size: readonly number[]): Spec {
  * A start pose moved so the front bumper stays where it was when the robot's length changes: the
  * robot keeps its place on the starting line and off what is in front of it.
  */
+/** The nearest start the engine accepts for a robot this size: its whole turning circle on the field. */
+export function onField([x, y, h]: XYZ, [l, w]: readonly number[], size: readonly number[]): XYZ {
+  const r = Math.hypot(size[0], size[1]) / 2 + 0.001;
+  const clamp = (v: number, max: number) => +Math.max(r, Math.min(max - r, v)).toFixed(3);
+  return [clamp(x, l), clamp(y, w), h];
+}
 export function flush([x, y, h]: XYZ, from: readonly number[], to: readonly number[]): XYZ {
   const d = (from[0] - to[0]) / 2;
   return Math.abs(d) < 1e-6 ? [x, y, h] : [+(x + d * Math.cos(h)).toFixed(4), +(y + d * Math.sin(h)).toFixed(4), h];
@@ -89,7 +95,7 @@ export function resize(s: Spec, to: Partial<Pick<Spec, "length" | "width" | "hei
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
  * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter.
  */
-export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
+export function fromSpec(r: Robot, s: Spec, field?: readonly number[]): Partial<Robot> {
   const b = r.build ?? TYPICAL_BUILD,
     old = r.profile.size,
     size = [s.length + 2 * b.bumper, s.width + 2 * b.bumper, s.height].map((v, i) => (Math.abs(v - old[i]) < 1e-6 ? old[i] : +v.toFixed(4))) as XYZ,
@@ -109,7 +115,8 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
           },
         }
       : {}),
-    ...(resized ? { start: flush(r.start, old, size) } : {}),
+    // A bigger frame can push a start near a wall off the field: take the nearest start the engine accepts.
+    ...(resized ? { start: field ? onField(flush(r.start, old, size), field, size) : flush(r.start, old, size) } : {}),
     profile: {
       ...withValues(r, q).profile,
       size,
@@ -150,10 +157,10 @@ export function fromSpec(r: Robot, s: Spec): Partial<Robot> {
  * Spin-up time lives in the equipment block: a robot without one gets the block the spec
  * sheet would write.
  */
-export function applied(r: Robot, s: Spec, specChanged: boolean, d: Draft): Partial<Robot> {
+export function applied(r: Robot, s: Spec, specChanged: boolean, d: Draft, field?: readonly number[]): Partial<Robot> {
   const spin = settled(d).spinup_ticks,
     spun = spin !== readDraft(r).spinup_ticks,
-    out: Partial<Robot> = specChanged || (spun && !r.equipment) ? fromSpec(r, s) : {};
+    out: Partial<Robot> = specChanged || (spun && !r.equipment) ? fromSpec(r, s, field) : {};
   Object.assign(out, fidelityPatch(r, d));
   if (spun) {
     const equipment = { ...(out.equipment ?? r.equipment)! };
@@ -244,6 +251,8 @@ export type Preset = {
   parts: Fitted;
   source: { title: string; url: string };
   note: string;
+  /** Owner-supplied figures that replace the library's estimates (mass stays estimated, limits still apply). */
+  spec?: Partial<Spec>;
 };
 const base: Fitted = {
   drive: "swerve-sds-mk4-family",
@@ -260,6 +269,7 @@ const preset = (
   parts: Fitted,
   note: string,
   source: Preset["source"],
+  spec?: Partial<Spec>,
 ): Preset => ({
   id: team + "-" + year,
   team,
@@ -269,10 +279,12 @@ const preset = (
   parts: { ...base, ...parts },
   note,
   source,
+  spec,
 });
 const cd = (title: string, url: string) => ({ title, url });
 // Mechanism types from the team's own published descriptions, collected in
-// frc-meta-lab. Rates and sizes are library estimates, never team figures.
+// frc-meta-lab. Rates and sizes are library estimates, never team figures, except where a
+// preset carries owner-supplied `spec` figures (254 and 4414, 2026).
 /**
  * Drive motors the library can assume, from the vendors' published specifications (free speed,
  * stall torque, stall current). A famous robot's drivetrain is estimated from one of these, not
@@ -319,9 +331,13 @@ export function presetDraft(d: Draft, p: Preset): Draft {
   return { ...withPreset(setBot(d, true), PRESET_DRIVER), drivetrain: motorDrivetrain(driveEstimate(p.year)) };
 }
 export const presets: Preset[] = [
-  preset(254, 2026, "Overload", { intake: "full-width-otb-roller", storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Full-width intake, net hopper with a belt floor, full-width drum shooter. The team reports 70+ pieces.", cd("Team 254: Overload", "https://www.team254.com/frc/2026/")),
+  preset(254, 2026, "Overload", { intake: "full-width-otb-roller", storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Full-width intake, net hopper with a belt floor, full-width drum shooter. The team reports 70+ pieces.", cd("Team 254: Overload", "https://www.team254.com/frc/2026/"), {
+    length: 0.6604, width: 0.7366, height: 0.45, speed: 3.78, accel: 10.79, yaw_rate: 8.762, grip: 1.1, drive: "Swerve", intake: true, intake_edge: "Front", intake_width: null, intake_height: null, reach: 0.222, shooter: true, wheel_d: 0.1016, capacity: 80, fire_ticks: 15, lanes: 4, pickup_ticks: 17, pickup_batch: 6, transfer_ticks: 0, rps: 64.94, transfer: 0.45, elevation: 0.9599, shoot_on_move: false, elevation_spread: 0.0524,
+  }),
   preset(1678, 2026, "Limestone", { storage: "expanding-net-hopper-2026", shooter: "wide-drum-multilane" }, "Drum shooter with an expandable hopper that contracts while shooting.", cd("Citrus Circuits 2026 code", "https://github.com/frc1678/C2026-Public")),
-  preset(4414, 2026, "Ripcurrent", { intake: "full-width-otb-roller", storage: "spindexer", shooter: "turreted-shooter" }, "Turreted single-stream flywheel fed by a rotor.", cd("HighTide 2026", "https://2026.team4414.com/")),
+  preset(4414, 2026, "Ripcurrent", { intake: "full-width-otb-roller", storage: "spindexer", shooter: "turreted-shooter" }, "Turreted single-stream flywheel fed by a rotor.", cd("HighTide 2026", "https://2026.team4414.com/"), {
+    length: 0.762, width: 0.635, height: 0.45, speed: 3.78, accel: 10.79, yaw_rate: 8.762, grip: 1.1, drive: "Swerve", intake: true, intake_edge: "Front", intake_width: null, intake_height: null, reach: 0.222, shooter: true, wheel_d: 0.1016, capacity: 115, fire_ticks: 7, lanes: 1, pickup_ticks: 2, pickup_batch: 1, transfer_ticks: 15, rps: 120, transfer: 0.4, elevation: 0.7854, shoot_on_move: true, elevation_spread: 0.0262,
+  }),
   preset(3928, 2026, "Halcyon", { intake: "full-width-otb-roller", storage: "large-hopper-roller-floor", shooter: "single-flywheel-adjustable-hood" }, "Over-the-bumper intake, hopper and adjustable-hood shooter. Team reports up to 80 pieces.", cd("Team Neutrino: 2026", "https://www.teamneutrino.org/seasons/rebuilt/")),
   preset(254, 2025, "Undertow", { intake: "narrow-end-effector-intake", arm: "elevator-wrist", endgame: "cage-claw-climber" }, "Ground intake and funnel, two-stage elevator with a wrist end effector, deployable climbing claw.", cd("Team 254: Undertow", "https://www.team254.com/frc/2025/")),
   preset(2910, 2025, "Spectre", { intake: "narrow-end-effector-intake", arm: "pivot-arm", endgame: "cage-claw-climber" }, "Arm and end effector with ground pickup and a deep cage climb.", cd("2910 competition history", "https://frcteam2910.org/competition-history/")),
@@ -357,7 +373,7 @@ export function fitPart(s: Spec, id: string, limits: RobotLimits | undefined, bu
 export function presetSpec(r: Robot, from: Spec, p: Preset, season: Pick<Season, "robot_limits" | "manual"> | undefined, u: UnitSystem): { spec: Spec; notes: string[] } {
   const { bumper } = r.build ?? TYPICAL_BUILD,
     limits = season?.robot_limits,
-    made = climberMount(build({ ...from, mass_auto: limits ? true : from.mass_auto }, p.parts), limits, bumper),
+    made = climberMount({ ...build({ ...from, mass_auto: limits ? true : from.mass_auto }, p.parts), ...p.spec }, limits, bumper),
     played = !!season?.manual.includes(String(p.year)),
     out = trim(made, limits, bumper, u, played),
     spec = weigh(out.spec, p.parts),

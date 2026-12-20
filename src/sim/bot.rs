@@ -1,5 +1,6 @@
 //! Optional bot policy. Decisions use current observations and the same input path as drivers.
 use super::*;
+use std::collections::HashMap;
 
 /// How far from a repeated stall a bot looks for its next piece (m).
 const SHUN_RADIUS: f32 = 1.5;
@@ -21,11 +22,9 @@ pub(super) struct Memory {
     pub dry: u32,
     /// Shooting what it holds: no topping up until the hopper is empty.
     pub emptying: bool,
+    /// Lobbing what it holds toward a declared shuttle landing: no collecting until it is empty.
+    pub shuttling: bool,
 }
-
-/// How much farther than its goal a piece may be for a bot to top up before shooting (m).
-/// A heuristic, not a measurement.
-const FILL_DETOUR: f32 = 2.;
 
 impl Game {
     /// Ticks left in the current phase and the ones straight after it for which `open` holds.
@@ -38,9 +37,9 @@ impl Game {
             .map(|k| self.season.phases[k].ticks);
         later.fold(self.end.saturating_sub(self.tick), u32::saturating_add)
     }
-    /// Whether a pacing bot holding pieces should collect more before it shoots: a piece is
-    /// about as near as the goal, and the goal stays open long enough to empty a fuller hopper.
-    /// A turret is left out: it already shoots while it collects.
+    /// Whether a pacing bot holding pieces should collect more before it shoots: its hopper is
+    /// not full, a piece is left, and the goal stays open long enough to fetch it, drive back
+    /// and empty what it would then hold. A turret fills too, then shoots on the move.
     pub(super) fn tops_up(&self, i: usize) -> bool {
         let r = &self.season.robots[i];
         let (d, p) = (&self.drivers[i], &r.profile);
@@ -51,7 +50,6 @@ impl Game {
             || self.tick < d.memory.dry
             || d.memory.emptying
             || !r.can(Action::Intake)
-            || shoots_on_move(r)
         {
             return false;
         }
@@ -82,10 +80,28 @@ impl Game {
             let phase = &self.season.phases[k];
             phase.control != Control::Coast && self.active_in(k)[r.side]
         });
-        // Half again the straight-line drive back, the time to empty a full hopper, and 1 s.
+        // Half again the straight-line drive to the piece and from there to the goal (at most
+        // piece + goal), the time to fire one more than it holds across its lanes, and 2 s.
         let speed = p.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
-        let need = 150. * goal / speed + (p.capacity as u32 * p.fire_ticks) as f32 + 100.;
-        piece <= goal + FILL_DETOUR && open as f32 > need
+        let lanes = p.lanes.unwrap_or(1).max(1);
+        let empty = ((held as u32 + 1) * p.fire_ticks).div_ceil(lanes);
+        let need = 150. * (piece + goal) / speed + empty as f32 + 200.;
+        open as f32 > need
+    }
+    /// Whether lobbing its hopper toward a declared shuttle landing pays for bot `i`: its
+    /// alliance stays unable to score long enough to lob what it holds and refill the hopper
+    /// (twice the intake time for a full hopper, for the driving between pieces).
+    pub(super) fn shuttle_pays(&self, i: usize) -> bool {
+        let r = &self.season.robots[i];
+        let p = &r.profile;
+        let closed = self.window(|k| {
+            self.season.phases[k].control != Control::Coast && !self.active_in(k)[r.side]
+        });
+        let lanes = p.lanes.unwrap_or(1).max(1);
+        let lob = (self.drivers[i].inventory.len() as u32 * p.fire_ticks).div_ceil(lanes);
+        let refill =
+            2 * (p.capacity as u32 * p.pickup_ticks).div_ceil(p.pickup_batch.unwrap_or(1).max(1));
+        closed > lob + refill
     }
     /// Whether it is time for a pacing bot to leave for climb station `j`: what is left of the
     /// station's phases is no more than twice the drive there and the pulls, plus 10 s and 5 s
@@ -307,6 +323,40 @@ impl Game {
             Some(driver::Goal::Piece(k)) => Some(k),
             _ => None,
         });
+        // Sweeping: free pieces it could take, counted in cells about one robot width across,
+        // so a bot with room heads for a pile rather than the lone nearest piece.
+        let room = r
+            .profile
+            .capacity
+            .saturating_sub(self.drivers[i].inventory.len());
+        let cell = r.profile.size[1].clamp(0.4, 1.5);
+        let key = |v: Vector<f32>| ((v.x / cell).floor() as i32, (v.y / cell).floor() as i32);
+        let mut piles: HashMap<(i32, i32), usize> = HashMap::new();
+        if room > 1 {
+            for ball in &self.balls {
+                let Life::Free(id) = ball.life else { continue };
+                if r.accepts(&self.season, ball.kind) && ball.owner.is_none_or(|o| o == r.side) {
+                    *piles
+                        .entry(key(flat((*self.world.bodies[id].translation()).into())))
+                        .or_default() += 1;
+                }
+            }
+        }
+        let around = |v: Vector<f32>| {
+            let (x, y) = key(v);
+            let n: usize = (-1..=1)
+                .flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)))
+                .filter_map(|c| piles.get(&c))
+                .sum();
+            n.saturating_sub(1).min(room - 1)
+        };
+        // Halfway between the alliance walls (side 0 at x = 0), seen from this robot's side.
+        let deny = r.bot.is_some() && !self.active()[r.side];
+        let (mid, dir) = if r.side == 0 {
+            (self.season.field[0] / 2., 1.)
+        } else {
+            (-self.season.field[0] / 2., -1.)
+        };
         let mut best = None;
         let mut cost = f32::INFINITY;
         let mut committed = None;
@@ -353,7 +403,16 @@ impl Game {
             if kept == Some(k) {
                 committed = Some((k, delta));
             }
-            let dist = delta.norm_squared();
+            // Squared distance over one plus the pieces around it: distance over its square root.
+            // While its alliance cannot score, a piece on the opponents' half counts double
+            // (stealing: it denies them and feeds the stockpile it shuttles home).
+            let steal = if deny && (pos + delta).x * dir > mid {
+                0.5
+            } else {
+                1.
+            };
+            let dist = steal * delta.norm_squared()
+                / (1 + if room > 1 { around(pos + delta) } else { 0 }) as f32;
             if dist >= cost {
                 continue;
             }

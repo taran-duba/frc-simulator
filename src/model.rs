@@ -398,8 +398,9 @@ record!(DriverProfile {
     #[serde(default, skip_serializing_if="Option::is_none")] congestion_awareness:Option<f32>,
     /// 0 conservative, 1 aggressive: how much misalignment and range error is accepted before triggering.
     #[serde(default, skip_serializing_if="Option::is_none")] risk:Option<f32>,
-    /// True paces the match: the bot tops up its hopper before shooting while its goal stays open,
-    /// empties it once it starts, and leaves for a climb only when the time left requires it.
+    /// Unset or true paces the match: the bot fills its hopper before shooting while its goal
+    /// stays open, empties it once it starts, and leaves for a climb only when the time left
+    /// requires it. False shoots each piece as it is collected.
     #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
 });
 impl DriverProfile {

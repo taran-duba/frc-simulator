@@ -301,7 +301,7 @@ export function BuildPicker({
         </>
       )}
       <p className="note">
-        Famous robots, rebuilt from each team's published description. Mechanism types come from the source; rates are library estimates, not team numbers. Each comes fully set up: a force-limited drivetrain estimated from the tagged motors, the elite driver profile (uncalibrated) and auto aim or auto align where it can use them.
+        Famous robots, rebuilt from each team's published description. Mechanism types come from the source; rates are library estimates, not team numbers, except on robots tagged Owner figures. Each comes fully set up: a force-limited drivetrain estimated from the tagged motors, the elite driver profile (uncalibrated) and auto aim or auto align where it can use them.
       </p>
       <ul className="parts">
         {presets.map((p) => (
@@ -322,6 +322,7 @@ export function BuildPicker({
                         <i title={`${num(d.max_force)} N peak drive force, ${show(d.free_speed!, "speed", units)} free speed (library estimate)`}>
                           {e.count}× {e.motor} · {e.ratioName}
                         </i>
+                        {p.spec && <i title="Sizes and rates entered by the owner, in place of the library's estimates">Owner figures</i>}
                         <i>Elite driver</i>
                         {!part("shooter").startsWith("no-") && <i>Auto aim</i>}
                         {!part("arm").startsWith("no-") && <i>Auto align</i>}

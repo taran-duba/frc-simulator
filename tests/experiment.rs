@@ -633,8 +633,10 @@ fn identical_spec_gives_identical_bytes_whatever_the_thread_count() {
     assert!(paired.mean < 0. && paired.n == 6, "{paired:?}");
     assert_eq!(one.summary.verdict, paired.verdict);
     assert_eq!(one.summary.verdict, Verdict::FavorsBaseline);
-    // Seeds genuinely differ in this arena, so the spread is not zero.
-    assert!(primary.baseline.as_ref().unwrap().sd.unwrap() > 0.);
+    // Seeds genuinely differ in this arena, so the spread is not zero. The baseline focus
+    // robot fills and empties its hopper exactly once in this 12 s match on every seed, so the
+    // slower variant carries the spread.
+    assert!(primary.variant.as_ref().unwrap().sd.unwrap() > 0.);
     assert_eq!(one.summary.metrics.len(), METRICS.len());
     // No NaN or infinity anywhere in the JSON.
     let text = String::from_utf8(bytes).unwrap();

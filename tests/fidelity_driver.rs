@@ -859,12 +859,14 @@ fn with_no_open_goal_a_profiled_bot_collects_then_stages() {
             snap.robots[0].controller.clone(),
         )
     };
-    // Both preloads leave before the first entry closes the goal; the bot then collects with
-    // an empty hopper. The legacy bot stops at its first ball.
+    // The profiled (non-pacing) bot's preloads leave before the first entry closes the goal; it then
+    // collects with an empty hopper. The unprofiled bot fills before it shoots (pacing is the
+    // default), so the goal closes on it still holding a ball, and it stands with it.
     let legacy = run_with(None);
     println!("pickups after the goal closed, final load, mode: legacy {legacy:?}");
-    assert_eq!((legacy.0, legacy.1), (1, 1), "{legacy:?}");
-    let profiled = run_with(Some(json!({"reaction_jitter": 0})));
+    assert_eq!((legacy.0, legacy.1), (0, 1), "{legacy:?}");
+    // Pacing off, so the preloads leave first and the closed-goal case is reached.
+    let profiled = run_with(Some(json!({"reaction_jitter": 0, "pacing": false})));
     println!("profiled {profiled:?}");
     assert_eq!(profiled, (4, 4, "Stage".to_string()));
 }
@@ -1173,8 +1175,10 @@ fn abandon_log(g: &mut Game) -> Vec<(u32, String)> {
 }
 
 // (19) A pause after a failure is the driver's own hesitation, not a stalled objective: with
-// recovery_ticks longer than abandon_ticks and a 50% intake on an open floor, nothing is ever
-// abandoned and the match is exactly the one without abandon_ticks.
+// recovery_ticks longer than abandon_ticks and a 50% intake on an open floor, nothing is
+// abandoned during a pause and the match is exactly the one without abandon_ticks. A missed
+// piece can be nudged against a wall; an objective given up after the bot then really stalls
+// there (it backs out, "Recover") is a real stall, as in (20).
 #[test]
 fn a_recovery_pause_never_counts_as_a_stalled_objective() {
     let mk = |extra: Option<u32>| {
@@ -1191,7 +1195,23 @@ fn a_recovery_pause_never_counts_as_a_stalled_objective() {
     let mut plain = mk(None);
     assert!(abandon_log(&mut plain).is_empty());
     let mut both = mk(Some(100));
-    assert_eq!(abandon_log(&mut both), vec![]);
+    let (mut stalled, mut paused_abandons) = (None, vec![]);
+    let mut last: Vec<(String, u32)> = vec![];
+    while !both.done() {
+        step(&mut both);
+        if both.snapshot().robots[0].controller == "Recover" {
+            stalled = Some(both.tick);
+        }
+        let now = report(&both, 0).abandoned;
+        for a in now.iter().filter(|a| !last.contains(a)) {
+            if stalled.is_none_or(|s| both.tick > s + 100) {
+                paused_abandons.push((both.tick, a.0.clone()));
+            }
+        }
+        last = now;
+    }
+    audit(&both);
+    assert_eq!(paused_abandons, vec![]);
     assert!(
         count(&both, "Intake miss") >= 2,
         "the pause must actually happen"
@@ -1319,16 +1339,15 @@ fn a_bot_without_auto_align_lines_up_its_first_placement_by_hand() {
 }
 
 // (15) pacing: while its goal is open the driver tops up the hopper before shooting and then
-// empties it, instead of shooting each ball as it is picked up. Same profile without the field:
-// the legacy single-ball cycle.
+// empties it, instead of shooting each ball as it is picked up. Pacing is the default; the same
+// profile with pacing false: the legacy single-ball cycle.
 #[test]
 fn pacing_fills_the_hopper_before_shooting_and_then_empties_it() {
-    let run_with = |pacing: bool| {
+    let run_with = |pacing: Option<bool>| {
         let mut s = cycle(16);
-        s.robots[0].driver = profile(if pacing {
-            json!({"reaction_jitter": 0, "pacing": true})
-        } else {
-            json!({"reaction_jitter": 0})
+        s.robots[0].driver = profile(match pacing {
+            Some(p) => json!({"reaction_jitter": 0, "pacing": p}),
+            None => json!({"reaction_jitter": 0}),
         });
         let mut g = Game::new(s, 42, None).unwrap();
         let mut most = 0;
@@ -1339,11 +1358,12 @@ fn pacing_fills_the_hopper_before_shooting_and_then_empties_it() {
         audit(&g);
         (most, count(&g, "Entry basket"), count(&g, "Pickup"))
     };
-    let (single, paced) = (run_with(false), run_with(true));
+    let (single, paced) = (run_with(Some(false)), run_with(Some(true)));
     println!("most held, entries, pickups: without {single:?}, pacing {paced:?}");
     assert_eq!(single.0, 1, "{single:?}");
     assert_eq!(paced.0, 4, "{paced:?}");
     assert!(paced.1 > single.1, "{paced:?} {single:?}");
+    assert_eq!(run_with(None), paced, "unset paces");
 }
 
 // (16) pacing: the driver keeps scoring until the time left is what the drive to the bar and
@@ -1353,11 +1373,7 @@ fn pacing_fills_the_hopper_before_shooting_and_then_empties_it() {
 fn pacing_leaves_for_the_climb_late_and_still_finishes_it() {
     let run_with = |pacing: bool| {
         let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
-        s.robots[2].driver = profile(if pacing {
-            json!({"reaction_jitter": 0, "pacing": true})
-        } else {
-            json!({"reaction_jitter": 0})
-        });
+        s.robots[2].driver = profile(json!({"reaction_jitter": 0, "pacing": pacing}));
         let endgame: u32 = s.phases.iter().take(6).map(|p| p.ticks).sum();
         let g = play(s, 42);
         let after = |kind: &str| {

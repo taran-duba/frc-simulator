@@ -272,9 +272,13 @@ pub(super) fn traffic(
 
 impl Game {
     /// The driver profile that drives robot `i` on this tick, if any.
-    /// Whether robot `i` is a bot whose driver paces the match (`driver.pacing`).
+    /// Whether robot `i` is a bot-driven robot that paces the match: on unless its driver
+    /// profile sets `pacing` to false.
     pub(super) fn paces(&self, i: usize) -> bool {
-        self.profile(i).is_some_and(|p| p.pacing == Some(true))
+        let r = &self.season.robots[i];
+        r.bot.is_some()
+            && self.human != Some(i)
+            && r.driver.as_ref().is_none_or(|p| p.pacing != Some(false))
     }
     pub(super) fn profile(&self, i: usize) -> Option<&DriverProfile> {
         self.season.robots[i]

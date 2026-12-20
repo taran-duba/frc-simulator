@@ -1034,8 +1034,8 @@ impl Game {
             }
             _ => climb,
         };
-        // A pacing driver (driver.pacing) scores until it has to leave for the climb, and tops
-        // up its hopper while its goal is open. Every other bot keeps the original behaviour.
+        // A pacing bot (every bot unless driver.pacing is false) scores until it has to leave
+        // for the climb, and fills its hopper while its goal is open.
         let climb = climb.filter(|&j| !self.paces(i) || self.climb_due(i, j));
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
@@ -1096,6 +1096,8 @@ impl Game {
             .then(|| self.align(i, input))
             .flatten();
         let landing = self.shuttle(i);
+        // Bots only: whether shuttling now leaves time to refill (Game::shuttle_pays).
+        let pays = landing.is_some() && self.shuttle_pays(i);
         // A bot that fires on the move holds fire where the shot would be a foul.
         let bot = &self.season.robots[i];
         let foul = if bot.bot.is_some() && shoots_on_move(bot) {
@@ -1626,7 +1628,22 @@ impl Game {
             let nav = d.grid.steer(self.tick, pos, goal - pos);
             return steer(nav, nav.y.atan2(nav.x), p.speed);
         }
-        if let (Some(land), true) = (landing, r.bot.is_some() && !d.inventory.is_empty()) {
+        // A bot shuttles only while its alliance cannot score (a stockpiling tactic) and once its
+        // hopper is full; once it shuttles it lobs everything it holds.
+        let landing = landing.filter(|_| !enabled && pays);
+        if d.inventory.is_empty() || landing.is_none() {
+            d.memory.shuttling = false;
+        }
+        let stockpile = r.bot.is_some()
+            && !human
+            && d.inventory.len() < p.capacity
+            && (!enabled || fill)
+            && !d.memory.shuttling;
+        if let (Some(land), true) = (
+            landing,
+            r.bot.is_some() && !d.inventory.is_empty() && !stockpile,
+        ) {
+            d.memory.shuttling = true;
             d.mode = "Shuttle".into();
             let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
             let drift = if turret { *b.linvel() } else { Vector::zeros() };
@@ -1655,8 +1672,6 @@ impl Game {
                 return cmd;
             }
         }
-        let stockpile =
-            r.bot.is_some() && !human && d.inventory.len() < p.capacity && (!enabled || fill);
         d.memory.emptying = enabled && !stockpile && !d.inventory.is_empty();
         'aim: {
             if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
@@ -1962,10 +1977,18 @@ impl Game {
         let (wall, dir) = if r.side == 0 { (0., 1.) } else { (l, -1.) };
         let distance = (goal.center[0] - wall) * dir;
         let edge = 1.0_f32.min(w / 2.);
+        // Never lob through the goal: a landing in line with it moves sideways clear of it.
+        let clear = goal.radius + 0.6;
+        let off = pos.y - goal.center[1];
+        let y = if off.abs() < clear {
+            goal.center[1] + clear.copysign(off)
+        } else {
+            pos.y
+        };
         ((pos.x - wall) * dir > distance + policy.margin).then(|| {
             vector![
                 wall + dir * distance * policy.landing_fraction,
-                pos.y.clamp(edge, w - edge),
+                y.clamp(edge, w - edge),
                 0.
             ]
         })

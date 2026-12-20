@@ -33,10 +33,10 @@
   color: var(--red-ink);
 }
 .chip.blue:hover:not(:disabled) {
-  background: #c3d3ec;
+  background: color-mix(in srgb, var(--blue-tint) 85%, var(--blue-ink));
 }
 .chip.red:hover:not(:disabled) {
-  background: #efc4c6;
+  background: color-mix(in srgb, var(--red-tint) 85%, var(--red-ink));
 }
 .chip[aria-pressed="true"].blue {
   background: var(--blue);
@@ -85,13 +85,13 @@
 .band small {
   display: block;
   font-size: 11px;
-  color: rgb(255 255 255 / 0.85);
+  color: var(--on-ink);
   margin-top: 2px;
 }
 .band .tag {
   margin-left: auto;
   font-size: 10px;
-  border: 1px solid rgb(255 255 255 / 0.6);
+  border: 1px solid color-mix(in srgb, var(--on-ink) 60%, transparent);
   padding: 3px 7px;
   border-radius: 3px;
   white-space: nowrap;
@@ -239,6 +239,7 @@
 }
 .slide .inline {
   margin: 0;
+  white-space: nowrap;
   gap: 6px;
   justify-content: flex-start;
   font-size: 13px;
@@ -320,10 +321,13 @@ input[type="range"]:disabled {
   padding: 6px 8px;
   outline: none;
 }
-.numbox.changed input {
+/* span. outranks the global input rule (same class count), which otherwise repaints the field over the mark. */
+span.numbox.changed input {
+  color: var(--on-hl);
   background: linear-gradient(transparent 18%, var(--hl) 18%, var(--hl) 88%, transparent 88%) 6px 0 / calc(100% - 12px) 100% no-repeat;
 }
 .hl {
+  color: var(--on-hl);
   background: linear-gradient(transparent 18%, var(--hl) 18%, var(--hl) 92%, transparent 92%);
   padding: 0 2px;
   animation: sweep 220ms var(--ease);
@@ -363,7 +367,8 @@ input[type="range"]:disabled {
 /* The named numbers of a distribution, each with its own box. */
 .numbers {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 6px 12px;
   margin-top: 8px;
 }
@@ -752,17 +757,29 @@ input[type="range"]:disabled {
   margin-left: 3px;
   vertical-align: -4px;
 }
+/* The value cell dissolves into the row grid: controls sit in the right column, notes span the row. */
+.spec {
+  row-gap: 0;
+}
 .spec .v {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-height: 36px;
-  justify-content: center;
+  display: contents;
+}
+.spec .v > * {
+  grid-column: 2;
+  justify-self: end;
+  align-self: center;
+}
+.spec .v > * + *:not(.explain) {
+  margin-top: 6px;
+}
+.spec .v > .explain:not(.was) {
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }
 /* Sliders and dropdowns use the full width; everything else hugs the right edge. */
 .spec .v > .select,
 .spec .v > .slide:has(.track) {
-  align-self: stretch;
+  justify-self: stretch;
 }
 .spec .v > .slide {
   min-height: 36px;

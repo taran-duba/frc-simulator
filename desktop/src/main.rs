@@ -816,6 +816,7 @@ fn build_package(
     zip: bool,
     startup: bool,
     dropped: Option<Vec<PathBuf>>,
+    sample: bool,
 ) -> Result<String> {
     let is_zip = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     let dropped = match dropped {
@@ -838,6 +839,14 @@ fn build_package(
     }
     let (step, def, tags) = if let Some(files) = dropped {
         files
+    } else if sample {
+        // The REBUILT definition and tag layout ship with the app; the FIRST field CAD does not.
+        let dir = resources()?.join("samples/rebuilt");
+        (
+            select("Field STEP", &["step", "stp"])?,
+            dir.join("season.json"),
+            dir.join("apriltags.json"),
+        )
     } else if startup {
         ensure!(startup_import(), "No startup files");
         let paths: Vec<_> = std::env::args_os().skip(2).map(PathBuf::from).collect();
@@ -877,6 +886,7 @@ async fn ingest(
     zip: Option<bool>,
     startup: bool,
     paths: Option<Vec<PathBuf>>,
+    sample: Option<bool>,
 ) -> Result<String, String> {
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("Busy".into());
@@ -884,8 +894,14 @@ async fn ingest(
     CANCEL.store(false, Ordering::Relaxed);
     let r = tauri::async_runtime::spawn_blocking(move || {
         let start = Instant::now();
-        let result = build_package(folder, zip.unwrap_or(false), startup, paths)
-            .map_err(|e| format!("{e:#}"));
+        let result = build_package(
+            folder,
+            zip.unwrap_or(false),
+            startup,
+            paths,
+            sample.unwrap_or(false),
+        )
+        .map_err(|e| format!("{e:#}"));
         eprintln!("IMPORT {:.3}s {result:?}", start.elapsed().as_secs_f64());
         result
     })
@@ -1257,11 +1273,20 @@ mod tests {
         assert!(classify_drop(&[]).is_err());
         assert_eq!(classify_drop(&[season, stp.clone(), tags])?.0, stp);
         // A drop that fails classification never reaches validation, conversion or install.
-        assert!(build_package(false, false, false, Some(vec![stp])).is_err());
+        assert!(build_package(false, false, false, Some(vec![stp]), false).is_err());
         Ok(())
     }
 
     #[cfg(feature = "reference")]
+    #[test]
+    fn bundled_rebuilt_sample_is_a_valid_definition() -> Result<()> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/rebuilt");
+        let season: Season = load(&dir.join("season.json"))?;
+        season.validate()?;
+        season.check_tags(&load(&dir.join("apriltags.json"))?)?;
+        assert_eq!(season.id, "rebuilt-fuel-study");
+        Ok(())
+    }
     #[test]
     fn imported_project_restart() -> Result<()> {
         // Child processes exercise production command handling with a private library.

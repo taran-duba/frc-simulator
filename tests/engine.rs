@@ -2137,3 +2137,179 @@ fn route_fire_waypoint_auto_aims_unless_opted_out() {
     assert!(heading_at_release(None).abs() < 0.12);
     assert!((heading_at_release(Some(false)) - std::f32::consts::FRAC_PI_2).abs() < 0.12);
 }
+
+// A shoot-on-the-move turret bot fills its hopper like any bot instead of collecting one piece,
+// shooting it and going back, then empties it while still driving.
+#[test]
+fn turret_bot_fills_then_shoots_on_the_move() {
+    let mut s = range();
+    s.phases[0].ticks = 4000;
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    s.robots[0].equipment = Some(turret());
+    s.robots[0].profile.capacity = 20;
+    s.robots[0].profile.launch = 9.;
+    s.piece.spawns = (0..16)
+        .map(|k| [2.2 + 0.5 * (k % 4) as f32, 1.0 + (k / 4) as f32, 0.091])
+        .collect();
+    let mut g = Game::new(s, 42, None).unwrap();
+    let (mut held, mut most, mut fastest) = (0i32, 0, 0f32);
+    let mut releases = 0;
+    while !g.done() {
+        let seen = g.ledger.len();
+        run(&mut g, 1, Input::default());
+        for e in g.ledger[seen..].iter().filter(|e| e.robot == Some(0)) {
+            match e.kind.as_str() {
+                "Pickup" => {
+                    held += 1;
+                    most = most.max(held);
+                }
+                "Release" => {
+                    held -= 1;
+                    releases += 1;
+                    let v = g.snapshot().robots[0].pose.vel;
+                    fastest = fastest.max(v[0].hypot(v[1]));
+                }
+                _ => {}
+            }
+        }
+    }
+    let entries = g.ledger.iter().filter(|e| e.kind == "Entry basket").count();
+    println!("most held {most}, releases {releases}, fastest release {fastest}, entries {entries}");
+    assert!(most >= 10, "most held {most}");
+    assert!(
+        fastest > 0.5,
+        "it shoots on the move: fastest release {fastest} m/s"
+    );
+    assert!(entries > 8, "{entries}");
+}
+
+// Sweeping: a bot with room heads for a pile of pieces rather than the lone nearest one.
+#[test]
+fn bot_with_room_sweeps_a_pile_before_a_lone_piece() {
+    let first = |capacity: usize| {
+        let mut s = range();
+        s.robots[0].bot = Some(policy(Role::Scorer));
+        s.robots[0].profile.capacity = capacity;
+        s.blocks.clear();
+        // A lone piece 1.5 m ahead-left; eight in a tight pile 4 m ahead-right.
+        let mut spawns = vec![[2.0, 3.6, 0.091]];
+        spawns.extend((0..8).map(|k| {
+            [
+                5.0 + 0.2 * (k % 4) as f32,
+                1.2 + 0.2 * (k / 4) as f32,
+                0.091,
+            ]
+        }));
+        s.piece.spawns = spawns;
+        let mut g = Game::new(s, 42, None).unwrap();
+        run(&mut g, 1500, Input::default());
+        g.ledger
+            .iter()
+            .find(|e| e.kind == "Pickup")
+            .and_then(|e| e.piece)
+            .unwrap_or_else(|| panic!("{:?} {:?}", g.ledger, g.snapshot().robots[0].pose.pos))
+    };
+    assert_ne!(first(10), 0, "with room it sweeps the pile first");
+    // With room for one piece there is nothing to sweep: the nearest piece wins.
+    assert_eq!(first(1), 0);
+}
+
+// A multi-lane hopper empties in a fraction of capacity × fire_ticks: a bot keeps topping up
+// while it can still fetch, drive back and fire what it would hold, instead of giving up on
+// filling because a full hopper fired one ball at a time would not fit in the phase.
+#[test]
+fn multi_lane_bot_keeps_filling_in_a_short_window() {
+    let mut s = range();
+    s.blocks.clear();
+    s.phases[0].ticks = 1500;
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    s.robots[0].preload = 1;
+    let p = &mut s.robots[0].profile;
+    (p.capacity, p.fire_ticks, p.lanes, p.pickup_ticks) = (80, 15, Some(4), 5);
+    s.piece.spawns = (0..30)
+        .map(|k| {
+            [
+                2.0 + 0.35 * (k % 6) as f32,
+                1.2 + 0.6 * (k / 6) as f32,
+                0.091,
+            ]
+        })
+        .collect();
+    let mut g = Game::new(s, 42, None).unwrap();
+    run(&mut g, 1500, Input::default());
+    let (mut held, mut biggest, mut last) = (1i32, 0, "");
+    for e in g.ledger.iter().filter(|e| e.robot == Some(0)) {
+        match e.kind.as_str() {
+            "Pickup" => held += 1,
+            "Release" => {
+                if last != "Release" {
+                    biggest = biggest.max(held);
+                }
+                held -= 1;
+            }
+            _ => {}
+        }
+        last = e.kind.as_str();
+    }
+    assert!(biggest >= 15, "largest load fired {biggest}");
+}
+
+// A bot shuttles as a stockpiling tactic: only while its alliance cannot score, and only a full
+// hopper, never one piece at a time. While its goal is active it scores directly.
+#[test]
+fn bot_shuttles_a_full_hopper_only_while_its_goal_is_off() {
+    let mut s = range();
+    s.blocks.clear();
+    let mut off = s.phases[0].clone();
+    (off.id, off.ticks, off.active) = ("off".into(), 2500, Active::None);
+    let mut on = s.phases[0].clone();
+    (on.id, on.ticks) = ("on".into(), 1500);
+    s.phases = vec![off, on];
+    s.robots[0].bot = Some(policy(Role::Scorer));
+    s.robots[0].profile.capacity = 4;
+    s.targets[0].shuttle = Some(Shuttle {
+        margin: 0.5,
+        landing_fraction: 0.5,
+    });
+    // Pieces beyond the goal, where a declared shuttle applies.
+    s.piece.spawns = (0..12)
+        .map(|k| {
+            [
+                8.0 + 0.4 * (k % 4) as f32,
+                1.2 + 1.0 * (k / 4) as f32,
+                0.091,
+            ]
+        })
+        .collect();
+    let mut g = Game::new(s, 42, None).unwrap();
+    let (mut held, mut last, mut shuttled) = (0usize, String::new(), vec![]);
+    let mut modes = vec![];
+    while !g.done() {
+        let seen = g.ledger.len();
+        run(&mut g, 1, Input::default());
+        let snap = g.snapshot();
+        modes.push((snap.phase, snap.robots[0].controller.clone()));
+        for e in g.ledger[seen..].iter().filter(|e| e.robot == Some(0)) {
+            match e.kind.as_str() {
+                "Pickup" => held += 1,
+                "Release" => {
+                    if last != "Release" && e.phase == 0 {
+                        shuttled.push(held);
+                    }
+                    held -= 1;
+                }
+                _ => {}
+            }
+            last = e.kind.clone();
+        }
+    }
+    assert!(!shuttled.is_empty(), "it shuttles while its goal is off");
+    assert!(
+        shuttled.iter().all(|&n| n == 4),
+        "only full hoppers: {shuttled:?}"
+    );
+    assert!(
+        !modes.iter().any(|(phase, m)| *phase == 1 && m == "Shuttle"),
+        "no shuttling while it can score"
+    );
+}

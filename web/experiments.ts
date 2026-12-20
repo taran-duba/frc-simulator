@@ -720,7 +720,7 @@ export const anyFailures = (rows: FailureRow[]) => rows.some((r) => FAILURE_KIND
 
 export type Source = { key: string; label: string; group: "Famous robots" | "Saved builds" | "Other robots here"; /** The first limit of this game the robot breaks. */ illegal?: string };
 /** The parts of a season that decide whether a robot is legal in it. */
-export type Rules = Pick<Season, "robot_limits" | "manual">;
+export type Rules = Pick<Season, "robot_limits" | "manual"> & Partial<Pick<Season, "field">>;
 /** Robots a slot can be rebuilt as: library robots, builds saved in the builder, the project's other robots. */
 export function sources(robots: Robot[], saved: Archetype[], slot: number, season?: Rules, units: UnitSystem = "metric"): Source[] {
   const all: Source[] = [
@@ -792,7 +792,7 @@ export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: 
   const made = p ? presetSpec(r, toSpec(r), p, season, units) : a ? savedSpec(r, a, season?.robot_limits, units) : other ? { spec: toSpec(other), notes: [] } : null;
   if (!made) return null;
   const { blocks, notices } = review(r, made.spec, units);
-  const robot = merge(r, fromSpec(r, made.spec));
+  const robot = merge(r, fromSpec(r, made.spec, season?.field));
   return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(r, robot, units)] };
 }
 

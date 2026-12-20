@@ -21,38 +21,43 @@ const ARENA: &str = include_str!("../seasons/arena.json");
 /// (STATUS.md, December 19). The old values could not be checked: 812fab1 itself gives other
 /// ledgers in an emulated x86_64 container with rustc 1.99.
 ///
+/// Re-recorded the same day with the owner's approval when bots began pacing the match by
+/// default (fill the hopper before shooting; `driver.pacing: false` turns it off).
+/// Re-recorded again the same day with the owner's approval for bot sweeping (piles before lone
+/// pieces), the lane-aware refill budget and stealing while the alliance cannot score.
+///
 /// Do not re-pin to make an engine change pass. A mismatch means a season without fidelity
 /// fields no longer replays as recorded: fix the engine, or have the owner accept the change.
 const PINS: [(u32, &str, [i32; 2], usize); 5] = [
     (
         1,
-        "103a3695c2ad2fc54a6d4b70130f23efca1d2c15160a6999bc443ae649607993",
-        [299, 285],
-        1135,
+        "c193c754f6d7c8b3f54ce8052e55ad040223fafb76f279ec059b037bf5fce4b3",
+        [523, 529],
+        2276,
     ),
     (
         2,
-        "3617b4673153bd7cbcb449fca13f8d845ea462526146f4c99965ac884e3956d4",
-        [294, 297],
-        1142,
+        "04b7e4ab4e973f824be75c402c470f7e9d5d2b9f95a71ced1513175282ca56e8",
+        [533, 549],
+        2341,
     ),
     (
         3,
-        "4739924273da9a6b6b9badabff9b4d048091896ded79b365eb8f63562d2f5986",
-        [306, 310],
-        1193,
+        "9b70aee96a04029a18d1623a73b6c410c77524e015ea8a580eb6f5046d9d42e3",
+        [495, 557],
+        2254,
     ),
     (
         42,
-        "e833c05d5d53727ebdc4ed4c694cd5184d274665be9321255ee0b29b7e8d5b24",
-        [296, 303],
-        1160,
+        "cea117cde7dd6891ff780c23f5d3f5fee4629a60aee638ccb48a679e47473a69",
+        [539, 536],
+        2320,
     ),
     (
         43,
-        "53f488e6f98aa5fd2faf6631c1cb020ba904434e12640de6593345a64a63bbc7",
-        [311, 303],
-        1200,
+        "f99bc7ba7c775c988306a2007503b08abd3e0ebf9fb00402167d1203284dcb01",
+        [453, 562],
+        2183,
     ),
 ];
 

@@ -137,7 +137,22 @@ describe("frame suggestions", () => {
   });
 });
 it("old seasons without limits rebuild robots as before", () => {
-  const made = rebuild([base], [], 0, "library:254-2026", "metric", range)!;
+  // A library-estimate preset (254-2026 carries owner figures that resize the frame).
+  const made = rebuild([base], [], 0, "library:1678-2026", "metric", range)!;
   expect(made.robot.build).toBeUndefined();
   expect(made.robot.profile.intake).toBe(0.254);
+});
+
+it("a bigger frame keeps a start moved against a wall on the field", () => {
+  const s = JSON.parse(rangeRaw) as Season;
+  const r = s.robots[0];
+  const half = (size: number[]) => Math.hypot(size[0], size[1]) / 2;
+  const moved = { ...r, start: [half(r.profile.size) + 0.002, half(r.profile.size) + 0.002, 0] as typeof r.start };
+  const spec = { ...toSpec(moved), length: toSpec(moved).length + 0.2, width: toSpec(moved).width + 0.2 };
+  const grown = merge(moved, fromSpec(moved, spec, s.field));
+  const reach = half(grown.profile.size);
+  expect(grown.start[0]).toBeGreaterThanOrEqual(reach);
+  expect(grown.start[1]).toBeGreaterThanOrEqual(reach);
+  // Without the field the start is only shifted along the heading, as before.
+  expect(merge(moved, fromSpec(moved, spec)).start[1]).toBeLessThan(reach);
 });

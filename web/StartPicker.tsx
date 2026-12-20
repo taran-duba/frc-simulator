@@ -2,17 +2,13 @@
 import { useRef } from "react";
 import type { XYZ } from "./geometry";
 import type { Robot, Season } from "./types";
+import { onField } from "./robots";
+export { onField };
 
 const DEG = 180 / Math.PI;
 /** A drag this close to the starting line, in meters, snaps to it. */
 const SNAP = 0.2;
 
-/** The nearest start the engine accepts for a robot this size: its whole turning circle on the field. */
-export function onField([x, y, h]: XYZ, [l, w]: number[], size: number[]): XYZ {
-  const r = Math.hypot(size[0], size[1]) / 2 + 0.001;
-  const clamp = (v: number, max: number) => +Math.max(r, Math.min(max - r, v)).toFixed(3);
-  return [clamp(x, l), clamp(y, w), h];
-}
 
 /**
  * The X that keeps a turned robot's leading edge where it is in the setup, so it stays over the

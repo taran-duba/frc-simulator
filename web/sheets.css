@@ -665,7 +665,7 @@ aside .referee label.ref-field,
   margin-right: 2px;
 }
 .top .project .m {
-  color: var(--on-ink-muted);
+  color: var(--on-bar-muted);
 }
 fieldset.library {
   display: flex;
@@ -707,7 +707,7 @@ fieldset.library {
   color: var(--on-ink);
 }
 .continue .icon {
-  color: var(--hl);
+  color: var(--hl-on-ink);
 }
 .continue b {
   display: block;
@@ -719,12 +719,21 @@ fieldset.library {
 }
 .continue button {
   background: var(--hl);
-  color: var(--ink);
+  color: var(--on-hl);
   border-color: var(--hl);
   font-weight: 700;
 }
 .continue button:hover:not(:disabled) {
   background: #ffe36b;
+}
+/* Night: the card is light, so a yellow button would lose its edge. Invert it to dark. */
+:root[data-theme="dark"] .continue button {
+  background: var(--on-ink);
+  color: var(--ink);
+  border-color: var(--on-ink);
+}
+:root[data-theme="dark"] .continue button:hover:not(:disabled) {
+  background: var(--sheet);
 }
 .game-grid {
   display: grid;

@@ -544,11 +544,11 @@ function App() {
       },
     }, true);
   }
-  async function ingest(folder: boolean, startup = false, paths?: string[], zip = false) {
+  async function ingest(folder: boolean, startup = false, paths?: string[], zip = false, sample = false) {
     setBusy(true);
     fail("");
     try {
-      const name = await invoke<string>("ingest", { folder, zip, startup, paths });
+      const name = await invoke<string>("ingest", { folder, zip, startup, paths, sample });
       await op("open", name);
     } catch (e) {
       report(
@@ -1028,7 +1028,7 @@ function App() {
             busy={busy}
             op={op}
             drops={drops}
-            ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip")}
+            ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip", kind === "rebuilt")}
             refresh={() =>
               void call<Info>("info")
                 .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))

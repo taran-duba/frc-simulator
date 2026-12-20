@@ -32,6 +32,9 @@
   --red-ink: #a31d23;
   --carpet: #2e312e;
   --hl: #f5d63d;
+  /* Text on a --hl fill, and a yellow mark on an --ink fill: neither may follow the ink swap. */
+  --on-hl: #17171a;
+  --hl-on-ink: #f5d63d;
   --warn-bg: #fff2cc;
   --warn: #7a5600;
   --ok-bg: #e3f1e6;
@@ -58,7 +61,8 @@
   --edge: #77777f;
   --muted: #a4a49d;
   --on-ink: #141416;
-  --on-ink-muted: #8d8d86;
+  --on-ink-muted: #55554f;
+  --hl-on-ink: #7a5c00;
   --blue: #6ea2ec;
   --blue-tint: #1f3150;
   --blue-ink: #9bc0f5;
@@ -125,7 +129,7 @@ label,
 }
 ::selection {
   background: var(--hl);
-  color: var(--ink);
+  color: var(--on-hl);
 }
 :focus-visible {
   outline: 2px solid var(--blue);
@@ -527,7 +531,7 @@ main:has(.wide) {
 .scoreboard .live {
   font-size: 10px;
   padding: 2px 6px;
-  border: 1px solid rgb(255 255 255 / 0.6);
+  border: 1px solid color-mix(in srgb, var(--on-ink) 60%, transparent);
   border-radius: 3px;
 }
 @container (max-width: 620px) {
@@ -1234,7 +1238,7 @@ aside .pill {
   background: var(--hl);
 }
 .hud button.switch.is-on .switch-track i {
-  background: var(--ink);
+  background: var(--on-hl);
 }
 .hud :focus-visible {
   outline-color: var(--hl);
@@ -1352,7 +1356,7 @@ button.hub-card:focus-visible .hub-go {
   top: auto;
   bottom: 50%;
   transform: translateY(50%);
-  color: var(--hl);
+  color: var(--hl-on-ink);
 }
 .hub-learn button.hub-card:hover:not(:disabled) .hub-go {
   transform: translate(3px, 50%);
@@ -1527,7 +1531,7 @@ button.tool span {
   height: 22px;
   border-radius: 50%;
   background: var(--hl);
-  color: var(--ink);
+  color: var(--on-hl);
   font: 700 11px var(--mono);
 }
 .wp-n.start {

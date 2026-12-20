@@ -471,9 +471,7 @@ export function DriverPanel({ id, draft, base, speed, units, locked, set }: {
             <p className="explain m">
               {draft.driver?.pacing !== false
                 ? "fills its hopper before shooting while its goal stays open, empties it once it starts, and leaves for a climb only when the time left requires it"
-                : "shoots each piece as it picks it up, and starts its climb as soon as the endgame opens"}
-              {draft.driver?.pacing === undefined && " · never set for this robot: comparisons pace it anyway, practice and matches do not until this switch has been set"}
-            </p>
+                : "shoots each piece as it picks it up, and starts its climb as soon as the endgame opens"}            </p>
           </div>
         </div>
       )}
