@@ -681,14 +681,11 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
             .collect::<Vec<_>>()
     });
     // A bot with long delays and a jittered hold still lines up and scores: every shot leaves
-    // within the 0.05 rad gate (plus one tick of turning). Several seeds, so the bound does not
-    // rest on one lucky trajectory (platform libm differences pick another). Not every seed
-    // makes three shots at 0.5 s: on seed 32 the bot pushes wall-hugging balls along the wall.
-    for (delay, seed) in [42]
-        .into_iter()
-        .chain(0..16)
-        .flat_map(|k| [(25, k), (50, k)])
-    {
+    // within the 0.05 rad gate (plus one tick of turning). Forty-odd seeds, so the bound does not
+    // rest on one lucky trajectory (platform libm differences pick another). Seeds 32 and 84
+    // once lost pieces pushed along a wall and a firing pose too close to one.
+    let seeds = [42, 84].into_iter().chain(0..40);
+    for (delay, seed) in seeds.flat_map(|k| [(25, k), (50, k)]) {
         let mut s = cycle(4);
         s.robots[0].drivetrain = Some(
             serde_json::from_value(json!({"max_force": 312.0, "response_ticks": delay,

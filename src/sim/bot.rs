@@ -288,7 +288,13 @@ impl Game {
         ])
     }
 
-    pub(super) fn collect(&mut self, i: usize, pos: Vector<f32>) -> Option<Vector<f32>> {
+    /// The way to the piece a bot collects next, and the direction its intake should face when
+    /// that is not simply the way it is going.
+    pub(super) fn collect(
+        &mut self,
+        i: usize,
+        pos: Vector<f32>,
+    ) -> Option<(Vector<f32>, Option<f32>)> {
         let r = &self.season.robots[i];
         let profile = self.profile(i).cloned();
         let profile = profile.as_ref();
@@ -366,11 +372,51 @@ impl Game {
         // A committed piece that is still there and still collectable is kept.
         let best = committed.or(best);
         self.drivers[i].memory.piece = best.map(|(k, _)| k);
+        // A profiled swerve bot collects a piece lying against a wall straight in from the
+        // wall: driving at it along the wall, or turning beside it, only pushes it ahead and
+        // into a corner. (A direct run first, or only for shallow runs, scored fewer pieces at
+        // half a second of loop lag: a failed run leaves the piece in a worse place.) It turns to face the wall where it has room, squares up on the piece's
+        // line out from the wall, then drives in holding that heading. The remaining distance
+        // is the whole path.
+        let swerve = r.profile.drive == Drive::Swerve;
+        let yaw = self.world.bodies[self.drivers[i].body]
+            .rotation()
+            .euler_angles()
+            .2;
+        let edge = match r.intake_edge() {
+            Edge::Front => 0.,
+            Edge::Rear => std::f32::consts::PI,
+            Edge::Left => std::f32::consts::FRAC_PI_2,
+            Edge::Right => -std::f32::consts::FRAC_PI_2,
+        };
+        let best = best.map(|(k, delta)| {
+            let grid = &self.drivers[i].grid;
+            let Some(a) = profile
+                .filter(|_| swerve)
+                .and(grid.wall_approach(pos + delta))
+            else {
+                return (k, delta, None, delta.norm());
+            };
+            let face = (-a.normal.y).atan2(-a.normal.x);
+            let from = pos - a.line;
+            let lateral = (from - a.normal * from.dot(&a.normal)).norm();
+            let leg = |to: Vector<f32>, rest: f32| (to - pos, (to - pos).norm() + rest);
+            let in_line = (a.square - a.line).norm();
+            let ((go, remaining), facing) = if angle(yaw + edge - face).abs() >= 0.25 {
+                let (go, remaining) = leg(a.stage, (a.square - a.stage).norm() + in_line);
+                ((go, remaining), (go.norm() < 0.25).then_some(face))
+            } else if lateral > 0.08 {
+                (leg(a.square, in_line), Some(face))
+            } else {
+                (leg(a.line, 0.), Some(face))
+            };
+            (k, go, facing, remaining)
+        });
         if profile.is_some() {
             self.drivers[i].drive.next =
-                Some(best.map(|(k, delta)| (driver::Goal::Piece(k), delta.norm())));
+                Some(best.map(|(k, _, _, remaining)| (driver::Goal::Piece(k), remaining)));
         }
-        best.map(|(_, delta)| delta)
+        best.map(|(_, delta, face, _)| (delta, face))
     }
     /// For a profiled bot whose assigned climb site is abandoned: the best other site it may
     /// use in this phase that is not abandoned and that no teammate bot is assigned to or

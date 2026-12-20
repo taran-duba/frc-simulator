@@ -1899,7 +1899,7 @@ impl Game {
         d.mode = "Collect".into();
         if r.bot.is_some() {
             let speed = p.speed;
-            let Some(delta) = self.collect(i, pos) else {
+            let Some((delta, face)) = self.collect(i, pos) else {
                 if fill {
                     // Nothing it may collect after all: shoot what it holds.
                     self.drivers[i].memory.dry = self.tick + 200;
@@ -1907,7 +1907,8 @@ impl Game {
                 return Input::default();
             };
             let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
-            let mut cmd = steer(nav, nav.y.atan2(nav.x) - intake_yaw, speed);
+            let facing = face.unwrap_or_else(|| nav.y.atan2(nav.x));
+            let mut cmd = steer(nav, facing - intake_yaw, speed);
             cmd.intake = true;
             return cmd;
         }
