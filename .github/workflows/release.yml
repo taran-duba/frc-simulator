@@ -1,5 +1,5 @@
 name: release
-# Pushing main with a new version in desktop/tauri.conf.json builds mac + windows and publishes fieldlab-v<version>.
+# Pushing main with a new version in desktop/tauri.conf.json builds mac + windows and publishes release v<version>.
 on:
   push:
     branches: [main]
@@ -18,7 +18,7 @@ jobs:
         run: |
           v=$(jq -r .version desktop/tauri.conf.json)
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "fieldlab-v$v" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "v$v" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -100,7 +100,7 @@ jobs:
           path: dist-release
           merge-multiple: true
       - run: >
-          gh release create "fieldlab-v${{ needs.check.outputs.version }}"
+          gh release create "v${{ needs.check.outputs.version }}"
           dist-release/* --target "$GITHUB_SHA" --generate-notes
           --title "FieldLab v${{ needs.check.outputs.version }}"
         env:
