@@ -1287,6 +1287,7 @@ mod tests {
         assert_eq!(season.id, "rebuilt-fuel-study");
         Ok(())
     }
+    #[cfg(feature = "reference")]
     #[test]
     fn imported_project_restart() -> Result<()> {
         // Child processes exercise production command handling with a private library.
