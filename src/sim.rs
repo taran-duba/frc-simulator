@@ -1679,6 +1679,9 @@ impl Game {
                 // For a profiled bot, a firing pose outside any declared bot_avoid zone: the
                 // stand-off on the current bearing, or else the nearest free pose around the
                 // target at the same range (Grid::approach). None when every pose is barred.
+                // A free pose too close to a wall to turn toward the target (Grid::cramped) gives
+                // way to the nearest one with room, when there is one: a robot pinned flat to a
+                // wall cannot line up, so it would aim there until the phase ends.
                 // Legacy bots keep the bearing stand-off (steering holds at the boundary), and
                 // targets with authored approach headings keep their own pose search.
                 let free_stand = |t: &Target| -> Option<Option<Vector<f32>>> {
@@ -1690,12 +1693,22 @@ impl Game {
                     let range = stand_off(t);
                     let spot = flat(t.center)
                         - delta.try_normalize(0.001).unwrap_or_else(Vector::x) * range;
-                    if !d.grid.barred_at(spot) {
+                    let barred = d.grid.barred_at(spot);
+                    if !barred && !d.grid.cramped(spot) {
                         return None;
+                    }
+                    let bearing = delta.y.atan2(delta.x);
+                    let roomy = d
+                        .grid
+                        .approach_where(flat(t.center), bearing, range, 0, |v| {
+                            !d.grid.barred_at(v) && !d.grid.cramped(v)
+                        });
+                    if roomy.is_some() || !barred {
+                        return roomy.map(Some);
                     }
                     Some(
                         d.grid
-                            .approach(flat(t.center), delta.y.atan2(delta.x), range, 0)
+                            .approach(flat(t.center), bearing, range, 0)
                             .filter(|v| !d.grid.barred_at(*v)),
                     )
                 };
@@ -1886,7 +1899,7 @@ impl Game {
         d.mode = "Collect".into();
         if r.bot.is_some() {
             let speed = p.speed;
-            let Some(delta) = self.collect(i, pos) else {
+            let Some((delta, face)) = self.collect(i, pos) else {
                 if fill {
                     // Nothing it may collect after all: shoot what it holds.
                     self.drivers[i].memory.dry = self.tick + 200;
@@ -1894,7 +1907,8 @@ impl Game {
                 return Input::default();
             };
             let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
-            let mut cmd = steer(nav, nav.y.atan2(nav.x) - intake_yaw, speed);
+            let facing = face.unwrap_or_else(|| nav.y.atan2(nav.x));
+            let mut cmd = steer(nav, facing - intake_yaw, speed);
             cmd.intake = true;
             return cmd;
         }

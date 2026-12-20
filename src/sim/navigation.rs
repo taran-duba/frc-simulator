@@ -1,6 +1,18 @@
 //! Static clearance grid. Only controllers consult this map. Rapier resolves contacts.
 use super::*;
 const CELL: f32 = 0.24;
+/// Extra room a firing pose keeps from the walls beyond the turning distance (m): a bot with
+/// loop lag overshoots its stand-off by about this much and must still be able to turn.
+const AIM_ROOM: f32 = 0.2;
+/// Distance beyond the turning distance at which a bot lines up to collect a wall piece (m).
+const WALL_STAGE: f32 = 0.3;
+/// See `Grid::wall_approach`.
+pub(super) struct WallApproach {
+    pub normal: Vector<f32>,
+    pub line: Vector<f32>,
+    pub square: Vector<f32>,
+    pub stage: Vector<f32>,
+}
 #[derive(Clone, Copy)]
 enum Route {
     Direct,
@@ -19,6 +31,10 @@ pub(super) struct Grid {
     phase: usize,
     next: Route,
     until: u32,
+    // Field size and the distance from a wall at which the footprint can turn in place.
+    field: [f32; 2],
+    turn: f32,
+    half: f32,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -36,6 +52,9 @@ impl Grid {
             phase: usize::MAX,
             next: Route::Direct,
             until: 0,
+            field: s.field,
+            turn: p.size[0].hypot(p.size[1]) / 2. + 0.04,
+            half: p.size[0].max(p.size[1]) / 2.,
         };
         let margin = p.size[0].max(p.size[1]) * 0.55;
         for i in 0..grid.open.len() {
@@ -155,6 +174,56 @@ impl Grid {
         let row = ((p.y / CELL) as usize).min(self.open.len() / self.width - 1);
         row * self.width + ((p.x / CELL) as usize).min(self.width - 1)
     }
+    /// Too close to a field wall for the footprint to turn in place: a corner would meet the
+    /// wall before the robot faces away from it.
+    pub fn cramped(&self, p: Vector<f32>) -> bool {
+        let [l, w] = self.field;
+        let m = self.turn + AIM_ROOM;
+        p.x < m || p.y < m || p.x > l - m || p.y > w - m
+    }
+    /// For a piece within turning distance of a wall, how a robot collects it straight in from
+    /// the nearest wall: that wall's inward normal, the point it drives in to (on the piece's
+    /// line, moved along the wall just far enough for the chassis to fit beside a wall it meets
+    /// in a corner), the point out from the wall on that line where it squares up, and a stage
+    /// out from the wall with room to turn. None for a piece in the open.
+    pub fn wall_approach(&self, piece: Vector<f32>) -> Option<WallApproach> {
+        let [l, w] = self.field;
+        let t = self.turn;
+        let walls = [
+            (piece.x, vector![1., 0., 0.]),
+            (l - piece.x, vector![-1., 0., 0.]),
+            (piece.y, vector![0., 1., 0.]),
+            (w - piece.y, vector![0., -1., 0.]),
+        ];
+        let (gap, normal) = walls.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+        if gap >= t {
+            return None;
+        }
+        let along = |lo: f32| {
+            vector![
+                if normal.x == 0. {
+                    piece.x.clamp(lo, l - lo)
+                } else {
+                    piece.x
+                },
+                if normal.y == 0. {
+                    piece.y.clamp(lo, w - lo)
+                } else {
+                    piece.y
+                },
+                0.
+            ]
+        };
+        // Out far enough that a turning corner clears a piece against the wall.
+        let out = normal * (t + WALL_STAGE - gap);
+        let line = along(self.half + 0.02);
+        Some(WallApproach {
+            normal,
+            line,
+            square: line + out,
+            stage: along(t) + out,
+        })
+    }
     // Search nearby firing poses when the requested point lies inside an obstacle.
     pub fn approach(
         &self,
@@ -163,13 +232,24 @@ impl Grid {
         range: f32,
         retries: usize,
     ) -> Option<Vector<f32>> {
+        self.approach_where(target, heading, range, retries, |_| true)
+    }
+    /// `approach` restricted to poses that also satisfy `ok`.
+    pub fn approach_where(
+        &self,
+        target: Vector<f32>,
+        heading: f32,
+        range: f32,
+        retries: usize,
+        ok: impl Fn(Vector<f32>) -> bool,
+    ) -> Option<Vector<f32>> {
         let mut skipped = 0;
         for n in 0usize..48 {
             let offset = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
             let h = heading + if n % 2 == 0 { -offset } else { offset };
             let v = target - vector![h.cos(), h.sin(), 0.] * range;
             let index = self.index(v);
-            if self.walk(index) && (self.point(index) - v).norm() < CELL {
+            if self.walk(index) && (self.point(index) - v).norm() < CELL && ok(v) {
                 if skipped == retries % 5 {
                     return Some(v);
                 }

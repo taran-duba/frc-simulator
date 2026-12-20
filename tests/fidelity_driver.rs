@@ -68,14 +68,14 @@ fn play(s: Season, seed: u32) -> Game {
 fn audit(g: &Game) {
     let snap = g.snapshot();
     assert_eq!(snap.fault, None);
-    for side in 0..2 {
+    for (side, &score) in snap.score.iter().enumerate() {
         let sum: i32 = g
             .ledger
             .iter()
             .filter(|e| e.side == side)
             .map(|e| e.delta)
             .sum();
-        assert_eq!(sum, snap.score[side], "side {side}");
+        assert_eq!(sum, score, "side {side}");
     }
     for e in &g.ledger {
         if e.delta != 0 {
@@ -681,8 +681,11 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
             .collect::<Vec<_>>()
     });
     // A bot with long delays and a jittered hold still lines up and scores: every shot leaves
-    // within the 0.05 rad gate (plus one tick of turning).
-    for delay in [25, 50] {
+    // within the 0.05 rad gate (plus one tick of turning). Forty-odd seeds, so the bound does not
+    // rest on one lucky trajectory (platform libm differences pick another). Seeds 32 and 84
+    // once lost pieces pushed along a wall and a firing pose too close to one.
+    let seeds = [42, 84].into_iter().chain(0..40);
+    for (delay, seed) in seeds.flat_map(|k| [(25, k), (50, k)]) {
         let mut s = cycle(4);
         s.robots[0].drivetrain = Some(
             serde_json::from_value(json!({"max_force": 312.0, "response_ticks": delay,
@@ -691,7 +694,7 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
         );
         s.robots[0].driver = profile(json!({"reaction_jitter": 20}));
         let target = s.targets[0].center;
-        let mut g = Game::new(s, 42, None).unwrap();
+        let mut g = Game::new(s, seed, None).unwrap();
         let mut errors = vec![];
         while !g.done() {
             let [x, y, _] = pos(&g, 0);
@@ -703,11 +706,14 @@ fn heading_converges_without_sustained_oscillation_at_any_validated_delay() {
             }
         }
         audit(&g);
-        println!("delay {delay}: release heading errors {errors:?}");
+        println!("delay {delay} seed {seed}: release heading errors {errors:?}");
         // Slower with half a second of delay: at least three of the four balls in 40 s.
-        assert!(errors.len() >= 3, "{errors:?}");
-        assert!(errors.iter().all(|e| e.abs() < 0.06), "{errors:?}");
-        assert!(g.snapshot().score[0] >= 9);
+        assert!(errors.len() >= 3, "seed {seed}: {errors:?}");
+        assert!(
+            errors.iter().all(|e| e.abs() < 0.06),
+            "seed {seed}: {errors:?}"
+        );
+        assert!(g.snapshot().score[0] >= 9, "seed {seed}");
     }
 }
 

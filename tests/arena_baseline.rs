@@ -506,8 +506,8 @@ fn arena_health_report_for_seeds_1_to_10() {
             g.ledger.len(),
             &ledgers[ledgers.len() - 1][..12]
         );
-        for side in 0..2 {
-            println!("  side {side} counters {:?}", end.rules[side].counters);
+        for (side, rules) in end.rules.iter().enumerate() {
+            println!("  side {side} counters {:?}", rules.counters);
         }
         assert!(end.score[0] > 0 && end.score[1] > 0);
         for (i, r) in season.robots.iter().enumerate() {

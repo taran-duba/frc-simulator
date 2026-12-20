@@ -431,8 +431,8 @@ fn removing_auto_branch_keeps_auto_bonus_counters_and_slot_value() {
             assert_eq!(e.delta, delta, "{label}");
         }
     }
-    for side in 0..2 {
-        let c = &f.rules[side].counters;
+    for (side, rules) in f.rules.iter().enumerate() {
+        let c = &rules.counters;
         let auto_rp = c.get("left").copied().unwrap_or(0) >= 3
             && c.get("autoPieces").copied().unwrap_or(0) >= 1;
         assert_eq!(
