@@ -3,7 +3,7 @@ members=["desktop"]
 resolver="2"
 [package]
 name="frc-sim"
-version="1.0.1"
+version="1.0.2"
 edition="2021"
 [dependencies]
 rapier3d={version="0.23",features=["enhanced-determinism"]}
