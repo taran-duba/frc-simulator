@@ -1402,7 +1402,7 @@
           ]
         },
         "friction": {
-          "description": "Friction coefficient of the body against the carpet and blocks, for one that slides\n(a plastic ramp foot). Absent means 0.5. Robot tyres keep their own grip.",
+          "description": "Friction coefficient of the body against the carpet and blocks, for one that slides\n(a plastic ramp foot). Absent means 0.5 averaged with the other surface; declared, the\nlower of the two surfaces applies. Robot tyres keep their own grip.",
           "format": "float",
           "type": [
             "number",

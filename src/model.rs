@@ -153,7 +153,8 @@ record!(Hinge {
     /// to level), N·m/rad. Absent means none.
     #[serde(default, skip_serializing_if="Option::is_none")] stiffness:Option<f32>,
     /// Friction coefficient of the body against the carpet and blocks, for one that slides
-    /// (a plastic ramp foot). Absent means 0.5. Robot tyres keep their own grip.
+    /// (a plastic ramp foot). Absent means 0.5 averaged with the other surface; declared, the
+    /// lower of the two surfaces applies. Robot tyres keep their own grip.
     #[serde(default, skip_serializing_if="Option::is_none")] friction:Option<f32>,
     /// Pivot point in the block's own frame, m from its centre. Absent means the centre.
     #[serde(default, skip_serializing_if="Option::is_none")] pivot:Option<V>,

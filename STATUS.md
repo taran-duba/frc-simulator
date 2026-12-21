@@ -3,8 +3,8 @@
 
 ## December 21 (follow-up PR): tilting decks that level
 
-- Hinges take `stiffness` (N·m/rad, a spring to the declared pose) and `friction` (default 0.5): src/model.rs, src/physics.rs, kit schema and MECHANICS.md, so the kit needs a refreeze. No bot change, and seasons without the fields play as before.
-- The CAD season uses both, as the 2023 manual describes its station. Robots engaged at the end over 30 seeds: 2 to 77. Numbers and caveats: docs/STRESS_TESTS.md.
+- Hinges take `stiffness` (N·m/rad, a spring to the declared pose) and `friction` (left out: 0.5 averaged with the other surface; declared: the lower of the two): src/model.rs, src/physics.rs, kit schema and MECHANICS.md, so the kit needs a refreeze. No bot change, and seasons without the fields play as before.
+- The CAD season uses both, as the 2023 manual describes its station, and its ramp hinges now give the manual's 11 and 71.5 degree ramp angles (within 2) with both feet on the carpet; before, a short hinge limit held the raised foot 5 cm up. Robots engaged at the end over 30 seeds: 70 of 109, against 0 of 104 without the two settings; both values are estimates. Checks: clippy clean, 404 Rust tests passed with 4 ignored, 605 web tests passed. Not run: desktop click-through, macOS arena pins. Numbers and caveats: docs/STRESS_TESTS.md.
 
 ## December 21 (late night): the real Charged Up field CAD
 

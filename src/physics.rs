@@ -779,7 +779,8 @@ mod tests {
                     None => h.stiffness = stiffness,
                 }
             }
-            let deck = s.blocks.iter().position(|b| b.id == "charge_0").unwrap();
+            let block = |id: &str| s.blocks.iter().position(|b| b.id == id).unwrap();
+            let (deck, low, high) = (block("charge_0"), block("ramp_0_a"), block("ramp_0_b"));
             let mut load = s.piece.clone();
             load.mass = 60.;
             load.shape = Some(
@@ -794,6 +795,17 @@ mod tests {
                 most = most.max(w.tilt(deck).unwrap());
             }
             assert!(most > 0.25, "a robot's weight tips it to the stop: {most}");
+            // Manual 5.4: about 11 and 71.5 degrees fully tilted, both feet on the carpet.
+            for (ramp, manual, outward) in [(low, 11., -1.), (high, 71.5, 1.)] {
+                let angle = w.tilt(ramp).unwrap().to_degrees();
+                assert!(
+                    (angle - manual).abs() < 2.,
+                    "ramp at {angle}, manual {manual}"
+                );
+                let half = s.blocks[ramp].size[0] / 2.;
+                let foot = w.hinged_pose(ramp).unwrap() * point![outward * half, 0., 0.];
+                assert!(foot.z.abs() < 0.02, "ramp foot {} m up", foot.z);
+            }
             w.remove(load);
             for _ in 0..600 {
                 w.step();

@@ -50,31 +50,39 @@ def mx(p, side):
 
 # Charge station from the CAD (GE-233xx): the pivoting deck spans x 3.277 to 4.496 m and
 # y 1.517 to 3.968 m, top 0.233 m (manual 5.4: 4 ft deep, 8 ft wide, 9 1/8 in up, +/- 15 degrees).
-# Ramps are 39 cm long and sit at about 34.25 degrees while the deck is level (manual 5.4).
+# Ramps are 39 cm long and sit at about 34.25 degrees while the deck is level, 11 and 71.5 on
+# the low and high side of a fully tilted one (manual 5.4). With the feet on the carpet those
+# three angles put the ramp hinges 0.219 m up and 0.56 to 0.58 m from the deck's axis, a little
+# inside its edge.
 DECK_X, DECK_Y, DECK_TOP = 3.8865, 2.7425, 0.23
-RAMP, RAMP_PITCH = 0.39, math.radians(34.25)
+RAMP, RAMP_THICK, RAMP_PITCH, RAMP_HINGE = 0.39, 0.012, math.radians(34.25), 0.58
 blocks = []
 for b in s["blocks"]:
     side = b["side"]
     if b["id"].startswith("charge_"):
         b["center"] = mx([DECK_X, DECK_Y, DECK_TOP - 0.02], side)
-        b["size"] = [1.219, 2.44, 0.04]
+        # The deck block ends at the ramp hinges: its square edge past them (3 cm a side on the
+        # 1.219 m deck) would stand 2 cm proud of the ramp, a step a chassis cannot climb.
+        b["size"] = [2 * RAMP_HINGE, 2.44, 0.04]
     elif b["id"].startswith("ramp_"):
         dx = -1 if b["id"].endswith("_a") else 1
         run = RAMP * math.cos(RAMP_PITCH)
         pitch, pivot = RAMP_PITCH * dx, -dx * RAMP / 2
         if side == 1:
             pitch, pivot = -pitch, -pivot
-        b["center"] = mx([round(DECK_X + dx * (0.6095 + run / 2), 4), DECK_Y,
-                          round(DECK_TOP - RAMP * math.sin(RAMP_PITCH) / 2, 4)], side)
-        b["size"] = [RAMP, 2.44, 0.012]
+        b["center"] = mx([round(DECK_X + dx * (RAMP_HINGE + run / 2), 4), DECK_Y,
+                          round((RAMP * math.sin(RAMP_PITCH) + RAMP_THICK * math.cos(RAMP_PITCH)) / 2, 4)], side)
+        b["size"] = [RAMP, 2.44, RAMP_THICK]
         b["pitch"] = round(pitch, 4)
         b["hinge"]["pivot"] = [pivot, 0, 0]
+        # Relative to the deck a ramp turns 52 degrees; less travel holds its foot off the carpet.
+        b["hinge"]["limit"] = 1.0
         # Polycarbonate, about 0.39 x 2.44 m x 1/4 in: some 7 kg. The probe's 25 kg flaps held
         # a real-size deck tipped (no robot engaged in auto over seeds 1-10).
         b["hinge"]["mass"] = 7
         # The manual's ramps pivot and slide (5.4). Friction is an estimate for polycarbonate;
-        # 0.2 and 0.3 play alike. No damper: they hang on plain hinges.
+        # at 71.5 degrees a foot locks above about 0.33, and at 0.3 this spring no longer levels
+        # the empty deck. No damper: they hang on plain hinges.
         b["hinge"]["friction"] = 0.2
         b["hinge"].pop("damping", None)
     elif b["id"].startswith("grid_"):
