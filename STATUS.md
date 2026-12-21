@@ -1,6 +1,18 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (evening): odd-shaped game pieces
+
+Taran asked how the sim handles a game piece that is not a ball or a tube. It now has general solid shapes; nothing names a season.
+
+- **`Piece.shape`** (src/model.rs `PieceShape`): `Box {size}`, `Frustum {height, top_radius}` (a cone standing on its base, base radius `radius`) and `Hull {parts}` (1 to 8 convex point sets, so non-convex pieces are compounds). `E_SHAPE` checks sizes, that hull points enclose a volume, that `radius` is no larger than the shape, and not together with `tube`. `extent`, `height_radius` and the new `plan_radius` read the shape, so spawns, clearance and outlet checks use the real size.
+- **Physics** (src/physics.rs `ball`): cuboid, convex hull or compound collider with the declared mass. Snapshots carry `piece_rotations` for shaped pieces.
+- **Bots** use the existing intake, hold and place paths, which work from `radius`; no change was needed beyond sizes.
+- **Web**: web/pieceShape.ts (shape points, mesh, top-down footprint, volume). web/Field.tsx draws the real shape in 3D (instanced, also when held) and its rotated outline in 2D; web/frame.ts sizes hoppers by the shape's volume.
+- **Not modelled**: deformation (soft pieces are rigid; low bounce and higher friction approximate them) and orientation-dependent pickup. Documented in kit/MECHANICS.md "Shaped pieces" and kit/AGENT_PROMPT.md.
+- **Probe**: charged-up-strict now uses a Frustum cone and a Box cube (revision strict3). Seeds 1-10: 96 and 88 on average, 163 cones and 144 cubes placed. docs/STRESS_TESTS.md has the numbers.
+- **Tests**: src/physics.rs `a_box_slides_to_a_stop_where_a_sphere_rolls_on`, `a_cone_stands_on_its_base_and_a_two_part_hull_keeps_its_mass`, `bad_piece_shapes_are_refused`; tests/stress.rs strict probe asserts both shapes are placed; web/pieceShape.test.ts (4). Schema regenerated (additive): refreeze the kit.
+
 ## December 21 (later): the probe gaps, built generically
 
 Taran asked for the Rapid React and Charged Up probe gaps to be fixed season-agnostically. Nothing in the engine names either game.

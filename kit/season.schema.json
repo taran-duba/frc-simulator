@@ -1625,6 +1625,17 @@
           "format": "float",
           "type": "number"
         },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PieceShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the\nsize intakes, goals and stations see (about half the piece's width); for a Frustum it is\nalso the base radius."
+        },
         "spawns": {
           "items": {
             "items": {
@@ -1657,6 +1668,101 @@
         "spawns"
       ],
       "type": "object"
+    },
+    "PieceShape": {
+      "description": "A solid piece shape other than a sphere or tube, in the piece's own frame (Z up as it rests,\norigin at the body's origin).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A box of this length, width and height, m, centred on the origin.",
+          "properties": {
+            "Box": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "size"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Box"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A frustum (a cone when `top_radius` is 0) standing on its base: base radius is the\npiece's `radius`, `height` m, centred on the origin along Z.",
+          "properties": {
+            "Frustum": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "top_radius": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "height",
+                "top_radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Frustum"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One or more convex solids, each the convex hull of its points (m, 4 to 64 each, at most\n8 parts). Several parts make a non-convex piece such as an L, a T or a bracket.",
+          "properties": {
+            "Hull": {
+              "additionalProperties": false,
+              "properties": {
+                "parts": {
+                  "items": {
+                    "items": {
+                      "items": {
+                        "format": "float",
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "parts"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Hull"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Pinning": {
       "additionalProperties": false,

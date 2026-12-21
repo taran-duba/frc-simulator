@@ -953,33 +953,42 @@ impl Game {
                     .map(|(j, _)| j)
                     .collect()
                 }),
-            piece_rotations: self.season.pieces().any(|p| p.tube.is_some()).then(|| {
-                self.balls
-                    .iter()
-                    .map(|b| {
-                        self.season.piece_at(b.kind).tube.as_ref()?;
-                        match b.life {
-                            Life::Free(h) => Some(self.world.bodies[h].rotation().coords.into()),
-                            Life::Placed(j, _) => Some(
-                                self.season.stations.as_ref()?[j]
-                                    .socket
-                                    .as_ref()
-                                    .map_or_else(
-                                        || [0., 0., 0., 1.],
-                                        |a| {
-                                            rapier3d::na::UnitQuaternion::from_euler_angles(
-                                                0., a.tilt, a.yaw,
-                                            )
-                                            .coords
-                                            .into()
-                                        },
-                                    ),
-                            ),
-                            _ => None,
-                        }
-                    })
-                    .collect()
-            }),
+            piece_rotations: self
+                .season
+                .pieces()
+                .any(|p| p.tube.is_some() || p.shape.is_some())
+                .then(|| {
+                    self.balls
+                        .iter()
+                        .map(|b| {
+                            let piece = self.season.piece_at(b.kind);
+                            if piece.tube.is_none() && piece.shape.is_none() {
+                                return None;
+                            }
+                            match b.life {
+                                Life::Free(h) => {
+                                    Some(self.world.bodies[h].rotation().coords.into())
+                                }
+                                Life::Placed(j, _) => Some(
+                                    self.season.stations.as_ref()?[j]
+                                        .socket
+                                        .as_ref()
+                                        .map_or_else(
+                                            || [0., 0., 0., 1.],
+                                            |a| {
+                                                rapier3d::na::UnitQuaternion::from_euler_angles(
+                                                    0., a.tilt, a.yaw,
+                                                )
+                                                .coords
+                                                .into()
+                                            },
+                                        ),
+                                ),
+                                _ => None,
+                            }
+                        })
+                        .collect()
+                }),
             piece_types: self
                 .season
                 .extra_pieces

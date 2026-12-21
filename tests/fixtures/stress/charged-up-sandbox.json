@@ -2174,7 +2174,7 @@
    "source": "Game pieces",
    "status": "Approximate",
    "required": true,
-   "impact": "Cones are hollow tubes 0.33 m long (the vocabulary has no cone shape, so a tipped cone rolls like a pipe). Cubes are 0.12 m spheres. Upright versus tipped cone pickup is not modelled."
+   "impact": "Cones are hollow tubes 0.33 m long, so a tipped cone rolls like a pipe. Cubes are 0.12 m spheres. Upright versus tipped cone pickup is not modelled."
   },
   {
    "source": "Nodes",

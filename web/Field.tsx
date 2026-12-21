@@ -2,6 +2,7 @@ import { pieces } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
+import { footprint, shapeGeometry } from "./pieceShape";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -109,6 +110,7 @@ export function Plan({
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
       tube: p.tube,
+      shape: p.shape,
       color: p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)),
     }));
     frames.current.push(f);
@@ -232,8 +234,19 @@ export function Plan({
       }
       snap.pieces.forEach((p, i) => {
         if (!p) return;
-        const { radius, color, tube } = styles[snap.piece_types?.[i] ?? 0];
+        const { radius, color, tube, shape } = styles[snap.piece_types?.[i] ?? 0];
         const q = snap.piece_rotations?.[i];
+        if (shape) {
+          const outline = footprint(shape, radius, q ?? undefined);
+          ctx.beginPath();
+          outline.forEach(([dx, dy], k) =>
+            k ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy),
+          );
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.fill();
+          return;
+        }
         if (tube && q) {
           const axis = new T.Vector3(0, 0, tube.length / 2).applyQuaternion(
             new T.Quaternion(...q),
@@ -667,6 +680,16 @@ export function Perspective(props: Props) {
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
       const color = new T.Color(p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)));
+      if (p.shape) {
+        const mesh = new T.InstancedMesh(
+          shapeGeometry(p.shape, p.radius),
+          new T.MeshStandardMaterial({ color, flatShading: !("Frustum" in p.shape) }),
+          1500,
+        );
+        mesh.frustumCulled = false;
+        root.add(mesh);
+        return { radius: p.radius, color, mesh };
+      }
       if (!p.tube) return { radius: p.radius, color };
       const { length, bore } = p.tube;
       const shape = new T.Shape(),
@@ -679,14 +702,14 @@ export function Perspective(props: Props) {
         bevelEnabled: false,
         curveSegments: 12,
       }).translate(0, 0, -length / 2);
-      const tubes = new T.InstancedMesh(
+      const mesh = new T.InstancedMesh(
         geometry,
         new T.MeshStandardMaterial({ color }),
         1500,
       );
-      tubes.frustumCulled = false;
-      root.add(tubes);
-      return { radius: p.radius, color, tubes };
+      mesh.frustumCulled = false;
+      root.add(mesh);
+      return { radius: p.radius, color, mesh };
     });
     const balls = new T.InstancedMesh(
       new T.SphereGeometry(1, 12, 8),
@@ -836,7 +859,7 @@ export function Perspective(props: Props) {
         }
         load.visible = slot.inventory.length > 0;
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
-        load.geometry = style.tubes?.geometry ?? original;
+        load.geometry = style.mesh?.geometry ?? original;
         load.material.color.copy(style.color);
         if (slot.transfer_remaining) load.material.color.set("#FFFFFF");
         g.visible = view?.hide !== i;
@@ -872,14 +895,14 @@ export function Perspective(props: Props) {
         m.quaternion.set(...rotation);
       }
       let n = 0;
-      for (const { tubes } of styles) if (tubes) tubes.count = 0;
+      for (const { mesh } of styles) if (mesh) mesh.count = 0;
       snap.pieces.forEach((pos, i) => {
         if (!pos) return;
-        const { radius, color, tubes } = styles[snap.piece_types?.[i] ?? 0];
-        if (tubes) {
+        const { radius, color, mesh } = styles[snap.piece_types?.[i] ?? 0];
+        if (mesh) {
           const rotation = snap.piece_rotations?.[i] ?? [0, 0, 0, 1];
-          tubes.setMatrixAt(
-            tubes.count++,
+          mesh.setMatrixAt(
+            mesh.count++,
             matrix
               .makeRotationFromQuaternion(new T.Quaternion(...rotation))
               .setPosition(...pos),
@@ -892,8 +915,8 @@ export function Perspective(props: Props) {
           matrix.makeScale(radius, radius, radius).setPosition(...pos),
         );
       });
-      for (const { tubes } of styles)
-        if (tubes) tubes.instanceMatrix.needsUpdate = true;
+      for (const { mesh } of styles)
+        if (mesh) mesh.instanceMatrix.needsUpdate = true;
       if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
       balls.count = n;
       balls.instanceMatrix.needsUpdate = true;

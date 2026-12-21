@@ -226,7 +226,9 @@ def season():
         {"source": "Field", "status": "Approximate", "required": True,
          "impact": "Probe field 16.54 x 8.02 m: grid floor, charge station and nodes only. No CAD, barriers, cable protector or loading zone structures."},
         {"source": "Game pieces", "status": "Approximate", "required": True,
-         "impact": "Cones are hollow tubes 0.33 m long (the vocabulary has no cone shape, so a tipped cone rolls like a pipe). Cubes are 0.12 m spheres. Upright versus tipped cone pickup is not modelled."},
+         "impact": ("Cones are 0.33 m frustums standing on a 0.21 m base, cubes 0.24 m boxes (soft in the game, rigid here). Upright versus tipped cone pickup is not modelled: an intake takes either."
+                    if STRICT else
+                    "Cones are hollow tubes 0.33 m long, so a tipped cone rolls like a pipe. Cubes are 0.12 m spheres. Upright versus tipped cone pickup is not modelled.")},
         {"source": "Nodes", "status": "Approximate", "required": True,
          "impact": "27 nodes per grid as Place stations with auto and teleop values. Hybrid nodes accept both pieces in the game; a station takes one type, so they alternate cone and cube."},
         {"source": "Mobility", "status": "Approximate", "required": True,
@@ -256,7 +258,7 @@ def season():
     return {
         "version": 1,
         "id": "charged-up-probe",
-        "revision": "strict2" if STRICT else "sandbox1",
+        "revision": "strict3" if STRICT else "sandbox1",
         "manual": "SYNTHETIC stress probe shaped like FRC 2023 Charged Up. Not an official season; rough dimensions, no CAD."
         + ("" if STRICT else " LIMITED SANDBOX: charge station and links are not modelled."),
         "variant": "synthetic",
@@ -283,10 +285,15 @@ def season():
         ],
         "robots": [robot(f"B{i+1}", 0, y, r) for i, (y, r) in enumerate([(0.9, "Scorer"), (2.75, "Hybrid"), (4.6, "Scorer")])]
         + [robot(f"R{i+1}", 1, y, r) for i, (y, r) in enumerate([(0.9, "Scorer"), (2.75, "Hybrid"), (4.6, "Scorer")])],
+        # Strict: a cone is a frustum standing on its base, a cube a box. The sandbox keeps the
+        # first pass's tube and sphere stand-ins.
         "piece": {"id": "cone", "radius": 0.105, "mass": 0.65, "friction": 0.8, "bounce": 0.1,
-                  "color": "#f2c200", "spawns": cones, "tube": {"length": 0.33, "bore": 0.03}},
+                  "color": "#f2c200", "spawns": cones,
+                  **({"shape": {"Frustum": {"height": 0.33, "top_radius": 0.025}}} if STRICT
+                     else {"tube": {"length": 0.33, "bore": 0.03}})},
         "extra_pieces": [{"id": "cube", "radius": 0.12, "mass": 0.08, "friction": 0.9, "bounce": 0.2,
-                          "color": "#7b3fbf", "spawns": cubes}],
+                          "color": "#7b3fbf", "spawns": cubes,
+                          **({"shape": {"Box": {"size": [0.24, 0.24, 0.24]}}} if STRICT else {})}],
         "rules": rules,
         "coverage": coverage,
     }

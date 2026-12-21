@@ -24,20 +24,20 @@ Gaps found on the first pass, and what became of them:
 
 ## Charged Up shape (2023)
 
-Expressed: 27 nodes per grid as Place stations with auto and teleop values, cones and cubes as two piece types, substations as sources, mobility as a RobotEnter rule.
+Expressed: 27 nodes per grid as Place stations with auto and teleop values, cones and cubes as two piece types, substations as sources, mobility as a RobotEnter rule. In `--strict` the cone is a `Frustum` (0.33 m tall on a 0.21 m base) and the cube a 0.24 m `Box`; `--sandbox` keeps the older tube and sphere.
 
 The first pass could not express the charge station or links, so `--strict` declared them required Unsupported and validation refused it. Both are now built from general pieces, nothing Charged Up specific in the engine, and `--strict` validates and plays:
 
 - **Tilting charge station.** The deck is a hinged block (`hinge`: 15 degrees each way, 30 kg, damped) with a ramp flap pinned to each edge (`hinge.to`) that rests on the carpet. Robots tip it by driving on. Docked is the rule condition `OnBlock` (resting on the deck, off the carpet), engaged is `OnBlock` plus `Level` (within 2.5 degrees of horizontal), judged per robot with RobotPhaseEnd at the end of auto and after the settle period; a counter lets only one robot score in auto. Bots go there through `Park` stations (one spot in auto, two at the end), enter from the end that is down and lean toward the end that is up to balance it.
 - **Links.** The `Runs` effect counts runs of three neighbouring filled nodes along each grid row and sets a `links` counter; the sustainability ranking point reads it at Finish. Activation reads a `charge` counter.
 
-Seeds 1-10: scores 111 and 98 on average; the auto robot docks in 14 of 20 alliance-autos (11 engaged); 26 robots docked at the end, 22 of them engaged; 75 links. No robot tipped over across seeds 1-4. Test: `a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_plays`, plus `a_hinged_deck_tips_to_its_limit_under_a_load_and_carries_its_flap` and `hinges_and_parks_are_checked` in src/physics.rs.
+Seeds 1-10 with shaped cones and cubes: scores 96 and 88 on average; bots placed 163 cones and 144 cubes (307; 319 with the old tube and sphere); the auto robot docks in 15 of 20 alliance-autos (12 engaged); 9 robots engaged at the end; 64 links. Engagement at the end swings with the seed: over seeds 1-30 the shaped and the old pieces gave 41 and 51 engaged robots, and seeds 21-30 alone 22 and 19. No robot tipped over across seeds 1-3. Test: `a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_plays` (also checks both shapes get placed), plus `a_hinged_deck_tips_to_its_limit_under_a_load_and_carries_its_flap` and `hinges_and_parks_are_checked` in src/physics.rs.
 
 Two findings along the way, now in kit/MECHANICS.md: the probe robots first had their centre of mass at mid-height of a 0.9 m box and went over backwards on every ramp (the probe now sets `com` 0.25 m low, as real robots are), and a 3 cm thick flap's end was a step no chassis could climb (flaps are 1.2 cm).
 
 Still approximations, labeled in the probe's coverage:
 
-- **Cones.** No cone shape; a hollow tube is the closest primitive and rolls like a pipe.
+- **Cones and cubes** are rigid: the real cube is soft. An intake takes a tipped cone as easily as an upright one.
 - **Hybrid nodes** take any piece in the game, a station takes one type.
 - **Engagement** does not check that every robot touching the station is docked.
 - **Disabled robots have no brake**, so a deck left tipped at the buzzer sheds them during the settle period.

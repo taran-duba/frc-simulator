@@ -530,8 +530,50 @@ record!(Tube {
     length: f32,
     bore: f32
 });
+/// A solid piece shape other than a sphere or tube, in the piece's own frame (Z up as it rests,
+/// origin at the body's origin).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum PieceShape {
+    /// A box of this length, width and height, m, centred on the origin.
+    Box { size: V },
+    /// A frustum (a cone when `top_radius` is 0) standing on its base: base radius is the
+    /// piece's `radius`, `height` m, centred on the origin along Z.
+    Frustum { height: f32, top_radius: f32 },
+    /// One or more convex solids, each the convex hull of its points (m, 4 to 64 each, at most
+    /// 8 parts). Several parts make a non-convex piece such as an L, a T or a bracket.
+    Hull { parts: Vec<Vec<V>> },
+}
+impl PieceShape {
+    /// Every corner point, for bounds. Frustum circles are sampled.
+    pub fn points(&self, radius: f32) -> Vec<V> {
+        match self {
+            Self::Box { size: [x, y, z] } => (0..8)
+                .map(|k| {
+                    let s = |bit: usize, v: f32| if k & bit == 0 { -v / 2. } else { v / 2. };
+                    [s(1, *x), s(2, *y), s(4, *z)]
+                })
+                .collect(),
+            Self::Frustum { height, top_radius } => (0..16)
+                .flat_map(|k| {
+                    let a = k as f32 * std::f32::consts::TAU / 16.;
+                    let (sin, cos) = a.sin_cos();
+                    [
+                        [radius * cos, radius * sin, -height / 2.],
+                        [top_radius * cos, top_radius * sin, height / 2.],
+                    ]
+                })
+                .collect(),
+            Self::Hull { parts } => parts.iter().flatten().copied().collect(),
+        }
+    }
+}
 record!(Piece {
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
+    /// A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the
+    /// size intakes, goals and stations see (about half the piece's width); for a Frustum it is
+    /// also the base radius.
+    #[serde(default, skip_serializing_if="Option::is_none")] shape:Option<PieceShape>,
     /// Display color as #RRGGBB. Presentation only.
     #[serde(default, skip_serializing_if="Option::is_none")] color:Option<String>,
     /// Spin damping. Absent means the legacy 1.2.
@@ -672,12 +714,38 @@ use rapier3d::{
     },
 };
 impl Piece {
+    /// Bounding sphere radius about the body origin.
     pub fn extent(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return shape
+                .points(self.radius)
+                .iter()
+                .map(|[x, y, z]| (x * x + y * y + z * z).sqrt())
+                .fold(0., f32::max);
+        }
         self.tube
             .as_ref()
             .map_or(self.radius, |t| self.radius.hypot(t.length / 2.))
     }
+    /// Farthest reach of the piece across the floor plane from its origin, as it rests.
+    pub fn plan_radius(&self) -> f32 {
+        self.shape.as_ref().map_or(self.radius, |shape| {
+            shape
+                .points(self.radius)
+                .iter()
+                .map(|[x, y, _]| x.hypot(*y))
+                .fold(0., f32::max)
+        })
+    }
+    /// Height of the body origin above the floor when the piece rests as declared.
     pub fn height_radius(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return -shape
+                .points(self.radius)
+                .iter()
+                .map(|p| p[2])
+                .fold(f32::MAX, f32::min);
+        }
         self.tube.as_ref().map_or(self.radius, |t| t.length / 2.)
     }
 }
@@ -1161,9 +1229,34 @@ impl Season {
                         .as_ref()
                         .is_none_or(|t| (0.04..=1.).contains(&t.length)
                             && (0.005..=r - 0.002).contains(&t.bore))
-                    && p.color.as_ref().is_none_or(|c| c.len() == 7
-                        && c.starts_with('#')
-                        && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
+                    && (p.tube.is_none() || p.shape.is_none()),
+                "E_RANGE /piece {}",
+                p.id
+            );
+            if let Some(shape) = &p.shape {
+                let fine = |v: &V| v.iter().all(|c| c.is_finite() && c.abs() <= 1.);
+                ensure!(
+                    match shape {
+                        PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
+                        PieceShape::Frustum { height, top_radius } =>
+                            (0.02..=1.).contains(height) && (0.0..=r).contains(top_radius),
+                        PieceShape::Hull { parts } =>
+                            (1..=8).contains(&parts.len())
+                                && parts.iter().all(|q| (4..=64).contains(&q.len())
+                                    && q.iter().all(fine)
+                                    && rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(
+                                        &q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect::<Vec<_>>()
+                                    ).is_some()),
+                    } && (0.005..=1.).contains(&p.height_radius())
+                        && r <= p.extent() + 0.001,
+                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m that enclose a volume; radius no larger than the shape; and not also a tube",
+                    p.id
+                );
+            }
+            ensure!(
+                p.color.as_ref().is_none_or(|c| c.len() == 7
+                    && c.starts_with('#')
+                    && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
                     && p.spawns.len() <= 1024,
                 "E_RANGE /piece {}",
                 p.id
@@ -1469,7 +1562,7 @@ impl Season {
             } else {
                 format!("/extra_pieces/{}", kind - 1)
             };
-            let r = p.radius;
+            let r = p.plan_radius();
             for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
                     inside([x, y, z.max(r)], r)
@@ -1478,7 +1571,7 @@ impl Season {
                         && seen.iter().all(|([a, b, c], other, h)| {
                             let dz = (z - c).abs();
                             let d2 = (x - a).powi(2) + (y - b).powi(2);
-                            if p.tube.is_none() && h == other {
+                            if p.tube.is_none() && p.shape.is_none() && h == other {
                                 d2 + dz * dz >= (other + r - 0.0001).powi(2)
                             } else {
                                 dz >= p.height_radius() + h - 0.0001

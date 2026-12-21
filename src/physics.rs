@@ -400,7 +400,25 @@ impl Physics {
                 .angular_damping(p.angular_damping.unwrap_or(1.2))
                 .linear_damping(p.linear_damping.unwrap_or(0.)),
         );
-        let collider = if let Some(t) = &p.tube {
+        let collider = if let Some(shape) = &p.shape {
+            let hull = |q: &[V]| {
+                ColliderBuilder::convex_hull(&q.iter().map(|v| Point::from(*v)).collect::<Vec<_>>())
+                    .expect("validated: the points enclose a volume")
+            };
+            match shape {
+                PieceShape::Box { size: [x, y, z] } => {
+                    ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
+                }
+                PieceShape::Frustum { .. } => hull(&shape.points(p.radius)),
+                PieceShape::Hull { parts } if parts.len() == 1 => hull(&parts[0]),
+                PieceShape::Hull { parts } => ColliderBuilder::compound(
+                    parts
+                        .iter()
+                        .map(|q| (Isometry::identity(), hull(q).shape))
+                        .collect(),
+                ),
+            }
+        } else if let Some(t) = &p.tube {
             // Twelve tangent wall segments leave the bore open. The long axis is local Z.
             let angle = std::f32::consts::TAU / 12.;
             let mid = (p.radius + t.bore) / 2.;
@@ -771,6 +789,157 @@ mod tests {
             &|s| s.rules = Some(vec![rule(serde_json::json!({"OnBlock": "nowhere"}))]),
             "E_BLOCK",
         );
+    }
+    /// The range piece reshaped, at 0.5 kg.
+    fn shaped(s: &Season, shape: PieceShape, radius: f32) -> Piece {
+        let mut p = s.piece.clone();
+        p.radius = radius;
+        p.mass = 0.5;
+        p.shape = Some(shape);
+        p
+    }
+    #[test]
+    fn a_box_slides_to_a_stop_where_a_sphere_rolls_on() {
+        let s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let mut w = Physics::field(&s);
+        let cube = shaped(&s, PieceShape::Box { size: [0.24; 3] }, 0.12);
+        assert_eq!(cube.height_radius(), 0.12);
+        assert!((cube.extent() - 0.12 * 3f32.sqrt()).abs() < 1e-4);
+        let mut ball = s.piece.clone();
+        ball.radius = 0.12;
+        ball.mass = 0.5;
+        let b = w.ball(&cube, [3., 2., 0.121], [2., 0., 0.]);
+        let r = w.ball(&ball, [3., 5., 0.121], [2., 0., 0.]);
+        assert!((w.bodies[b].mass() - 0.5).abs() < 0.001);
+        for _ in 0..150 {
+            w.step()
+        }
+        let slid = w.bodies[b].translation().x - 3.;
+        let rolled = w.bodies[r].translation().x - 3.;
+        assert!(
+            slid < 1.5 && rolled > 2. * slid,
+            "box {slid} m, sphere {rolled} m"
+        );
+        assert!(w.bodies[b].linvel().norm() < 0.05);
+        assert!((w.bodies[b].translation().z - 0.12).abs() < 0.01);
+    }
+    #[test]
+    fn a_cone_stands_on_its_base_and_a_two_part_hull_keeps_its_mass() {
+        let s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let mut w = Physics::field(&s);
+        let cone = shaped(
+            &s,
+            PieceShape::Frustum {
+                height: 0.33,
+                top_radius: 0.025,
+            },
+            0.105,
+        );
+        assert!((cone.height_radius() - 0.165).abs() < 1e-5);
+        assert!((cone.plan_radius() - 0.105).abs() < 1e-5);
+        // An L: a 0.3 x 0.1 x 0.1 bar plus a 0.1 x 0.2 x 0.1 leg at its +x end.
+        let bar = |x0: f32, x1: f32, y0: f32, y1: f32| -> Vec<V> {
+            (0..8)
+                .map(|k| {
+                    [
+                        if k & 1 == 0 { x0 } else { x1 },
+                        if k & 2 == 0 { y0 } else { y1 },
+                        if k & 4 == 0 { -0.05 } else { 0.05 },
+                    ]
+                })
+                .collect()
+        };
+        let ell = shaped(
+            &s,
+            PieceShape::Hull {
+                parts: vec![bar(-0.15, 0.15, -0.05, 0.05), bar(0.05, 0.15, 0.05, 0.25)],
+            },
+            0.1,
+        );
+        let c = w.ball(&cone, [3., 2., 0.166], [0.; 3]);
+        let l = w.ball(&ell, [5., 2., 0.051], [0.; 3]);
+        assert!((w.bodies[l].mass() - 0.5).abs() < 0.001);
+        let compound = w.bodies[l].colliders()[0];
+        assert_eq!(
+            w.colliders[compound]
+                .shape()
+                .as_compound()
+                .unwrap()
+                .shapes()
+                .len(),
+            2
+        );
+        for _ in 0..100 {
+            w.step()
+        }
+        // Stays upright: the up axis is still vertical, and the origin rests at half height.
+        let up = w.bodies[c].rotation() * Vector::z();
+        assert!(up.z > 0.999, "cone tipped: {up:?}");
+        assert!((w.bodies[c].translation().z - 0.165).abs() < 0.01);
+        assert!((w.bodies[l].translation().z - 0.05).abs() < 0.01);
+    }
+    #[test]
+    fn bad_piece_shapes_are_refused() {
+        let base: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let refuse = |f: &dyn Fn(&mut Piece), code: &str| {
+            let mut s = base.clone();
+            f(&mut s.piece);
+            let e = s.validate().unwrap_err().to_string();
+            assert!(e.contains(code), "{e}");
+        };
+        refuse(
+            &|p| {
+                p.shape = Some(PieceShape::Box {
+                    size: [0.2, 0., 0.2],
+                })
+            },
+            "E_SHAPE",
+        );
+        refuse(
+            &|p| {
+                p.shape = Some(PieceShape::Frustum {
+                    height: 0.3,
+                    top_radius: p.radius * 2.,
+                })
+            },
+            "E_SHAPE",
+        );
+        // Flat points enclose no volume.
+        refuse(
+            &|p| {
+                p.shape = Some(PieceShape::Hull {
+                    parts: vec![vec![
+                        [0., 0., 0.],
+                        [0.1, 0., 0.],
+                        [0., 0.1, 0.],
+                        [0.1, 0.1, 0.],
+                    ]],
+                })
+            },
+            "E_SHAPE",
+        );
+        // A radius far larger than the shape would let intakes grab thin air.
+        refuse(
+            &|p| {
+                p.radius = 0.5;
+                p.shape = Some(PieceShape::Box { size: [0.1; 3] })
+            },
+            "E_SHAPE",
+        );
+        refuse(
+            &|p| {
+                p.tube = Some(Tube {
+                    length: 0.3,
+                    bore: 0.02,
+                });
+                p.shape = Some(PieceShape::Box { size: [0.2; 3] })
+            },
+            "E_RANGE",
+        );
+        let mut s = base.clone();
+        s.piece.shape = Some(PieceShape::Box { size: [0.1; 3] });
+        s.piece.radius = 0.05;
+        s.validate().unwrap();
     }
     #[test]
     fn tube_preserves_mass_and_has_an_open_bore() {

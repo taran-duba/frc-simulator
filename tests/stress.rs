@@ -102,7 +102,20 @@ fn a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_play
         .coverage
         .iter()
         .all(|c| c.status != Status::Unsupported || !c.required));
-    let (mut engaged, mut docked, mut links) = (0, 0, 0);
+    // Odd-shaped pieces: the cone is a frustum standing on its base, the cube a box.
+    assert!(matches!(s.piece.shape, Some(PieceShape::Frustum { .. })));
+    assert!(matches!(
+        s.extra_pieces.as_ref().unwrap()[0].shape,
+        Some(PieceShape::Box { .. })
+    ));
+    let takes = |id: &str| {
+        s.stations
+            .iter()
+            .flatten()
+            .find(|st| st.id == id)
+            .and_then(|st| st.piece_type.clone())
+    };
+    let (mut engaged, mut docked, mut links, mut cones, mut cubes) = (0, 0, 0, 0, 0);
     for seed in 1..=3 {
         let mut g = Game::new(s.clone(), seed, None).unwrap();
         while !g.snapshot().done {
@@ -134,12 +147,24 @@ fn a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_play
             .iter()
             .filter(|e| e.kind.contains("Runs(") && e.delta > 0)
             .count();
+        for e in g.ledger.iter().filter(|e| e.kind.starts_with("Place ")) {
+            match takes(e.kind.split(' ').nth(1).unwrap()).as_deref() {
+                Some("cone") => cones += 1,
+                Some("cube") => cubes += 1,
+                other => panic!("placed at a station taking {other:?}"),
+            }
+        }
         // The deck moves, and the snapshot carries its pose.
         assert!(!g.snapshot().blocks.is_empty());
     }
     assert!(engaged >= 3, "engaged {engaged} over seeds 1-3");
     assert!(engaged + docked >= 6, "docked {docked} over seeds 1-3");
     assert!(links >= 3, "links awarded {links} times over seeds 1-3");
+    // Bots pick up, carry and place both shapes (Linux: 55 cones and 43 cubes over seeds 1-3).
+    assert!(
+        cones >= 15 && cubes >= 15,
+        "placed {cones} cones and {cubes} cubes"
+    );
 }
 
 /// Charged Up's nodes sit over the grid's base, so the usual stand-off (half a chassis plus

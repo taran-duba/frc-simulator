@@ -122,8 +122,15 @@ export type Robot = {
   start: XYZ;
   preload: number;
 };
+/** A box, frustum (cone) or convex-hull piece; mirrors PieceShape in src/model.rs. */
+export type PieceShape =
+  | { Box: { size: [number, number, number] } }
+  | { Frustum: { height: number; top_radius: number } }
+  | { Hull: { parts: [number, number, number][][] } };
 export type Piece = {
   tube?: { length: number; bore: number };
+  /** Instead of a sphere; `radius` is then what intakes and goals see. */
+  shape?: PieceShape;
   /** Display color, #RRGGBB. */
   color?: string;
   id: string;
