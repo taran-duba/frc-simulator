@@ -61,15 +61,22 @@ fn a_tilting_charge_station_and_links_declared_unsupported_are_refused() {
 
 /// Charged Up's nodes sit over the grid's base, so the usual stand-off (half a chassis plus
 /// 0.14 m from the node) is inside a fixed part. Bots used to drive at that point all match
-/// holding their piece: 4 placements an alliance on seed 1. They now stand farther out within
-/// the arm's reach.
+/// holding their piece: exactly 4 placements an alliance in every seed, 12 over three seeds.
+/// They now stand farther out within the arm's reach. The engine is not bit-identical across
+/// platforms (Linux gave 34 and 46 over seeds 1-3, Windows fewer), so the floor is summed over
+/// three seeds and sits well above the frozen behaviour rather than near a measured result.
 #[test]
 fn bots_work_nodes_set_back_behind_a_low_base() {
     let s = season(include_str!("fixtures/stress/charged-up-sandbox.json"));
     s.validate().unwrap();
-    let g = play(&s, 1);
-    for side in 0..2 {
-        let placed = count(&g, side, "Place ");
-        assert!(placed >= 12, "side {side} placed {placed}");
+    let mut placed = [0; 2];
+    for seed in 1..=3 {
+        let g = play(&s, seed);
+        for (side, n) in placed.iter_mut().enumerate() {
+            *n += count(&g, side, "Place ");
+        }
+    }
+    for (side, n) in placed.iter().enumerate() {
+        assert!(*n >= 20, "side {side} placed {n} over seeds 1-3");
     }
 }

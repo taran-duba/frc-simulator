@@ -40,7 +40,7 @@ Not expressible, so `--strict` declares them required Unsupported and validation
 
 Charged Up's nodes sit over the grid's base. A bot works a station from half its length plus 0.14 m, which put the stand point inside that base, so the bot drove at it all match holding its piece. Seeds 1-10 before the fix: exactly 4 placements per alliance in every match (preloads and the first pickups), scores 23 and 26, all six robots idle from about 20 s.
 
-Fix (`src/sim.rs`, Place stations without a socket): when the usual stand point does not fit the chassis, the bot stands farther out, up to 95% of its arm's reach, on the nearest bearing where the chassis fits inside the field. Stations that had room are untouched: the pinned ledgers of the five bundled seasons and the full Rust suite are unchanged. Test: `bots_work_nodes_set_back_behind_a_low_base` (fails without the fix with "side 0 placed 4").
+Fix (`src/sim.rs`, Place stations without a socket): when the usual stand point does not fit the chassis, the bot stands farther out, up to 95% of its arm's reach, on the nearest bearing where the chassis fits inside the field. Stations that had room are untouched: the pinned ledgers of the five bundled seasons and the full Rust suite are unchanged. Test: `bots_work_nodes_set_back_behind_a_low_base` (fails without the fix with "side 0 placed 12 over seeds 1-3"; the floor is summed over three seeds because Windows and Linux runs differ).
 
 After the fix, seeds 1-10: 7 to 27 placements per alliance, scores 51.5 and 65.6 on average.
 
