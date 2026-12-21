@@ -2,12 +2,12 @@
 // the results view of a saved record and the saved-experiments library. Every number shown
 // comes from a record or a status the desktop app returned (docs/fidelity/experiment-jobs.md).
 import { ask } from "./confirm";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Select } from "./Select";
 import type { Info, Robot, Season } from "./types";
 import { archetypes, type Archetype } from "./robots";
-import { changedFields, displayBounds, distinct, phrase, text, unit, type UnitSystem } from "./parameters";
+import { changedFields, displayBounds, distinct, phrase, playedRobots, text, unit, type UnitSystem } from "./parameters";
 import {
   ROLES,
   SEED_NOTE,
@@ -1247,7 +1247,8 @@ const show = (v: unknown) => (v === undefined || v === null ? "absent" : typeof 
 // --- The workspace ------------------------------------------------------------------------
 
 export function Workspace({ info, slot, select, units, call = desktop }: { info: Info; slot: number; select: (i: number) => void; units: UnitSystem; call?: Invoke }) {
-  const robots = info.project.season.robots;
+  // Settings read and change the driver profile each bot plays with, the season's included.
+  const robots = useMemo(() => playedRobots(info.project.season), [info.project.season]);
   const [form, setForm] = useState<Form>(() => ({ ...emptyForm(slot), kind: "Archetype" })),
     [saved] = useState<Archetype[]>(archetypes),
     [plan, setPlan] = useState<Plan | null>(null),

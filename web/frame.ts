@@ -5,7 +5,8 @@ import type { Spec } from "./library";
 import { measure } from "./limits";
 import { fromSpec, resize, type Fitted } from "./robots";
 import { show, type UnitSystem } from "./parameters";
-import type { Robot, Season } from "./types";
+import { pieceVolume } from "./pieceShape";
+import type { Piece, Robot, Season } from "./types";
 import { estimate } from "./weights";
 
 const INCH = 0.0254;
@@ -48,8 +49,8 @@ export type Candidate = { length: number; width: number; height: number; holds: 
 export type Suggestion = Candidate & { id: "balanced" | "compact" | "storage"; title: string; why: string[]; spec: Spec };
 
 /** Pieces of the season's main kind that fit in this frame. */
-export function holds(length: number, width: number, height: number, radius: number, tube?: { length: number }) {
-  const one = tube ? Math.PI * radius * radius * tube.length : (4 / 3) * Math.PI * radius ** 3;
+export function holds(length: number, width: number, height: number, piece: Pick<Piece, "radius" | "tube" | "shape">) {
+  const one = pieceVolume(piece);
   return Math.floor((length * width * HOPPER * Math.max(0, height - DECK) * PACKING) / one);
 }
 /** Lowest folded height the fitted mechanisms need, m. */
@@ -83,7 +84,7 @@ export function suggest(season: Season, r: Robot, spec: Spec, parts: Fitted, u: 
         const fine = !measure(limits, robot).some((m) => m.over && m.key !== "extension" && m.key !== "height");
         // Heavy parts sit in the drive base; a lifted arm or elevator raises the middle of the weight.
         const com = (0.1 + 0.2 * height) * (spec.arm && spec.place ? 1.35 : 1);
-        all.push({ length, width, height, holds: holds(length, width, height, piece.radius, piece.tube), pounds: e.likely, tip: (G * (Math.min(length, width) / 2)) / com, legal: fine });
+        all.push({ length, width, height, holds: holds(length, width, height, piece), pounds: e.likely, tip: (G * (Math.min(length, width) / 2)) / com, legal: fine });
       }
     }
   const legal = all.filter((c) => c.legal);
@@ -135,6 +136,6 @@ export function suggest(season: Season, r: Robot, spec: Spec, parts: Fitted, u: 
 }
 /** How many pieces fit, when that is fewer than the build claims; null when it all fits. */
 export const overfilled = (s: Spec, piece: Season["piece"]) => {
-  const room = holds(s.length, s.width, s.height, piece.radius, piece.tube);
+  const room = holds(s.length, s.width, s.height, piece);
   return s.capacity > 8 && s.capacity > room ? room : null;
 };

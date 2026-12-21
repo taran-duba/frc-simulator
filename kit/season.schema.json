@@ -127,8 +127,26 @@
           "minItems": 3,
           "type": "array"
         },
+        "hinge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hinge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Makes this block a body that turns about a pivot at its centre, along its local Y axis\n(a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around."
+        },
         "id": {
           "type": "string"
+        },
+        "part_of": {
+          "description": "Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "pitch": {
           "format": "float",
@@ -749,6 +767,46 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot rests on this block (or a block that is part_of it) and touches neither the\ncarpet nor the perimeter: fully up on a platform or deck.",
+          "properties": {
+            "OnBlock": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "OnBlock"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A hinged block's top is within `within` rad of horizontal.",
+          "properties": {
+            "Level": {
+              "additionalProperties": false,
+              "properties": {
+                "block": {
+                  "type": "string"
+                },
+                "within": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "block",
+                "within"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Level"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "All": {
               "items": {
@@ -1171,6 +1229,51 @@
             "Rank"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Counts runs of `length` neighbouring occupied Place stations along each row, left to\nright without overlap (a row of 9 holds at most 3 runs of 3), awards `points` for each\nand, with `key`, sets that counter of the event's alliance to the count. For scoring\nthat depends on adjacency, such as a line of pieces. Usually on PhaseEnd of the last\nphase.",
+          "properties": {
+            "Runs": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "length": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "points": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "rows": {
+                  "items": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "length",
+                "points"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Runs"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1284,6 +1387,54 @@
         "updates",
         "event_profile",
         "builtins"
+      ],
+      "type": "object"
+    },
+    "Hinge": {
+      "additionalProperties": false,
+      "properties": {
+        "damping": {
+          "description": "Viscous damping of the pivot (a gas shock or friction), N·m·s/rad. Absent means 0.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Furthest the body turns either way from its declared pose about its local Y axis, rad.",
+          "format": "float",
+          "type": "number"
+        },
+        "mass": {
+          "description": "Mass of the moving body with its parts, kg, spread over their volumes.",
+          "format": "float",
+          "type": "number"
+        },
+        "pivot": {
+          "description": "Pivot point in the block's own frame, m from its centre. Absent means the centre.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "to": {
+          "description": "Id of another hinged block this one is pinned to, so it rides on it (a ramp flap on a\ntilting deck). Absent means pinned to the field.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "limit",
+        "mass"
       ],
       "type": "object"
     },
@@ -1474,6 +1625,17 @@
           "format": "float",
           "type": "number"
         },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PieceShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the\nsize intakes, goals and stations see (about half the piece's width); for a Frustum it is\nalso the base radius."
+        },
         "spawns": {
           "items": {
             "items": {
@@ -1506,6 +1668,101 @@
         "spawns"
       ],
       "type": "object"
+    },
+    "PieceShape": {
+      "description": "A solid piece shape other than a sphere or tube, in the piece's own frame (Z up as it rests,\norigin at the body's origin).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A box of this length, width and height, m, centred on the origin.",
+          "properties": {
+            "Box": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "size"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Box"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A frustum (a cone when `top_radius` is 0) standing on its base: base radius is the\npiece's `radius`, `height` m, centred on the origin along Z.",
+          "properties": {
+            "Frustum": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "top_radius": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "height",
+                "top_radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Frustum"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One or more convex solids, each the convex hull of its points (m, 4 to 64 each, at most\n8 parts). Several parts make a non-convex piece such as an L, a T or a bracket.",
+          "properties": {
+            "Hull": {
+              "additionalProperties": false,
+              "properties": {
+                "parts": {
+                  "items": {
+                    "items": {
+                      "items": {
+                        "format": "float",
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "parts"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Hull"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Pinning": {
       "additionalProperties": false,
@@ -2359,6 +2616,13 @@
             "null"
           ]
         },
+        "ladder": {
+          "description": "Climb stations sharing a ladder id are one structure whose bars may stand apart in plan\n(staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one\nstroke up and within its arm's reach across. Absent means only bars stacked above each\nother (within 0.1 m in plan) belong together.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "lift": {
           "format": "float",
           "type": "number"
@@ -2402,6 +2666,22 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "spots": {
+          "description": "Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
           ]
         },
         "tolerance": {
@@ -2586,7 +2866,8 @@
     "Task": {
       "enum": [
         "Place",
-        "Climb"
+        "Climb",
+        "Park"
       ],
       "type": "string"
     },
@@ -2832,6 +3113,17 @@
         "array",
         "null"
       ]
+    },
+    "bot_driver": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriverProfile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season\ncan make its stock bots miss, hesitate and misjudge like people instead of playing\nperfectly. Same fields and limits as `robot.driver`; a robot's own profile wins."
     },
     "buttons": {
       "description": "Buttons a human player presses during a match (a game-specific action). A `Button` rule\nsays what a press does. Absent means none.",

@@ -1,0 +1,3026 @@
+{
+ "version": 1,
+ "id": "charged-up-2023-cad",
+ "revision": "cad1",
+ "manual": "Charged Up probe on FIRST's official 2023 field CAD and AprilTag layout. Rules are the hand-written probe's, checked against the 2023 game manual's point table only.",
+ "variant": "official",
+ "field": [
+  16.54175,
+  8.0137
+ ],
+ "cad_offset": [
+  8.270875,
+  4.00685,
+  0.0
+ ],
+ "cad_rotation": [
+  1.5707963267948966,
+  3.141592653589793,
+  0.0
+ ],
+ "blocks": [
+  {
+   "id": "grid_0",
+   "side": 0,
+   "center": [
+    0.683,
+    2.7465,
+    0.061
+   ],
+   "size": [
+    1.366,
+    5.49,
+    0.122
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "barrier_0",
+   "side": 0,
+   "center": [
+    2.369,
+    5.4925,
+    0.1565
+   ],
+   "size": [
+    1.982,
+    0.02,
+    0.313
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "charge_0",
+   "side": 0,
+   "center": [
+    3.8865,
+    2.7425,
+    0.21000000000000002
+   ],
+   "size": [
+    1.219,
+    2.44,
+    0.04
+   ],
+   "pitch": 0,
+   "hinge": {
+    "limit": 0.26,
+    "mass": 30,
+    "damping": 400
+   }
+  },
+  {
+   "id": "ramp_0_a",
+   "side": 0,
+   "center": [
+    3.1158,
+    2.7425,
+    0.1203
+   ],
+   "size": [
+    0.39,
+    2.44,
+    0.012
+   ],
+   "pitch": -0.5978,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 7,
+    "damping": 20,
+    "pivot": [
+     0.195,
+     0,
+     0
+    ],
+    "to": "charge_0"
+   }
+  },
+  {
+   "id": "ramp_0_b",
+   "side": 0,
+   "center": [
+    4.6572,
+    2.7425,
+    0.1203
+   ],
+   "size": [
+    0.39,
+    2.44,
+    0.012
+   ],
+   "pitch": 0.5978,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 7,
+    "damping": 20,
+    "pivot": [
+     -0.195,
+     0,
+     0
+    ],
+    "to": "charge_0"
+   }
+  },
+  {
+   "id": "grid_1",
+   "side": 1,
+   "center": [
+    15.8588,
+    2.7465,
+    0.061
+   ],
+   "size": [
+    1.366,
+    5.49,
+    0.122
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "barrier_1",
+   "side": 1,
+   "center": [
+    14.1728,
+    5.4925,
+    0.1565
+   ],
+   "size": [
+    1.982,
+    0.02,
+    0.313
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "charge_1",
+   "side": 1,
+   "center": [
+    12.6553,
+    2.7425,
+    0.21000000000000002
+   ],
+   "size": [
+    1.219,
+    2.44,
+    0.04
+   ],
+   "pitch": 0,
+   "hinge": {
+    "limit": 0.26,
+    "mass": 30,
+    "damping": 400
+   }
+  },
+  {
+   "id": "ramp_1_a",
+   "side": 1,
+   "center": [
+    13.426,
+    2.7425,
+    0.1203
+   ],
+   "size": [
+    0.39,
+    2.44,
+    0.012
+   ],
+   "pitch": 0.5978,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 7,
+    "damping": 20,
+    "pivot": [
+     -0.195,
+     0,
+     0
+    ],
+    "to": "charge_1"
+   }
+  },
+  {
+   "id": "ramp_1_b",
+   "side": 1,
+   "center": [
+    11.8846,
+    2.7425,
+    0.1203
+   ],
+   "size": [
+    0.39,
+    2.44,
+    0.012
+   ],
+   "pitch": -0.5978,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 7,
+    "damping": 20,
+    "pivot": [
+     0.195,
+     0,
+     0
+    ],
+    "to": "charge_1"
+   }
+  }
+ ],
+ "targets": [],
+ "stations": [
+  {
+   "id": "n0_0_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    0.51,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_0_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    0.51,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_0_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    0.51,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_1_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    1.069,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_1_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    1.069,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_1_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    1.069,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_2_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    1.628,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_2_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    1.628,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_2_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    1.628,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_3_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    2.187,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_3_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    2.187,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_3_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    2.187,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_4_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    2.746,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_4_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    2.746,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_4_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    2.746,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_5_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    3.305,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_5_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    3.305,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_5_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    3.305,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_6_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    3.864,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_6_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    3.864,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_6_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    3.864,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_7_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    4.423,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_7_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    4.423,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_7_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    4.423,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n0_8_0",
+   "label": "Low node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    1.18,
+    4.982,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_8_1",
+   "label": "Mid node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.8,
+    4.982,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n0_8_2",
+   "label": "High node",
+   "side": 0,
+   "kind": "Place",
+   "center": [
+    0.36,
+    4.982,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_0_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    0.51,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_0_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    0.51,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_0_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    0.51,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_1_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    1.069,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_1_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    1.069,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_1_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    1.069,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_2_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    1.628,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_2_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    1.628,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_2_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    1.628,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_3_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    2.187,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_3_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    2.187,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_3_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    2.187,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_4_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    2.746,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_4_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    2.746,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_4_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    2.746,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_5_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    3.305,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_5_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    3.305,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_5_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    3.305,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_6_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    3.864,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_6_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    3.864,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_6_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    3.864,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_7_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    4.423,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_7_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    4.423,
+    0.6
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_7_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    4.423,
+    0.9
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cube"
+  },
+  {
+   "id": "n1_8_0",
+   "label": "Low node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.36,
+    4.982,
+    0.1
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 2,
+   "phase_points": {
+    "auto": 3
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_8_1",
+   "label": "Mid node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    15.74,
+    4.982,
+    0.87
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 4
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "n1_8_2",
+   "label": "High node",
+   "side": 1,
+   "kind": "Place",
+   "center": [
+    16.18,
+    4.982,
+    1.17
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 5,
+   "phase_points": {
+    "auto": 6
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ],
+   "piece_type": "cone"
+  },
+  {
+   "id": "park_auto_0",
+   "label": "Charge station",
+   "side": 0,
+   "kind": "Park",
+   "center": [
+    3.8865,
+    2.7425,
+    0.3
+   ],
+   "spots": [
+    [
+     3.8865,
+     2.7425
+    ]
+   ],
+   "tolerance": 1.0,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "auto"
+   ]
+  },
+  {
+   "id": "park_end_0",
+   "label": "Charge station",
+   "side": 0,
+   "kind": "Park",
+   "center": [
+    3.8865,
+    2.7425,
+    0.3
+   ],
+   "spots": [
+    [
+     3.8865,
+     2.2625
+    ],
+    [
+     3.8865,
+     3.2225
+    ]
+   ],
+   "tolerance": 1.0,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "endgame"
+   ]
+  },
+  {
+   "id": "park_auto_1",
+   "label": "Charge station",
+   "side": 1,
+   "kind": "Park",
+   "center": [
+    12.6553,
+    2.7425,
+    0.3
+   ],
+   "spots": [
+    [
+     12.6553,
+     2.7425
+    ]
+   ],
+   "tolerance": 1.0,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "auto"
+   ]
+  },
+  {
+   "id": "park_end_1",
+   "label": "Charge station",
+   "side": 1,
+   "kind": "Park",
+   "center": [
+    12.6553,
+    2.7425,
+    0.3
+   ],
+   "spots": [
+    [
+     12.6553,
+     2.2625
+    ],
+    [
+     12.6553,
+     3.2225
+    ]
+   ],
+   "tolerance": 1.0,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "endgame"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "substation_0_cone",
+   "label": "Substation",
+   "side": 0,
+   "piece_type": "cone",
+   "stock": 20,
+   "outlet": [
+    15.942,
+    7.0,
+    0.4
+   ],
+   "velocity": [
+    -1.5,
+    0,
+    0
+   ],
+   "interval": 600,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "substation_0_cube",
+   "label": "Substation",
+   "side": 0,
+   "piece_type": "cube",
+   "stock": 20,
+   "outlet": [
+    15.942,
+    6.2,
+    0.4
+   ],
+   "velocity": [
+    -1.5,
+    0,
+    0
+   ],
+   "interval": 600,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "substation_1_cone",
+   "label": "Substation",
+   "side": 1,
+   "piece_type": "cone",
+   "stock": 20,
+   "outlet": [
+    0.6,
+    7.0,
+    0.4
+   ],
+   "velocity": [
+    1.5,
+    0,
+    0
+   ],
+   "interval": 600,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "substation_1_cube",
+   "label": "Substation",
+   "side": 1,
+   "piece_type": "cube",
+   "stock": 20,
+   "outlet": [
+    0.6,
+    6.2,
+    0.4
+   ],
+   "velocity": [
+    1.5,
+    0,
+    0
+   ],
+   "interval": 600,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  }
+ ],
+ "phases": [
+  {
+   "id": "auto",
+   "ticks": 1500,
+   "control": "Auto",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "teleop",
+   "ticks": 10500,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "endgame",
+   "ticks": 3000,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "settle",
+   "ticks": 300,
+   "control": "Coast",
+   "active": "Both",
+   "count_entries": false
+  }
+ ],
+ "robots": [
+  {
+   "id": "B1",
+   "side": 0,
+   "start": [
+    1.95,
+    0.9,
+    0.0
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  },
+  {
+   "id": "B2",
+   "side": 0,
+   "start": [
+    1.95,
+    2.75,
+    0.0
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  },
+  {
+   "id": "B3",
+   "side": 0,
+   "start": [
+    1.95,
+    4.6,
+    0.0
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  },
+  {
+   "id": "R1",
+   "side": 1,
+   "start": [
+    14.59,
+    0.9,
+    3.14159
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  },
+  {
+   "id": "R2",
+   "side": 1,
+   "start": [
+    14.59,
+    2.75,
+    3.14159
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  },
+  {
+   "id": "R3",
+   "side": 1,
+   "start": [
+    14.59,
+    4.6,
+    3.14159
+   ],
+   "preload": 1,
+   "preload_type": "cone",
+   "route": [],
+   "allowed_pieces": [
+    "cone",
+    "cube"
+   ],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.84,
+     0.84,
+     0.9
+    ],
+    "mass": 60,
+    "speed": 4.2,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 1,
+    "intake": 0.3,
+    "pickup_ticks": 30,
+    "outlet": [
+     0.3,
+     0,
+     0.6
+    ],
+    "launch": 3.0,
+    "elevation": 0.3,
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": false,
+    "place": true,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 30,
+    "elevation_spread": 0.0
+   },
+   "arm": {
+    "reach": 1.6,
+    "height": 1.0,
+    "lift": 0.3,
+    "ticks": 90
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
+   }
+  }
+ ],
+ "piece": {
+  "id": "cone",
+  "radius": 0.105,
+  "mass": 0.65,
+  "friction": 0.8,
+  "bounce": 0.1,
+  "color": "#f2c200",
+  "spawns": [
+   [
+    7.07,
+    2.14,
+    0.165
+   ],
+   [
+    7.07,
+    3.36,
+    0.165
+   ],
+   [
+    9.472,
+    2.14,
+    0.165
+   ],
+   [
+    9.472,
+    3.36,
+    0.165
+   ]
+  ],
+  "shape": {
+   "Frustum": {
+    "height": 0.33,
+    "top_radius": 0.025
+   }
+  }
+ },
+ "extra_pieces": [
+  {
+   "id": "cube",
+   "radius": 0.12,
+   "mass": 0.08,
+   "friction": 0.9,
+   "bounce": 0.2,
+   "color": "#7b3fbf",
+   "spawns": [
+    [
+     7.07,
+     0.92,
+     0.121
+    ],
+    [
+     7.07,
+     4.58,
+     0.121
+    ],
+    [
+     9.472,
+     0.92,
+     0.121
+    ],
+    [
+     9.472,
+     4.58,
+     0.121
+    ]
+   ],
+   "shape": {
+    "Box": {
+     "size": [
+      0.24,
+      0.24,
+      0.24
+     ]
+    }
+   }
+  }
+ ],
+ "rules": [
+  {
+   "id": "mobility_0",
+   "source": "Mobility",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "Not": {
+       "Inside": {
+        "min": [
+         0,
+         0,
+         0
+        ],
+        "max": [
+         4.9,
+         5.5,
+         3
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 3
+    }
+   ],
+   "rearm": 6000
+  },
+  {
+   "id": "engaged_auto_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Level": {
+       "block": "charge_0",
+       "within": 0.044
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 12
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 12
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_auto_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_0",
+        "within": 0.044
+       }
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 8
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 8
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "engaged_settle_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Level": {
+       "block": "charge_0",
+       "within": 0.044
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 10
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_settle_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_0",
+        "within": 0.044
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 6
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "links_0",
+   "source": "Links",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "Side": 0
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Runs": {
+      "rows": [
+       [
+        "n0_0_0",
+        "n0_1_0",
+        "n0_2_0",
+        "n0_3_0",
+        "n0_4_0",
+        "n0_5_0",
+        "n0_6_0",
+        "n0_7_0",
+        "n0_8_0"
+       ],
+       [
+        "n0_0_1",
+        "n0_1_1",
+        "n0_2_1",
+        "n0_3_1",
+        "n0_4_1",
+        "n0_5_1",
+        "n0_6_1",
+        "n0_7_1",
+        "n0_8_1"
+       ],
+       [
+        "n0_0_2",
+        "n0_1_2",
+        "n0_2_2",
+        "n0_3_2",
+        "n0_4_2",
+        "n0_5_2",
+        "n0_6_2",
+        "n0_7_2",
+        "n0_8_2"
+       ]
+      ],
+      "length": 3,
+      "points": 5,
+      "key": "links"
+     }
+    }
+   ]
+  },
+  {
+   "id": "mobility_1",
+   "source": "Mobility",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "Not": {
+       "Inside": {
+        "min": [
+         11.639999999999999,
+         0,
+         0
+        ],
+        "max": [
+         16.54,
+         5.5,
+         3
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 3
+    }
+   ],
+   "rearm": 6000
+  },
+  {
+   "id": "engaged_auto_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Level": {
+       "block": "charge_1",
+       "within": 0.044
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 12
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 12
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_auto_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_1",
+        "within": 0.044
+       }
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 8
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 8
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "engaged_settle_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Level": {
+       "block": "charge_1",
+       "within": 0.044
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 10
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_settle_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_1",
+        "within": 0.044
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 6
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "links_1",
+   "source": "Links",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "Side": 1
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Runs": {
+      "rows": [
+       [
+        "n1_0_0",
+        "n1_1_0",
+        "n1_2_0",
+        "n1_3_0",
+        "n1_4_0",
+        "n1_5_0",
+        "n1_6_0",
+        "n1_7_0",
+        "n1_8_0"
+       ],
+       [
+        "n1_0_1",
+        "n1_1_1",
+        "n1_2_1",
+        "n1_3_1",
+        "n1_4_1",
+        "n1_5_1",
+        "n1_6_1",
+        "n1_7_1",
+        "n1_8_1"
+       ],
+       [
+        "n1_0_2",
+        "n1_1_2",
+        "n1_2_2",
+        "n1_3_2",
+        "n1_4_2",
+        "n1_5_2",
+        "n1_6_2",
+        "n1_7_2",
+        "n1_8_2"
+       ]
+      ],
+      "length": 3,
+      "points": 5,
+      "key": "links"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rp_win",
+   "source": "Ranking points",
+   "on": "Finish",
+   "when": "Winning",
+   "effects": [
+    {
+     "Rank": 2
+    }
+   ]
+  },
+  {
+   "id": "rp_tie",
+   "source": "Ranking points",
+   "on": "Finish",
+   "when": "Tied",
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_sustain",
+   "source": "Sustainability and activation bonuses",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "links",
+     "value": 4
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_activate",
+   "source": "Sustainability and activation bonuses",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "charge",
+     "value": 26
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "park_0",
+   "source": "Park",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "Inside": {
+       "min": [
+        0,
+        0,
+        0
+       ],
+       "max": [
+        4.9,
+        5.5,
+        3
+       ]
+      }
+     },
+     {
+      "Not": {
+       "OnBlock": "charge_0"
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ]
+  },
+  {
+   "id": "park_1",
+   "source": "Park",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "Inside": {
+       "min": [
+        11.64175,
+        0,
+        0
+       ],
+       "max": [
+        16.54175,
+        5.5,
+        3
+       ]
+      }
+     },
+     {
+      "Not": {
+       "OnBlock": "charge_1"
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ]
+  }
+ ],
+ "coverage": [
+  {
+   "source": "Game pieces",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Cones are 0.33 m frustums standing on a 0.21 m base, cubes 0.24 m boxes (soft in the game, rigid here). Upright versus tipped cone pickup is not modelled: an intake takes either."
+  },
+  {
+   "source": "Nodes",
+   "status": "Approximate",
+   "required": true,
+   "impact": "27 nodes per grid as Place stations with auto and teleop values. Hybrid nodes accept both pieces in the game; a station takes one type, so they alternate cone and cube."
+  },
+  {
+   "source": "Mobility",
+   "status": "Approximate",
+   "required": true,
+   "impact": "3 points the first time a robot leaves its community in auto, instead of judging the bumpers at the end of auto."
+  },
+  {
+   "source": "Ranking points",
+   "status": "Automatic",
+   "required": true,
+   "impact": "2 for a win, 1 for a tie."
+  },
+  {
+   "source": "Fouls",
+   "status": "Unsupported",
+   "required": false,
+   "impact": "Contact, zone and over-extension fouls are left out of the probe."
+  },
+  {
+   "source": "Charge station",
+   "status": "Approximate",
+   "required": true,
+   "impact": "A hinged deck (15 degrees each way, 30 kg, damped) that robots tip by driving on, with a ramp flap pinned to each edge and resting on the carpet. Docked is resting on the deck off the carpet; engaged is docked with the deck within 2.5 degrees of level, judged per robot at the end of auto and after the settle period. Bots park from the low end and lean toward the high end to balance it. Only the first robot judged in auto scores (a counter). Disabled robots have no brake, so a deck left tipped at the buzzer sheds them during the settle period. Not modelled: that every robot touching the station must be docked for engagement."
+  },
+  {
+   "source": "Links",
+   "status": "Automatic",
+   "required": true,
+   "impact": "5 points for each run of three neighbouring filled nodes in a row of the alliance's grid, counted at the end of the match (Runs effect)."
+  },
+  {
+   "source": "Sustainability and activation bonuses",
+   "status": "Approximate",
+   "required": true,
+   "impact": "1 ranking point for 4 or more links and 1 for 26 or more charge station points. Coopertition lowering the link threshold is not modelled."
+  },
+  {
+   "source": "Field",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Official 2023 CAD drawn and registered to FIRST's tag layout. Colliders from CAD part boxes: grid base plate, charge station deck and ramps, community barrier. Grid shelves and node poles, cable protector and substations are not colliders; nodes are probe positions."
+  },
+  {
+   "source": "Park",
+   "status": "Automatic",
+   "required": true,
+   "impact": "2 points for each robot inside its community after the settle period that is not on its charge station."
+  },
+  {
+   "source": "Supercharged nodes",
+   "status": "Unsupported",
+   "required": false,
+   "impact": "Extra pieces on a filled node (manual 6.4.1) are not modelled."
+  }
+ ],
+ "hidden_parts": [
+  "GE-23700",
+  "GE-23701"
+ ],
+ "evidence": {
+  "manual_sha256": "b97e41fc77db8f67bd7f3c77c6f859825f58df92b08699a4bd6d192a1997fcc8",
+  "manual_ref": "2023 FRC Game Manual (FIRST, copy dated 2023-04-11): 5.4 charge station, table 6-2 points",
+  "updates": [],
+  "event_profile": "Qualification",
+  "builtins": {},
+  "registration": {
+   "variant": "official",
+   "step_sha256": "379254a89351078a8c2609237d1803d2d88bacba35a63d8eed4ec8c840c4af1e",
+   "layout_sha256": "9769108d5591e0d70846608c3c1b4e63364103a2564a5f85c83b537459d66162",
+   "geometry_sha256": "016a21357efd5a0211b32e44b60b7eb4ea0ef1ff3c72639df2b1afb2e6b05278",
+   "landmarks": [
+    {
+     "part": 4453,
+     "name": "FE-00081-Vinyl_FE-00081-Tag1-Vinyl",
+     "tag": 1,
+     "normal": [
+      1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 4456,
+     "name": "FE-00081-Vinyl_FE-00081-Tag2-Vinyl",
+     "tag": 2,
+     "normal": [
+      1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 4459,
+     "name": "FE-00081-Vinyl_FE-00081-Tag3-Vinyl",
+     "tag": 3,
+     "normal": [
+      1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 888,
+     "name": "FE-00081-Vinyl_FE-00081-Tag4-Vinyl",
+     "tag": 4,
+     "normal": [
+      1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 5207,
+     "name": "FE-00081-Vinyl_FE-00081-Tag5-Vinyl",
+     "tag": 5,
+     "normal": [
+      -1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 8812,
+     "name": "FE-00081-Vinyl_FE-00081-Tag6-Vinyl",
+     "tag": 6,
+     "normal": [
+      -1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 8815,
+     "name": "FE-00081-Vinyl_FE-00081-Tag7-Vinyl",
+     "tag": 7,
+     "normal": [
+      -1.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "part": 8818,
+     "name": "FE-00081-Vinyl_FE-00081-Tag8-Vinyl",
+     "tag": 8,
+     "normal": [
+      -1.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ }
+}

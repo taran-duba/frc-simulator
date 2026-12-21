@@ -72,6 +72,14 @@ pub enum Condition {
         min: V,
         max: V,
     },
+    /// The robot rests on this block (or a block that is part_of it) and touches neither the
+    /// carpet nor the perimeter: fully up on a platform or deck.
+    OnBlock(String),
+    /// A hinged block's top is within `within` rad of horizontal.
+    Level {
+        block: String,
+        within: f32,
+    },
     All(Vec<Condition>),
     Any(Vec<Condition>),
     Not(Box<Condition>),
@@ -96,14 +104,35 @@ pub enum Change {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Effect {
-    Transition { after: u32, change: Change },
+    Transition {
+        after: u32,
+        change: Change,
+    },
     Award(i32),
     Penalty(i32),
     OpponentAward(i32),
     CreditOpponentClimb(String),
-    Add { key: String, value: i32 },
-    Set { key: String, value: i32 },
+    Add {
+        key: String,
+        value: i32,
+    },
+    Set {
+        key: String,
+        value: i32,
+    },
     Rank(u32),
+    /// Counts runs of `length` neighbouring occupied Place stations along each row, left to
+    /// right without overlap (a row of 9 holds at most 3 runs of 3), awards `points` for each
+    /// and, with `key`, sets that counter of the event's alliance to the count. For scoring
+    /// that depends on adjacency, such as a line of pieces. Usually on PhaseEnd of the last
+    /// phase.
+    Runs {
+        rows: Vec<Vec<String>>,
+        length: u32,
+        points: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+    },
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +167,11 @@ pub struct Context<'a> {
     pub pos: Option<V>,
     pub robot_side: Option<usize>,
     pub footprint: Option<(Isometry3<f32>, V)>,
+    /// Blocks the robot rests on, by id (parts count as their hinged block), when it touches
+    /// no floor. Empty when it touches the floor; None without a robot.
+    pub on_blocks: Option<Vec<&'a str>>,
+    /// Tilt of each hinged block's top from horizontal, rad.
+    pub tilts: Vec<(&'a str, f32)>,
     pub held: usize,
     pub active: bool,
     pub disabled: &'a std::collections::BTreeSet<String>,
@@ -161,7 +195,11 @@ impl Condition {
         *left -= 1;
         if matches!(
             self,
-            Self::Inside { .. } | Self::Overlaps { .. } | Self::HeldAtLeast(_) | Self::RobotSide(_)
+            Self::Inside { .. }
+                | Self::Overlaps { .. }
+                | Self::HeldAtLeast(_)
+                | Self::RobotSide(_)
+                | Self::OnBlock(_)
         ) {
             ensure!(
                 !matches!(
@@ -253,6 +291,15 @@ impl Condition {
                     "E_OBJECTIVE {id} unavailable for {on:?}"
                 )
             }
+            Self::OnBlock(id) => ensure!(
+                s.blocks.iter().any(|b| b.id == *id),
+                "E_BLOCK OnBlock names no block {id}"
+            ),
+            Self::Level { block, within } => ensure!(
+                s.blocks.iter().any(|b| b.id == *block && b.hinge.is_some())
+                    && (0.0..=0.5).contains(within),
+                "E_BLOCK Level needs a hinged block and within 0 to 0.5 rad, got {block} {within}"
+            ),
             Self::Side(i) | Self::RobotSide(i) => ensure!(*i < 2, "E_SIDE"),
             Self::CounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
             Self::Inside { min, max } | Self::Overlaps { min, max } => ensure!(
@@ -289,6 +336,15 @@ impl Condition {
             Self::Inside { .. } if c.pos.is_none() => return None,
             Self::Overlaps { .. } if c.footprint.is_none() => return None,
             Self::RobotSide(_) | Self::HeldAtLeast(_) if c.robot_side.is_none() => return None,
+            Self::OnBlock(_) if c.on_blocks.is_none() => return None,
+            Self::OnBlock(id) => c
+                .on_blocks
+                .as_ref()
+                .is_some_and(|v| v.contains(&id.as_str())),
+            Self::Level { block, within } => c
+                .tilts
+                .iter()
+                .any(|(b, t)| b == block && t.abs() <= *within),
             Self::Always => true,
             Self::Winning => c.score > c.opponent,
             Self::Tied => c.score == c.opponent,
@@ -422,6 +478,27 @@ pub fn validate(s: &Season) -> Result<()> {
                 Effect::Award(v) | Effect::Penalty(v) | Effect::OpponentAward(v) => {
                     ensure!((1..=1000).contains(v), "E_POINTS /rules/{i}")
                 }
+                Effect::Runs {
+                    rows,
+                    length,
+                    points,
+                    key,
+                } => ensure!(
+                    (1..=32).contains(&rows.len())
+                        && (2..=16).contains(length)
+                        && (0..=1000).contains(points)
+                        && key.as_ref().is_none_or(|k| valid_id(k))
+                        && rows.iter().all(|row| {
+                            (*length as usize..=64).contains(&row.len())
+                                && row.iter().all(|id| {
+                                    s.stations
+                                        .iter()
+                                        .flatten()
+                                        .any(|t| t.id == *id && t.kind == crate::model::Task::Place)
+                                })
+                        }),
+                    "E_RUNS /rules/{i}/effects/{j}: 1 to 32 rows of known Place stations, each at least `length` (2 to 16) long, points 0 to 1000"
+                ),
             }
         }
     }

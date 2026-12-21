@@ -35,7 +35,9 @@ choice!(Action {
     Place,
     Climb
 });
-choice!(Task { Place, Climb });
+// Park: a spot a robot drives onto and holds, such as a platform or tilting deck. It scores
+// nothing itself; rules judge it (OnBlock, Level, Inside). Bots go there in its bot phases.
+choice!(Task { Place, Climb, Park });
 record!(Assessment {
     phase: String,
     clearance: f32,
@@ -61,6 +63,13 @@ record!(Station {
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
+    /// Climb stations sharing a ladder id are one structure whose bars may stand apart in plan
+    /// (staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one
+    /// stroke up and within its arm's reach across. Absent means only bars stacked above each
+    /// other (within 0.1 m in plan) belong together.
+    #[serde(default, skip_serializing_if="Option::is_none")] ladder:Option<String>,
+    /// Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.
+    #[serde(default, skip_serializing_if="Option::is_none")] spots:Option<Vec<[f32;2]>>,
     piece_type: Option<String>,
     assessment:Option<Assessment>,
     id: String,
@@ -133,8 +142,26 @@ record!(Source {
     phases: Vec<String>,
     open: bool
 });
+record!(Hinge {
+    /// Furthest the body turns either way from its declared pose about its local Y axis, rad.
+    limit: f32,
+    /// Mass of the moving body with its parts, kg, spread over their volumes.
+    mass: f32,
+    /// Viscous damping of the pivot (a gas shock or friction), N·m·s/rad. Absent means 0.
+    #[serde(default, skip_serializing_if="Option::is_none")] damping:Option<f32>,
+    /// Pivot point in the block's own frame, m from its centre. Absent means the centre.
+    #[serde(default, skip_serializing_if="Option::is_none")] pivot:Option<V>,
+    /// Id of another hinged block this one is pinned to, so it rides on it (a ramp flap on a
+    /// tilting deck). Absent means pinned to the field.
+    #[serde(default, skip_serializing_if="Option::is_none")] to:Option<String>
+});
 record!(Block {
     #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
+    /// Makes this block a body that turns about a pivot at its centre, along its local Y axis
+    /// (a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around.
+    #[serde(default, skip_serializing_if="Option::is_none")] hinge:Option<Hinge>,
+    /// Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).
+    #[serde(default, skip_serializing_if="Option::is_none")] part_of:Option<String>,
     side: Option<usize>,
     id: String,
     center: V,
@@ -404,6 +431,16 @@ record!(DriverProfile {
     #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
 });
 impl DriverProfile {
+    /// This profile with every field it leaves unset taken from `base`.
+    pub fn over(&self, base: &DriverProfile) -> DriverProfile {
+        let (Ok(serde_json::Value::Object(mut out)), Ok(serde_json::Value::Object(own))) =
+            (serde_json::to_value(base), serde_json::to_value(self))
+        else {
+            unreachable!("a driver profile serializes to an object")
+        };
+        out.extend(own);
+        serde_json::from_value(serde_json::Value::Object(out)).expect("same fields")
+    }
     /// Sets nothing but `pacing`: a decision rule with no chance in it, so the robot's inputs
     /// stay nominal.
     pub fn only_paces(&self) -> bool {
@@ -503,8 +540,50 @@ record!(Tube {
     length: f32,
     bore: f32
 });
+/// A solid piece shape other than a sphere or tube, in the piece's own frame (Z up as it rests,
+/// origin at the body's origin).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub enum PieceShape {
+    /// A box of this length, width and height, m, centred on the origin.
+    Box { size: V },
+    /// A frustum (a cone when `top_radius` is 0) standing on its base: base radius is the
+    /// piece's `radius`, `height` m, centred on the origin along Z.
+    Frustum { height: f32, top_radius: f32 },
+    /// One or more convex solids, each the convex hull of its points (m, 4 to 64 each, at most
+    /// 8 parts). Several parts make a non-convex piece such as an L, a T or a bracket.
+    Hull { parts: Vec<Vec<V>> },
+}
+impl PieceShape {
+    /// Every corner point, for bounds. Frustum circles are sampled.
+    pub fn points(&self, radius: f32) -> Vec<V> {
+        match self {
+            Self::Box { size: [x, y, z] } => (0..8)
+                .map(|k| {
+                    let s = |bit: usize, v: f32| if k & bit == 0 { -v / 2. } else { v / 2. };
+                    [s(1, *x), s(2, *y), s(4, *z)]
+                })
+                .collect(),
+            Self::Frustum { height, top_radius } => (0..16)
+                .flat_map(|k| {
+                    let a = k as f32 * std::f32::consts::TAU / 16.;
+                    let (sin, cos) = a.sin_cos();
+                    [
+                        [radius * cos, radius * sin, -height / 2.],
+                        [top_radius * cos, top_radius * sin, height / 2.],
+                    ]
+                })
+                .collect(),
+            Self::Hull { parts } => parts.iter().flatten().copied().collect(),
+        }
+    }
+}
 record!(Piece {
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
+    /// A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the
+    /// size intakes, goals and stations see (about half the piece's width); for a Frustum it is
+    /// also the base radius.
+    #[serde(default, skip_serializing_if="Option::is_none")] shape:Option<PieceShape>,
     /// Display color as #RRGGBB. Presentation only.
     #[serde(default, skip_serializing_if="Option::is_none")] color:Option<String>,
     /// Spin damping. Absent means the legacy 1.2.
@@ -560,6 +639,10 @@ record!(Season {
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
+    /// Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season
+    /// can make its stock bots miss, hesitate and misjudge like people instead of playing
+    /// perfectly. Same fields and limits as `robot.driver`; a robot's own profile wins.
+    #[serde(default, skip_serializing_if="Option::is_none")] bot_driver:Option<DriverProfile>,
     version: u32,
     id: String,
     revision: String,
@@ -583,7 +666,17 @@ record!(Season {
 });
 record!(Layout {
     field:Dimensions,
-    tags: Vec<Tag>
+    tags: Vec<Tag>,
+    /// Set only on a layout derived from the field CAD by `frc-sim provisional-layout`
+    /// because the official one was not available. Never present in an official file.
+    #[serde(default, skip_serializing_if="Option::is_none")] provisional: Option<Provisional>
+});
+record!(Provisional {
+    /// Always "cad": tag poses were computed from the registration landmarks.
+    source: String,
+    step_sha256: String,
+    geometry_sha256: String,
+    note: String
 });
 record!(Dimensions {
     length: f32,
@@ -631,12 +724,49 @@ use rapier3d::{
     },
 };
 impl Piece {
+    /// Bounding sphere radius about the body origin.
     pub fn extent(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return shape
+                .points(self.radius)
+                .iter()
+                .map(|[x, y, z]| (x * x + y * y + z * z).sqrt())
+                .fold(0., f32::max);
+        }
         self.tube
             .as_ref()
             .map_or(self.radius, |t| self.radius.hypot(t.length / 2.))
     }
+    /// Farthest reach of the piece across the floor plane from its origin, as it rests.
+    pub fn plan_radius(&self) -> f32 {
+        self.shape.as_ref().map_or(self.radius, |shape| {
+            shape
+                .points(self.radius)
+                .iter()
+                .map(|[x, y, _]| x.hypot(*y))
+                .fold(0., f32::max)
+        })
+    }
+    /// Reach of the piece above its body origin as it rests.
+    pub fn height_top(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return shape
+                .points(self.radius)
+                .iter()
+                .map(|p| p[2])
+                .fold(f32::MIN, f32::max);
+        }
+        self.tube.as_ref().map_or(self.radius, |t| t.length / 2.)
+    }
+    /// Height of the body origin above the floor when the piece rests as declared.
     pub fn height_radius(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return -shape
+                .points(self.radius)
+                .iter()
+                .map(|p| p[2])
+                .fold(f32::MAX, f32::min);
+        }
         self.tube.as_ref().map_or(self.radius, |t| t.length / 2.)
     }
 }
@@ -742,6 +872,29 @@ impl Season {
     }
     pub fn piece_index(&self, name: Option<&str>) -> Option<usize> {
         name.map_or(Some(0), |name| self.pieces().position(|p| p.id == name))
+    }
+    /// The driver profile robot `i` plays with: its own fields over the season's `bot_driver`
+    /// for a bot, its own profile otherwise.
+    pub fn driver_for(&self, i: usize) -> Option<DriverProfile> {
+        let r = &self.robots[i];
+        match (
+            &r.driver,
+            self.bot_driver.as_ref().filter(|_| r.bot.is_some()),
+        ) {
+            (Some(own), Some(base)) => Some(own.over(base)),
+            (own, base) => own.as_ref().or(base).cloned(),
+        }
+    }
+    /// The same game with `bot_driver` written into each bot's own profile and then cleared.
+    /// It simulates exactly like `self`; experiments compare robots in this form, so a driver
+    /// setting reads and changes the profile the bot actually plays with.
+    pub fn resolved(&self) -> Season {
+        let mut out = self.clone();
+        for i in 0..out.robots.len() {
+            out.robots[i].driver = self.driver_for(i);
+        }
+        out.bot_driver = None;
+        out
     }
     pub fn piece_at(&self, kind: usize) -> &Piece {
         if kind == 0 {
@@ -876,6 +1029,9 @@ impl Season {
                     .as_ref()
                     .is_none_or(|v| v.iter().all(|k| t.phases.contains(k)))
                     && t.group.as_ref().is_none_or(|g| valid_id(g))
+                    && t.ladder
+                        .as_ref()
+                        .is_none_or(|g| valid_id(g) && t.kind == Task::Climb)
                     && t.phase_points
                         .as_ref()
                         .is_none_or(|table| t.kind == Task::Place
@@ -883,11 +1039,20 @@ impl Season {
                                 .iter()
                                 .all(|(key, value)| t.phases.contains(key)
                                     && (0..=1000).contains(value))),
-                "E_STATION /stations/{i}/phase_points, bot_phases or group"
+                "E_STATION /stations/{i}/phase_points, bot_phases, group or ladder"
             );
             ensure!(
                 t.kind == Task::Place || t.piece_type.is_none(),
                 "E_PIECE /stations/{i}"
+            );
+            ensure!(
+                (t.spots.is_none() || t.kind == Task::Park)
+                    && t.spots.as_ref().is_none_or(|v| (1..=6).contains(&v.len())
+                        && v.iter().all(|&[x, y]| inside([x, y, 0.], 0.)))
+                    && (t.kind != Task::Park
+                        || t.points == 0 && t.lift == 0. && t.group.is_none()),
+                "E_PARK /stations/{i} ({}): spots (1 to 6, inside the field) only on Park; a Park station has points 0, lift 0 and no group (rules score it)",
+                t.id
             );
             ensure!(
                 t.from_climb.as_ref().is_none_or(|ids| t.kind == Task::Place
@@ -927,7 +1092,7 @@ impl Season {
                         .iter()
                         .any(|p| p.id == *id && p.control != Control::Coast))
                     && match t.kind {
-                        Task::Place => t.lift == 0.,
+                        Task::Place | Task::Park => t.lift == 0.,
                         Task::Climb => (0.05..=3.).contains(&t.lift),
                     },
                 "E_STATION /stations/{i} ({}): unique id, center inside the field, tolerance 0.01 to 3.15 rad, points 0 to 1000, 1 to 32 non-Coast phases, lift 0 for Place and 0.05 to 3 m for Climb", t.id
@@ -1054,7 +1219,46 @@ impl Season {
                     && b.yaw.is_none_or(|a| a.abs() <= 7.),
                 "E_RANGE /blocks/{i} ({}): center inside the field with z >= 0, each size 0.005 to 50 m, pitch within 3.15 rad, yaw within 7 rad",
                 b.id
-            )
+            );
+            ensure!(
+                b.hinge.as_ref().is_none_or(|h| (0.005..=1.6).contains(&h.limit)
+                    && (0.5..=2000.).contains(&h.mass)
+                    && h.damping.is_none_or(|d| (0.0..=10000.).contains(&d))
+                    && h.pivot.is_none_or(|p| (0..3).all(|k| p[k].abs() <= b.size[k] / 2. + 0.001))
+                    && h.to.as_ref().is_none_or(|id| *id != b.id
+                        && self.blocks.iter().any(|o| o.id == *id
+                            && o.hinge.as_ref().is_some_and(|g| g.to.is_none())
+                            && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4))
+                    && b.part_of.is_none()),
+                "E_HINGE /blocks/{i} ({}): limit 0.005 to 1.6 rad, mass 0.5 to 2000 kg, damping 0 to 10000, pivot inside the block, `to` names another hinged block with the same yaw that is pinned to the field, and a hinged block is not part_of another",
+                b.id
+            );
+            if let Some(owner) = &b.part_of {
+                ensure!(
+                    self.blocks.iter().any(|o| o.id == *owner
+                        && o.hinge.is_some()
+                        && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4),
+                    "E_HINGE /blocks/{i} ({}): part_of names a hinged block with the same yaw",
+                    b.id
+                );
+            }
+        }
+        {
+            let mut seen = HashSet::new();
+            for (i, b) in self.blocks.iter().enumerate() {
+                ensure!(
+                    (b.hinge.is_none() && b.part_of.is_none()) || seen.insert(b.id.as_str()),
+                    "E_HINGE /blocks/{i} ({}): moving blocks need a unique id",
+                    b.id
+                );
+            }
+            for b in self.blocks.iter().filter(|b| b.hinge.is_some()) {
+                ensure!(
+                    self.blocks.iter().filter(|o| o.id == b.id).count() == 1,
+                    "E_HINGE hinged block id {} is not unique",
+                    b.id
+                );
+            }
         }
         for p in self.pieces() {
             let r = p.radius;
@@ -1069,9 +1273,57 @@ impl Season {
                         .as_ref()
                         .is_none_or(|t| (0.04..=1.).contains(&t.length)
                             && (0.005..=r - 0.002).contains(&t.bore))
-                    && p.color.as_ref().is_none_or(|c| c.len() == 7
-                        && c.starts_with('#')
-                        && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
+                    && (p.tube.is_none() || p.shape.is_none()),
+                "E_RANGE /piece {}",
+                p.id
+            );
+            if let Some(shape) = &p.shape {
+                let fine = |v: &V| v.iter().all(|c| c.is_finite() && c.abs() <= 1.);
+                // A hull part must be a solid at least 5 mm thick: its volume over half its
+                // surface area, which is the thickness of a plate. Flat or nearly flat points
+                // would collide as a sheet of no thickness.
+                let solid = |q: &[V]| {
+                    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
+                    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(
+                        |hull| {
+                            let (vertices, faces) = hull.to_trimesh();
+                            let area: f32 = faces
+                                .iter()
+                                .map(|[i, j, k]| {
+                                    let (a, b, c) = (
+                                        vertices[*i as usize],
+                                        vertices[*j as usize],
+                                        vertices[*k as usize],
+                                    );
+                                    (b - a).cross(&(c - a)).norm() / 2.
+                                })
+                                .sum();
+                            let volume =
+                                rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
+                            area > 0. && volume / (area / 2.) >= 0.005
+                        },
+                    )
+                };
+                ensure!(
+                    match shape {
+                        PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
+                        PieceShape::Frustum { height, top_radius } =>
+                            (0.02..=1.).contains(height) && (0.0..=r).contains(top_radius),
+                        PieceShape::Hull { parts } =>
+                            (1..=8).contains(&parts.len())
+                                && parts.iter().all(|q| (4..=64).contains(&q.len())
+                                    && q.iter().all(fine)
+                                    && solid(q)),
+                    } && (0.005..=1.).contains(&p.height_radius())
+                        && r <= p.extent() + 0.001,
+                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
+                    p.id
+                );
+            }
+            ensure!(
+                p.color.as_ref().is_none_or(|c| c.len() == 7
+                    && c.starts_with('#')
+                    && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
                     && p.spawns.len() <= 1024,
                 "E_RANGE /piece {}",
                 p.id
@@ -1235,6 +1487,10 @@ impl Season {
                 "E_RELIABILITY /robots/{i}/reliability"
             );
             ensure!(
+                self.bot_driver.as_ref().is_none_or(DriverProfile::valid),
+                "E_DRIVER /bot_driver in-range values"
+            );
+            ensure!(
                 a.driver
                     .as_ref()
                     .is_none_or(|d| a.bot.is_some() && d.valid()),
@@ -1366,33 +1622,40 @@ impl Season {
                 anyhow::bail!("E_ROUTE /robots/{i}/route/{j} {cause}");
             }
         }
-        let mut seen: Vec<(V, f32, f32)> = Vec::new();
+        // Centre, plan radius, reach below and above the centre, and whether it is a sphere.
+        let mut seen: Vec<(V, f32, f32, f32, bool)> = Vec::new();
         for (kind, p) in self.pieces().enumerate() {
             let path = if kind == 0 {
                 "/piece".to_string()
             } else {
                 format!("/extra_pieces/{}", kind - 1)
             };
-            let r = p.radius;
+            let r = p.plan_radius();
+            let (below, above) = (p.height_radius(), p.height_top());
+            let sphere = p.tube.is_none() && p.shape.is_none();
             for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
                     inside([x, y, z.max(r)], r)
                         && z >= p.height_radius()
                         && z <= 10.
-                        && seen.iter().all(|([a, b, c], other, h)| {
-                            let dz = (z - c).abs();
+                        && seen.iter().all(|&([a, b, c], other, under, over, round)| {
                             let d2 = (x - a).powi(2) + (y - b).powi(2);
-                            if p.tube.is_none() && h == other {
-                                d2 + dz * dz >= (other + r - 0.0001).powi(2)
+                            if sphere && round {
+                                d2 + (z - c).powi(2) >= (other + r - 0.0001).powi(2)
                             } else {
-                                dz >= p.height_radius() + h - 0.0001
-                                    || d2 >= (other + r - 0.0001).powi(2)
+                                // Apart in plan, or one wholly above the other.
+                                let gap = if z >= c {
+                                    (z - below) - (c + over)
+                                } else {
+                                    (c - under) - (z + above)
+                                };
+                                gap >= -0.0001 || d2 >= (other + r - 0.0001).powi(2)
                             }
                         }),
                     "E_SPAWN {path}/spawns/{i} {}",
                     p.id
                 );
-                seen.push(([x, y, z], r, p.height_radius()));
+                seen.push(([x, y, z], r, below, above, sphere));
                 for (block, (other, object)) in self.blocks.iter().map(obstacle).enumerate() {
                     ensure!(
                         !intersection_test(

@@ -1,6 +1,61 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (late night): the real Charged Up field CAD
+
+- Ran FIRST's official 2023 field STEP and WPILib's 2023 tag layout through `prepare-field`, `check-registration` (RMS 1.45 mm), `provisional-layout`, `validate-season` and `import-season`. Details, hashes and numbers: docs/STRESS_TESTS.md, "On FIRST's official 2023 field CAD". The files stay out of git (work/ is ignored).
+- New `tools/stress/charged_up_cad.py` and fixture `tests/fixtures/stress/charged-up-cad.json`: the strict probe's rules on CAD-measured geometry, plus PARK.
+- Navigation (src/sim/navigation.rs): `crosses_solid` (thin walls on the last stretch), `escape` (out of a closed cell, never through a gap narrower than the chassis: `room`, `narrow`), `detour` (plan round nearby robots for 400 ticks after a stall).
+- Bots (src/sim.rs): a bot carrying a piece that stands still 160 ticks short of its station backs out and detours (`Memory::jam`, `JAM_TICKS`, `back_out`). Collect stalls also detour.
+- 2D view: overlapping station names are culled (web/labels.ts, test web/labels.test.ts).
+- Results: CAD season seeds 1-10 from 52.0/43.5 to 111.3/98.9, idle robots 6 to 0; strict probe 96/88 to 132/142. Commands: `cargo test --release --locked --workspace --no-fail-fast` 402 passed, 0 failed, 4 ignored; clippy clean; `npx vitest run` 37 files, 605 passed; `npm run build` ok. tests/fidelity_contract.rs pins unchanged. The five pinned matches in tests/arena_baseline.rs did move (found by the second review on Linux; the pin test only runs on macOS arm64). Owner decision, December 21: accept the new results and keep the bot fixes for every season; the pins were re-recorded on the owner's Mac (macOS 27.3.1 arm64, rustc 1.99.1) at 29784ae, each seed run twice with identical ledgers.
+- Then the end of the match: robots slid off the tipped station during settle because disabled legacy robots coast (pinned by `disabled_force_model_robot_brakes_and_legacy_robot_still_slides`, left alone). The CAD season's robots now have force-model drivetrains and brake: on the station at the end 17 to 110 over 30 seeds (2 engaged). Its staged cones and cubes now sit where the CAD has them, and the CAD's own pieces are hidden. Fixed in src/physics.rs: a hinge with damping 0 was a stiff joint (zero-gain motor). kit/MECHANICS.md notes both, so the kit needs a refreeze.
+- Open: two robots rarely level the CAD station (three bot balancing variants did not help); blue/red imbalance on the CAD season.
+
+## December 21 (night): fixes from the second review of PR 3
+
+- **Compare with `bot_driver`.** A bot's own driver fields now sit over the season's `bot_driver` field by field (`DriverProfile::over`, `Season::driver_for`; Game keeps each robot's profile in `Driver.profile`). Experiments compare and change robots as played: `Season::resolved` writes the season profile into each bot and clears it, in `single_variable`, `ExperimentSpec::validate`, `SweepSpec::plan`, `robot_provenance`, `frc-sim experiment parameters` and the desktop request plan (before pacing). web/parameters.ts `playedRobots` does the same for the Compare workspace. Before, one driver field created an otherwise empty profile that replaced the season's: B1 aim_error 0.06 (its current value) moved blue 224.7 to 267.3. Test: `one_driver_setting_on_a_bot_keeps_the_rest_of_the_season_driver`, web/playedRobots.test.ts.
+- **Flat hull parts** are refused: each part must be at least 5 mm thick (volume over half its surface area).
+- **Spawn overlap** uses each piece's reach below and above its origin (`Piece::height_top`), so tall shapes whose origin sits low cannot be spawned inside each other.
+- **`OnBlock` on a part** (`part_of`) now matches it; a robot on a part is on the part and on its owner (src/sim.rs `resting_on`).
+- **2D view** draws each Hull part's outline, so non-convex pieces keep their notches. Held pieces are still a dot in 2D.
+
+## December 21 (evening): odd-shaped game pieces
+
+Taran asked how the sim handles a game piece that is not a ball or a tube. It now has general solid shapes; nothing names a season.
+
+- **`Piece.shape`** (src/model.rs `PieceShape`): `Box {size}`, `Frustum {height, top_radius}` (a cone standing on its base, base radius `radius`) and `Hull {parts}` (1 to 8 convex point sets, so non-convex pieces are compounds). `E_SHAPE` checks sizes, that hull points enclose a volume, that `radius` is no larger than the shape, and not together with `tube`. `extent`, `height_radius` and the new `plan_radius` read the shape, so spawns, clearance and outlet checks use the real size.
+- **Physics** (src/physics.rs `ball`): cuboid, convex hull or compound collider with the declared mass. Snapshots carry `piece_rotations` for shaped pieces.
+- **Bots** use the existing intake, hold and place paths, which work from `radius`; no change was needed beyond sizes.
+- **Web**: web/pieceShape.ts (shape points, mesh, top-down footprint, volume). web/Field.tsx draws the real shape in 3D (instanced, also when held) and its rotated outline in 2D; web/frame.ts sizes hoppers by the shape's volume.
+- **Not modelled**: deformation (soft pieces are rigid; low bounce and higher friction approximate them) and orientation-dependent pickup. Documented in kit/MECHANICS.md "Shaped pieces" and kit/AGENT_PROMPT.md.
+- **Probe**: charged-up-strict now uses a Frustum cone and a Box cube (revision strict3). Seeds 1-10: 96 and 88 on average, 163 cones and 144 cubes placed. docs/STRESS_TESTS.md has the numbers.
+- **Tests**: src/physics.rs `a_box_slides_to_a_stop_where_a_sphere_rolls_on`, `a_cone_stands_on_its_base_and_a_two_part_hull_keeps_its_mass`, `bad_piece_shapes_are_refused`; tests/stress.rs strict probe asserts both shapes are placed; web/pieceShape.test.ts (4). Schema regenerated (additive): refreeze the kit.
+
+## December 21 (later): the probe gaps, built generically
+
+Taran asked for the Rapid React and Charged Up probe gaps to be fixed season-agnostically. Nothing in the engine names either game.
+
+- **Staggered ladders.** `Station.ladder`: Climb stations sharing an id are one structure whose bars may stand apart; each next bar strictly higher, within `arm.stroke` up and `arm.reach` across (src/sim/climb.rs `bars`, `entry`). Bots approach the first bar and keep a ladder climb going between bars (src/sim/station.rs).
+- **Hinged bodies.** `Block.hinge {limit, mass, damping, pivot, to}` and `Block.part_of`: a dynamic body on a revolute joint about the block's local Y, pinned to the field or to another hinged block (src/physics.rs `hinge`). Hinged colliders carry a MOVING flag so contacts, support and the frictionless drive hook treat them as field structure. Navigation routes around them. `Snapshot.blocks` carries live poses; web/Field.tsx draws them in 2D and 3D and web/interpolate.ts blends them.
+- **Conditions.** `OnBlock(id)` (resting on the block or a part, off the carpet) and `Level {block, within}` (top within that of horizontal), src/rules.rs.
+- **Park stations.** `Task::Park` with `spots`, points 0: bots fill spots in robot order in the station's bot phases (src/sim/bot.rs `park_choice`, `park_due`, `park_route`), entering a hinged deck from its low end and leaning to level it. Web code that took "not Climb" to mean Place now tests Place.
+- **Runs effect.** Counts runs of neighbouring filled Place stations per row, awards and sets a counter (src/rules.rs, src/sim.rs); the ledger shows `Runs(n runs of k)`.
+- **bot_driver.** Season-level driver profile for bots without their own (src/sim/driver.rs `driver_of`). The season is never mutated.
+- **Probes.** charged-up-strict now validates and plays: seeds 1-10 average 111 and 98, auto docks in 14 of 20 alliance-autos, 22 engaged robots at the end, 75 links, no tipped robots (seeds 1-4). Rapid React probe with staggered rungs and the Developing bot driver: 225 and 230 (335 and 341 without it); calibrating to real scores needs data. docs/STRESS_TESTS.md has the details.
+- **Tests.** tests/stress.rs (4, each fails without its change), src/physics.rs (hinge tips to its limit and carries its flap; hinge, Park and condition validation), web/geometry.test.ts (block pose blending). Schema regenerated: kit/season.schema.json. kit/MECHANICS.md has a new "Moving structures, parking and adjacency" section: refreeze the kit.
+- **Pinned ledgers.** tests/fidelity_contract.rs unchanged and passing; tests/arena_baseline.rs is macOS-only and was not run here.
+
+## December 21: kickoff hardening
+
+- **No tag layout yet.** `frc-sim provisional-layout --alignment A --prepared P --out F` derives a tag layout from the registration landmarks and the CAD transform, marked `provisional` with the CAD hashes (`registration::provisional_layout`, `Layout.provisional`). Registration against it reports `provisional`, never `aligned`; `check-registration` needs `--allow-provisional`; import accepts it; the app shows CAD provisional with a note and still refuses Record human review. Tests: three in src/registration.rs, one in web/Registration.test.tsx. kit/MECHANICS.md and kit/AGENT_PROMPT.md describe it: refreeze the kit.
+- **Stress probes on unseen games.** Synthetic Rapid React and Charged Up shapes (tools/stress, tests/fixtures/stress, tests/stress.rs). Findings and numbers: docs/STRESS_TESTS.md. First findings: staggered rungs had to be stacked, and Charged Up's tilting station and links were refused as required Unsupported (both fixed later the same day, above).
+- **Bot fix: set-back placement stations.** A bot whose usual stand point for a Place station (no socket) is inside a fixed part now stands farther out, up to 95% of its reach, where the chassis fits on the field. Before: Charged Up probe bots froze after 4 placements an alliance. Bundled seasons' pinned ledgers unchanged.
+- **Review checklist and plan B.** docs/KICKOFF_REVIEW.md: what to check in a draft by hand, what to do when the agent stops on Unsupported (practise on range or reference, then a Manual/Approximate sandbox labeled LIMITED SANDBOX), the tag fallback and the checks left for the owner's hardware.
+- **Native click-through.** tests/clickthrough.js and tests/clickthrough.py drive Compare, the builder and the calibration panel in the walkthrough build. Passed on Linux under Xvfb (webkit2gtk 4.1). Native dialogs and Cancel on a long run remain by hand.
+- **Regression.** See the PR for the exact commands and results.
+- **Not done, needs the owner.** K06 with the real agent, a fresh install on the kickoff laptop, the 30-minute benchmark, Windows hardware, code signing.
+
 ## December 19 (later): every bot paces by default
 
 - **Bots fill their hopper before shooting everywhere.** `paces` in src/sim/driver.rs is now true for every bot-driven robot unless `driver.pacing` is false, so the engine, the CLI, practice and matches behave like comparisons. A paced bot keeps collecting until its hopper is full, and shoots a partial load only when no piece is left, the goal would close before it could fetch one, drive back and empty a full hopper, or it has to leave to climb. The 2 m detour limit (`FILL_DETOUR`) is gone. samples/rebuilt, seeds 1 to 3: before, 132 to 136 of about 146 shooting bursts were a single ball and alliances scored 171 to 185; now about 80% of bursts are a full 12 and alliances score 365 to 396. Owner approved re-pinning tests/arena_baseline.rs. `paced` in desktop/src/experiment/request.rs is now redundant but left in place.

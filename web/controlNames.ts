@@ -18,8 +18,8 @@ export function controlNames(s: Season, r: Robot | undefined) {
   const fits = (kind?: string | null) => takes.includes(kind ?? s.piece.id);
   const stations = (s.stations ?? []).filter((t) => t.side === side);
   const goals = list(s.targets.filter((t) => t.side === side && fits(t.piece_type)).map((t) => t.label));
-  const slots = list(stations.filter((t) => t.kind !== "Climb" && !t.from_climb && fits(t.piece_type)).map((t) => t.label));
-  const hanging = list(stations.filter((t) => t.kind !== "Climb" && t.from_climb).map((t) => t.label));
+  const slots = list(stations.filter((t) => t.kind === "Place" && !t.from_climb && fits(t.piece_type)).map((t) => t.label));
+  const hanging = list(stations.filter((t) => t.kind === "Place" && t.from_climb).map((t) => t.label));
   const bars = list(stations.filter((t) => t.kind === "Climb").map((t) => t.label), 1);
   const feeds = list((s.sources ?? []).filter((g) => g.side === side && g.stock > 0).map((g) => g.label), 1);
   const piece = takes.length === 1 ? takes[0].replace(/[_-]+/g, " ") : "";

@@ -354,6 +354,13 @@ pub fn alignment(
     let geom = load(&cad.join("geometry.json"))?;
     crate::registration::check(s, l, &geom, &c.source, tag_hash, &c.files[0])
 }
+/// A tag layout derived from the prepared CAD and the alignment's landmarks, for a kickoff
+/// where the official layout is not yet released. See `registration::provisional_layout`.
+pub fn provisional(s: &crate::registration::Alignment, cad: &Path) -> Result<Layout> {
+    let c = verify(cad)?;
+    let geom = load(&cad.join("geometry.json"))?;
+    crate::registration::provisional_layout(s, &geom, &c.source, &c.files[0])
+}
 fn full_report(p: &Path, m: &Manifest, s: &Season, l: &Layout) -> Result<serde_json::Value> {
     let mut v = crate::validation::report(s);
     v["inputs"] = validation(m, s)["inputs"].take();
@@ -362,6 +369,10 @@ fn full_report(p: &Path, m: &Manifest, s: &Season, l: &Layout) -> Result<serde_j
         crate::registration::check(&s.into(), l, &geom, &m.cad.source, &m.tags, &m.cad.files[0])?;
     if v["registration"]["state"] == "failed" {
         v["playable"] = false.into();
+    }
+    if v["registration"]["state"] == "provisional" {
+        v["review_status"] =
+            "Provisional tag layout derived from CAD · recheck against the official layout".into();
     }
     Ok(v)
 }

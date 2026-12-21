@@ -2,6 +2,8 @@ import { pieces } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
+import { footprint, shapeGeometry } from "./pieceShape";
+import { labelBox, overlaps } from "./labels";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -109,6 +111,7 @@ export function Plan({
     const styles = pieces(s).map((p, i) => ({
       radius: p.radius,
       tube: p.tube,
+      shape: p.shape,
       color: p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)),
     }));
     frames.current.push(f);
@@ -163,13 +166,15 @@ export function Plan({
       ctx.strokeRect(0, 0, l, w);
       ctx.lineWidth = 1 / scale;
       if (blocks)
-        for (const b of s.blocks) {
+        s.blocks.forEach((b, i) => {
           ctx.fillStyle =
             b.side == null
               ? "#4B504B"
               : colors[b.side] + (b.size[2] < 0.02 ? "44" : "dd");
+          // A block on a hinged body is drawn where it is now (its plan centre moves as it tips).
+          const live = f.snap.blocks?.find((x) => x.index === i)?.position ?? b.center;
           ctx.save();
-          ctx.translate(b.center[0], b.center[1]);
+          ctx.translate(live[0], live[1]);
           ctx.rotate(b.yaw ?? 0);
           ctx.fillRect(
             -b.size[0] / 2,
@@ -178,7 +183,7 @@ export function Plan({
             Math.max(b.size[1], 1.5 / scale),
           );
           ctx.restore();
-        }
+        });
       if (zones)
         s.targets.forEach((t, i) => {
           const tint = (f.snap.target_active?.[i] ?? f.snap.active[t.side])
@@ -209,7 +214,7 @@ export function Plan({
           label(t.label ?? t.id, t.center[0], t.center[1]);
         });
       if (zones) {
-        const names = new Map<string, () => void>();
+        const names = new Map<string, { name: string; at: number[]; color: string; live: boolean }>();
         for (const t of s.stations ?? []) {
           if (t.socket) {
             circle(t.center, 0.065, colors[t.side]);
@@ -223,15 +228,41 @@ export function Plan({
           const spot = t.group ? [name, t.side, t.group].join() : [name, t.center[0], t.center[1]].join();
           const mates = t.group ? (s.stations ?? []).filter((o) => !o.socket && o.side === t.side && o.group === t.group && (o.label ?? (o.transfer_to ? o.id : o.kind)) === name) : [t];
           const at = [mates.reduce((sum, o) => sum + o.center[0], 0) / mates.length, Math.max(...mates.map((o) => o.center[1]))];
-          if (live || !names.has(spot))
-            names.set(spot, () => label(name, at[0], at[1] + 0.36, live ? "white" : colors[t.side]));
+          if (live || !names.has(spot)) names.set(spot, { name, at: [at[0], at[1] + 0.36], color: live ? "white" : colors[t.side], live });
         }
-        names.forEach((draw) => draw());
+        // Stations packed closer than their names (a grid of nodes a few centimetres apart)
+        // would print over each other: a name that would overlap one already drawn is left
+        // out, live ones first. The markers still show every station.
+        const { x: ox, y: oy } = view();
+        ctx.save();
+        ctx.font = "800 12px Archivo, system-ui";
+        const taken = [...names.values()]
+          .sort((m, n) => Number(n.live) - Number(m.live))
+          .map((m) => ({ ...m, box: labelBox(ctx.measureText(m.name).width, m.at[0] * scale + ox, oy - m.at[1] * scale) }));
+        ctx.restore();
+        const drawn: number[][] = [];
+        for (const m of taken) {
+          if (drawn.some((b) => overlaps(b, m.box))) continue;
+          drawn.push(m.box);
+          label(m.name, m.at[0], m.at[1], m.color);
+        }
       }
       snap.pieces.forEach((p, i) => {
         if (!p) return;
-        const { radius, color, tube } = styles[snap.piece_types?.[i] ?? 0];
+        const { radius, color, tube, shape } = styles[snap.piece_types?.[i] ?? 0];
         const q = snap.piece_rotations?.[i];
+        if (shape) {
+          ctx.fillStyle = color;
+          for (const outline of footprint(shape, radius, q ?? undefined)) {
+            ctx.beginPath();
+            outline.forEach(([dx, dy], k) =>
+              k ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy),
+            );
+            ctx.closePath();
+            ctx.fill();
+          }
+          return;
+        }
         if (tube && q) {
           const axis = new T.Vector3(0, 0, tube.length / 2).applyQuaternion(
             new T.Quaternion(...q),
@@ -516,13 +547,13 @@ export function Perspective(props: Props) {
       for (const y of [-0.05, w + 0.05])
         box([l, 0.1, height], "#5F645E", [l / 2, y, height / 2], collisionLayer);
     }
-    for (const b of s.blocks)
-      box(
-        b.size,
-        b.side == null ? "#5F645E" : colors[b.side],
-        b.center,
-        collisionLayer,
-      ).rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
+    // Blocks on a hinged body move: their meshes, by season index, follow snapshot.blocks.
+    const moving = new Map<number, T.Mesh>();
+    s.blocks.forEach((b, i) => {
+      const m = box(b.size, b.side == null ? "#5F645E" : colors[b.side], b.center, collisionLayer);
+      m.rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
+      if (b.hinge || b.part_of) moving.set(i, m);
+    });
     for (const t of s.stations ?? []) {
       if (t.socket?.peg_radius) {
         const { yaw, tilt, peg_radius: r } = t.socket;
@@ -643,7 +674,7 @@ export function Perspective(props: Props) {
       );
       // Pick-and-place robots get a visible elevator: fixed outer stage, extending inner stage, carriage.
       // Climb-only seasons (REBUILT) give robots an arm for climbing; no lift to draw there.
-      const placing = (s.stations ?? []).some((t) => t.kind !== "Climb");
+      const placing = (s.stations ?? []).some((t) => t.kind === "Place");
       const arm = placing && r.arm && (r.equipment?.place ?? true) ? r.arm : null;
       let lift;
       if (arm) {
@@ -665,6 +696,16 @@ export function Perspective(props: Props) {
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
       const color = new T.Color(p.color ?? (p.tube ? "#f3f6fa" : pieceColor(i)));
+      if (p.shape) {
+        const mesh = new T.InstancedMesh(
+          shapeGeometry(p.shape, p.radius),
+          new T.MeshStandardMaterial({ color, flatShading: !("Frustum" in p.shape) }),
+          1500,
+        );
+        mesh.frustumCulled = false;
+        root.add(mesh);
+        return { radius: p.radius, color, mesh };
+      }
       if (!p.tube) return { radius: p.radius, color };
       const { length, bore } = p.tube;
       const shape = new T.Shape(),
@@ -677,14 +718,14 @@ export function Perspective(props: Props) {
         bevelEnabled: false,
         curveSegments: 12,
       }).translate(0, 0, -length / 2);
-      const tubes = new T.InstancedMesh(
+      const mesh = new T.InstancedMesh(
         geometry,
         new T.MeshStandardMaterial({ color }),
         1500,
       );
-      tubes.frustumCulled = false;
-      root.add(tubes);
-      return { radius: p.radius, color, tubes };
+      mesh.frustumCulled = false;
+      root.add(mesh);
+      return { radius: p.radius, color, mesh };
     });
     const balls = new T.InstancedMesh(
       new T.SphereGeometry(1, 12, 8),
@@ -834,7 +875,7 @@ export function Perspective(props: Props) {
         }
         load.visible = slot.inventory.length > 0;
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
-        load.geometry = style.tubes?.geometry ?? original;
+        load.geometry = style.mesh?.geometry ?? original;
         load.material.color.copy(style.color);
         if (slot.transfer_remaining) load.material.color.set("#FFFFFF");
         g.visible = view?.hide !== i;
@@ -863,15 +904,21 @@ export function Perspective(props: Props) {
               : "#777777",
         );
       });
+      for (const { index, position, rotation } of snap.blocks ?? []) {
+        const m = moving.get(index);
+        if (!m) continue;
+        m.position.set(...position);
+        m.quaternion.set(...rotation);
+      }
       let n = 0;
-      for (const { tubes } of styles) if (tubes) tubes.count = 0;
+      for (const { mesh } of styles) if (mesh) mesh.count = 0;
       snap.pieces.forEach((pos, i) => {
         if (!pos) return;
-        const { radius, color, tubes } = styles[snap.piece_types?.[i] ?? 0];
-        if (tubes) {
+        const { radius, color, mesh } = styles[snap.piece_types?.[i] ?? 0];
+        if (mesh) {
           const rotation = snap.piece_rotations?.[i] ?? [0, 0, 0, 1];
-          tubes.setMatrixAt(
-            tubes.count++,
+          mesh.setMatrixAt(
+            mesh.count++,
             matrix
               .makeRotationFromQuaternion(new T.Quaternion(...rotation))
               .setPosition(...pos),
@@ -884,8 +931,8 @@ export function Perspective(props: Props) {
           matrix.makeScale(radius, radius, radius).setPosition(...pos),
         );
       });
-      for (const { tubes } of styles)
-        if (tubes) tubes.instanceMatrix.needsUpdate = true;
+      for (const { mesh } of styles)
+        if (mesh) mesh.instanceMatrix.needsUpdate = true;
       if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
       balls.count = n;
       balls.instanceMatrix.needsUpdate = true;

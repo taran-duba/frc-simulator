@@ -1,5 +1,7 @@
 # Kickoff field import
 
+Reviewing the draft, the plan B when the agent stops on Unsupported, and the fallback when FIRST has not released the tag layout yet: [KICKOFF_REVIEW.md](KICKOFF_REVIEW.md).
+
 Fieldlab is an unsigned local development build. Check that the app opens, the reference project runs offline and a save reopens before kickoff. Rehearse the external agent in a separate workspace with adequate time and normal access to the input files, app resources, workspace and local season library. Stop if access prompts require attention. Keep the machine powered and avoid sleep during conversion. There is no AI service in the simulator.
 
 ## Before lunch
@@ -10,7 +12,7 @@ Run this once in the simulator checkout. It creates a unique folder, checks the 
 sh tests/frozen_kit.sh
 ```
 
-Place the released manual PDF, team updates, full official field assembly as field.step and **matching** layout as tags.json in input. Retain original bytes. Note URLs, versions, layout variant, event type, setup start and end time. Avoid mixing variants. For a rehearsal, record the checkout revision, tracked diff and untracked paths before and after. Exclude source edits and preauthored game solutions from the exercise.
+Place the released manual PDF, team updates, full official field assembly as field.step and **matching** layout as tags.json in input. If the layout is not out yet, leave tags.json out and tell the agent so; it builds a provisional layout from the CAD (KICKOFF_REVIEW.md, "No tag layout yet"). Retain original bytes. Note URLs, versions, layout variant, event type, setup start and end time. Avoid mixing variants. For a rehearsal, record the checkout revision, tracked diff and untracked paths before and after. Exclude source edits and preauthored game solutions from the exercise.
 
 For a rehearsal, keep installs in the isolated home and preserve hashes outside the workspace. Set RUN to the printed workspace. Run the last two checks again after the agent stops. The permissions discourage accidental writes, they do not sandbox the author. Use a separate session without repository context. Do not share a solution, user project library or earlier attempts.
 
@@ -52,4 +54,4 @@ Check each exit status before continuing. Use a new output path after a source o
 1. Check the draft identity in Home and Projects. Read the agent report alongside Edit season. Confirm the exact manual revision, updates and event profile. Compare coverage to the manual for omitted rules, penalties, endgame and ranking. Use Record human review on the aligned, applied definition to export reviewer, scope, configuration hash, case results and date outside the immutable package. Keep the original transcript and case ledgers with it. Repeat after any source or configuration change.
 2. Turn on Tags and inspect the STEP in 3D. Compare field dimensions, orientations, obstacle clearances, scoring volumes, supply outlets and dynamic piece counts against drawings. Review approximations, hidden matches and repaired surfaces. A good registration alone cannot prove the collision model.
 3. Use Learn the simulator for the offline range, then Test a robot on the intended season. Compare one setting, inspect direct credits and missed actions, export both runs and repeat with another seed. Only use reviewed and calibrated mechanics to inform a design decision.
-4. If blocked, save the failed definition, stage log and source hashes. Use the synthetic range or the prior reference to practice the interface. Keep any limited new-game sandbox explicitly labeled. Do not draw new-game conclusions from different games.
+4. If blocked, save the failed definition, stage log and source hashes. Use the synthetic range or the prior reference to practice the interface. Keep any limited new-game sandbox explicitly labeled. Do not draw new-game conclusions from different games. The step-by-step plan B, with a worked sandbox example, is in [KICKOFF_REVIEW.md](KICKOFF_REVIEW.md).

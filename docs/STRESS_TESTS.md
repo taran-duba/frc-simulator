@@ -1,0 +1,80 @@
+# Stress probes on unseen games · December 21, 2026
+
+The engine was shaped around REBUILT and the REEFSCAPE rehearsals. To see how it does on games it was not built for, two synthetic probes were written by hand from public descriptions of FRC 2022 Rapid React and 2023 Charged Up. They are **not** official seasons: no CAD, no tag layout, no manual hash, rough dimensions unchecked against drawings. They test the vocabulary and the bots, never the real games.
+
+- Generators: `tools/stress/rapid_react.py`, `tools/stress/charged_up.py --strict | --sandbox`
+- Fixtures: `tests/fixtures/stress/*.json`
+- Regression tests: `tests/stress.rs`
+
+Reproduce the numbers below with `frc-sim seeds --definition tests/fixtures/stress/<file>.json --seeds 1-10`.
+
+## Rapid React shape (2022)
+
+Expressed: two cargo colours credited by colour (one target per alliance at the same hub, each taking its own `piece_type`), upper and lower hub, auto bonuses through Entry rules, taxi as a RobotEnter rule, four hangar rungs with real heights climbed bar by bar, terminals as sources, cargo and hangar ranking points through counters.
+
+Result: validates first time, plays, repeats seed 42 identically, no idle robots.
+
+Gaps found on the first pass, and what became of them:
+
+- **Staggered rungs: fixed.** Rung-by-rung climbing (`arm.stroke`) used to work up one vertical stack only (bars within 0.1 m in plan). Climb stations now take a `ladder` id: bars sharing one may stand apart, each next bar strictly higher, within one stroke up and within `arm.reach` across. The probe's rungs are 0.6 m apart at the real heights and bots reach the traversal rung every match. Test: `a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs_its_staggered_ladder` (no traversal climb without the change).
+- **Uncalibrated bots overscore: knob added, calibration still needs data.** Idealised bots scored 335 and 341 an alliance (seeds 1-10, with the ladder). A season can now set `bot_driver`, a driver profile for every bot (a bot's own driver fields win, field by field). The probe uses the uncalibrated Developing preset: 225 and 230. That is still high, because the probe robots are idealised (fast cycles, accurate shots); bringing totals to real 2022 numbers needs a profile fitted from match data (`frc-sim calibration`). Test: `a_season_bot_driver_slows_every_bot_without_editing_robots`.
+- **One climber per alliance.** The second climber still yields the shared hangar. Not changed.
+- **Lower hub ring.** A target is a disc or polygon, so the lower hub's four openings are one ring-shaped approximation.
+- **Authoring trap.** In the first draft of the probe the hub body's top sat 4 cm under the upper opening, less than a cargo radius, so every shot stopped on the roof without crossing the opening: 307 shots, 0 upper entries, no error. A block top must sit at least one piece radius below a target plane.
+
+## Charged Up shape (2023)
+
+Expressed: 27 nodes per grid as Place stations with auto and teleop values, cones and cubes as two piece types, substations as sources, mobility as a RobotEnter rule. In `--strict` the cone is a `Frustum` (0.33 m tall on a 0.21 m base) and the cube a 0.24 m `Box`; `--sandbox` keeps the older tube and sphere.
+
+The first pass could not express the charge station or links, so `--strict` declared them required Unsupported and validation refused it. Both are now built from general pieces, nothing Charged Up specific in the engine, and `--strict` validates and plays:
+
+- **Tilting charge station.** The deck is a hinged block (`hinge`: 15 degrees each way, 30 kg, damped) with a ramp flap pinned to each edge (`hinge.to`) that rests on the carpet. Robots tip it by driving on. Docked is the rule condition `OnBlock` (resting on the deck, off the carpet), engaged is `OnBlock` plus `Level` (within 2.5 degrees of horizontal), judged per robot with RobotPhaseEnd at the end of auto and after the settle period; a counter lets only one robot score in auto. Bots go there through `Park` stations (one spot in auto, two at the end), enter from the end that is down and lean toward the end that is up to balance it.
+- **Links.** The `Runs` effect counts runs of three neighbouring filled nodes along each grid row and sets a `links` counter; the sustainability ranking point reads it at Finish. Activation reads a `charge` counter.
+
+Seeds 1-10 with shaped cones and cubes: scores 96 and 88 on average; bots placed 163 cones and 144 cubes (307; 319 with the old tube and sphere); the auto robot docks in 15 of 20 alliance-autos (12 engaged); 9 robots engaged at the end; 64 links. Engagement at the end swings with the seed: over seeds 1-30 the shaped and the old pieces gave 41 and 51 engaged robots, and seeds 21-30 alone 22 and 19. No robot tipped over across seeds 1-3. Test: `a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_plays` (also checks both shapes get placed), plus `a_hinged_deck_tips_to_its_limit_under_a_load_and_carries_its_flap` and `hinges_and_parks_are_checked` in src/physics.rs.
+
+Two findings along the way, now in kit/MECHANICS.md: the probe robots first had their centre of mass at mid-height of a 0.9 m box and went over backwards on every ramp (the probe now sets `com` 0.25 m low, as real robots are), and a 3 cm thick flap's end was a step no chassis could climb (flaps are 1.2 cm).
+
+Still approximations, labeled in the probe's coverage:
+
+- **Cones and cubes** are rigid: the real cube is soft. An intake takes a tipped cone as easily as an upright one.
+- **Hybrid nodes** take any piece in the game, a station takes one type.
+- **Engagement** does not check that every robot touching the station is docked.
+- **Disabled robots have no brake**, so a deck left tipped at the buzzer sheds them during the settle period.
+
+`--sandbox` stays as the plan B example ([KICKOFF_REVIEW.md](KICKOFF_REVIEW.md)): links and bonuses Manual, station held level and labeled LIMITED SANDBOX. It validates and plays.
+
+### Bug found and fixed: bots froze on set-back nodes
+
+Charged Up's nodes sit over the grid's base. A bot works a station from half its length plus 0.14 m, which put the stand point inside that base, so the bot drove at it all match holding its piece. Seeds 1-10 before the fix: exactly 4 placements per alliance in every match (preloads and the first pickups), scores 23 and 26, all six robots idle from about 20 s.
+
+Fix (`src/sim.rs`, Place stations without a socket): when the usual stand point does not fit the chassis, the bot stands farther out, up to 95% of its arm's reach, on the nearest bearing where the chassis fits inside the field. Stations that had room are untouched: the pinned ledgers of the five bundled seasons and the full Rust suite are unchanged. Test: `bots_work_nodes_set_back_behind_a_low_base` (fails without the fix with "side 0 placed 12 over seeds 1-3"; the floor is summed over three seeds because Windows and Linux runs differ).
+
+After the fix, seeds 1-10: 7 to 27 placements per alliance, scores 51.5 and 65.6 on average. (The sandbox later got the same robot starts and low centre of mass as the strict probe: 5 to 23 placements, 72 and 58.)
+
+### On FIRST's official 2023 field CAD
+
+The probes above are hand-written boxes. To check the real kickoff path, the official 2023 field STEP (FIRST's CHARGEDUP2023Field-STEP.zip, sha256 2f244009...d39331f; the STEP inside 379254a8...) and WPILib's 2023-chargedup.json tag layout (v2023.4.3, sha256 97691088...59d66162) went through the same commands kickoff uses. Neither file is in the repository.
+
+- `prepare-field`: 44 s, 11,216 parts, 10.4 M triangles, no unmeshed faces (3 mm deflection). The CAD is y-up and centred: `cad_rotation` [π/2, π, 0], `cad_offset` half the field.
+- `check-registration` with the tag vinyls of tags 1-8 as landmarks: aligned, RMS 1.45 mm, worst 1.52 mm. `provisional-layout` on the same STEP reproduces the official tag positions within 1.5 mm.
+- `tools/stress/charged_up_cad.py` puts the strict probe's rules on geometry measured from the CAD parts (charge station, grid base, barrier, substations; manual 2023-04-11 copy for the station's 15 degree limit and the point table) and adds PARK. The result is `tests/fixtures/stress/charged-up-cad.json`. `validate-season`, `check-registration --definition` and `import-season` all pass; the desktop app shows the real field mesh under the play (screenshots from tests/look.py with tests/look-match.js).
+
+What the real geometry broke, all fixed in the engine, nothing Charged Up specific:
+
+- **Thin walls.** The 2 cm barrier is thinner than a nav cell. The short last stretch to a target went straight through it, and a bot whose cell was closed got no route at all. Now the last stretch checks the blocks between (`Grid::crosses_solid`) and a bot in a closed cell backs out to the nearest open one (`Grid::escape`).
+- **Gaps narrower than a robot.** The barrier meets the grid's base with a 1 cm gap. A bot pressed into that corner planned its way out through the gap and pushed into the wall all match. The way out now keeps the chassis' centre at least most of its narrower half from any block.
+- **Head-on jams.** The lane between the charge station and the barrier is about one robot wide. Bots carrying a piece never checked for a stall, so two meeting head on waited for each other all match. A bot that stands still for 1.6 s short of its station now backs out and plans round the robots near it for 4 s (`Grid::detour`). Bots that stall while collecting do the same.
+- **Heavy ramps** (25 kg) held the deck tipped; the CAD season uses 7 kg, which balances in auto.
+
+Seeds 1-10 on the CAD season, before and after: scores 52.0/43.5 then 111.3/98.9, placements 162 then 376, every robot idle in the last third then none. The hand-written strict probe also gained: 96/88 then 132/142, 307 then 447 placements, 9 then 21 robots engaged at the end. Tests: `bots_keep_working_on_the_official_charged_up_field_geometry` (old code: 25 and 16 placements over seeds 1-3; now 59 and 55) and `a_bot_in_a_corner_does_not_leave_through_a_gap_narrower_than_itself`. The 2D view also drew 27 node names over each other; a name that would overlap one already drawn is now left out (web/labels.ts).
+
+End of the match on the CAD station (30 seeds, 60 alliance endgames): robots used to slide off during the settle period, because disabled legacy robots coast (a pinned fidelity contract), so only 17 robots scored docked or engaged (12 and 5). The CAD season's robots now have force-model drivetrains (330 N), which brake when disabled: 110 stay on, but only 2 of them engaged. Fixed on the way in src/physics.rs: a hinge with damping 0 got a motor with zero gains, which made it creep down at 0.16 rad/s instead of falling (test `an_undamped_hinge_swings_freely_and_a_damped_one_at_its_rate`).
+
+Staged pieces: the season first had cones and cubes in each other's places and left the CAD's own pieces visible, so both were drawn. Cones are now at y 2.14 and 3.36, cubes at 0.92 and 4.58, as the CAD has them, and `hidden_parts` hides the CAD's (GE-23700, GE-23701). The hand-written probes keep their rough positions. With both changes seeds 1-10 average 127.3/123.5.
+
+### Still open
+
+- Two robots almost never level the CAD station at the end: 2 engaged against 108 docked over 30 seeds. The cause is not settled; the bots' lean (proportional to the tilt, both together) and the short steep ramps under the raised end are the suspects. Three bot changes (capping the lean, holding still once level, one robot balancing) did not help over 30 seeds, but were tried with an experimental brake on legacy robots, not with these drivetrains. Undamped ramps give 15 engaged and 86 docked at the end, and 31 engaged in auto instead of 45.
+- Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.
+- Blue outscores red in 7 of 10 seeds on the CAD season (red 6 of 10 on the strict probe). The cause was not looked for.

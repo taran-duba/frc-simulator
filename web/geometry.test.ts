@@ -33,6 +33,23 @@ test("display interpolates only continuous poses in one epoch", () => {
   frames.push(sample(2, 5), 70);
   expect(frames.sample(71).pieces[0]).toEqual([0.5, 2, 0]);
 });
+test("display blends a tipping deck's pose between snapshots", () => {
+  const frames = new DisplayFrames();
+  const tilt = (a: number) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)] as [number, number, number, number];
+  const sample = (tick: number, z: number, a: number) =>
+    ({
+      epoch: 1,
+      running: true,
+      speed: 1,
+      snap: { tick, robots: [], pieces: [], blocks: [{ index: 3, position: [5, 2, z], rotation: tilt(a) }] },
+    }) as unknown as Frame;
+  frames.push(sample(0, 0.2, 0), 0);
+  frames.push(sample(4, 0.4, 0.2), 40);
+  const [m] = frames.sample(60).blocks!;
+  expect(m.index).toBe(3);
+  expect(m.position[2]).toBeCloseTo(0.3);
+  expect(2 * Math.asin(m.rotation[1])).toBeCloseTo(0.1);
+});
 
 import { controls } from "./controls";
 import { cameraView, FollowCamera } from "./camera";

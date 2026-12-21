@@ -35,6 +35,15 @@ pub(super) struct Grid {
     field: [f32; 2],
     turn: f32,
     half: f32,
+    // Half the chassis' narrower side: no part of it fits closer than this to a wall.
+    narrow: f32,
+    // Plan footprints of the blocks the chassis cannot drive over: centre, half length and
+    // breadth, yaw (cos, sin). The short last stretch to a target checks these, since the
+    // closed cells around a thin wall are no finer than a cell.
+    solids: Vec<(Vector<f32>, [f32; 2], [f32; 2])>,
+    // Cells around robots a stuck bot plans around, until the tick (Grid::detour).
+    detour: Vec<bool>,
+    detour_until: u32,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -55,6 +64,10 @@ impl Grid {
             field: s.field,
             turn: p.size[0].hypot(p.size[1]) / 2. + 0.04,
             half: p.size[0].max(p.size[1]) / 2.,
+            narrow: p.size[0].min(p.size[1]) / 2.,
+            solids: vec![],
+            detour: vec![false; width * rows],
+            detour_until: 0,
         };
         let margin = p.size[0].max(p.size[1]) * 0.55;
         for i in 0..grid.open.len() {
@@ -72,13 +85,42 @@ impl Grid {
                     let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
                     let dx = x - v.x;
                     let dy = y - v.y;
-                    !gentle
+                    let across = (dy * cy - dx * sy).abs();
+                    // A tilting deck and its ramps (Block::hinge, part_of) are routed around:
+                    // the end that is up stands behind a steep ramp. A bot parking on one drives
+                    // the last stretch straight from the low end (Game::park_route).
+                    let moving = b.hinge.is_some() || b.part_of.is_some();
+                    !(gentle && !moving)
                         && z - height < p.size[2]
                         && z + height > 0.03
                         && (dx * cy + dy * sy).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
-                        && (dy * cy - dx * sy).abs() < breadth / 2. + margin
+                        && across < breadth / 2. + margin
                 })
         }
+        grid.solids = s
+            .blocks
+            .iter()
+            .filter(|b| {
+                let (sin, cos) = b.pitch.sin_cos();
+                let height = (sin.abs() * b.size[0] + cos.abs() * b.size[2]) / 2.;
+                let gentle =
+                    b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && b.center[2] - height < 0.05;
+                let moving = b.hinge.is_some() || b.part_of.is_some();
+                !(gentle && !moving)
+                    && b.center[2] - height < p.size[2]
+                    && b.center[2] + height > 0.03
+            })
+            .map(|b| {
+                let (sin, cos) = b.pitch.sin_cos();
+                let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                let along = (b.size[0] * cos.abs() + b.size[2] * sin.abs()) / 2.;
+                (
+                    vector![b.center[0], b.center[1], 0.],
+                    [along, b.size[1] / 2.],
+                    [cy, sy],
+                )
+            })
+            .collect();
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
         // The footprint must clear the box at any yaw from anywhere in an unbarred cell.
         let margin = p.size[0].hypot(p.size[1]) / 2. + CELL / 2.;
@@ -153,8 +195,66 @@ impl Grid {
             .find(|v| !enters(*v))
             .unwrap_or_default()
     }
+    /// Does the straight line from `a` to `b` pass through a block that holds neither end? A
+    /// target on or inside a block (a node over a base, a deck) is not behind it.
+    fn crosses_solid(&self, a: Vector<f32>, b: Vector<f32>) -> bool {
+        self.solids.iter().any(|&(c, [hx, hy], [cos, sin])| {
+            let local = |p: Vector<f32>| {
+                let d = p - c;
+                (d.x * cos + d.y * sin, d.y * cos - d.x * sin)
+            };
+            let ((ax, ay), (bx, by)) = (local(a), local(b));
+            let inside = |x: f32, y: f32| x.abs() <= hx && y.abs() <= hy;
+            if inside(ax, ay) || inside(bx, by) {
+                return false;
+            }
+            // Slab test of the segment against the box.
+            let (mut t0, mut t1) = (0f32, 1f32);
+            for (p, d, h) in [(ax, bx - ax, hx), (ay, by - ay, hy)] {
+                if d.abs() < 1e-9 {
+                    if p.abs() > h {
+                        return false;
+                    }
+                    continue;
+                }
+                let (mut lo, mut hi) = ((-h - p) / d, (h - p) / d);
+                if lo > hi {
+                    std::mem::swap(&mut lo, &mut hi);
+                }
+                t0 = t0.max(lo);
+                t1 = t1.min(hi);
+                if t0 > t1 {
+                    return false;
+                }
+            }
+            true
+        })
+    }
+    /// Distance in plan from `v` to the nearest solid block (zero inside one).
+    fn room(&self, v: Vector<f32>) -> f32 {
+        self.solids
+            .iter()
+            .map(|&(c, [hx, hy], [cos, sin])| {
+                let d = v - c;
+                let (x, y) = (d.x * cos + d.y * sin, d.y * cos - d.x * sin);
+                ((x.abs() - hx).max(0.)).hypot((y.abs() - hy).max(0.))
+            })
+            .fold(f32::INFINITY, f32::min)
+    }
     fn walk(&self, i: usize) -> bool {
-        self.open[i] && !self.barred[i]
+        self.open[i] && !self.barred[i] && !self.detour[i]
+    }
+    /// Plans around these robots (centre, half diagonal) until `until`: a stuck bot's next
+    /// legs take another way if there is one. Physics is untouched.
+    pub fn detour(&mut self, robots: &[(Vector<f32>, f32)], until: u32) {
+        let reach = self.half;
+        for i in 0..self.detour.len() {
+            let v = self.point(i);
+            self.detour[i] = robots.iter().any(|(at, r)| (v - at).norm() < r + reach);
+        }
+        self.detour_until = until;
+        self.next = Route::Direct;
+        self.until = 0;
     }
     fn line_barred(&self, a: Vector<f32>, b: Vector<f32>) -> bool {
         let steps = ((a - b).norm() * 2. / CELL).ceil().max(1.) as usize;
@@ -300,11 +400,44 @@ impl Grid {
         }
         Route::Blocked
     }
+    /// A bot pushed into the closed band beside a block (traffic, a slide off a ramp) heads for
+    /// the nearest open cell it can reach without crossing a block.
+    fn escape(&self, start: Vector<f32>) -> Route {
+        let src = self.index(start);
+        let mut seen = vec![false; self.open.len()];
+        let mut queue = VecDeque::from([src]);
+        seen[src] = true;
+        while let Some(i) = queue.pop_front() {
+            if self.walk(i) {
+                return Route::Via(self.point(i));
+            }
+            for j in [
+                i.wrapping_sub(1),
+                i + 1,
+                i.wrapping_sub(self.width),
+                i + self.width,
+            ] {
+                // The chassis' centre never comes closer to a wall than its narrower half: a
+                // way out through a gap between two blocks narrower than the robot is no way.
+                // (A bot already squeezed tighter may move to cells no tighter than its own.)
+                if j < seen.len()
+                    && !seen[j]
+                    && (i % self.width).abs_diff(j % self.width) <= 1
+                    && !self.crosses_solid(self.point(i), self.point(j))
+                    && self.room(self.point(j)) >= (self.narrow * 0.8).min(self.room(self.point(i)))
+                {
+                    seen[j] = true;
+                    queue.push_back(j)
+                }
+            }
+        }
+        Route::Blocked
+    }
     fn plan(&self, start: Vector<f32>, end: Vector<f32>) -> Route {
         if self.bars && self.barred[self.index(start)] {
             return self.exit(start);
         }
-        if self.clear(start, end) {
+        if self.clear(start, end) && !self.crosses_solid(start, end) {
             return Route::Direct;
         }
         let src = self.index(start);
@@ -341,6 +474,8 @@ impl Grid {
         }
         if best != src {
             Route::Via(self.point(best))
+        } else if !self.open[src] {
+            self.escape(start)
         } else {
             Route::Blocked
         }
@@ -348,12 +483,21 @@ impl Grid {
     // shortcut: hard exclusion only, no soft cost; add weighted search if seasons need discouraged-but-legal zones
     pub fn steer(&mut self, tick: u32, pos: Vector<f32>, delta: Vector<f32>) -> Vector<f32> {
         let end = pos + delta;
-        if tick >= self.until || (matches!(self.next, Route::Direct) && self.line_barred(pos, end))
+        if tick >= self.detour_until && self.detour.contains(&true) {
+            self.detour.fill(false);
+            self.next = Route::Direct;
+            self.until = 0;
+        }
+        let walled = self.crosses_solid(pos, end);
+        if tick >= self.until
+            || (matches!(self.next, Route::Direct) && (walled || self.line_barred(pos, end)))
         {
             self.next = self.plan(pos, end);
             self.until = tick + 22;
         }
-        if delta.norm() < 0.85 && !self.line_barred(pos, end) {
+        // The last stretch goes straight, unless a wall stands between the bot and its target:
+        // then it goes round like any other leg.
+        if delta.norm() < 0.85 && !walled && !self.line_barred(pos, end) {
             return delta;
         }
         match self.next {
@@ -395,6 +539,65 @@ mod tests {
             serde_json::from_value(serde_json::json!([{"rule":"foul","side":0,"phases":phases}]))
                 .unwrap();
         Grid::new(&s, &s.robots[0])
+    }
+    // A target just behind a thin wall (a barrier rail, a fence) is within the short last
+    // stretch that used to go straight, so the bot pressed into the wall all match. It now
+    // goes round the wall's end.
+    #[test]
+    fn a_target_behind_a_thin_wall_is_reached_round_it() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        s.blocks = vec![serde_json::from_value(serde_json::json!({"id": "rail",
+            "center": [3.5, 2.5, 0.15], "size": [3., 0.02, 0.3], "pitch": 0.0}))
+        .unwrap()];
+        let mut g = Grid::new(&s, &s.robots[0]);
+        let (from, to) = (vector![3.5, 2.1, 0.], vector![3.5, 2.75, 0.]);
+        assert!(g.crosses_solid(from, to));
+        assert!(!g.crosses_solid(from, vector![3.5, 1.5, 0.]));
+        // On the block itself is not behind it.
+        assert!(!g.crosses_solid(from, vector![3.0, 2.5, 0.]));
+        let step = g.steer(0, from, to - from);
+        assert!(
+            step.x.abs() > 0.5 && step.y.abs() < step.x.abs(),
+            "steered {step:?} into the wall"
+        );
+        // Pressed against the wall in a corner whose open cells are all on this side: back off
+        // into the open first, never through the wall. Close the far side so the search
+        // from the start finds no open neighbour.
+        let pinned = vector![3.5, 2.45, 0.];
+        assert!(!g.open[g.index(pinned)]);
+        match g.plan(pinned, to) {
+            Route::Via(v) => assert!(v.y < 2.5, "escaped through the wall to {v:?}"),
+            Route::Direct => panic!("drove straight through the wall"),
+            Route::Blocked => panic!("blocked"),
+        }
+    }
+    // A barrier that meets a low base with a gap narrower than the robot (Charged Up's, 1 cm
+    // on the official CAD). A bot pressed into the corner used to plan its way out through
+    // the gap toward a target beyond it, and pushed into the barrier all match.
+    #[test]
+    fn a_bot_in_a_corner_does_not_leave_through_a_gap_narrower_than_itself() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        s.robots[0].profile.size = [0.9, 0.9, 0.45];
+        s.blocks = serde_json::from_value(serde_json::json!([
+            {"id": "base", "center": [8.5, 1.25, 0.06], "size": [3., 2.5, 0.12], "pitch": 0.0},
+            {"id": "rail", "center": [5.495, 2.5, 0.15], "size": [2.99, 0.02, 0.3], "pitch": 0.0}
+        ]))
+        .unwrap();
+        let mut g = Grid::new(&s, &s.robots[0]);
+        // Square against both walls, its target beyond the gap, and a teammate standing in
+        // the way back out (which it plans round).
+        let pinned = vector![6.53, 2.03, 0.];
+        let target = vector![7.4, 3.3, 0.];
+        assert!(!g.open[g.index(pinned)]);
+        g.detour(&[(vector![6.2, 1.4, 0.], 0.64)], 100);
+        match g.plan(pinned, target) {
+            Route::Via(v) => assert!(
+                !(v.y > 2.5 && v.x > 6.5),
+                "left through the gap toward {v:?}"
+            ),
+            Route::Direct => panic!("drove straight at the gap"),
+            Route::Blocked => panic!("blocked"),
+        }
     }
     // Blocks placed half a turn apart about the field centre close mirrored cells, so neither
     // alliance gets the wider gap. range.json is 10 m by 5 m: not a whole number of cells.

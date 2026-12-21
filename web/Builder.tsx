@@ -132,7 +132,7 @@ export function Builder({
     browse(null);
   }
   // Climb-only games (REBUILT) have nothing to place, so the arm exists only to climb.
-  const placing = (season.stations ?? []).some((t) => t.kind !== "Climb");
+  const placing = (season.stations ?? []).some((t) => t.kind === "Place");
   const tabs: { id: Area; label: string }[] = [
     { id: "frame", label: "Frame" },
     // A robot built for another game can bring a placing arm; show it so it can be taken off.

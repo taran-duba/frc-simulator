@@ -177,8 +177,9 @@ impl SweepSpec {
             .validate()
             .context("E_SEASON the season is invalid")?;
         let p = parameters::parameter(&self.parameter)?;
-        let robot = self
-            .season
+        // Swept as played: each bot carries its whole driver profile (`Season::resolved`).
+        let base = self.season.resolved();
+        let robot = base
             .robots
             .get(self.slot)
             .with_context(|| format!("E_SLOT robot {} does not exist", self.slot))?;
@@ -192,7 +193,7 @@ impl SweepSpec {
                     p.kind.unit()
                 );
             }
-            let mut season = self.season.clone();
+            let mut season = base.clone();
             season.robots[self.slot] = next;
             season.validate().with_context(|| {
                 format!(

@@ -315,12 +315,19 @@ fn paced(season: &mut Season) {
 /// Builds the plan from the request and the current project's season.
 pub(crate) fn plan(req: &Request, season: &Season) -> Result<Plan> {
     let mut plan = build(req, season)?;
+    // Each bot then carries the season's `bot_driver` under its own driver fields
+    // (`Season::resolved`), so pacing and a one-field driver edit keep the rest of the
+    // profile the bot plays with.
+    let ready = |s: &mut Season| {
+        *s = s.resolved();
+        paced(s);
+    };
     match &mut plan {
         Plan::Experiment { spec, .. } => {
-            paced(&mut spec.baseline.season);
-            paced(&mut spec.variant.season);
+            ready(&mut spec.baseline.season);
+            ready(&mut spec.variant.season);
         }
-        Plan::Sweep { spec, .. } => paced(&mut spec.season),
+        Plan::Sweep { spec, .. } => ready(&mut spec.season),
     }
     Ok(plan)
 }

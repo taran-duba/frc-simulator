@@ -127,6 +127,17 @@ pub struct Snapshot {
     /// One entry per season button.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<ButtonState>,
+    /// Pose of each block on a moving (hinged) body. Fixed blocks stand where the season says.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<BlockPose>,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct BlockPose {
+    /// Index into the season's blocks.
+    pub index: usize,
+    pub position: V,
+    /// Quaternion x, y, z, w.
+    pub rotation: [f32; 4],
 }
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ButtonState {
@@ -143,6 +154,8 @@ pub struct AutoReport {
     pub missed: u32,
 }
 struct Driver {
+    /// The driver profile this robot plays with (`Season::driver_for`).
+    profile: Option<DriverProfile>,
     memory: bot::Memory,
     auto: AutoReport,
     progress: u32,
@@ -293,7 +306,7 @@ impl Game {
             }));
         }
         let mut drivers = vec![];
-        for r in &season.robots {
+        for (index, r) in season.robots.iter().enumerate() {
             let mut inventory = VecDeque::new();
             for _ in 0..r.preload {
                 inventory.push_back(balls.len());
@@ -308,6 +321,7 @@ impl Game {
                 })
             }
             drivers.push(Driver {
+                profile: season.driver_for(index),
                 memory: Default::default(),
                 body: world.robot(r),
                 auto: Default::default(),
@@ -513,6 +527,20 @@ impl Game {
             footprint: pose
                 .zip(robot)
                 .map(|(p, i)| (p, self.season.robots[i].profile.size)),
+            on_blocks: driver.map(|d| {
+                let (blocks, floor) = self.world.resting(d.body);
+                if floor {
+                    return vec![];
+                }
+                resting_on(&self.season, blocks)
+            }),
+            tilts: self
+                .season
+                .blocks
+                .iter()
+                .enumerate()
+                .filter_map(|(k, b)| Some((b.id.as_str(), self.world.tilt(k)?)))
+                .collect(),
             robot_side: robot.map(|i| self.season.robots[i].side),
             held: driver.map_or(0, |d| d.inventory.len()),
             active: self.active()[side],
@@ -633,6 +661,39 @@ impl Game {
                     Effect::Set { key, value } => {
                         state.counters.insert(key, value);
                         0
+                    }
+                    Effect::Runs {
+                        rows,
+                        length,
+                        points,
+                        key,
+                    } => {
+                        let stations = self.season.stations.as_deref().unwrap_or_default();
+                        let filled = |id: &String| {
+                            self.balls.iter().any(
+                                |b| matches!(b.life, Life::Placed(j, _) if stations[j].id == *id),
+                            )
+                        };
+                        let runs = rows
+                            .iter()
+                            .map(|row| {
+                                let (mut count, mut streak) = (0, 0);
+                                for id in row {
+                                    streak = if filled(id) { streak + 1 } else { 0 };
+                                    if streak == length {
+                                        (count, streak) = (count + 1, 0);
+                                    }
+                                }
+                                count
+                            })
+                            .sum::<i32>();
+                        let state = &mut self.rules[side];
+                        if let Some(key) = key {
+                            state.counters.insert(key, runs);
+                        }
+                        // The station lists are long; the ledger names the count instead.
+                        label = format!("Rule {id} Runs({runs} runs of {length})");
+                        runs * points
                     }
                 };
                 self.log(label, robot, piece, recipient, points)
@@ -832,6 +893,18 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            blocks: self
+                .world
+                .moving_blocks()
+                .map(|(index, pose)| {
+                    let q = pose.rotation.coords;
+                    BlockPose {
+                        index,
+                        position: pose.translation.vector.into(),
+                        rotation: [q.x, q.y, q.z, q.w],
+                    }
+                })
+                .collect(),
             buttons: (0..self.manual.len())
                 .map(|k| ButtonState {
                     auto: !self.manual[k],
@@ -877,33 +950,42 @@ impl Game {
                     .map(|(j, _)| j)
                     .collect()
                 }),
-            piece_rotations: self.season.pieces().any(|p| p.tube.is_some()).then(|| {
-                self.balls
-                    .iter()
-                    .map(|b| {
-                        self.season.piece_at(b.kind).tube.as_ref()?;
-                        match b.life {
-                            Life::Free(h) => Some(self.world.bodies[h].rotation().coords.into()),
-                            Life::Placed(j, _) => Some(
-                                self.season.stations.as_ref()?[j]
-                                    .socket
-                                    .as_ref()
-                                    .map_or_else(
-                                        || [0., 0., 0., 1.],
-                                        |a| {
-                                            rapier3d::na::UnitQuaternion::from_euler_angles(
-                                                0., a.tilt, a.yaw,
-                                            )
-                                            .coords
-                                            .into()
-                                        },
-                                    ),
-                            ),
-                            _ => None,
-                        }
-                    })
-                    .collect()
-            }),
+            piece_rotations: self
+                .season
+                .pieces()
+                .any(|p| p.tube.is_some() || p.shape.is_some())
+                .then(|| {
+                    self.balls
+                        .iter()
+                        .map(|b| {
+                            let piece = self.season.piece_at(b.kind);
+                            if piece.tube.is_none() && piece.shape.is_none() {
+                                return None;
+                            }
+                            match b.life {
+                                Life::Free(h) => {
+                                    Some(self.world.bodies[h].rotation().coords.into())
+                                }
+                                Life::Placed(j, _) => Some(
+                                    self.season.stations.as_ref()?[j]
+                                        .socket
+                                        .as_ref()
+                                        .map_or_else(
+                                            || [0., 0., 0., 1.],
+                                            |a| {
+                                                rapier3d::na::UnitQuaternion::from_euler_angles(
+                                                    0., a.tilt, a.yaw,
+                                                )
+                                                .coords
+                                                .into()
+                                            },
+                                        ),
+                                ),
+                                _ => None,
+                            }
+                        })
+                        .collect()
+                }),
             piece_types: self
                 .season
                 .extra_pieces
@@ -1037,6 +1119,10 @@ impl Game {
         // A pacing bot (every bot unless driver.pacing is false) scores until it has to leave
         // for the climb, and fills its hopper while its goal is open.
         let climb = climb.filter(|&j| !self.paces(i) || self.climb_due(i, j));
+        let park = self
+            .park_choice(i)
+            .filter(|&(j, spot)| self.park_due(i, j, spot))
+            .map(|(j, spot)| (j, self.park_route(i, spot)));
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
@@ -1105,6 +1191,16 @@ impl Game {
         } else {
             vec![]
         };
+        // Where the other robots stand, for a detour when this bot is stuck behind them.
+        let traffic: Vec<(Vector<f32>, f32)> = self
+            .positions()
+            .into_iter()
+            .filter(|(j, _)| *j != i)
+            .map(|(j, at)| {
+                let size = self.season.robots[j].profile.size;
+                (at, size[0].hypot(size[1]) / 2.)
+            })
+            .collect();
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         d.grid.set_phase(self.phase);
@@ -1382,6 +1478,22 @@ impl Game {
             }
             return cmd;
         }
+        if let Some((_, (goal, straight))) = park.filter(|_| !human) {
+            // Parking is driving onto the spot and holding it; rules judge the result.
+            d.mode = "Park".into();
+            let travel = goal - pos;
+            let heading = if p.drive == Drive::Differential && travel.norm() > 0.3 {
+                travel.y.atan2(travel.x)
+            } else {
+                yaw
+            };
+            let path = if straight {
+                travel
+            } else {
+                d.grid.steer(self.tick, pos, travel)
+            };
+            return steer(path, heading, p.speed);
+        }
         if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
             // Where the chassis stands to work a station: the socket approach point, or the
             // arm's stand-off on the current bearing.
@@ -1420,6 +1532,8 @@ impl Game {
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
+                            // Parking is planned above (park_choice), not chosen here.
+                            Task::Park => false,
                             Task::Place => r.can(Action::Place)
                                 && t.from_climb.is_none()
                                 && !yielded[*j]
@@ -1494,6 +1608,35 @@ impl Game {
             }) {
                 d.mode = format!("{:?}", t.kind);
                 let delta = flat(t.center) - pos;
+                // A bot carrying a piece to a station it has not reached and standing still is
+                // jammed: in a lane one robot wide, bots meeting head on otherwise wait for each
+                // other all match. It backs out and plans round the robots near it.
+                if r.bot.is_some() && !human && t.kind == Task::Place && d.task.is_none() {
+                    if self.tick < d.recover {
+                        return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
+                    }
+                    let far = delta.norm() > stand_off(p.size[0], arm.reach) + 0.3;
+                    match d.memory.jam {
+                        Some((k, at, since)) if k == j && far => {
+                            if self.tick >= since + JAM_TICKS {
+                                d.memory.jam = Some((j, pos, self.tick));
+                                if (pos - at).norm() < 0.14 {
+                                    d.recover = self.tick + 65;
+                                    d.memory.retries += 1;
+                                    let near: Vec<_> = traffic
+                                        .iter()
+                                        .filter(|(v, _)| (v - pos).norm() < 2.)
+                                        .copied()
+                                        .collect();
+                                    d.grid.detour(&near, self.tick.saturating_add(400));
+                                    let parity = self.seed as usize + i;
+                                    return back_out(d, profile.is_some(), parity, pos, yaw);
+                                }
+                            }
+                        }
+                        _ => d.memory.jam = far.then_some((j, pos, self.tick)),
+                    }
+                }
                 // The driver lines up on its own heading error for this attempt (aim_error).
                 let offset = profile.as_ref().and_then(|p| {
                     let key = driver::Attempt {
@@ -1521,8 +1664,14 @@ impl Game {
                     return cmd;
                 }
                 let off = stand_off(p.size[0], arm.reach);
+                // A climb starts at its first bar, which on a ladder is not the station itself.
+                let at = if t.kind == Task::Climb {
+                    climb::entry(r, stations, t)
+                } else {
+                    t.center
+                };
                 let (mut travel, mut facing) =
-                    station::approach(self.season.field, t.center, pos, p.size[0] / 2., off);
+                    station::approach(self.season.field, at, pos, p.size[0] / 2., off);
                 if t.kind == Task::Climb {
                     // Posts beside the rung and structure above it leave room for a chassis on
                     // some bearings only: stand on the nearest one where it fits and can lift,
@@ -1530,7 +1679,7 @@ impl Game {
                     let fit = (0usize..48).find_map(|n| {
                         let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
                         let h = facing + if n % 2 == 0 { -turn } else { turn };
-                        let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * off;
+                        let v = flat(at) - vector![h.cos(), h.sin(), 0.] * off;
                         self.world
                             .fits([v.x, v.y], h, p.size, t.lift)
                             .then_some((v - pos, h))
@@ -1538,6 +1687,32 @@ impl Game {
                     (travel, facing) = fit.unwrap_or((travel, facing));
                 }
                 if t.kind == Task::Place {
+                    // A node set back behind a fixed part (a grid's base, a shelf front) has no
+                    // room for the chassis at the usual stand-off, and a bot sent there holds its
+                    // piece all match. Only then, stand farther out, up to the arm's reach, on the
+                    // nearest bearing where the chassis fits. Stations that had room are unchanged.
+                    let here = pos + travel;
+                    let [length, width] = self.season.field;
+                    let margin = p.size[0].hypot(p.size[1]) / 2.;
+                    let inside = |v: &Vector<f32>| {
+                        (margin..=length - margin).contains(&v.x)
+                            && (margin..=width - margin).contains(&v.y)
+                    };
+                    if !self.world.fits([here.x, here.y], facing, p.size, 0.) {
+                        let far = arm.reach * 0.95;
+                        let fit = (0usize..=8)
+                            .map(|k| off + (far - off).max(0.) * k as f32 / 8.)
+                            .find_map(|dist| {
+                                (0usize..48).find_map(|n| {
+                                    let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
+                                    let h = facing + if n % 2 == 0 { -turn } else { turn };
+                                    let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * dist;
+                                    (inside(&v) && self.world.fits([v.x, v.y], h, p.size, 0.))
+                                        .then_some((v - pos, h))
+                                })
+                            });
+                        (travel, facing) = fit.unwrap_or((travel, facing));
+                    }
                     d.memory.approach = Some(pos + travel);
                 }
                 if profile.is_some() {
@@ -1583,6 +1758,16 @@ impl Game {
             {
                 d.recover = self.tick + 65;
                 d.memory.retries += 1;
+                // Plan the next legs around the robots standing near it for a few seconds, so
+                // a blocked lane sends it the other way round.
+                if r.bot.is_some() {
+                    let near: Vec<_> = traffic
+                        .iter()
+                        .filter(|(at, _)| (at - pos).norm() < 2.)
+                        .copied()
+                        .collect();
+                    d.grid.detour(&near, self.tick.saturating_add(400));
+                }
                 if d.mode == "Collect" {
                     // Stalled again while already avoiding a piece here: the spot is the problem,
                     // often a corner holding pieces the intake cannot reach. Work elsewhere.
@@ -1595,29 +1780,7 @@ impl Game {
             d.anchor = pos.into()
         }
         if self.tick < d.recover {
-            d.mode = "Recover".into();
-            // Backing out keeps the objective (and its abandon clock).
-            if profile.is_some() {
-                d.drive.next = None;
-            }
-            let sign = if (self.seed as usize + i).is_multiple_of(2) {
-                1.
-            } else {
-                -1.
-            };
-            let back = vector![
-                -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
-                -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
-                0.
-            ];
-            // Backing out is a controller move too: do not wiggle into a barred zone.
-            let blocked = d.grid.crosses_bar(pos, back);
-            return Input {
-                x: if blocked { 0. } else { back.x },
-                y: if blocked { 0. } else { back.y },
-                turn: sign * 0.4,
-                ..Default::default()
-            };
+            return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
         }
         if let Some(goal) = unpin {
             d.mode = "Back off".into();
@@ -2587,5 +2750,65 @@ mod stand_off_tests {
         assert!(super::stand_off(0.875, 0.552) < 0.552);
         // A long arm keeps the bumper stand-off.
         assert_eq!(super::stand_off(0.875, 1.0), 0.875 / 2. + 0.14);
+    }
+}
+
+/// The block ids a robot resting on these blocks is `OnBlock`: a part answers to its own id and
+/// to its owner's.
+fn resting_on(season: &Season, blocks: impl IntoIterator<Item = usize>) -> Vec<&str> {
+    blocks
+        .into_iter()
+        .flat_map(|k| {
+            let b = &season.blocks[k];
+            std::iter::once(b.id.as_str()).chain(b.part_of.as_deref())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod resting_tests {
+    use super::*;
+    #[test]
+    fn a_robot_on_a_part_is_on_the_part_and_on_its_owner() {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let block = |v| serde_json::from_value::<Block>(v).unwrap();
+        s.blocks.extend([
+            block(
+                serde_json::json!({"id": "deck", "center": [5., 3.5, 0.3], "size": [2., 1., 0.04],
+                "pitch": 0., "hinge": {"limit": 0.2, "mass": 10.}}),
+            ),
+            block(
+                serde_json::json!({"id": "step", "center": [5., 3.5, 0.35], "size": [1., 1., 0.04],
+                "pitch": 0., "part_of": "deck"}),
+            ),
+        ]);
+        s.validate().unwrap();
+        let n = s.blocks.len();
+        assert_eq!(resting_on(&s, [n - 1]), ["step", "deck"]);
+        assert_eq!(resting_on(&s, [n - 2]), ["deck"]);
+    }
+}
+
+/// How long a bot carrying a piece may stand still short of its station before it backs out.
+const JAM_TICKS: u32 = 160;
+/// Backing out of a stall: reverse and swing aside for a moment, keeping the objective (and its
+/// abandon clock). Backing out is a controller move too: it does not wiggle into a barred zone.
+fn back_out(d: &mut Driver, profiled: bool, parity: usize, pos: Vector<f32>, yaw: f32) -> Input {
+    d.mode = "Recover".into();
+    if profiled {
+        d.drive.next = None;
+    }
+    let sign = if parity.is_multiple_of(2) { 1. } else { -1. };
+    let back = vector![
+        -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
+        -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
+        0.
+    ];
+    let blocked = d.grid.crosses_bar(pos, back);
+    Input {
+        x: if blocked { 0. } else { back.x },
+        y: if blocked { 0. } else { back.y },
+        turn: sign * 0.4,
+        ..Default::default()
     }
 }

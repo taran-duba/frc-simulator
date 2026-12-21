@@ -122,8 +122,15 @@ export type Robot = {
   start: XYZ;
   preload: number;
 };
+/** A box, frustum (cone) or convex-hull piece; mirrors PieceShape in src/model.rs. */
+export type PieceShape =
+  | { Box: { size: [number, number, number] } }
+  | { Frustum: { height: number; top_radius: number } }
+  | { Hull: { parts: [number, number, number][][] } };
 export type Piece = {
   tube?: { length: number; bore: number };
+  /** Instead of a sphere; `radius` is then what intakes and goals see. */
+  shape?: PieceShape;
   /** Display color, #RRGGBB. */
   color?: string;
   id: string;
@@ -137,6 +144,8 @@ export type Piece = {
 export type Limit = { max: number; source: string };
 export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper", Limit>> & { one_side?: string };
 export type Season = {
+  /** Driver profile for every bot, under each bot's own driver fields (Season::driver_for). */
+  bot_driver?: DriverProfile;
   id: string;
   revision: string;
   manual: string;
@@ -205,6 +214,9 @@ export type Season = {
     size: XYZ;
     pitch: number;
     yaw?: number;
+    /** A body turning about a pivot (a tilting deck). Its pose comes in `snapshot.blocks`. */
+    hinge?: { limit: number; mass: number; damping?: number; pivot?: XYZ; to?: string } | null;
+    part_of?: string | null;
   }[];
   phases: {
     id: string;
@@ -247,6 +259,8 @@ export type Validation = {
     rms_mm?: number;
     max_degrees?: number;
     issues?: string[];
+    /** Present when the tag layout was derived from the CAD (frc-sim provisional-layout). */
+    provisional?: { source: string; note: string } | null;
     unmatched_tags: number[];
     hidden: { name: string; matches: number }[];
     landmarks: { tag: number; part: number; mm: number; degrees: number }[];
@@ -366,6 +380,8 @@ export type Frame = {
     ready_stations?: number[];
     piece_rotations?: ([number, number, number, number] | null)[];
     piece_types?: number[] | null;
+    /** Pose of each block on a moving (hinged) body; fixed blocks stand where the season says. */
+    blocks?: { index: number; position: XYZ; rotation: [number, number, number, number] }[];
   };
 };
 export type Entry = {

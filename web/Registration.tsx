@@ -19,6 +19,12 @@ export function Registration({
       <h3>
         {candidate ? "Preview" : "Applied"} · CAD {g?.state ?? "unverified"}
       </h3>
+      {g?.state === "provisional" && (
+        <p className="note" role="note">
+          Provisional tag layout. {g.provisional?.note ?? "The tag positions came from the field CAD, not from FIRST."}{" "}
+          A layout derived from the CAD always agrees with it, so these numbers prove nothing about the field.
+        </p>
+      )}
       <p>
         {v.valid ? "Structurally valid" : "Invalid"} ·{" "}
         {v.playable ? "Playable draft" : "Review setup"} · {v.review_status}

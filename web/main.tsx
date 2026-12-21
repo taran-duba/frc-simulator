@@ -676,7 +676,7 @@ function App() {
     const has = {
       fire: (e?.shooter ?? true) && s.targets.length > 0,
       intake: e?.intake ?? true,
-      place: arm && (e?.place ?? true) && stations.some((t) => t.kind !== "Climb"),
+      place: arm && (e?.place ?? true) && stations.some((t) => t.kind === "Place"),
       climb: arm && (e?.climb ?? true) && stations.some((t) => t.kind === "Climb"),
       dump: f.sources.some((g, i) => s.sources![i].side === driver?.side && g.mode === "Hold" && g.remaining > 0),
     };

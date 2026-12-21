@@ -1,0 +1,1571 @@
+{
+ "version": 1,
+ "id": "rapid-react-probe",
+ "revision": "probe1",
+ "manual": "SYNTHETIC stress probe shaped like FRC 2022 Rapid React. Not an official season; rough dimensions, no CAD.",
+ "variant": "synthetic",
+ "field": [
+  16.46,
+  8.23
+ ],
+ "cad_offset": [
+  0,
+  0,
+  0
+ ],
+ "cad_rotation": [
+  0,
+  0,
+  0
+ ],
+ "blocks": [
+  {
+   "id": "hub",
+   "center": [
+    8.23,
+    4.115,
+    1.7
+   ],
+   "size": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "pitch": 0,
+   "yaw": 0.785
+  },
+  {
+   "id": "bar_low_blue",
+   "side": 0,
+   "center": [
+    0.9,
+    7.0,
+    1.24
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_mid_blue",
+   "side": 0,
+   "center": [
+    1.5,
+    7.0,
+    1.53
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_high_blue",
+   "side": 0,
+   "center": [
+    2.1,
+    7.0,
+    1.88
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_traversal_blue",
+   "side": 0,
+   "center": [
+    2.7,
+    7.0,
+    2.31
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_low_red",
+   "side": 1,
+   "center": [
+    15.56,
+    1.23,
+    1.24
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_mid_red",
+   "side": 1,
+   "center": [
+    14.96,
+    1.23,
+    1.53
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_high_red",
+   "side": 1,
+   "center": [
+    14.36,
+    1.23,
+    1.88
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "bar_traversal_red",
+   "side": 1,
+   "center": [
+    13.76,
+    1.23,
+    2.31
+   ],
+   "size": [
+    0.06,
+    2.4,
+    0.06
+   ],
+   "pitch": 0
+  }
+ ],
+ "targets": [
+  {
+   "id": "upper_blue",
+   "label": "Upper hub",
+   "side": 0,
+   "piece_type": "blue_cargo",
+   "center": [
+    8.23,
+    4.115,
+    2.64
+   ],
+   "radius": 0.61,
+   "points": 2,
+   "delay": 100,
+   "sensor_ticks": 20,
+   "outlets": [
+    {
+     "position": [
+      9.18,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      9.18,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      -1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      -1.2,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lower_blue",
+   "label": "Lower hub",
+   "side": 0,
+   "piece_type": "blue_cargo",
+   "center": [
+    8.23,
+    4.115,
+    1.04
+   ],
+   "radius": 1.0,
+   "points": 1,
+   "delay": 100,
+   "sensor_ticks": 20,
+   "outlets": [
+    {
+     "position": [
+      9.18,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      9.18,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      -1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      -1.2,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "upper_red",
+   "label": "Upper hub",
+   "side": 1,
+   "piece_type": "red_cargo",
+   "center": [
+    8.23,
+    4.115,
+    2.64
+   ],
+   "radius": 0.61,
+   "points": 2,
+   "delay": 100,
+   "sensor_ticks": 20,
+   "outlets": [
+    {
+     "position": [
+      9.18,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      9.18,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      -1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      -1.2,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lower_red",
+   "label": "Lower hub",
+   "side": 1,
+   "piece_type": "red_cargo",
+   "center": [
+    8.23,
+    4.115,
+    1.04
+   ],
+   "radius": 1.0,
+   "points": 1,
+   "delay": 100,
+   "sensor_ticks": 20,
+   "outlets": [
+    {
+     "position": [
+      9.18,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      9.18,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      1.2,
+      -1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      5.065,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      1.2,
+      0.0
+     ]
+    },
+    {
+     "position": [
+      7.28,
+      3.165,
+      0.3
+     ],
+     "velocity": [
+      -1.2,
+      -1.2,
+      0.0
+     ]
+    }
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "id": "low_blue",
+   "label": "Low rung",
+   "side": 0,
+   "kind": "Climb",
+   "center": [
+    0.9,
+    7.0,
+    1.24
+   ],
+   "tolerance": 0.6,
+   "lift": 0.05,
+   "points": 4,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_blue",
+   "ladder": "hangar_blue",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "mid_blue",
+   "label": "Mid rung",
+   "side": 0,
+   "kind": "Climb",
+   "center": [
+    1.5,
+    7.0,
+    1.53
+   ],
+   "tolerance": 0.6,
+   "lift": 0.05,
+   "points": 6,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_blue",
+   "ladder": "hangar_blue",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "high_blue",
+   "label": "High rung",
+   "side": 0,
+   "kind": "Climb",
+   "center": [
+    2.1,
+    7.0,
+    1.88
+   ],
+   "tolerance": 0.6,
+   "lift": 0.355,
+   "points": 10,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_blue",
+   "ladder": "hangar_blue",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "traversal_blue",
+   "label": "Traversal rung",
+   "side": 0,
+   "kind": "Climb",
+   "center": [
+    2.7,
+    7.0,
+    2.31
+   ],
+   "tolerance": 0.6,
+   "lift": 0.785,
+   "points": 15,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_blue",
+   "ladder": "hangar_blue",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "low_red",
+   "label": "Low rung",
+   "side": 1,
+   "kind": "Climb",
+   "center": [
+    15.56,
+    1.23,
+    1.24
+   ],
+   "tolerance": 0.6,
+   "lift": 0.05,
+   "points": 4,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_red",
+   "ladder": "hangar_red",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "mid_red",
+   "label": "Mid rung",
+   "side": 1,
+   "kind": "Climb",
+   "center": [
+    14.96,
+    1.23,
+    1.53
+   ],
+   "tolerance": 0.6,
+   "lift": 0.05,
+   "points": 6,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_red",
+   "ladder": "hangar_red",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "high_red",
+   "label": "High rung",
+   "side": 1,
+   "kind": "Climb",
+   "center": [
+    14.36,
+    1.23,
+    1.88
+   ],
+   "tolerance": 0.6,
+   "lift": 0.355,
+   "points": 10,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_red",
+   "ladder": "hangar_red",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  },
+  {
+   "id": "traversal_red",
+   "label": "Traversal rung",
+   "side": 1,
+   "kind": "Climb",
+   "center": [
+    13.76,
+    1.23,
+    2.31
+   ],
+   "tolerance": 0.6,
+   "lift": 0.785,
+   "points": 15,
+   "phases": [
+    "endgame"
+   ],
+   "group": "hangar_red",
+   "ladder": "hangar_red",
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 3
+   }
+  }
+ ],
+ "sources": [
+  {
+   "id": "terminal_blue",
+   "label": "Terminal",
+   "side": 0,
+   "piece_type": "blue_cargo",
+   "stock": 5,
+   "outlet": [
+    0.6,
+    0.6,
+    0.6
+   ],
+   "velocity": [
+    1.0,
+    1.0,
+    0
+   ],
+   "interval": 400,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "terminal_red",
+   "label": "Terminal",
+   "side": 1,
+   "piece_type": "red_cargo",
+   "stock": 5,
+   "outlet": [
+    15.860000000000001,
+    7.630000000000001,
+    0.6
+   ],
+   "velocity": [
+    -1.0,
+    -1.0,
+    0
+   ],
+   "interval": 400,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  }
+ ],
+ "phases": [
+  {
+   "id": "auto",
+   "ticks": 1500,
+   "control": "Auto",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "teleop",
+   "ticks": 10500,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "endgame",
+   "ticks": 3000,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "settle",
+   "ticks": 500,
+   "control": "Coast",
+   "active": "Both",
+   "count_entries": false
+  }
+ ],
+ "robots": [
+  {
+   "id": "B1",
+   "side": 0,
+   "start": [
+    6.4,
+    3.1,
+    3.141592653589793
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "blue_cargo"
+   ],
+   "preload_type": "blue_cargo",
+   "profile": {
+    "drive": "Differential",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": false,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "B2",
+   "side": 0,
+   "start": [
+    6.1,
+    4.1,
+    3.141592653589793
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "blue_cargo"
+   ],
+   "preload_type": "blue_cargo",
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.3,
+    "lift": 0.8,
+    "ticks": 150,
+    "stroke": 0.65
+   }
+  },
+  {
+   "id": "B3",
+   "side": 0,
+   "start": [
+    6.4,
+    5.1,
+    3.141592653589793
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "blue_cargo"
+   ],
+   "preload_type": "blue_cargo",
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.3,
+    "lift": 0.8,
+    "ticks": 150,
+    "stroke": 0.65
+   }
+  },
+  {
+   "id": "R1",
+   "side": 1,
+   "start": [
+    10.06,
+    5.130000000000001,
+    0.0
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "red_cargo"
+   ],
+   "preload_type": "red_cargo",
+   "profile": {
+    "drive": "Differential",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": false,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "R2",
+   "side": 1,
+   "start": [
+    10.360000000000001,
+    4.130000000000001,
+    0.0
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "red_cargo"
+   ],
+   "preload_type": "red_cargo",
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.3,
+    "lift": 0.8,
+    "ticks": 150,
+    "stroke": 0.65
+   }
+  },
+  {
+   "id": "R3",
+   "side": 1,
+   "start": [
+    10.06,
+    3.130000000000001,
+    0.0
+   ],
+   "preload": 1,
+   "route": [],
+   "allowed_pieces": [
+    "red_cargo"
+   ],
+   "preload_type": "red_cargo",
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.86,
+     0.86,
+     1.05
+    ],
+    "mass": 62,
+    "speed": 4.0,
+    "accel": 5.5,
+    "yaw_rate": 5.0,
+    "grip": 1,
+    "capacity": 2,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.1,
+     0,
+     0.95
+    ],
+    "launch": 8.0,
+    "elevation": 1.1,
+    "fire_ticks": 30
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 20,
+    "elevation_spread": 0.04
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.3,
+    "lift": 0.8,
+    "ticks": 150,
+    "stroke": 0.65
+   }
+  }
+ ],
+ "piece": {
+  "id": "blue_cargo",
+  "radius": 0.1207,
+  "mass": 0.27,
+  "friction": 0.7,
+  "bounce": 0.35,
+  "color": "#1f5fd6",
+  "spawns": [
+   [
+    5.223,
+    3.021,
+    0.1217
+   ],
+   [
+    6.173,
+    1.664,
+    0.1217
+   ],
+   [
+    7.674,
+    0.964,
+    0.1217
+   ],
+   [
+    9.324,
+    1.108,
+    0.1217
+   ],
+   [
+    10.681,
+    2.058,
+    0.1217
+   ],
+   [
+    11.381,
+    3.559,
+    0.1217
+   ]
+  ]
+ },
+ "extra_pieces": [
+  {
+   "id": "red_cargo",
+   "radius": 0.1207,
+   "mass": 0.27,
+   "friction": 0.7,
+   "bounce": 0.35,
+   "color": "#d62f2f",
+   "spawns": [
+    [
+     11.237,
+     5.209,
+     0.1217
+    ],
+    [
+     10.287,
+     6.566,
+     0.1217
+    ],
+    [
+     8.786,
+     7.266,
+     0.1217
+    ],
+    [
+     7.136,
+     7.122,
+     0.1217
+    ],
+    [
+     5.779,
+     6.172,
+     0.1217
+    ],
+    [
+     5.079,
+     4.671,
+     0.1217
+    ]
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "auto_upper_blue",
+   "source": "Hub scoring",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Phase": "auto"
+     },
+     {
+      "Objective": "upper_blue"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ]
+  },
+  {
+   "id": "auto_lower_blue",
+   "source": "Hub scoring",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Phase": "auto"
+     },
+     {
+      "Objective": "lower_blue"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "auto_upper_red",
+   "source": "Hub scoring",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Phase": "auto"
+     },
+     {
+      "Objective": "upper_red"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ]
+  },
+  {
+   "id": "auto_lower_red",
+   "source": "Hub scoring",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Phase": "auto"
+     },
+     {
+      "Objective": "lower_red"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "cargo_count",
+   "source": "Cargo bonus",
+   "on": "Entry",
+   "when": "Credited",
+   "effects": [
+    {
+     "Add": {
+      "key": "cargo",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "taxi_0",
+   "source": "Taxi",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "Not": {
+       "Inside": {
+        "min": [
+         5.3,
+         1.9,
+         0
+        ],
+        "max": [
+         8.23,
+         6.33,
+         3
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ],
+   "rearm": 6000
+  },
+  {
+   "id": "taxi_1",
+   "source": "Taxi",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "Not": {
+       "Inside": {
+        "min": [
+         8.23,
+         1.9000000000000004,
+         0
+        ],
+        "max": [
+         11.16,
+         6.33,
+         3
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 2
+    }
+   ],
+   "rearm": 6000
+  },
+  {
+   "id": "hangar_low_blue",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "low_blue"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_mid_blue",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "mid_blue"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_high_blue",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "high_blue"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_traversal_blue",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "traversal_blue"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 15
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_low_red",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "low_red"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_mid_red",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "mid_red"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_high_red",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "high_red"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "hangar_traversal_red",
+   "source": "Hangar bonus",
+   "on": "Climb",
+   "when": {
+    "Objective": "traversal_red"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "hangar",
+      "value": 15
+     }
+    }
+   ]
+  },
+  {
+   "id": "rp_win",
+   "source": "Ranking points",
+   "on": "Finish",
+   "when": "Winning",
+   "effects": [
+    {
+     "Rank": 2
+    }
+   ]
+  },
+  {
+   "id": "rp_tie",
+   "source": "Ranking points",
+   "on": "Finish",
+   "when": "Tied",
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_cargo",
+   "source": "Cargo bonus",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "cargo",
+     "value": 20
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_hangar",
+   "source": "Hangar bonus",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "hangar",
+     "value": 16
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  }
+ ],
+ "coverage": [
+  {
+   "source": "Field",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Probe field: 16.46 x 8.23 m with a hub box and hangar bars only. No CAD, guardrails, launch pads or terminals as structures."
+  },
+  {
+   "source": "Hub scoring",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Upper hub is a 0.61 m disc at 2.64 m and lower hub a 1.0 m disc at 1.04 m around the hub body, so a ball must fall through the ring to count low. Credit goes by cargo colour through per-colour targets. Auto doubles each value through a rule. The real lower hub has four separate openings."
+  },
+  {
+   "source": "Cargo",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Two ball types, one per alliance. Robots accept only their own colour; real robots could hold and eject the other colour."
+  },
+  {
+   "source": "Cargo return",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Scored cargo leaves through four exits at random after 1 s. The real exits are fixed per hub quarter."
+  },
+  {
+   "source": "Terminal",
+   "status": "Approximate",
+   "required": false,
+   "impact": "Human player terminals release up to five cargo each at 4 s intervals in teleop. Real terminals are fed from returned cargo."
+  },
+  {
+   "source": "Taxi",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Two points the first time a robot leaves its tarmac in auto, instead of judging the bumpers at the end of auto."
+  },
+  {
+   "source": "Hangar bonus",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Four staggered rungs per hangar at the real heights, about 0.6 m apart, assessed in a 5 s settle phase. A robot climbs rung to rung along the ladder (arm.stroke within reach); the swing itself is a controlled pull, not a pendulum."
+  },
+  {
+   "source": "Cargo bonus",
+   "status": "Approximate",
+   "required": false,
+   "impact": "Ranking point at 20 credited cargo. The 18-cargo quintet variant is not modelled."
+  },
+  {
+   "source": "Ranking points",
+   "status": "Automatic",
+   "required": true,
+   "impact": "2 for a win, 1 for a tie."
+  },
+  {
+   "source": "Fouls and protected zones",
+   "status": "Unsupported",
+   "required": false,
+   "impact": "Launch pad and hangar protection, cargo limits and contact fouls are left out of the probe."
+  },
+  {
+   "source": "Bot drivers",
+   "status": "Approximate",
+   "required": false,
+   "impact": "Every bot drives with the uncalibrated Developing preset (bot_driver) so scores sit nearer a typical qualification match than idealised bots do. Not fitted to 2022 data; the probe robots' specs are idealised too, so totals still run high."
+  }
+ ],
+ "bot_driver": {
+  "label": "Developing (uncalibrated)",
+  "reaction_jitter": 20,
+  "throttle_variation": 0.25,
+  "aim_error": 0.06,
+  "align_delay": {
+   "Uniform": {
+    "min": 40,
+    "max": 120
+   }
+  },
+  "execution": 0.75,
+  "reconsider_ticks": 300,
+  "abandon_ticks": 500,
+  "recovery_ticks": 120,
+  "congestion_awareness": 0.3,
+  "risk": 0.3,
+  "pacing": true
+ }
+}
