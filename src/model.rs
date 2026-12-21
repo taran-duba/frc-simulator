@@ -149,6 +149,13 @@ record!(Hinge {
     mass: f32,
     /// Viscous damping of the pivot (a gas shock or friction), N·m·s/rad. Absent means 0.
     #[serde(default, skip_serializing_if="Option::is_none")] damping:Option<f32>,
+    /// Centering torque per angle from the declared pose (springs under a deck that returns
+    /// to level), N·m/rad. Absent means none.
+    #[serde(default, skip_serializing_if="Option::is_none")] stiffness:Option<f32>,
+    /// Friction coefficient of the body against the carpet and blocks, for one that slides
+    /// (a plastic ramp foot). Absent means 0.5 averaged with the other surface; declared, the
+    /// lower of the two surfaces applies. Robot tyres keep their own grip.
+    #[serde(default, skip_serializing_if="Option::is_none")] friction:Option<f32>,
     /// Pivot point in the block's own frame, m from its centre. Absent means the centre.
     #[serde(default, skip_serializing_if="Option::is_none")] pivot:Option<V>,
     /// Id of another hinged block this one is pinned to, so it rides on it (a ramp flap on a
@@ -1224,13 +1231,15 @@ impl Season {
                 b.hinge.as_ref().is_none_or(|h| (0.005..=1.6).contains(&h.limit)
                     && (0.5..=2000.).contains(&h.mass)
                     && h.damping.is_none_or(|d| (0.0..=10000.).contains(&d))
+                    && h.stiffness.is_none_or(|k| (0.0..=100000.).contains(&k))
+                    && h.friction.is_none_or(|f| (0.0..=2.).contains(&f))
                     && h.pivot.is_none_or(|p| (0..3).all(|k| p[k].abs() <= b.size[k] / 2. + 0.001))
                     && h.to.as_ref().is_none_or(|id| *id != b.id
                         && self.blocks.iter().any(|o| o.id == *id
                             && o.hinge.as_ref().is_some_and(|g| g.to.is_none())
                             && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4))
                     && b.part_of.is_none()),
-                "E_HINGE /blocks/{i} ({}): limit 0.005 to 1.6 rad, mass 0.5 to 2000 kg, damping 0 to 10000, pivot inside the block, `to` names another hinged block with the same yaw that is pinned to the field, and a hinged block is not part_of another",
+                "E_HINGE /blocks/{i} ({}): limit 0.005 to 1.6 rad, mass 0.5 to 2000 kg, damping 0 to 10000, stiffness 0 to 100000, friction 0 to 2, pivot inside the block, `to` names another hinged block with the same yaw that is pinned to the field, and a hinged block is not part_of another",
                 b.id
             );
             if let Some(owner) = &b.part_of {

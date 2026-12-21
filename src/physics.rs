@@ -223,15 +223,19 @@ impl Physics {
         for (k, o) in parts {
             let local = rest.inverse() * Self::pose(o);
             let [x, y, z] = o.size;
-            self.colliders.insert_with_parent(
-                ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
-                    .position(local)
-                    .mass(h.mass * o.size.iter().product::<f32>() / volume)
-                    .user_data(MOVING | (k as u128 + 1))
-                    .friction(0.5),
-                body,
-                &mut self.bodies,
-            );
+            let mut collider = ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
+                .position(local)
+                .mass(h.mass * o.size.iter().product::<f32>() / volume)
+                .user_data(MOVING | (k as u128 + 1))
+                .friction(0.5);
+            // A declared coefficient is the pair's, not averaged with the carpet's.
+            if let Some(f) = h.friction {
+                collider = collider
+                    .friction(f)
+                    .friction_combine_rule(CoefficientCombineRule::Min);
+            }
+            self.colliders
+                .insert_with_parent(collider, body, &mut self.bodies);
             self.moving.push((k, body, local));
         }
         let (anchor, anchor_rest) = match &h.to {
@@ -261,11 +265,12 @@ impl Physics {
             .limits(JointAxis::AngX, [-h.limit, h.limit])
             .contacts_enabled(false)
             .build();
-        // The damper is a motor holding zero speed with a force-based gain. Rapier treats a
-        // motor with zero gains as a stiff velocity constraint, so an undamped pivot gets none.
-        if let Some(c) = h.damping.filter(|c| *c > 0.) {
+        // Spring and damper are one motor toward the declared pose. A motor with zero gains is
+        // a stiff constraint in Rapier, so a free pivot gets none.
+        let (k, c) = (h.stiffness.unwrap_or(0.), h.damping.unwrap_or(0.));
+        if k > 0. || c > 0. {
             joint.set_motor_model(JointAxis::AngX, MotorModel::ForceBased);
-            joint.set_motor_velocity(JointAxis::AngX, 0., c);
+            joint.set_motor(JointAxis::AngX, 0., 0., k, c);
         }
         self.joints.insert(anchor, body, joint, true);
         self.hinged.push((index, body, rest));
@@ -758,6 +763,60 @@ mod tests {
         let damped = fall(Some(20.));
         assert!((0.1..0.17).contains(&damped), "damped: {damped}");
     }
+    /// Charged Up's station: 0.39 m ramps on a deck that tips 15 degrees. The raised end's ramp
+    /// stands at 63 degrees, where a friction of 0.5 locks its foot: it props the deck up even
+    /// against centering springs. The manual has the ramps slide and the empty deck return to
+    /// level (within 2.5 degrees), which takes a slippery foot and a spring.
+    #[test]
+    fn a_tipped_deck_returns_to_level_on_springs_and_sliding_ramps() {
+        let rest = |friction: Option<f32>, stiffness: Option<f32>| {
+            let mut s: Season =
+                serde_json::from_str(include_str!("../tests/fixtures/stress/charged-up-cad.json"))
+                    .unwrap();
+            for h in s.blocks.iter_mut().filter_map(|b| b.hinge.as_mut()) {
+                match h.to {
+                    Some(_) => h.friction = friction,
+                    None => h.stiffness = stiffness,
+                }
+            }
+            let block = |id: &str| s.blocks.iter().position(|b| b.id == id).unwrap();
+            let (deck, low, high) = (block("charge_0"), block("ramp_0_a"), block("ramp_0_b"));
+            let mut load = s.piece.clone();
+            load.mass = 60.;
+            load.shape = Some(
+                serde_json::from_value(serde_json::json!({"Box": {"size": [0.3, 0.3, 0.3]}}))
+                    .unwrap(),
+            );
+            let mut w = Physics::field(&s);
+            let load = w.ball(&load, [3.45, 2.74, 0.45], [0.; 3]);
+            let mut most = 0f32;
+            for _ in 0..200 {
+                w.step();
+                most = most.max(w.tilt(deck).unwrap());
+            }
+            assert!(most > 0.25, "a robot's weight tips it to the stop: {most}");
+            // Manual 5.4: about 11 and 71.5 degrees fully tilted, both feet on the carpet.
+            for (ramp, manual, outward) in [(low, 11., -1.), (high, 71.5, 1.)] {
+                let angle = w.tilt(ramp).unwrap().to_degrees();
+                assert!(
+                    (angle - manual).abs() < 2.,
+                    "ramp at {angle}, manual {manual}"
+                );
+                let half = s.blocks[ramp].size[0] / 2.;
+                let foot = w.hinged_pose(ramp).unwrap() * point![outward * half, 0., 0.];
+                assert!(foot.z.abs() < 0.02, "ramp foot {} m up", foot.z);
+            }
+            w.remove(load);
+            for _ in 0..600 {
+                w.step();
+            }
+            w.tilt(deck).unwrap()
+        };
+        let level = 0.044;
+        assert!(rest(Some(0.2), Some(300.)) < level);
+        assert!(rest(None, Some(300.)) > 0.15, "propped up by its ramp");
+        assert!(rest(Some(0.2), None) > 0.15, "a seesaw without springs");
+    }
     #[test]
     fn hinges_and_parks_are_checked() {
         let base = seesaw();
@@ -768,6 +827,14 @@ mod tests {
             assert!(e.contains(code), "{e}");
         };
         let n = base.blocks.len();
+        refuse(
+            &|s| s.blocks[n - 1].hinge.as_mut().unwrap().friction = Some(-0.1),
+            "E_HINGE",
+        );
+        refuse(
+            &|s| s.blocks[n - 2].hinge.as_mut().unwrap().stiffness = Some(f32::NAN),
+            "E_HINGE",
+        );
         refuse(
             &|s| s.blocks[n - 1].hinge.as_mut().unwrap().to = Some("rail".into()),
             "E_HINGE",

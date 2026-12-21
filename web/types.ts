@@ -215,7 +215,7 @@ export type Season = {
     pitch: number;
     yaw?: number;
     /** A body turning about a pivot (a tilting deck). Its pose comes in `snapshot.blocks`. */
-    hinge?: { limit: number; mass: number; damping?: number; pivot?: XYZ; to?: string } | null;
+    hinge?: { limit: number; mass: number; damping?: number; stiffness?: number; friction?: number; pivot?: XYZ; to?: string } | null;
     part_of?: string | null;
   }[];
   phases: {

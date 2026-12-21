@@ -232,10 +232,12 @@ fn bots_work_nodes_set_back_behind_a_low_base() {
 /// 2 cm barrier that meets the grid's base with a 1 cm gap, and a 1.5 m lane between it and
 /// the charge station. Bots used to press into the barrier, plan their way out through the
 /// gap, and jam head on in the lane while carrying a piece: 25 and 16 placements over seeds
-/// 1-3 and every robot idle in the last third. Linux now gives 65 and 59, every robot still
+/// 1-3 and every robot idle in the last third. Linux now gives 66 and 58, every robot still
 /// working at the end. Its robots have force-model drivetrains, so the ones on the charge
-/// station at the buzzer brake and stay on through the settle period: 12 docked over seeds
-/// 1-3, where coasting legacy robots slid off (none). Floors sit well clear of both.
+/// station at the buzzer brake and stay on through the settle period: 12 on it over
+/// seeds 1-3, where coasting legacy robots slid off (none). Its deck has centering springs
+/// and sliding ramps, as the manual describes, so bots can level it: 8 of the 12 engaged,
+/// none when the ramps propped the raised end up. Floors sit well clear of both.
 #[test]
 fn bots_keep_working_on_the_official_charged_up_field_geometry() {
     let s = season(include_str!("fixtures/stress/charged-up-cad.json"));
@@ -243,9 +245,14 @@ fn bots_keep_working_on_the_official_charged_up_field_geometry() {
     let duration: u32 = s.phases.iter().map(|p| p.ticks).sum();
     let mut placed = [0; 2];
     let mut late = vec![0; s.robots.len()];
-    let mut on_station = 0;
+    let (mut on_station, mut level) = (0, 0);
     for seed in 1..=3 {
         let g = play(&s, seed);
+        level += g
+            .ledger
+            .iter()
+            .filter(|e| e.kind.contains("engaged_settle") && e.kind.contains("Award"))
+            .count();
         on_station += g
             .ledger
             .iter()
@@ -280,5 +287,9 @@ fn bots_keep_working_on_the_official_charged_up_field_geometry() {
     assert!(
         on_station >= 5,
         "{on_station} robots on the station at the end of seeds 1-3"
+    );
+    assert!(
+        level >= 3,
+        "{level} robots on a level station at the end of seeds 1-3"
     );
 }
