@@ -255,13 +255,18 @@ impl Physics {
             Vector::from(h.pivot.unwrap_or_default()),
             Vector::z() * std::f32::consts::FRAC_PI_2,
         );
-        let joint = GenericJointBuilder::new(JointAxesMask::LOCKED_REVOLUTE_AXES)
+        let mut joint = GenericJointBuilder::new(JointAxesMask::LOCKED_REVOLUTE_AXES)
             .local_frame1(anchor_rest.inverse() * rest * own)
             .local_frame2(own)
             .limits(JointAxis::AngX, [-h.limit, h.limit])
-            .motor_model(JointAxis::AngX, MotorModel::ForceBased)
-            .motor_velocity(JointAxis::AngX, 0., h.damping.unwrap_or(0.))
-            .contacts_enabled(false);
+            .contacts_enabled(false)
+            .build();
+        // The damper is a motor holding zero speed with a force-based gain. Rapier treats a
+        // motor with zero gains as a stiff velocity constraint, so an undamped pivot gets none.
+        if let Some(c) = h.damping.filter(|c| *c > 0.) {
+            joint.set_motor_model(JointAxis::AngX, MotorModel::ForceBased);
+            joint.set_motor_velocity(JointAxis::AngX, 0., c);
+        }
         self.joints.insert(anchor, body, joint, true);
         self.hinged.push((index, body, rest));
     }
@@ -725,6 +730,33 @@ mod tests {
         // The snapshot pose of each moving block is its body's pose.
         let moved: Vec<_> = w.moving_blocks().map(|(k, _)| k).collect();
         assert_eq!(moved, vec![deck, flap]);
+    }
+    /// A flap pinned at one edge and let go level. Undamped it falls to its limit in a fifth
+    /// of a second (a hinged plank starts at 3g/2L, 75 rad/s²); it used to creep at 0.16 rad/s
+    /// because a motor with zero gains is a stiff constraint in Rapier. Damped, it falls at
+    /// about the torque over the damping (13.4 N·m over 20 N·m·s/rad, 0.67 rad/s).
+    #[test]
+    fn an_undamped_hinge_swings_freely_and_a_damped_one_at_its_rate() {
+        let fall = |damping: Option<f32>| {
+            let mut s: Season =
+                serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+            s.blocks.push(
+                serde_json::from_value(serde_json::json!({
+                "id": "flap", "center": [5., 3.5, 1.0], "size": [0.39, 1., 0.012], "pitch": 0.,
+                "hinge": {"limit": 1.5, "mass": 7., "damping": damping,
+                    "pivot": [-0.195, 0., 0.]}}))
+                .unwrap(),
+            );
+            let mut w = Physics::field(&s);
+            for _ in 0..20 {
+                w.step();
+            }
+            w.tilt(s.blocks.len() - 1).unwrap()
+        };
+        assert!(fall(None) > 0.6, "undamped: {}", fall(None));
+        assert!(fall(Some(0.)) > 0.6, "damping 0: {}", fall(Some(0.)));
+        let damped = fall(Some(20.));
+        assert!((0.1..0.17).contains(&damped), "damped: {damped}");
     }
     #[test]
     fn hinges_and_parks_are_checked() {

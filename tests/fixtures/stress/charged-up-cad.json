@@ -1758,6 +1758,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   },
   {
@@ -1824,6 +1827,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   },
   {
@@ -1890,6 +1896,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   },
   {
@@ -1956,6 +1965,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   },
   {
@@ -2022,6 +2034,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   },
   {
@@ -2088,6 +2103,9 @@
     "speed_scale": 0.9,
     "reaction_ticks": 8,
     "steering_noise": 0.02
+   },
+   "drivetrain": {
+    "max_force": 330.0
    }
   }
  ],

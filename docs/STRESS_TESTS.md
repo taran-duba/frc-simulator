@@ -69,8 +69,10 @@ What the real geometry broke, all fixed in the engine, nothing Charged Up specif
 
 Seeds 1-10 on the CAD season, before and after: scores 52.0/43.5 then 111.3/98.9, placements 162 then 376, every robot idle in the last third then none. The hand-written strict probe also gained: 96/88 then 132/142, 307 then 447 placements, 9 then 21 robots engaged at the end. Tests: `bots_keep_working_on_the_official_charged_up_field_geometry` (old code: 25 and 16 placements over seeds 1-3; now 59 and 55) and `a_bot_in_a_corner_does_not_leave_through_a_gap_narrower_than_itself`. The 2D view also drew 27 node names over each other; a name that would overlap one already drawn is now left out (web/labels.ts).
 
+End of the match on the CAD station (30 seeds, 60 alliance endgames): robots used to slide off during the settle period, because disabled legacy robots coast (a pinned fidelity contract), so only 17 robots scored docked or engaged. The CAD season's robots now have force-model drivetrains (330 N), which brake when disabled: 107 docked. Found on the way and fixed in src/physics.rs: a hinge with damping 0 got a motor with zero gains, which Rapier solves as a stiff velocity constraint, so an "undamped" flap crept down at 0.16 rad/s instead of falling (test `an_undamped_hinge_swings_freely_and_a_damped_one_at_its_rate`). Seeds 1-10 with drivetrains: 128.8/125.2 average.
+
 ### Still open
 
-- On the CAD season, robots rarely engage at the end (2 in 10 matches): one robot often stops short of the lean point and the deck stays tipped. The hand-written probe engages 21.
+- Two robots rarely level the CAD station at the end (engaged 0 of 107 docked over 30 seeds). The bot's balancing is a lean proportional to the tilt; both robots lean together and overcorrect, and the short steep ramps prop the raised end up like struts. Capping the lean to keep the chassis on the deck, holding still once level, and letting only one robot balance all scored worse over 30 seeds and were dropped. Leaving the ramps undamped engages more at the end (35) but fewer in auto (12 against 38).
 - Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.
 - Blue outscores red in 7 of 10 seeds on the CAD season (red 6 of 10 on the strict probe). The cause was not looked for.

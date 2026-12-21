@@ -94,6 +94,11 @@ for st in s["stations"]:
 for src in s["sources"]:
     side = src["side"]
     src["outlet"][0] = round(L - 0.6, 3) if side == 0 else 0.6
+# Force-model drivetrains (330 N, about 5.5 m/s² on 60 kg): a disabled force-model robot
+# brakes, as FRC drivetrains left in brake mode do, so robots on the tipped charge station at
+# the buzzer stay on it through the settle period. Legacy robots coast and slide off.
+for r in s["robots"]:
+    r["drivetrain"] = {"max_force": 330.0}
 # PARK (manual table 6-2): 2 points for a robot in its community at the end that is not docked.
 for side in (0, 1):
     community = {"min": [0, 0, 0], "max": [4.9, 5.5, 3]} if side == 0 else {"min": [L - 4.9, 0, 0], "max": [L, 5.5, 3]}

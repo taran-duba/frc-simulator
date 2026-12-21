@@ -9,7 +9,8 @@
 - Bots (src/sim.rs): a bot carrying a piece that stands still 160 ticks short of its station backs out and detours (`Memory::jam`, `JAM_TICKS`, `back_out`). Collect stalls also detour.
 - 2D view: overlapping station names are culled (web/labels.ts, test web/labels.test.ts).
 - Results: CAD season seeds 1-10 from 52.0/43.5 to 111.3/98.9, idle robots 6 to 0; strict probe 96/88 to 132/142. Commands: `cargo test --release --locked --workspace --no-fail-fast` 402 passed, 0 failed, 4 ignored; clippy clean; `npx vitest run` 37 files, 605 passed; `npm run build` ok. Pinned ledgers unchanged.
-- Open: end-game engagement on the CAD station (2 in 10 matches), blue/red imbalance on the CAD season.
+- Then the end of the match: robots slid off the tipped station during settle because disabled legacy robots coast (pinned by `disabled_force_model_robot_brakes_and_legacy_robot_still_slides`, left alone). The CAD season's robots now have force-model drivetrains and brake: docked at the end 17 to 107 over 30 seeds. Fixed in src/physics.rs: a hinge with damping 0 was a stiff joint (zero-gain motor). kit/MECHANICS.md notes both, so the kit needs a refreeze.
+- Open: two robots rarely level the CAD station (three bot balancing variants tried, all worse); blue/red imbalance on the CAD season.
 
 ## December 21 (night): fixes from the second review of PR 3
 
