@@ -11,6 +11,11 @@ mechanic. Use it to exercise the engine and the kit, never to draw conclusions a
 """
 import json
 import math
+import pathlib
+
+DEVELOPING = next(p["driver"] for p in json.loads(
+    (pathlib.Path(__file__).resolve().parents[2] / "data" / "driver-presets.json").read_text())["presets"]
+    if p["id"] == "developing")
 
 L, W = 16.46, 8.23
 CX, CY = L / 2, W / 2
@@ -76,14 +81,12 @@ def robot(rid, side, start, climber, role="Scorer"):
 
 def hangar(side):
     # Four rungs, rough heights from the public game description: 1.24, 1.53, 1.88 and 2.31 m,
-    # worth 4, 6, 10 and 15. The real rungs are staggered in plan, about 0.6 m apart, and robots
-    # swing from one to the next. The vocabulary only climbs bar by bar up one vertical stack
-    # (src/sim/climb.rs treats bars within 0.1 m in plan as one site), so the probe stacks all
-    # four at one spot. That gap is a finding of this probe.
+    # worth 4, 6, 10 and 15, staggered about 0.6 m apart in plan. They share a `ladder`, so a
+    # robot with arm.stroke climbs from one to the next and ends under the rung it is judged on.
     rungs = [("low", 1.24, 4), ("mid", 1.53, 6), ("high", 1.88, 10), ("traversal", 2.31, 15)]
     stations, blocks = [], []
     for i, (name, z, pts) in enumerate(rungs):
-        p = [1.8, 7.0, z]
+        p = [0.9 + i * 0.6, 7.0, z]
         if side == 1:
             p = mirror(p)
         sid = f"{name}_{'blue' if side == 0 else 'red'}"
@@ -99,6 +102,7 @@ def hangar(side):
             "points": pts,
             "phases": ["endgame"],
             "group": "hangar_blue" if side == 0 else "hangar_red",
+            "ladder": "hangar_blue" if side == 0 else "hangar_red",
             "assessment": {"phase": "settle", "clearance": 0.05, "slots": 3},
         })
         blocks.append({"id": f"bar_{sid}", "side": side, "center": [round(v, 3) for v in p],
@@ -220,13 +224,17 @@ def season():
             {"source": "Taxi", "status": "Approximate", "required": True,
              "impact": "Two points the first time a robot leaves its tarmac in auto, instead of judging the bumpers at the end of auto."},
             {"source": "Hangar bonus", "status": "Approximate", "required": True,
-             "impact": "Four rungs per hangar at the real heights, assessed in a 5 s settle phase, climbed bar by bar (arm.stroke). The vocabulary can only climb a vertical stack, so the staggered rungs are stacked at one spot and the swing between them is not modelled. Blocks for the bars sit at one plan position too."},
+             "impact": "Four staggered rungs per hangar at the real heights, about 0.6 m apart, assessed in a 5 s settle phase. A robot climbs rung to rung along the ladder (arm.stroke within reach); the swing itself is a controlled pull, not a pendulum."},
             {"source": "Cargo bonus", "status": "Approximate", "required": False,
              "impact": "Ranking point at 20 credited cargo. The 18-cargo quintet variant is not modelled."},
             {"source": "Ranking points", "status": "Automatic", "required": True, "impact": "2 for a win, 1 for a tie."},
             {"source": "Fouls and protected zones", "status": "Unsupported", "required": False,
              "impact": "Launch pad and hangar protection, cargo limits and contact fouls are left out of the probe."},
+            {"source": "Bot drivers", "status": "Approximate", "required": False,
+             "impact": "Every bot drives with the uncalibrated Developing preset (bot_driver) so scores sit nearer a typical qualification match than idealised bots do. Not fitted to 2022 data; the probe robots' specs are idealised too, so totals still run high."},
         ],
+        # The Developing preset's driver from data/driver-presets.json, for every bot.
+        "bot_driver": DEVELOPING,
     }
 
 

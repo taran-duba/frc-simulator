@@ -17,12 +17,17 @@ pub(super) struct Ascent {
 }
 
 fn same_site(a: &Station, b: &Station) -> bool {
-    a.kind == Task::Climb && a.side == b.side && (flat(a.center) - flat(b.center)).norm() < SITE
+    a.kind == Task::Climb
+        && b.kind == Task::Climb
+        && a.side == b.side
+        && ((flat(a.center) - flat(b.center)).norm() < SITE
+            || (a.ladder.is_some() && a.ladder == b.ladder))
 }
 
-/// Heights of the bars a robot grabs on its way to station `t`, lowest first; None when this arm
-/// cannot get there. The first is the highest bar it can touch from the floor.
-pub(super) fn bars(r: &Robot, stations: &[Station], t: &Station) -> Option<Vec<f32>> {
+/// The bars a robot grabs on its way to station `t`, lowest first; None when this arm cannot get
+/// there. The first is the highest bar it can touch from the floor; on a ladder each next bar is
+/// also within the arm's reach across from the one before.
+pub(super) fn bars(r: &Robot, stations: &[Station], t: &Station) -> Option<Vec<V>> {
     let arm = r.arm.as_ref()?;
     let stroke = arm.stroke?;
     let middle = r.profile.size[2] / 2.;
@@ -32,20 +37,36 @@ pub(super) fn bars(r: &Robot, stations: &[Station], t: &Station) -> Option<Vec<f
     if t.lift > arm.lift || hang > arm.height || hang < arm.height - stroke {
         return None;
     }
-    let mut all: Vec<f32> = stations
+    let across = |a: &V, b: &V| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let mut all: Vec<V> = stations
         .iter()
-        .filter(|u| same_site(t, u) && u.center[2] <= goal + 0.001)
-        .map(|u| u.center[2])
+        .filter(|u| (u.id == t.id || same_site(t, u)) && u.center[2] <= goal + 0.001)
+        .map(|u| u.center)
         .collect();
-    all.sort_by(f32::total_cmp);
-    all.dedup_by(|a, b| (*a - *b).abs() < 0.001);
-    let mut k = all.iter().rposition(|z| z - middle <= arm.height)?;
+    all.sort_by(|a, b| a[2].total_cmp(&b[2]));
+    all.dedup_by(|a, b| (a[2] - b[2]).abs() < 0.001 && across(a, b) < SITE);
+    // The final bar is the station itself, so a ladder ends where it is assessed.
+    all.retain(|u| u[2] < goal - 0.001 || across(u, &t.center) < SITE);
+    let mut k = all.iter().rposition(|z| z[2] - middle <= arm.height)?;
     let mut path = vec![all[k]];
     while k + 1 < all.len() {
-        k = (k + 1..all.len()).rfind(|&n| all[n] - all[k] <= stroke - MARGIN)?;
+        let from = all[k];
+        k = (k + 1..all.len()).rfind(|&n| {
+            all[n][2] - from[2] <= stroke - MARGIN
+                && all[n][2] > from[2] + 0.001
+                && across(&all[n], &from) <= arm.reach
+        })?;
         path.push(all[k]);
     }
     Some(path)
+}
+
+/// Where a climb to `t` starts: the first bar on its way (a ladder's lowest usable rung), or the
+/// station itself.
+pub(super) fn entry(r: &Robot, stations: &[Station], t: &Station) -> V {
+    bars(r, stations, t)
+        .and_then(|p| p.first().copied())
+        .unwrap_or(t.center)
 }
 
 /// Whether this robot's climber can finish on climb station `t` at all.
@@ -73,7 +94,7 @@ impl Game {
             .then(|| bars(r, stations, t))
             .flatten()
         {
-            Some(path) => path.into_iter().any(near),
+            Some(path) => path.into_iter().any(|b| near(b[2])),
             None => near(t.center[2]),
         }
     }
@@ -82,9 +103,9 @@ impl Game {
         &mut self,
         i: usize,
         t: &Station,
-        path: &[f32],
+        path: &[V],
         travel: u32,
-    ) -> (f32, bool) {
+    ) -> (f32, bool, V) {
         let r = &self.season.robots[i];
         let (arm, middle) = (r.arm.as_ref().unwrap(), r.profile.size[2] / 2.);
         let d = &mut self.drivers[i];
@@ -100,8 +121,10 @@ impl Game {
             middle + t.lift
         } else {
             // High enough for the hook to reach over the next bar.
-            (path[a.step + 1] - arm.height + MARGIN).max(a.from)
+            (path[a.step + 1][2] - arm.height + MARGIN).max(a.from)
         };
+        // On a ladder the hook holds the bar it has, until the last pull onto the station.
+        let bar = if last { t.center } else { path[a.step] };
         // Between bars the free hook goes back up, unloaded: half the time of a pull.
         let reach = if a.step == 0 { 0 } else { travel / 2 };
         let t = now.saturating_sub(a.since + reach) as f32 / travel as f32;
@@ -117,7 +140,7 @@ impl Game {
                 from: to,
             };
         }
-        (goal, there && last)
+        (goal, there && last, bar)
     }
     /// Time ran out part way up: a robot off the floor stays on the bar it holds, and is judged
     /// for the best level its height earns.

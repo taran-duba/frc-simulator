@@ -163,13 +163,15 @@ export function Plan({
       ctx.strokeRect(0, 0, l, w);
       ctx.lineWidth = 1 / scale;
       if (blocks)
-        for (const b of s.blocks) {
+        s.blocks.forEach((b, i) => {
           ctx.fillStyle =
             b.side == null
               ? "#4B504B"
               : colors[b.side] + (b.size[2] < 0.02 ? "44" : "dd");
+          // A block on a hinged body is drawn where it is now (its plan centre moves as it tips).
+          const live = f.snap.blocks?.find((x) => x.index === i)?.position ?? b.center;
           ctx.save();
-          ctx.translate(b.center[0], b.center[1]);
+          ctx.translate(live[0], live[1]);
           ctx.rotate(b.yaw ?? 0);
           ctx.fillRect(
             -b.size[0] / 2,
@@ -178,7 +180,7 @@ export function Plan({
             Math.max(b.size[1], 1.5 / scale),
           );
           ctx.restore();
-        }
+        });
       if (zones)
         s.targets.forEach((t, i) => {
           const tint = (f.snap.target_active?.[i] ?? f.snap.active[t.side])
@@ -516,13 +518,13 @@ export function Perspective(props: Props) {
       for (const y of [-0.05, w + 0.05])
         box([l, 0.1, height], "#5F645E", [l / 2, y, height / 2], collisionLayer);
     }
-    for (const b of s.blocks)
-      box(
-        b.size,
-        b.side == null ? "#5F645E" : colors[b.side],
-        b.center,
-        collisionLayer,
-      ).rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
+    // Blocks on a hinged body move: their meshes, by season index, follow snapshot.blocks.
+    const moving = new Map<number, T.Mesh>();
+    s.blocks.forEach((b, i) => {
+      const m = box(b.size, b.side == null ? "#5F645E" : colors[b.side], b.center, collisionLayer);
+      m.rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
+      if (b.hinge || b.part_of) moving.set(i, m);
+    });
     for (const t of s.stations ?? []) {
       if (t.socket?.peg_radius) {
         const { yaw, tilt, peg_radius: r } = t.socket;
@@ -643,7 +645,7 @@ export function Perspective(props: Props) {
       );
       // Pick-and-place robots get a visible elevator: fixed outer stage, extending inner stage, carriage.
       // Climb-only seasons (REBUILT) give robots an arm for climbing; no lift to draw there.
-      const placing = (s.stations ?? []).some((t) => t.kind !== "Climb");
+      const placing = (s.stations ?? []).some((t) => t.kind === "Place");
       const arm = placing && r.arm && (r.equipment?.place ?? true) ? r.arm : null;
       let lift;
       if (arm) {
@@ -863,6 +865,12 @@ export function Perspective(props: Props) {
               : "#777777",
         );
       });
+      for (const { index, position, rotation } of snap.blocks ?? []) {
+        const m = moving.get(index);
+        if (!m) continue;
+        m.position.set(...position);
+        m.quaternion.set(...rotation);
+      }
       let n = 0;
       for (const { tubes } of styles) if (tubes) tubes.count = 0;
       snap.pieces.forEach((pos, i) => {

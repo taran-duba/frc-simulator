@@ -38,7 +38,7 @@
    "id": "bar_low_blue",
    "side": 0,
    "center": [
-    1.8,
+    0.9,
     7.0,
     1.24
    ],
@@ -53,7 +53,7 @@
    "id": "bar_mid_blue",
    "side": 0,
    "center": [
-    1.8,
+    1.5,
     7.0,
     1.53
    ],
@@ -68,7 +68,7 @@
    "id": "bar_high_blue",
    "side": 0,
    "center": [
-    1.8,
+    2.1,
     7.0,
     1.88
    ],
@@ -83,7 +83,7 @@
    "id": "bar_traversal_blue",
    "side": 0,
    "center": [
-    1.8,
+    2.7,
     7.0,
     2.31
    ],
@@ -98,7 +98,7 @@
    "id": "bar_low_red",
    "side": 1,
    "center": [
-    14.66,
+    15.56,
     1.23,
     1.24
    ],
@@ -113,7 +113,7 @@
    "id": "bar_mid_red",
    "side": 1,
    "center": [
-    14.66,
+    14.96,
     1.23,
     1.53
    ],
@@ -128,7 +128,7 @@
    "id": "bar_high_red",
    "side": 1,
    "center": [
-    14.66,
+    14.36,
     1.23,
     1.88
    ],
@@ -143,7 +143,7 @@
    "id": "bar_traversal_red",
    "side": 1,
    "center": [
-    14.66,
+    13.76,
     1.23,
     2.31
    ],
@@ -424,7 +424,7 @@
    "side": 0,
    "kind": "Climb",
    "center": [
-    1.8,
+    0.9,
     7.0,
     1.24
    ],
@@ -435,6 +435,7 @@
     "endgame"
    ],
    "group": "hangar_blue",
+   "ladder": "hangar_blue",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -447,7 +448,7 @@
    "side": 0,
    "kind": "Climb",
    "center": [
-    1.8,
+    1.5,
     7.0,
     1.53
    ],
@@ -458,6 +459,7 @@
     "endgame"
    ],
    "group": "hangar_blue",
+   "ladder": "hangar_blue",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -470,7 +472,7 @@
    "side": 0,
    "kind": "Climb",
    "center": [
-    1.8,
+    2.1,
     7.0,
     1.88
    ],
@@ -481,6 +483,7 @@
     "endgame"
    ],
    "group": "hangar_blue",
+   "ladder": "hangar_blue",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -493,7 +496,7 @@
    "side": 0,
    "kind": "Climb",
    "center": [
-    1.8,
+    2.7,
     7.0,
     2.31
    ],
@@ -504,6 +507,7 @@
     "endgame"
    ],
    "group": "hangar_blue",
+   "ladder": "hangar_blue",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -516,7 +520,7 @@
    "side": 1,
    "kind": "Climb",
    "center": [
-    14.66,
+    15.56,
     1.23,
     1.24
    ],
@@ -527,6 +531,7 @@
     "endgame"
    ],
    "group": "hangar_red",
+   "ladder": "hangar_red",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -539,7 +544,7 @@
    "side": 1,
    "kind": "Climb",
    "center": [
-    14.66,
+    14.96,
     1.23,
     1.53
    ],
@@ -550,6 +555,7 @@
     "endgame"
    ],
    "group": "hangar_red",
+   "ladder": "hangar_red",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -562,7 +568,7 @@
    "side": 1,
    "kind": "Climb",
    "center": [
-    14.66,
+    14.36,
     1.23,
     1.88
    ],
@@ -573,6 +579,7 @@
     "endgame"
    ],
    "group": "hangar_red",
+   "ladder": "hangar_red",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -585,7 +592,7 @@
    "side": 1,
    "kind": "Climb",
    "center": [
-    14.66,
+    13.76,
     1.23,
     2.31
    ],
@@ -596,6 +603,7 @@
     "endgame"
    ],
    "group": "hangar_red",
+   "ladder": "hangar_red",
    "assessment": {
     "phase": "settle",
     "clearance": 0.05,
@@ -1514,7 +1522,7 @@
    "source": "Hangar bonus",
    "status": "Approximate",
    "required": true,
-   "impact": "Four rungs per hangar at the real heights, assessed in a 5 s settle phase, climbed bar by bar (arm.stroke). The vocabulary can only climb a vertical stack, so the staggered rungs are stacked at one spot and the swing between them is not modelled. Blocks for the bars sit at one plan position too."
+   "impact": "Four staggered rungs per hangar at the real heights, about 0.6 m apart, assessed in a 5 s settle phase. A robot climbs rung to rung along the ladder (arm.stroke within reach); the swing itself is a controlled pull, not a pendulum."
   },
   {
    "source": "Cargo bonus",
@@ -1533,6 +1541,31 @@
    "status": "Unsupported",
    "required": false,
    "impact": "Launch pad and hangar protection, cargo limits and contact fouls are left out of the probe."
+  },
+  {
+   "source": "Bot drivers",
+   "status": "Approximate",
+   "required": false,
+   "impact": "Every bot drives with the uncalibrated Developing preset (bot_driver) so scores sit nearer a typical qualification match than idealised bots do. Not fitted to 2022 data; the probe robots' specs are idealised too, so totals still run high."
   }
- ]
+ ],
+ "bot_driver": {
+  "label": "Developing (uncalibrated)",
+  "reaction_jitter": 20,
+  "throttle_variation": 0.25,
+  "aim_error": 0.06,
+  "align_delay": {
+   "Uniform": {
+    "min": 40,
+    "max": 120
+   }
+  },
+  "execution": 0.75,
+  "reconsider_ticks": 300,
+  "abandon_ticks": 500,
+  "recovery_ticks": 120,
+  "congestion_awareness": 0.3,
+  "risk": 0.3,
+  "pacing": true
+ }
 }

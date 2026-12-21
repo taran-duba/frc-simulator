@@ -3,6 +3,12 @@ use rapier3d::prelude::*;
 use std::collections::VecDeque;
 // Dynamic collider identities are independent of their collision geometry.
 const PIECE: u128 = 1;
+/// Set on the colliders of hinged blocks and their parts, over the block label (index + 1).
+/// They have a parent body, unlike fixed blocks, but are field structure, not robots or pieces.
+const MOVING: u128 = 1 << 64;
+fn ground(c: &Collider) -> bool {
+    c.parent().is_none() || c.user_data & MOVING != 0
+}
 /// Chassis skid friction. The Min combine rule makes it the ceiling for every robot contact.
 const SKID: f32 = 0.06;
 /// The drive acts only on a surface whose normal is at least this upright, and only while the
@@ -60,9 +66,12 @@ struct Frictionless<'a>(&'a [Traction]);
 impl PhysicsHooks for Frictionless<'_> {
     fn modify_solver_contacts(&self, c: &mut ContactModificationContext) {
         for t in self.0 {
-            let sign = if c.collider1 == t.collider && c.rigid_body2.is_none() {
+            let fixed = |h: ColliderHandle, b: Option<RigidBodyHandle>| {
+                b.is_none() || c.colliders.get(h).is_some_and(ground)
+            };
+            let sign = if c.collider1 == t.collider && fixed(c.collider2, c.rigid_body2) {
                 -1.
-            } else if c.collider2 == t.collider && c.rigid_body1.is_none() {
+            } else if c.collider2 == t.collider && fixed(c.collider1, c.rigid_body1) {
                 1.
             } else {
                 continue;
@@ -89,6 +98,10 @@ pub struct Physics {
     joints: ImpulseJointSet,
     multi: MultibodyJointSet,
     ccd: CCDSolver,
+    /// Hinged blocks: season block index, moving body, and the body's pose at rest.
+    hinged: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
+    /// Every block on a moving body: season block index, body, and its pose on the body.
+    moving: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
 }
 #[derive(Default)]
 pub(crate) struct Contacts {
@@ -110,7 +123,9 @@ impl Physics {
             } else {
                 pair.collider1
             }];
-            if let Some(body) = other.parent() {
+            if other.user_data & MOVING != 0 {
+                result.blocks.push((other.user_data & !MOVING) as usize - 1);
+            } else if let Some(body) = other.parent() {
                 if other.user_data == PIECE {
                     result.pieces.push(body)
                 } else {
@@ -135,7 +150,7 @@ impl Physics {
                 } else {
                     p.collider1
                 }];
-                other.parent().is_none() || other.user_data == PIECE
+                ground(other) || other.user_data == PIECE
             })
     }
     pub fn field(s: &Season) -> Self {
@@ -158,15 +173,149 @@ impl Physics {
             world.block(center, size, 0., 0., 0);
         }
         for (index, b) in s.blocks.iter().enumerate() {
-            world.block(
-                b.center,
-                b.size,
-                b.pitch,
-                b.yaw.unwrap_or_default(),
-                index as u128 + 1,
-            );
+            if b.hinge.is_none() && b.part_of.is_none() {
+                world.block(
+                    b.center,
+                    b.size,
+                    b.pitch,
+                    b.yaw.unwrap_or_default(),
+                    index as u128 + 1,
+                );
+            }
+        }
+        // Bodies pinned to the field first, so a flap finds the deck it rides on.
+        for pinned in [true, false] {
+            for (index, b) in s.blocks.iter().enumerate() {
+                if let Some(h) = b.hinge.as_ref().filter(|h| h.to.is_none() == pinned) {
+                    world.hinge(s, index, b, h);
+                }
+            }
         }
         world
+    }
+    fn pose(b: &Block) -> Isometry<f32> {
+        Isometry::from_parts(
+            rapier3d::na::Translation3::from(Vector::from(b.center)),
+            rapier3d::na::UnitQuaternion::from_euler_angles(0., b.pitch, b.yaw.unwrap_or_default()),
+        )
+    }
+    /// A hinged block and its parts as one dynamic body on a revolute joint about the block's
+    /// local Y axis through its centre, held by a fixed anchor at the same pose.
+    fn hinge(&mut self, s: &Season, index: usize, b: &Block, h: &Hinge) {
+        let rest = Self::pose(b);
+        let parts: Vec<(usize, &Block)> = s
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(k, o)| *k == index || o.part_of.as_deref() == Some(b.id.as_str()))
+            .collect();
+        let volume: f32 = parts
+            .iter()
+            .map(|(_, o)| o.size.iter().product::<f32>())
+            .sum();
+        let body = self.bodies.insert(
+            RigidBodyBuilder::dynamic()
+                .position(rest)
+                .ccd_enabled(true)
+                // Never asleep: a robot driving onto a resting deck must tip it.
+                .can_sleep(false),
+        );
+        for (k, o) in parts {
+            let local = rest.inverse() * Self::pose(o);
+            let [x, y, z] = o.size;
+            self.colliders.insert_with_parent(
+                ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
+                    .position(local)
+                    .mass(h.mass * o.size.iter().product::<f32>() / volume)
+                    .user_data(MOVING | (k as u128 + 1))
+                    .friction(0.5),
+                body,
+                &mut self.bodies,
+            );
+            self.moving.push((k, body, local));
+        }
+        let (anchor, anchor_rest) = match &h.to {
+            Some(id) => {
+                let (_, other, pose) = self
+                    .hinged
+                    .iter()
+                    .find(|(k, _, _)| s.blocks[*k].id == *id)
+                    .copied()
+                    .expect("validated: `to` names a hinged block pinned to the field");
+                (other, pose)
+            }
+            None => (
+                self.bodies.insert(RigidBodyBuilder::fixed().position(rest)),
+                rest,
+            ),
+        };
+        // The joint's free axis is its frame's X: turn it onto the block's local Y at the pivot.
+        // Both frames coincide at rest, so the limits count from the declared pose.
+        let own = Isometry::new(
+            Vector::from(h.pivot.unwrap_or_default()),
+            Vector::z() * std::f32::consts::FRAC_PI_2,
+        );
+        let joint = GenericJointBuilder::new(JointAxesMask::LOCKED_REVOLUTE_AXES)
+            .local_frame1(anchor_rest.inverse() * rest * own)
+            .local_frame2(own)
+            .limits(JointAxis::AngX, [-h.limit, h.limit])
+            .motor_model(JointAxis::AngX, MotorModel::ForceBased)
+            .motor_velocity(JointAxis::AngX, 0., h.damping.unwrap_or(0.))
+            .contacts_enabled(false);
+        self.joints.insert(anchor, body, joint, true);
+        self.hinged.push((index, body, rest));
+    }
+    /// Angle between a hinged block's up axis and vertical, rad, by season block index.
+    pub(crate) fn tilt(&self, block: usize) -> Option<f32> {
+        let (_, body, _) = self.hinged.iter().find(|(k, _, _)| *k == block)?;
+        let up = self.bodies[*body].rotation() * Vector::z();
+        Some(up.z.clamp(-1., 1.).acos())
+    }
+    /// World pose of a hinged block now. None for a fixed block.
+    pub(crate) fn hinged_pose(&self, block: usize) -> Option<Isometry<f32>> {
+        let (_, body, _) = self.hinged.iter().find(|(k, _, _)| *k == block)?;
+        Some(*self.bodies[*body].position())
+    }
+    /// World pose of every block on a moving body, by season block index.
+    pub(crate) fn moving_blocks(&self) -> impl Iterator<Item = (usize, Isometry<f32>)> + '_ {
+        self.moving
+            .iter()
+            .map(|(k, body, local)| (*k, self.bodies[*body].position() * local))
+    }
+    /// Season blocks a robot rests on (a contact facing up under its chassis), and whether it
+    /// also touches the floor or perimeter.
+    pub(crate) fn resting(&self, id: RigidBodyHandle) -> (Vec<usize>, bool) {
+        let own = self.bodies[id].colliders()[0];
+        let mut blocks = vec![];
+        let mut floor = false;
+        for pair in self
+            .narrow
+            .contact_pairs_with(own)
+            .filter(|p| p.has_any_active_contact)
+        {
+            let (other, sign) = if pair.collider1 == own {
+                (pair.collider2, -1.)
+            } else {
+                (pair.collider1, 1.)
+            };
+            let Some(c) = self.colliders.get(other) else {
+                continue;
+            };
+            if !ground(c) {
+                continue;
+            }
+            let label = c.user_data & !MOVING;
+            if label == 0 {
+                floor = true;
+            } else if pair
+                .manifolds
+                .iter()
+                .any(|m| m.data.normal.z * sign > FLOOR)
+            {
+                blocks.push(label as usize - 1);
+            }
+        }
+        (blocks, floor)
     }
     fn block(
         &mut self,
@@ -308,6 +457,7 @@ impl Physics {
         let pos = Isometry::new(vector![at[0], at[1], 0.06 + half], Vector::z() * yaw);
         !self.colliders.iter().any(|(_, c)| {
             c.parent().is_none_or(|b| self.bodies[b].is_fixed())
+                && c.user_data & MOVING == 0
                 && rapier3d::parry::query::intersection_test(&pos, &shape, c.position(), c.shape())
                     .unwrap_or(true)
         })
@@ -333,10 +483,7 @@ impl Physics {
                 pair.collider1
             };
             pair.has_any_active_contact
-                && self
-                    .colliders
-                    .get(other)
-                    .is_some_and(|c| c.parent().is_none())
+                && self.colliders.get(other).is_some_and(ground)
                 && pair.manifolds.iter().any(|m| {
                     m.data.normal.z * if pair.collider1 == wheel { -1. } else { 1. } > FLOOR
                 })
@@ -354,11 +501,7 @@ impl Physics {
             } else {
                 pair.collider1
             };
-            if !pair.has_any_active_contact
-                || self
-                    .colliders
-                    .get(other)
-                    .is_none_or(|c| c.parent().is_some())
+            if !pair.has_any_active_contact || self.colliders.get(other).is_none_or(|c| !ground(c))
             {
                 continue;
             }
@@ -518,6 +661,116 @@ mod tests {
             .any(|(_, c)| c.friction() == 0.25));
         s.perimeter_height = Some(-1.);
         assert!(s.validate().is_err());
+    }
+    /// A seesaw: a deck pinned to the field at its centre, with a flap pinned to its +x edge.
+    fn seesaw() -> Season {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let deck: Block = serde_json::from_value(serde_json::json!({
+            "id": "deck", "center": [5., 3.5, 0.3], "size": [2., 1., 0.04], "pitch": 0.,
+            "hinge": {"limit": 0.2, "mass": 10., "damping": 5.}}))
+        .unwrap();
+        let flap: Block = serde_json::from_value(serde_json::json!({
+            "id": "flap", "center": [6.4, 3.5, 0.3], "size": [0.8, 1., 0.02], "pitch": 0.,
+            "hinge": {"limit": 1.2, "mass": 2., "pivot": [-0.4, 0., 0.], "to": "deck"}}))
+        .unwrap();
+        s.blocks.extend([deck, flap]);
+        s
+    }
+    #[test]
+    fn a_hinged_deck_tips_to_its_limit_under_a_load_and_carries_its_flap() {
+        let s = seesaw();
+        s.validate().unwrap();
+        let mut w = Physics::field(&s);
+        let (deck, flap) = (s.blocks.len() - 2, s.blocks.len() - 1);
+        let mut heavy = s.piece.clone();
+        heavy.mass = 20.;
+        heavy.radius = 0.15;
+        // Lands on the -x end, 0.8 m from the pivot.
+        w.ball(&heavy, [4.2, 3.5, 0.6], [0.; 3]);
+        // The ball rolls off once the deck tips, so watch the whole run.
+        let (mut most, mut low, mut high) = (0f32, 1f32, 0f32);
+        for _ in 0..150 {
+            w.step();
+            most = most.max(w.tilt(deck).unwrap());
+            let pose = w.hinged_pose(deck).unwrap();
+            low = low.min((pose * point![-1., 0., 0.]).z);
+            high = high.max((pose * point![1., 0., 0.]).z);
+            // The flap stays pinned to the deck's +x edge wherever it goes.
+            let edge = pose * point![1., 0., 0.];
+            let hinge = w.hinged_pose(flap).unwrap() * point![-0.4, 0., 0.];
+            assert!((edge - hinge).norm() < 0.01, "{edge} {hinge}");
+        }
+        // The loaded end went down as far as the limit lets it (sin 0.2 = 0.199) and no further.
+        assert!((low - (0.3 - 0.199)).abs() < 0.02, "{low}");
+        assert!(high > 0.45, "{high}");
+        assert!(most < 0.22, "{most}");
+        // The snapshot pose of each moving block is its body's pose.
+        let moved: Vec<_> = w.moving_blocks().map(|(k, _)| k).collect();
+        assert_eq!(moved, vec![deck, flap]);
+    }
+    #[test]
+    fn hinges_and_parks_are_checked() {
+        let base = seesaw();
+        let refuse = |edit: &dyn Fn(&mut Season), code: &str| {
+            let mut s = base.clone();
+            edit(&mut s);
+            let e = s.validate().unwrap_err().to_string();
+            assert!(e.contains(code), "{e}");
+        };
+        let n = base.blocks.len();
+        refuse(
+            &|s| s.blocks[n - 1].hinge.as_mut().unwrap().to = Some("rail".into()),
+            "E_HINGE",
+        );
+        refuse(
+            &|s| s.blocks[n - 1].hinge.as_mut().unwrap().to = Some("flap".into()),
+            "E_HINGE",
+        );
+        refuse(
+            &|s| s.blocks[n - 2].hinge.as_mut().unwrap().limit = 2.,
+            "E_HINGE",
+        );
+        refuse(
+            &|s| s.blocks[n - 1].hinge.as_mut().unwrap().pivot = Some([-0.5, 0., 0.]),
+            "E_HINGE",
+        );
+        refuse(
+            &|s| s.blocks[n - 1].part_of = Some("rail".into()),
+            "E_HINGE",
+        );
+        let park = |points: i32, kind: &str| -> Station {
+            serde_json::from_value(serde_json::json!({
+                "id": "spot", "side": 0, "kind": kind, "center": [5., 3.5, 0.3],
+                "spots": [[5., 3.5]], "tolerance": 1., "lift": 0., "points": points,
+                "phases": ["practice"]}))
+            .unwrap()
+        };
+        let mut ok = base.clone();
+        ok.stations = Some(vec![park(0, "Park")]);
+        ok.validate().unwrap();
+        refuse(&|s| s.stations = Some(vec![park(5, "Park")]), "E_PARK");
+        refuse(&|s| s.stations = Some(vec![park(0, "Place")]), "E_PARK");
+        let rule = |when: serde_json::Value| -> crate::rules::Rule {
+            serde_json::from_value(serde_json::json!({"id": "r", "source": "Exercise 1",
+                "on": "RobotPhaseEnd", "when": when, "effects": [{"Award": 1}]}))
+            .unwrap()
+        };
+        let mut ok = base.clone();
+        ok.rules = Some(vec![rule(serde_json::json!({"All": [
+            {"OnBlock": "deck"}, {"Level": {"block": "deck", "within": 0.05}}]}))]);
+        ok.validate().unwrap();
+        refuse(
+            &|s| {
+                s.rules = Some(vec![rule(
+                    serde_json::json!({"Level": {"block": "rail", "within": 0.05}}),
+                )])
+            },
+            "E_BLOCK",
+        );
+        refuse(
+            &|s| s.rules = Some(vec![rule(serde_json::json!({"OnBlock": "nowhere"}))]),
+            "E_BLOCK",
+        );
     }
     #[test]
     fn tube_preserves_mass_and_has_an_open_bore() {

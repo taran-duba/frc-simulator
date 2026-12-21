@@ -12,29 +12,37 @@ Reproduce the numbers below with `frc-sim seeds --definition tests/fixtures/stre
 
 Expressed: two cargo colours credited by colour (one target per alliance at the same hub, each taking its own `piece_type`), upper and lower hub, auto bonuses through Entry rules, taxi as a RobotEnter rule, four hangar rungs with real heights climbed bar by bar, terminals as sources, cargo and hangar ranking points through counters.
 
-Result: validates first time, plays, repeats seed 42 identically, no idle robots. Seeds 1-10: alliance scores 332 and 338 on average, one climb per alliance per match.
+Result: validates first time, plays, repeats seed 42 identically, no idle robots.
 
-Gaps found:
+Gaps found on the first pass, and what became of them:
 
-- **Staggered rungs.** Rung-by-rung climbing (`arm.stroke`) only works up one vertical stack: `src/sim/climb.rs` treats bars within 0.1 m in plan as one site. Rapid React's rungs are about 0.6 m apart and robots swing between them. The probe stacks them at one spot; a real draft would have to do the same and say so.
-- **One climber per stack.** Both climbers on an alliance target the same stacked site and only one climbs.
-- **Lower hub ring.** A target is a disc or polygon, so the lower hub's four openings around the body are one ring-shaped approximation.
-- **Uncalibrated bots overscore.** About 45 shots a robot with almost every one scoring. Real elite alliances scored far less. Results compare designs; they do not predict scores.
-- **Authoring trap.** In the first draft of the probe the hub body's top sat 4 cm under the upper opening, less than a cargo radius, so every shot stopped on the roof without crossing the opening: 307 shots, 0 upper entries, no error. A block top must sit at least one piece radius below a target plane. Worth adding to the kit's "Easy to miss".
+- **Staggered rungs: fixed.** Rung-by-rung climbing (`arm.stroke`) used to work up one vertical stack only (bars within 0.1 m in plan). Climb stations now take a `ladder` id: bars sharing one may stand apart, each next bar strictly higher, within one stroke up and within `arm.reach` across. The probe's rungs are 0.6 m apart at the real heights and bots reach the traversal rung every match. Test: `a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs_its_staggered_ladder` (no traversal climb without the change).
+- **Uncalibrated bots overscore: knob added, calibration still needs data.** Idealised bots scored 335 and 341 an alliance (seeds 1-10, with the ladder). A season can now set `bot_driver`, a driver profile for every bot without its own. The probe uses the uncalibrated Developing preset: 225 and 230. That is still high, because the probe robots are idealised (fast cycles, accurate shots); bringing totals to real 2022 numbers needs a profile fitted from match data (`frc-sim calibration`). Test: `a_season_bot_driver_slows_every_bot_without_editing_robots`.
+- **One climber per alliance.** The second climber still yields the shared hangar. Not changed.
+- **Lower hub ring.** A target is a disc or polygon, so the lower hub's four openings are one ring-shaped approximation.
+- **Authoring trap.** In the first draft of the probe the hub body's top sat 4 cm under the upper opening, less than a cargo radius, so every shot stopped on the roof without crossing the opening: 307 shots, 0 upper entries, no error. A block top must sit at least one piece radius below a target plane.
 
 ## Charged Up shape (2023)
 
-Expressed: 27 nodes per grid as Place stations with auto and teleop values, cones and cubes as two piece types, substations as sources, mobility as a RobotEnter rule, the charge station as a level deck with ramps and a Climb station.
+Expressed: 27 nodes per grid as Place stations with auto and teleop values, cones and cubes as two piece types, substations as sources, mobility as a RobotEnter rule.
 
-Not expressible, so `--strict` declares them required Unsupported and validation refuses the draft with `E_UNSUPPORTED … Charge station`, which is what the kit tells an agent to do:
+The first pass could not express the charge station or links, so `--strict` declared them required Unsupported and validation refused it. Both are now built from general pieces, nothing Charged Up specific in the engine, and `--strict` validates and plays:
 
-- **Tilting charge station.** No hinged or tilting bodies; engaged (level with all robots on it) cannot be judged.
-- **Links.** Three adjacent scored nodes in a row: rules count entries, not adjacency.
+- **Tilting charge station.** The deck is a hinged block (`hinge`: 15 degrees each way, 30 kg, damped) with a ramp flap pinned to each edge (`hinge.to`) that rests on the carpet. Robots tip it by driving on. Docked is the rule condition `OnBlock` (resting on the deck, off the carpet), engaged is `OnBlock` plus `Level` (within 2.5 degrees of horizontal), judged per robot with RobotPhaseEnd at the end of auto and after the settle period; a counter lets only one robot score in auto. Bots go there through `Park` stations (one spot in auto, two at the end), enter from the end that is down and lean toward the end that is up to balance it.
+- **Links.** The `Runs` effect counts runs of three neighbouring filled nodes along each grid row and sets a `links` counter; the sustainability ranking point reads it at Finish. Activation reads a `charge` counter.
+
+Seeds 1-10: scores 111 and 98 on average; the auto robot docks in 14 of 20 alliance-autos (11 engaged); 26 robots docked at the end, 22 of them engaged; 75 links. No robot tipped over across seeds 1-4. Test: `a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_plays`, plus `a_hinged_deck_tips_to_its_limit_under_a_load_and_carries_its_flap` and `hinges_and_parks_are_checked` in src/physics.rs.
+
+Two findings along the way, now in kit/MECHANICS.md: the probe robots first had their centre of mass at mid-height of a 0.9 m box and went over backwards on every ramp (the probe now sets `com` 0.25 m low, as real robots are), and a 3 cm thick flap's end was a step no chassis could climb (flaps are 1.2 cm).
+
+Still approximations, labeled in the probe's coverage:
+
 - **Cones.** No cone shape; a hollow tube is the closest primitive and rolls like a pipe.
 - **Hybrid nodes** take any piece in the game, a station takes one type.
-- **Climb stations have no `phase_points`** (Place only), so auto and end-of-match docking are two stations at one spot.
+- **Engagement** does not check that every robot touching the station is docked.
+- **Disabled robots have no brake**, so a deck left tipped at the buzzer sheds them during the settle period.
 
-`--sandbox` is plan B ([KICKOFF_REVIEW.md](KICKOFF_REVIEW.md)): links and bonuses Manual, station held level and labeled LIMITED SANDBOX. It validates and plays.
+`--sandbox` stays as the plan B example ([KICKOFF_REVIEW.md](KICKOFF_REVIEW.md)): links and bonuses Manual, station held level and labeled LIMITED SANDBOX. It validates and plays.
 
 ### Bug found and fixed: bots froze on set-back nodes
 
@@ -42,10 +50,9 @@ Charged Up's nodes sit over the grid's base. A bot works a station from half its
 
 Fix (`src/sim.rs`, Place stations without a socket): when the usual stand point does not fit the chassis, the bot stands farther out, up to 95% of its arm's reach, on the nearest bearing where the chassis fits inside the field. Stations that had room are untouched: the pinned ledgers of the five bundled seasons and the full Rust suite are unchanged. Test: `bots_work_nodes_set_back_behind_a_low_base` (fails without the fix with "side 0 placed 12 over seeds 1-3"; the floor is summed over three seeds because Windows and Linux runs differ).
 
-After the fix, seeds 1-10: 7 to 27 placements per alliance, scores 51.5 and 65.6 on average.
+After the fix, seeds 1-10: 7 to 27 placements per alliance, scores 51.5 and 65.6 on average. (The sandbox later got the same robot starts and low centre of mass as the strict probe: 5 to 23 placements, 72 and 58.)
 
 ### Still open
 
 - Bots still go idle late in a match once the nodes left for their piece type are ones they cannot reach. Not chased further.
-- Charge station climbs are rare (0 or 1 a match).
-- Red outscored blue in 7 of 10 seeds. The probe's mirroring is rough and the cause was not looked for.
+- Blue now outscores red in 7 of 10 seeds of both Charged Up probes (red won 7 of 10 before the robot starts moved). The probe's mirroring is rough and the cause was not looked for.

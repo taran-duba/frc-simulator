@@ -205,6 +205,9 @@ export type Season = {
     size: XYZ;
     pitch: number;
     yaw?: number;
+    /** A body turning about a pivot (a tilting deck). Its pose comes in `snapshot.blocks`. */
+    hinge?: { limit: number; mass: number; damping?: number; pivot?: XYZ; to?: string } | null;
+    part_of?: string | null;
   }[];
   phases: {
     id: string;
@@ -368,6 +371,8 @@ export type Frame = {
     ready_stations?: number[];
     piece_rotations?: ([number, number, number, number] | null)[];
     piece_types?: number[] | null;
+    /** Pose of each block on a moving (hinged) body; fixed blocks stand where the season says. */
+    blocks?: { index: number; position: XYZ; rotation: [number, number, number, number] }[];
   };
 };
 export type Entry = {

@@ -1,10 +1,24 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (later): the probe gaps, built generically
+
+Taran asked for the Rapid React and Charged Up probe gaps to be fixed season-agnostically. Nothing in the engine names either game.
+
+- **Staggered ladders.** `Station.ladder`: Climb stations sharing an id are one structure whose bars may stand apart; each next bar strictly higher, within `arm.stroke` up and `arm.reach` across (src/sim/climb.rs `bars`, `entry`). Bots approach the first bar and keep a ladder climb going between bars (src/sim/station.rs).
+- **Hinged bodies.** `Block.hinge {limit, mass, damping, pivot, to}` and `Block.part_of`: a dynamic body on a revolute joint about the block's local Y, pinned to the field or to another hinged block (src/physics.rs `hinge`). Hinged colliders carry a MOVING flag so contacts, support and the frictionless drive hook treat them as field structure. Navigation routes around them. `Snapshot.blocks` carries live poses; web/Field.tsx draws them in 2D and 3D and web/interpolate.ts blends them.
+- **Conditions.** `OnBlock(id)` (resting on the block or a part, off the carpet) and `Level {block, within}` (top within that of horizontal), src/rules.rs.
+- **Park stations.** `Task::Park` with `spots`, points 0: bots fill spots in robot order in the station's bot phases (src/sim/bot.rs `park_choice`, `park_due`, `park_route`), entering a hinged deck from its low end and leaning to level it. Web code that took "not Climb" to mean Place now tests Place.
+- **Runs effect.** Counts runs of neighbouring filled Place stations per row, awards and sets a counter (src/rules.rs, src/sim.rs); the ledger shows `Runs(n runs of k)`.
+- **bot_driver.** Season-level driver profile for bots without their own (src/sim/driver.rs `driver_of`). The season is never mutated.
+- **Probes.** charged-up-strict now validates and plays: seeds 1-10 average 111 and 98, auto docks in 14 of 20 alliance-autos, 22 engaged robots at the end, 75 links, no tipped robots (seeds 1-4). Rapid React probe with staggered rungs and the Developing bot driver: 225 and 230 (335 and 341 without it); calibrating to real scores needs data. docs/STRESS_TESTS.md has the details.
+- **Tests.** tests/stress.rs (4, each fails without its change), src/physics.rs (hinge tips to its limit and carries its flap; hinge, Park and condition validation), web/geometry.test.ts (block pose blending). Schema regenerated: kit/season.schema.json. kit/MECHANICS.md has a new "Moving structures, parking and adjacency" section: refreeze the kit.
+- **Pinned ledgers.** tests/fidelity_contract.rs unchanged and passing; tests/arena_baseline.rs is macOS-only and was not run here.
+
 ## December 21: kickoff hardening
 
 - **No tag layout yet.** `frc-sim provisional-layout --alignment A --prepared P --out F` derives a tag layout from the registration landmarks and the CAD transform, marked `provisional` with the CAD hashes (`registration::provisional_layout`, `Layout.provisional`). Registration against it reports `provisional`, never `aligned`; `check-registration` needs `--allow-provisional`; import accepts it; the app shows CAD provisional with a note and still refuses Record human review. Tests: three in src/registration.rs, one in web/Registration.test.tsx. kit/MECHANICS.md and kit/AGENT_PROMPT.md describe it: refreeze the kit.
-- **Stress probes on unseen games.** Synthetic Rapid React and Charged Up shapes (tools/stress, tests/fixtures/stress, tests/stress.rs). Findings and numbers: docs/STRESS_TESTS.md. Rapid React fits with approximations (staggered rungs must be stacked). Charged Up's tilting station and links are refused as required Unsupported; a labeled sandbox plays.
+- **Stress probes on unseen games.** Synthetic Rapid React and Charged Up shapes (tools/stress, tests/fixtures/stress, tests/stress.rs). Findings and numbers: docs/STRESS_TESTS.md. First findings: staggered rungs had to be stacked, and Charged Up's tilting station and links were refused as required Unsupported (both fixed later the same day, above).
 - **Bot fix: set-back placement stations.** A bot whose usual stand point for a Place station (no socket) is inside a fixed part now stands farther out, up to 95% of its reach, where the chassis fits on the field. Before: Charged Up probe bots froze after 4 placements an alliance. Bundled seasons' pinned ledgers unchanged.
 - **Review checklist and plan B.** docs/KICKOFF_REVIEW.md: what to check in a draft by hand, what to do when the agent stops on Unsupported (practise on range or reference, then a Manual/Approximate sandbox labeled LIMITED SANDBOX), the tag fallback and the checks left for the owner's hardware.
 - **Native click-through.** tests/clickthrough.js and tests/clickthrough.py drive Compare, the builder and the calibration panel in the walkthrough build. Passed on Linux under Xvfb (webkit2gtk 4.1). Native dialogs and Cancel on a long run remain by hand.

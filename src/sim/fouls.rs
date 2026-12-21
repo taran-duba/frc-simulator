@@ -50,11 +50,10 @@ impl Game {
         let (x, y) = (pose.rotation * Vector::x(), pose.rotation * Vector::y());
         let reach = [0, 1].map(|k| x[k].abs() * l / 2. + y[k].abs() * w / 2. + 0.03);
         let at = pose.translation.vector;
-        contacts
-            .blocks
-            .iter()
-            .any(|&k| self.season.blocks[k].pitch == 0.)
-            || (0..2).any(|k| at[k] < reach[k] || at[k] > self.season.field[k] - reach[k])
+        contacts.blocks.iter().any(|&k| {
+            let b = &self.season.blocks[k];
+            b.pitch == 0. && b.hinge.is_none() && b.part_of.is_none()
+        }) || (0..2).any(|k| at[k] < reach[k] || at[k] > self.season.field[k] - reach[k])
     }
     /// Counts pins and dispatches `Trigger::Pin` each time a count reaches another full period.
     pub(super) fn observe_pins(&mut self, contacts: &[Contacts]) {

@@ -278,18 +278,20 @@ impl Game {
         let r = &self.season.robots[i];
         r.bot.is_some()
             && self.human != Some(i)
-            && r.driver.as_ref().is_none_or(|p| p.pacing != Some(false))
+            && self.driver_of(i).is_none_or(|p| p.pacing != Some(false))
+    }
+    /// The robot's own driver profile, or the season's `bot_driver` for a bot without one.
+    pub(super) fn driver_of(&self, i: usize) -> Option<&DriverProfile> {
+        let r = &self.season.robots[i];
+        r.driver
+            .as_ref()
+            .or(self.season.bot_driver.as_ref().filter(|_| r.bot.is_some()))
     }
     pub(super) fn profile(&self, i: usize) -> Option<&DriverProfile> {
-        self.season.robots[i]
-            .driver
-            .as_ref()
-            .filter(|_| self.drivers[i].drive.active)
+        self.driver_of(i).filter(|_| self.drivers[i].drive.active)
     }
     pub(super) fn driver_report(&self, i: usize) -> Option<DriverReport> {
-        self.season.robots[i]
-            .driver
-            .as_ref()
+        self.driver_of(i)
             .filter(|p| behavioural(p))
             .map(|_| self.drivers[i].drive.report(&self.season, self.tick))
     }
@@ -542,9 +544,8 @@ impl Game {
         {
             return;
         }
-        let c = self.season.robots[i]
-            .driver
-            .as_ref()
+        let c = self
+            .driver_of(i)
             .and_then(|p| p.congestion_awareness)
             .unwrap_or(0.);
         let (reach, push) = if c > 0. {

@@ -127,8 +127,26 @@
           "minItems": 3,
           "type": "array"
         },
+        "hinge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hinge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Makes this block a body that turns about a pivot at its centre, along its local Y axis\n(a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around."
+        },
         "id": {
           "type": "string"
+        },
+        "part_of": {
+          "description": "Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "pitch": {
           "format": "float",
@@ -749,6 +767,46 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot rests on this block (or a block that is part_of it) and touches neither the\ncarpet nor the perimeter: fully up on a platform or deck.",
+          "properties": {
+            "OnBlock": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "OnBlock"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A hinged block's top is within `within` rad of horizontal.",
+          "properties": {
+            "Level": {
+              "additionalProperties": false,
+              "properties": {
+                "block": {
+                  "type": "string"
+                },
+                "within": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "block",
+                "within"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Level"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "All": {
               "items": {
@@ -1171,6 +1229,51 @@
             "Rank"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Counts runs of `length` neighbouring occupied Place stations along each row, left to\nright without overlap (a row of 9 holds at most 3 runs of 3), awards `points` for each\nand, with `key`, sets that counter of the event's alliance to the count. For scoring\nthat depends on adjacency, such as a line of pieces. Usually on PhaseEnd of the last\nphase.",
+          "properties": {
+            "Runs": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "length": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "points": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "rows": {
+                  "items": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "rows",
+                "length",
+                "points"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Runs"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1284,6 +1387,54 @@
         "updates",
         "event_profile",
         "builtins"
+      ],
+      "type": "object"
+    },
+    "Hinge": {
+      "additionalProperties": false,
+      "properties": {
+        "damping": {
+          "description": "Viscous damping of the pivot (a gas shock or friction), N·m·s/rad. Absent means 0.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Furthest the body turns either way from its declared pose about its local Y axis, rad.",
+          "format": "float",
+          "type": "number"
+        },
+        "mass": {
+          "description": "Mass of the moving body with its parts, kg, spread over their volumes.",
+          "format": "float",
+          "type": "number"
+        },
+        "pivot": {
+          "description": "Pivot point in the block's own frame, m from its centre. Absent means the centre.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "to": {
+          "description": "Id of another hinged block this one is pinned to, so it rides on it (a ramp flap on a\ntilting deck). Absent means pinned to the field.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "limit",
+        "mass"
       ],
       "type": "object"
     },
@@ -2359,6 +2510,13 @@
             "null"
           ]
         },
+        "ladder": {
+          "description": "Climb stations sharing a ladder id are one structure whose bars may stand apart in plan\n(staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one\nstroke up and within its arm's reach across. Absent means only bars stacked above each\nother (within 0.1 m in plan) belong together.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "lift": {
           "format": "float",
           "type": "number"
@@ -2402,6 +2560,22 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "spots": {
+          "description": "Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
           ]
         },
         "tolerance": {
@@ -2586,7 +2760,8 @@
     "Task": {
       "enum": [
         "Place",
-        "Climb"
+        "Climb",
+        "Park"
       ],
       "type": "string"
     },
@@ -2832,6 +3007,17 @@
         "array",
         "null"
       ]
+    },
+    "bot_driver": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriverProfile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season\ncan make its stock bots miss, hesitate and misjudge like people instead of playing\nperfectly. Same fields and limits as `robot.driver`; a robot's own profile wins."
     },
     "buttons": {
       "description": "Buttons a human player presses during a match (a game-specific action). A `Button` rule\nsays what a press does. Absent means none.",

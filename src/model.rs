@@ -35,7 +35,9 @@ choice!(Action {
     Place,
     Climb
 });
-choice!(Task { Place, Climb });
+// Park: a spot a robot drives onto and holds, such as a platform or tilting deck. It scores
+// nothing itself; rules judge it (OnBlock, Level, Inside). Bots go there in its bot phases.
+choice!(Task { Place, Climb, Park });
 record!(Assessment {
     phase: String,
     clearance: f32,
@@ -61,6 +63,13 @@ record!(Station {
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
+    /// Climb stations sharing a ladder id are one structure whose bars may stand apart in plan
+    /// (staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one
+    /// stroke up and within its arm's reach across. Absent means only bars stacked above each
+    /// other (within 0.1 m in plan) belong together.
+    #[serde(default, skip_serializing_if="Option::is_none")] ladder:Option<String>,
+    /// Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.
+    #[serde(default, skip_serializing_if="Option::is_none")] spots:Option<Vec<[f32;2]>>,
     piece_type: Option<String>,
     assessment:Option<Assessment>,
     id: String,
@@ -133,8 +142,26 @@ record!(Source {
     phases: Vec<String>,
     open: bool
 });
+record!(Hinge {
+    /// Furthest the body turns either way from its declared pose about its local Y axis, rad.
+    limit: f32,
+    /// Mass of the moving body with its parts, kg, spread over their volumes.
+    mass: f32,
+    /// Viscous damping of the pivot (a gas shock or friction), N·m·s/rad. Absent means 0.
+    #[serde(default, skip_serializing_if="Option::is_none")] damping:Option<f32>,
+    /// Pivot point in the block's own frame, m from its centre. Absent means the centre.
+    #[serde(default, skip_serializing_if="Option::is_none")] pivot:Option<V>,
+    /// Id of another hinged block this one is pinned to, so it rides on it (a ramp flap on a
+    /// tilting deck). Absent means pinned to the field.
+    #[serde(default, skip_serializing_if="Option::is_none")] to:Option<String>
+});
 record!(Block {
     #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
+    /// Makes this block a body that turns about a pivot at its centre, along its local Y axis
+    /// (a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around.
+    #[serde(default, skip_serializing_if="Option::is_none")] hinge:Option<Hinge>,
+    /// Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).
+    #[serde(default, skip_serializing_if="Option::is_none")] part_of:Option<String>,
     side: Option<usize>,
     id: String,
     center: V,
@@ -560,6 +587,10 @@ record!(Season {
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
+    /// Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season
+    /// can make its stock bots miss, hesitate and misjudge like people instead of playing
+    /// perfectly. Same fields and limits as `robot.driver`; a robot's own profile wins.
+    #[serde(default, skip_serializing_if="Option::is_none")] bot_driver:Option<DriverProfile>,
     version: u32,
     id: String,
     revision: String,
@@ -886,6 +917,9 @@ impl Season {
                     .as_ref()
                     .is_none_or(|v| v.iter().all(|k| t.phases.contains(k)))
                     && t.group.as_ref().is_none_or(|g| valid_id(g))
+                    && t.ladder
+                        .as_ref()
+                        .is_none_or(|g| valid_id(g) && t.kind == Task::Climb)
                     && t.phase_points
                         .as_ref()
                         .is_none_or(|table| t.kind == Task::Place
@@ -893,11 +927,20 @@ impl Season {
                                 .iter()
                                 .all(|(key, value)| t.phases.contains(key)
                                     && (0..=1000).contains(value))),
-                "E_STATION /stations/{i}/phase_points, bot_phases or group"
+                "E_STATION /stations/{i}/phase_points, bot_phases, group or ladder"
             );
             ensure!(
                 t.kind == Task::Place || t.piece_type.is_none(),
                 "E_PIECE /stations/{i}"
+            );
+            ensure!(
+                (t.spots.is_none() || t.kind == Task::Park)
+                    && t.spots.as_ref().is_none_or(|v| (1..=6).contains(&v.len())
+                        && v.iter().all(|&[x, y]| inside([x, y, 0.], 0.)))
+                    && (t.kind != Task::Park
+                        || t.points == 0 && t.lift == 0. && t.group.is_none()),
+                "E_PARK /stations/{i} ({}): spots (1 to 6, inside the field) only on Park; a Park station has points 0, lift 0 and no group (rules score it)",
+                t.id
             );
             ensure!(
                 t.from_climb.as_ref().is_none_or(|ids| t.kind == Task::Place
@@ -937,7 +980,7 @@ impl Season {
                         .iter()
                         .any(|p| p.id == *id && p.control != Control::Coast))
                     && match t.kind {
-                        Task::Place => t.lift == 0.,
+                        Task::Place | Task::Park => t.lift == 0.,
                         Task::Climb => (0.05..=3.).contains(&t.lift),
                     },
                 "E_STATION /stations/{i} ({}): unique id, center inside the field, tolerance 0.01 to 3.15 rad, points 0 to 1000, 1 to 32 non-Coast phases, lift 0 for Place and 0.05 to 3 m for Climb", t.id
@@ -1064,7 +1107,46 @@ impl Season {
                     && b.yaw.is_none_or(|a| a.abs() <= 7.),
                 "E_RANGE /blocks/{i} ({}): center inside the field with z >= 0, each size 0.005 to 50 m, pitch within 3.15 rad, yaw within 7 rad",
                 b.id
-            )
+            );
+            ensure!(
+                b.hinge.as_ref().is_none_or(|h| (0.005..=1.6).contains(&h.limit)
+                    && (0.5..=2000.).contains(&h.mass)
+                    && h.damping.is_none_or(|d| (0.0..=10000.).contains(&d))
+                    && h.pivot.is_none_or(|p| (0..3).all(|k| p[k].abs() <= b.size[k] / 2. + 0.001))
+                    && h.to.as_ref().is_none_or(|id| *id != b.id
+                        && self.blocks.iter().any(|o| o.id == *id
+                            && o.hinge.as_ref().is_some_and(|g| g.to.is_none())
+                            && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4))
+                    && b.part_of.is_none()),
+                "E_HINGE /blocks/{i} ({}): limit 0.005 to 1.6 rad, mass 0.5 to 2000 kg, damping 0 to 10000, pivot inside the block, `to` names another hinged block with the same yaw that is pinned to the field, and a hinged block is not part_of another",
+                b.id
+            );
+            if let Some(owner) = &b.part_of {
+                ensure!(
+                    self.blocks.iter().any(|o| o.id == *owner
+                        && o.hinge.is_some()
+                        && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4),
+                    "E_HINGE /blocks/{i} ({}): part_of names a hinged block with the same yaw",
+                    b.id
+                );
+            }
+        }
+        {
+            let mut seen = HashSet::new();
+            for (i, b) in self.blocks.iter().enumerate() {
+                ensure!(
+                    (b.hinge.is_none() && b.part_of.is_none()) || seen.insert(b.id.as_str()),
+                    "E_HINGE /blocks/{i} ({}): moving blocks need a unique id",
+                    b.id
+                );
+            }
+            for b in self.blocks.iter().filter(|b| b.hinge.is_some()) {
+                ensure!(
+                    self.blocks.iter().filter(|o| o.id == b.id).count() == 1,
+                    "E_HINGE hinged block id {} is not unique",
+                    b.id
+                );
+            }
         }
         for p in self.pieces() {
             let r = p.radius;
@@ -1243,6 +1325,10 @@ impl Season {
             ensure!(
                 a.reliability.as_ref().is_none_or(Reliability::valid),
                 "E_RELIABILITY /robots/{i}/reliability"
+            );
+            ensure!(
+                self.bot_driver.as_ref().is_none_or(DriverProfile::valid),
+                "E_DRIVER /bot_driver in-range values"
             );
             ensure!(
                 a.driver

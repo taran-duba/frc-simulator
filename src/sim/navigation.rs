@@ -72,11 +72,16 @@ impl Grid {
                     let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
                     let dx = x - v.x;
                     let dy = y - v.y;
-                    !gentle
+                    let across = (dy * cy - dx * sy).abs();
+                    // A tilting deck and its ramps (Block::hinge, part_of) are routed around:
+                    // the end that is up stands behind a steep ramp. A bot parking on one drives
+                    // the last stretch straight from the low end (Game::park_route).
+                    let moving = b.hinge.is_some() || b.part_of.is_some();
+                    !(gentle && !moving)
                         && z - height < p.size[2]
                         && z + height > 0.03
                         && (dx * cy + dy * sy).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
-                        && (dy * cy - dx * sy).abs() < breadth / 2. + margin
+                        && across < breadth / 2. + margin
                 })
         }
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.

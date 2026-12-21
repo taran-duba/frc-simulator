@@ -183,7 +183,16 @@ impl Game {
         };
         let b = &self.world.bodies[self.drivers[i].body];
         let yaw = b.rotation().euler_angles().2;
-        let delta = Vector::from(station.center) - b.translation();
+        let target = if station.kind == Task::Climb {
+            climb::entry(
+                &self.season.robots[i],
+                self.season.stations.as_deref().unwrap_or_default(),
+                station,
+            )
+        } else {
+            station.center
+        };
+        let delta = Vector::from(target) - b.translation();
         delta.x.hypot(delta.y) <= arm.reach + slack
             && self.in_height(i, station, b.translation().z)
             && angle(delta.y.atan2(delta.x) - yaw).abs() <= station.tolerance + slack
@@ -355,6 +364,8 @@ impl Game {
                             })
                     }
                     Task::Climb => r.can(Action::Climb) && cmd.climb && self.scales(i, station),
+                    // Parking is driving: nothing for the arm to do.
+                    Task::Park => false,
                 }
         };
         // A bot's plan names its climb site; passing a teammate's does not take it, though either
@@ -367,9 +378,10 @@ impl Game {
             !(s.kind == Task::Climb
                 && chosen.is_some_and(|k| {
                     k != *j
-                        && !stations
-                            .get(k)
-                            .is_some_and(|a| a.group.is_some() && a.group == s.group)
+                        && !stations.get(k).is_some_and(|a| {
+                            // A ladder's lower rungs are steps on the way, not other choices.
+                            a.group.is_some() && a.group == s.group && a.ladder.is_none()
+                        })
                 }))
                 && (s.socket.is_none()
                     || cmd.placement.is_none_or(|k| {
@@ -404,8 +416,18 @@ impl Game {
         let driver = &self.drivers[i];
         let existing = driver.task;
         let latched = existing.is_some_and(|(_, _, done)| done);
+        // Part way along a ladder the robot hangs from a bar away from where it started, so it no
+        // longer poses for the station from the floor; it keeps going while climb is held.
+        let along = existing.map(|(j, _, _)| j).filter(|&j| {
+            cmd.climb
+                && driver.ascent.is_some()
+                && stations[j].kind == Task::Climb
+                && stations[j].ladder.is_some()
+        });
         let choice = if latched {
             existing.map(|(j, _, _)| j)
+        } else if along.is_some() {
+            along
         } else {
             self.candidates(i, cmd)
                 .max_by_key(|(_, s)| s.value(&phase.id))
@@ -465,12 +487,13 @@ impl Game {
         let b = &mut self.world.bodies[d.body];
         let height = r.profile.size[2] / 2.;
         if st.kind == Task::Climb {
-            let (goal, pulled) = ladder.unwrap_or((
+            let (goal, pulled, bar) = ladder.unwrap_or((
                 d.hold
                     .unwrap_or(height + st.lift * ((elapsed as f32 / travel as f32).min(1.))),
                 elapsed >= travel,
+                st.center,
             ));
-            let mut correction = Vector::from(st.center) - b.translation();
+            let mut correction = Vector::from(bar) - b.translation();
             let dist = correction.x.hypot(correction.y);
             if latched
                 && st.assessment.is_some()

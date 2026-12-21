@@ -786,6 +786,8 @@ fn station_fixture(kind: Task) -> Season {
         socket: None,
         phase_points: None,
         group: None,
+        ladder: None,
+        spots: None,
         piece_type: None,
         assessment: None,
         id: "slot".into(),

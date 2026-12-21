@@ -57,9 +57,9 @@ The kit tells the agent to stop when a required mechanic cannot be expressed, an
    - **Approximate**: model a simpler version and say exactly what it changes in `impact`. Use this only when the simpler version still plays the same way (a tilting platform held level, so docking works and balance is ignored).
    - Then put `LIMITED SANDBOX:` at the start of `manual` and of each changed `impact`, so every screen that shows the season says so.
 
-   `tests/fixtures/stress/charged-up-strict.json` and `charged-up-sandbox.json` are a worked example: the strict draft is refused over the tilting charge station and links, and the sandbox marks links Manual and the station Approximate.
+   `tests/fixtures/stress/charged-up-sandbox.json` is a worked example: it marks links Manual and the charge station Approximate (held level). Before you reach for plan B, check kit/MECHANICS.md "Moving structures, parking and adjacency": tilting platforms (`hinge`), docked and balanced conditions (`OnBlock`, `Level`), parking bots (`Park`) and adjacency scoring (`Runs`) are now expressible, and `charged-up-strict.json` models the same game strictly with them.
 4. **Never** downgrade a required Unsupported entry to optional, or delete it, to make validation pass. A sandbox says what it leaves out.
-5. **Write down what would fix it.** If a mechanic keeps coming up (tilting platforms, adjacency, non-round pieces), that is the next engine feature, built generically, never as a season special case.
+5. **Write down what would fix it.** If a mechanic keeps coming up (non-round pieces, say), that is the next engine feature, built generically, never as a season special case. Tilting platforms, staggered rungs and adjacency went that way.
 
 ## No tag layout yet
 

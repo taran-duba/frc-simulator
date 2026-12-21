@@ -10,10 +10,12 @@ Two outputs show the two ways a kickoff draft can go:
     python3 tools/stress/charged_up.py --strict  > work/stress/charged-up-strict.json
     python3 tools/stress/charged_up.py --sandbox > work/stress/charged-up-sandbox.json
 
---strict declares what the vocabulary cannot do (a tilting charge station, links of three
-adjacent nodes) as required Unsupported, the way the kit tells an author to, so validation
-refuses it. --sandbox is plan B from docs/KICKOFF_REVIEW.md: the same game with those rules
-scored by a person (Manual) and the station held level (Approximate), clearly labeled.
+--strict models the whole game with the general vocabulary: the charge station is a hinged
+block (a seesaw robots tip by driving on), docked and engaged are rules on OnBlock and Level,
+bots park on it with a Park station, and links are a Runs effect over each grid row. It
+validates and plays. --sandbox is plan B from docs/KICKOFF_REVIEW.md, kept as the example of a
+draft whose hard parts are scored by a person (Manual) and the station held level
+(Approximate), clearly labeled.
 """
 import json
 import sys
@@ -68,9 +70,9 @@ def nodes(side):
 
 
 def robot(rid, side, y, role):
-    start = [2.2, y, 0.0]
+    start = [1.95, y, 0.0]
     if side == 1:
-        start = [round(L - 2.2, 3), y, 3.14159]
+        start = [round(L - 1.95, 3), y, 3.14159]
     return {
         "id": rid,
         "side": side,
@@ -94,6 +96,9 @@ def robot(rid, side, y, role):
             "launch": 3.0,
             "elevation": 0.3,
             "fire_ticks": 40,
+            # Most of the mass sits low (drivetrain, battery); a 0.9 m box with its centre of mass
+            # at mid-height goes over backwards driving onto a ramp.
+            "com": [0, 0, -0.25],
         },
         "equipment": {
             "intake": True,
@@ -118,6 +123,39 @@ def season():
         # Grid body in front of the alliance wall (the nodes sit on and above it).
         blocks.append({"id": f"grid_{side}", "side": side, "center": place([0.7, 2.75, 0.05]),
                        "size": [1.4, 5.5, 0.1], "pitch": 0})
+        if STRICT:
+            # Charge station: a 1.2 m deck on a pivot along its long axis (y), 0.2 m up, tipping
+            # up to 15 degrees either way, with a ramp flap pinned to each edge whose far end
+            # rests on the carpet, so the ramps follow the deck. Rough sizes, not from drawings.
+            blocks.append({"id": f"charge_{side}", "side": side, "center": place([3.9, 2.75, 0.2]),
+                           "size": [1.2, 2.48, 0.04], "pitch": 0,
+                           "hinge": {"limit": 0.26, "mass": 30, "damping": 400}})
+            for dx in (-1, 1):
+                # A thin plate from the deck's top edge down to the carpet: a thick plate's end
+                # is a step a chassis cannot climb.
+                pitch = 0.263 * dx  # rises toward the deck from either side
+                pivot = -dx * 0.4
+                if side == 1:
+                    pitch, pivot = -pitch, -pivot
+                blocks.append({"id": f"ramp_{side}_{'a' if dx < 0 else 'b'}", "side": side,
+                               "center": place([round(3.9 + dx * 0.986, 3), 2.75, 0.11]),
+                               "size": [0.8, 2.48, 0.012], "pitch": round(pitch, 3),
+                               "hinge": {"limit": 0.7, "mass": 25, "damping": 20,
+                                         "pivot": [pivot, 0, 0], "to": f"charge_{side}"}})
+            # Bots park in auto (one robot, on the centre line) and at the end (two side by side
+            # along the pivot).
+            stations.append({
+                "id": f"park_auto_{side}", "label": "Charge station", "side": side, "kind": "Park",
+                "center": place([3.9, 2.75, 0.3]), "spots": [place([3.9, 2.75, 0])[:2]],
+                "tolerance": 1.0, "lift": 0, "points": 0, "phases": ["auto"],
+            })
+            stations.append({
+                "id": f"park_end_{side}", "label": "Charge station", "side": side, "kind": "Park",
+                "center": place([3.9, 2.75, 0.3]),
+                "spots": [place([3.9, 2.27, 0])[:2], place([3.9, 3.23, 0])[:2]],
+                "tolerance": 1.0, "lift": 0, "points": 0, "phases": ["endgame"],
+            })
+            continue
         # Charge station, held level: a 0.23 m deck with a ramp on each long side.
         blocks.append({"id": f"deck_{side}", "side": side, "center": place([3.9, 2.75, 0.115]),
                        "size": [1.2, 2.48, 0.23], "pitch": 0})
@@ -152,10 +190,38 @@ def season():
                       "when": {"All": [{"Phase": "auto"}, {"RobotSide": side},
                                        {"Not": {"Inside": community}}]},
                       "effects": [{"Award": 3}], "rearm": 6000})
+        if STRICT:
+            deck = f"charge_{side}"
+            docked = {"OnBlock": deck}
+            level = {"Level": {"block": deck, "within": 0.044}}  # about 2.5 degrees
+            # Judged per robot once each phase is over: auto at the end of auto, the endgame
+            # after the settle period, the way referees wait for the field to come to rest.
+            # Only one robot per alliance scores the station in auto: a counter closes it.
+            for phase, d_pts, e_pts in [("auto", 8, 12), ("settle", 6, 10)]:
+                first = [{"Not": {"CounterAtLeast": {"key": "auto_dock", "value": 1}}}] if phase == "auto" else []
+                count = [{"Add": {"key": "auto_dock", "value": 1}}] if phase == "auto" else []
+                rules.append({"id": f"engaged_{phase}_{side}", "source": "Charge station", "on": "RobotPhaseEnd",
+                              "when": {"All": [{"Phase": phase}, {"RobotSide": side}, docked, level] + first},
+                              "effects": [{"Award": e_pts}, {"Add": {"key": "charge", "value": e_pts}}] + count})
+                rules.append({"id": f"docked_{phase}_{side}", "source": "Charge station", "on": "RobotPhaseEnd",
+                              "when": {"All": [{"Phase": phase}, {"RobotSide": side}, docked, {"Not": level}] + first},
+                              "effects": [{"Award": d_pts}, {"Add": {"key": "charge", "value": d_pts}}] + count})
+            # Links: three neighbouring filled nodes in a row of the alliance's own grid.
+            rows = [[f"n{side}_{c}_{row}" for c in range(9)] for row in range(3)]
+            rules.append({"id": f"links_{side}", "source": "Links", "on": "PhaseEnd",
+                          "when": {"All": [{"Phase": "settle"}, {"Side": side}]},
+                          "effects": [{"Runs": {"rows": rows, "length": 3, "points": 5, "key": "links"}}]})
     rules += [
         {"id": "rp_win", "source": "Ranking points", "on": "Finish", "when": "Winning", "effects": [{"Rank": 2}]},
         {"id": "rp_tie", "source": "Ranking points", "on": "Finish", "when": "Tied", "effects": [{"Rank": 1}]},
     ]
+    if STRICT:
+        rules += [
+            {"id": "rp_sustain", "source": "Sustainability and activation bonuses", "on": "Finish",
+             "when": {"CounterAtLeast": {"key": "links", "value": 4}}, "effects": [{"Rank": 1}]},
+            {"id": "rp_activate", "source": "Sustainability and activation bonuses", "on": "Finish",
+             "when": {"CounterAtLeast": {"key": "charge", "value": 26}}, "effects": [{"Rank": 1}]},
+        ]
     coverage = [
         {"source": "Field", "status": "Approximate", "required": True,
          "impact": "Probe field 16.54 x 8.02 m: grid floor, charge station and nodes only. No CAD, barriers, cable protector or loading zone structures."},
@@ -171,12 +237,12 @@ def season():
     ]
     if STRICT:
         coverage += [
-            {"source": "Charge station", "status": "Unsupported", "required": True,
-             "impact": "The station is a seesaw: docked means touching it, engaged means level with every robot on it. The vocabulary has no hinged or tilting bodies, so engagement cannot be judged."},
-            {"source": "Links", "status": "Unsupported", "required": True,
-             "impact": "5 points for each run of three adjacent scored nodes in a row. Rules count entries but not adjacency, so links cannot be counted."},
-            {"source": "Sustainability and activation bonuses", "status": "Unsupported", "required": True,
-             "impact": "Both depend on links or engagement."},
+            {"source": "Charge station", "status": "Approximate", "required": True,
+             "impact": "A hinged deck (15 degrees each way, 30 kg, damped) that robots tip by driving on, with a ramp flap pinned to each edge and resting on the carpet. Docked is resting on the deck off the carpet; engaged is docked with the deck within 2.5 degrees of level, judged per robot at the end of auto and after the settle period. Bots park from the low end and lean toward the high end to balance it. Only the first robot judged in auto scores (a counter). Disabled robots have no brake, so a deck left tipped at the buzzer sheds them during the settle period. Not modelled: that every robot touching the station must be docked for engagement."},
+            {"source": "Links", "status": "Automatic", "required": True,
+             "impact": "5 points for each run of three neighbouring filled nodes in a row of the alliance's grid, counted at the end of the match (Runs effect)."},
+            {"source": "Sustainability and activation bonuses", "status": "Approximate", "required": True,
+             "impact": "1 ranking point for 4 or more links and 1 for 26 or more charge station points. Coopertition lowering the link threshold is not modelled."},
         ]
     else:
         coverage += [
@@ -190,7 +256,7 @@ def season():
     return {
         "version": 1,
         "id": "charged-up-probe",
-        "revision": "strict1" if STRICT else "sandbox1",
+        "revision": "strict2" if STRICT else "sandbox1",
         "manual": "SYNTHETIC stress probe shaped like FRC 2023 Charged Up. Not an official season; rough dimensions, no CAD."
         + ("" if STRICT else " LIMITED SANDBOX: charge station and links are not modelled."),
         "variant": "synthetic",

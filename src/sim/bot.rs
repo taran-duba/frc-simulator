@@ -133,6 +133,142 @@ impl Game {
             + 500. * (2 + mates) as f32;
         left as f32 <= need
     }
+    /// The Park station and spot bot `i` is assigned in this phase: bots of an alliance fill
+    /// the eligible Park stations' spots in robot order. None for human-driven robots.
+    pub(super) fn park_choice(&self, i: usize) -> Option<(usize, [f32; 2])> {
+        let r = &self.season.robots[i];
+        let phase = &self.season.phases[self.phase];
+        let stations = self.season.stations.as_deref()?;
+        if r.bot.is_none() || self.human == Some(i) || phase.control == Control::Coast {
+            return None;
+        }
+        let spots = |t: &Station| {
+            t.spots
+                .clone()
+                .unwrap_or_else(|| vec![[t.center[0], t.center[1]]])
+        };
+        let eligible: Vec<(usize, Vec<[f32; 2]>)> = stations
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                t.kind == Task::Park
+                    && t.side == r.side
+                    && t.bot_phases
+                        .as_ref()
+                        .unwrap_or(&t.phases)
+                        .contains(&phase.id)
+            })
+            .map(|(j, t)| (j, spots(t)))
+            .collect();
+        let mut used = vec![0; eligible.len()];
+        for (k, other) in self.season.robots.iter().enumerate().take(i + 1) {
+            if other.side != r.side || other.bot.is_none() || self.human == Some(k) {
+                continue;
+            }
+            let (n, (j, at)) = eligible
+                .iter()
+                .enumerate()
+                .find(|(n, (_, at))| used[*n] < at.len())?;
+            if k == i {
+                return Some((*j, at[used[n]]));
+            }
+            used[n] += 1;
+        }
+        None
+    }
+    /// Where a bot drives to park at `spot`. A spot on a hinged deck is entered along the
+    /// deck's local X from whichever end is down now, since the end that is up stands off the
+    /// carpet behind a steep ramp: a bot first goes round to a point clear of everything that
+    /// rides on the deck on that end, then straight on. Elsewhere it is the spot itself.
+    /// The bool is true for the straight last stretch, driven without the grid that routes
+    /// round the deck.
+    pub(super) fn park_route(&self, i: usize, spot: [f32; 2]) -> (Vector<f32>, bool) {
+        let goal = vector![spot[0], spot[1], 0.];
+        let blocks = &self.season.blocks;
+        let deck = blocks.iter().enumerate().find_map(|(k, b)| {
+            b.hinge.as_ref()?;
+            let pose = self.world.hinged_pose(k)?;
+            let local = pose.inverse_transform_point(&point![spot[0], spot[1], pose.translation.z]);
+            (local.x.abs() <= b.size[0] / 2. && local.y.abs() <= b.size[1] / 2.)
+                .then_some((b, pose))
+        });
+        let Some((b, pose)) = deck else {
+            return (goal, false);
+        };
+        let along = pose.rotation * Vector::x();
+        // The end whose local X is down, +1 or -1. A level deck takes the near end.
+        let pos = *self.world.bodies[self.drivers[i].body].translation();
+        let here = pose.inverse_transform_point(&pos.into());
+        let end = if along.z.abs() > 0.02 {
+            -along.z.signum()
+        } else if here.x >= 0. {
+            1.
+        } else {
+            -1.
+        };
+        // Everything that rides on the deck: its parts and the flaps pinned to it.
+        let reach = blocks
+            .iter()
+            .filter(|o| {
+                o.id == b.id
+                    || o.part_of.as_deref() == Some(b.id.as_str())
+                    || o.hinge.as_ref().and_then(|h| h.to.as_deref()) == Some(b.id.as_str())
+            })
+            .map(|o| {
+                let c =
+                    pose.inverse_transform_point(&point![o.center[0], o.center[1], o.center[2]]);
+                (c.x * end + o.size[0] / 2.).max(0.)
+            })
+            .fold(b.size[0] / 2., f32::max);
+        let size = self.season.robots[i].profile.size;
+        let clear = reach + size[0].hypot(size[1]) / 2. + 0.3;
+        let lateral = pose
+            .inverse_transform_point(&point![spot[0], spot[1], pose.translation.z])
+            .y;
+        // Lined up on the low end (anywhere out from the far edge), or already on the deck.
+        let lined = here.x * end > -b.size[0] / 2.
+            && here.x * end < clear + 0.3
+            && (here.y - lateral).abs() < 0.3;
+        let aboard =
+            here.x * end > -b.size[0] / 2. && here.x * end < reach && here.y.abs() < b.size[1] / 2.;
+        if aboard && here.x.abs() < b.size[0] / 2. {
+            // On the deck: lean toward the end that is up, as a driver balancing it does, by
+            // up to a third of the deck's length.
+            let lean = (along.z * 4.).clamp(-1., 1.) * b.size[0] / 3.;
+            (goal + along.xy().push(0.) * lean, true)
+        } else if lined || aboard {
+            (goal, true)
+        } else {
+            let stage = pose * point![end * clear, lateral, 0.];
+            (vector![stage.x, stage.y, 0.], false)
+        }
+    }
+    /// A bot leaves for its parking spot when what is left of the station's bot phases is about
+    /// the drive there plus 4 s to settle, and 3 s more for each teammate parking with it.
+    pub(super) fn park_due(&self, i: usize, j: usize, spot: [f32; 2]) -> bool {
+        let r = &self.season.robots[i];
+        let stations = self.season.stations.as_deref().unwrap_or_default();
+        let Some(t) = stations.get(j) else {
+            return false;
+        };
+        let left = self.window(|k| {
+            let phase = &self.season.phases[k];
+            phase.control != Control::Coast
+                && t.bot_phases
+                    .as_ref()
+                    .unwrap_or(&t.phases)
+                    .contains(&phase.id)
+        });
+        let pos = flat((*self.world.bodies[self.drivers[i].body].translation()).into());
+        let speed = r.profile.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
+        let mates = (0..self.season.robots.len())
+            .filter(|&k| k != i && self.park_choice(k).is_some_and(|(n, _)| n == j))
+            .count();
+        let need = 200. * (vector![spot[0], spot[1], 0.] - pos).norm() / speed
+            + 400.
+            + 300. * mates as f32;
+        left as f32 <= need
+    }
     pub(super) fn control(&mut self, i: usize, input: Input) -> Input {
         let phase = &self.season.phases[self.phase];
         let r = &self.season.robots[i];
@@ -151,7 +287,7 @@ impl Game {
             return self.plan(i, input);
         };
         // A profile without a behavioural field is the legacy bot.
-        let profile = r.driver.clone().filter(driver::behavioural);
+        let profile = self.driver_of(i).cloned().filter(driver::behavioural);
         let delayed = r.drivetrain.as_ref().is_some_and(|d| {
             d.response_ticks.unwrap_or(0) > 0 || d.yaw_response_ticks.unwrap_or(0) > 0
         });

@@ -127,6 +127,17 @@ pub struct Snapshot {
     /// One entry per season button.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<ButtonState>,
+    /// Pose of each block on a moving (hinged) body. Fixed blocks stand where the season says.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<BlockPose>,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct BlockPose {
+    /// Index into the season's blocks.
+    pub index: usize,
+    pub position: V,
+    /// Quaternion x, y, z, w.
+    pub rotation: [f32; 4],
 }
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ButtonState {
@@ -513,6 +524,26 @@ impl Game {
             footprint: pose
                 .zip(robot)
                 .map(|(p, i)| (p, self.season.robots[i].profile.size)),
+            on_blocks: driver.map(|d| {
+                let (blocks, floor) = self.world.resting(d.body);
+                if floor {
+                    return vec![];
+                }
+                blocks
+                    .into_iter()
+                    .map(|k| {
+                        let b = &self.season.blocks[k];
+                        b.part_of.as_deref().unwrap_or(b.id.as_str())
+                    })
+                    .collect()
+            }),
+            tilts: self
+                .season
+                .blocks
+                .iter()
+                .enumerate()
+                .filter_map(|(k, b)| Some((b.id.as_str(), self.world.tilt(k)?)))
+                .collect(),
             robot_side: robot.map(|i| self.season.robots[i].side),
             held: driver.map_or(0, |d| d.inventory.len()),
             active: self.active()[side],
@@ -633,6 +664,39 @@ impl Game {
                     Effect::Set { key, value } => {
                         state.counters.insert(key, value);
                         0
+                    }
+                    Effect::Runs {
+                        rows,
+                        length,
+                        points,
+                        key,
+                    } => {
+                        let stations = self.season.stations.as_deref().unwrap_or_default();
+                        let filled = |id: &String| {
+                            self.balls.iter().any(
+                                |b| matches!(b.life, Life::Placed(j, _) if stations[j].id == *id),
+                            )
+                        };
+                        let runs = rows
+                            .iter()
+                            .map(|row| {
+                                let (mut count, mut streak) = (0, 0);
+                                for id in row {
+                                    streak = if filled(id) { streak + 1 } else { 0 };
+                                    if streak == length {
+                                        (count, streak) = (count + 1, 0);
+                                    }
+                                }
+                                count
+                            })
+                            .sum::<i32>();
+                        let state = &mut self.rules[side];
+                        if let Some(key) = key {
+                            state.counters.insert(key, runs);
+                        }
+                        // The station lists are long; the ledger names the count instead.
+                        label = format!("Rule {id} Runs({runs} runs of {length})");
+                        runs * points
                     }
                 };
                 self.log(label, robot, piece, recipient, points)
@@ -832,6 +896,18 @@ impl Game {
             tick: self.tick,
             phase: self.phase,
             sources: self.source_states(),
+            blocks: self
+                .world
+                .moving_blocks()
+                .map(|(index, pose)| {
+                    let q = pose.rotation.coords;
+                    BlockPose {
+                        index,
+                        position: pose.translation.vector.into(),
+                        rotation: [q.x, q.y, q.z, q.w],
+                    }
+                })
+                .collect(),
             buttons: (0..self.manual.len())
                 .map(|k| ButtonState {
                     auto: !self.manual[k],
@@ -1037,6 +1113,10 @@ impl Game {
         // A pacing bot (every bot unless driver.pacing is false) scores until it has to leave
         // for the climb, and fills its hopper while its goal is open.
         let climb = climb.filter(|&j| !self.paces(i) || self.climb_due(i, j));
+        let park = self
+            .park_choice(i)
+            .filter(|&(j, spot)| self.park_due(i, j, spot))
+            .map(|(j, spot)| (j, self.park_route(i, spot)));
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
@@ -1382,6 +1462,22 @@ impl Game {
             }
             return cmd;
         }
+        if let Some((_, (goal, straight))) = park.filter(|_| !human) {
+            // Parking is driving onto the spot and holding it; rules judge the result.
+            d.mode = "Park".into();
+            let travel = goal - pos;
+            let heading = if p.drive == Drive::Differential && travel.norm() > 0.3 {
+                travel.y.atan2(travel.x)
+            } else {
+                yaw
+            };
+            let path = if straight {
+                travel
+            } else {
+                d.grid.steer(self.tick, pos, travel)
+            };
+            return steer(path, heading, p.speed);
+        }
         if let (false, Some(arm), Some(stations)) = (human, &r.arm, &self.season.stations) {
             // Where the chassis stands to work a station: the socket approach point, or the
             // arm's stand-off on the current bearing.
@@ -1420,6 +1516,8 @@ impl Game {
                                     && phase.control == Control::Drive
                                     && (r.bot.is_none() || climb == Some(*j))
                             }
+                            // Parking is planned above (park_choice), not chosen here.
+                            Task::Park => false,
                             Task::Place => r.can(Action::Place)
                                 && t.from_climb.is_none()
                                 && !yielded[*j]
@@ -1521,8 +1619,14 @@ impl Game {
                     return cmd;
                 }
                 let off = stand_off(p.size[0], arm.reach);
+                // A climb starts at its first bar, which on a ladder is not the station itself.
+                let at = if t.kind == Task::Climb {
+                    climb::entry(r, stations, t)
+                } else {
+                    t.center
+                };
                 let (mut travel, mut facing) =
-                    station::approach(self.season.field, t.center, pos, p.size[0] / 2., off);
+                    station::approach(self.season.field, at, pos, p.size[0] / 2., off);
                 if t.kind == Task::Climb {
                     // Posts beside the rung and structure above it leave room for a chassis on
                     // some bearings only: stand on the nearest one where it fits and can lift,
@@ -1530,7 +1634,7 @@ impl Game {
                     let fit = (0usize..48).find_map(|n| {
                         let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
                         let h = facing + if n % 2 == 0 { -turn } else { turn };
-                        let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * off;
+                        let v = flat(at) - vector![h.cos(), h.sin(), 0.] * off;
                         self.world
                             .fits([v.x, v.y], h, p.size, t.lift)
                             .then_some((v - pos, h))

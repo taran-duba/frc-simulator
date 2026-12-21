@@ -64,6 +64,18 @@ export class DisplayFrames {
           ? blend(q, p, t)
           : p;
       }),
+      blocks: b.blocks?.map((m) => {
+        const from = a.snap.blocks?.find((x) => x.index === m.index);
+        return from
+          ? {
+              ...m,
+              position: blend(from.position, m.position, t),
+              rotation: new Quaternion(...from.rotation)
+                .slerp(new Quaternion(...m.rotation), t)
+                .toArray() as [number, number, number, number],
+            }
+          : m;
+      }),
     };
   }
 }

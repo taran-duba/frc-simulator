@@ -1,7 +1,7 @@
 {
  "version": 1,
  "id": "charged-up-probe",
- "revision": "strict1",
+ "revision": "strict2",
  "manual": "SYNTHETIC stress probe shaped like FRC 2023 Charged Up. Not an official season; rough dimensions, no CAD.",
  "variant": "synthetic",
  "field": [
@@ -35,49 +35,76 @@
    "pitch": 0
   },
   {
-   "id": "deck_0",
+   "id": "charge_0",
    "side": 0,
    "center": [
     3.9,
     2.75,
-    0.115
+    0.2
    ],
    "size": [
     1.2,
     2.48,
-    0.23
+    0.04
    ],
-   "pitch": 0
+   "pitch": 0,
+   "hinge": {
+    "limit": 0.26,
+    "mass": 30,
+    "damping": 400
+   }
   },
   {
    "id": "ramp_0_a",
    "side": 0,
    "center": [
-    3.05,
+    2.914,
     2.75,
-    0.06
+    0.11
    ],
    "size": [
-    0.55,
+    0.8,
     2.48,
-    0.04
+    0.012
    ],
-   "pitch": 0.42
+   "pitch": -0.263,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 25,
+    "damping": 20,
+    "pivot": [
+     0.4,
+     0,
+     0
+    ],
+    "to": "charge_0"
+   }
   },
   {
    "id": "ramp_0_b",
    "side": 0,
    "center": [
-    4.75,
+    4.886,
     2.75,
-    0.06
+    0.11
    ],
    "size": [
-    0.55,
+    0.8,
     2.48,
-    0.04
+    0.012
    ],
-   "pitch": -0.42
+   "pitch": 0.263,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 25,
+    "damping": 20,
+    "pivot": [
+     -0.4,
+     0,
+     0
+    ],
+    "to": "charge_0"
+   }
   },
   {
    "id": "grid_1",
@@ -95,49 +122,76 @@
    "pitch": 0
   },
   {
-   "id": "deck_1",
+   "id": "charge_1",
    "side": 1,
    "center": [
     12.64,
     2.75,
-    0.115
+    0.2
    ],
    "size": [
     1.2,
     2.48,
-    0.23
+    0.04
    ],
-   "pitch": 0
+   "pitch": 0,
+   "hinge": {
+    "limit": 0.26,
+    "mass": 30,
+    "damping": 400
+   }
   },
   {
    "id": "ramp_1_a",
    "side": 1,
    "center": [
-    13.49,
+    13.626,
     2.75,
-    0.06
+    0.11
    ],
    "size": [
-    0.55,
+    0.8,
     2.48,
-    0.04
+    0.012
    ],
-   "pitch": 0.42
+   "pitch": 0.263,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 25,
+    "damping": 20,
+    "pivot": [
+     -0.4,
+     0,
+     0
+    ],
+    "to": "charge_1"
+   }
   },
   {
    "id": "ramp_1_b",
    "side": 1,
    "center": [
-    11.79,
+    11.654,
     2.75,
-    0.06
+    0.11
    ],
    "size": [
-    0.55,
+    0.8,
     2.48,
-    0.04
+    0.012
    ],
-   "pitch": -0.42
+   "pitch": -0.263,
+   "hinge": {
+    "limit": 0.7,
+    "mass": 25,
+    "damping": 20,
+    "pivot": [
+     0.4,
+     0,
+     0
+    ],
+    "to": "charge_1"
+   }
   }
  ],
  "targets": [],
@@ -1385,96 +1439,104 @@
    "piece_type": "cone"
   },
   {
-   "id": "charge_auto_0",
+   "id": "park_auto_0",
    "label": "Charge station",
    "side": 0,
-   "kind": "Climb",
+   "kind": "Park",
    "center": [
     3.9,
     2.75,
-    0.6
+    0.3
+   ],
+   "spots": [
+    [
+     3.9,
+     2.75
+    ]
    ],
    "tolerance": 1.0,
-   "lift": 0.23,
-   "points": 12,
+   "lift": 0,
+   "points": 0,
    "phases": [
     "auto"
-   ],
-   "group": "charge_0",
-   "assessment": {
-    "phase": "auto",
-    "clearance": 0.2,
-    "slots": 3
-   }
+   ]
   },
   {
-   "id": "charge_end_0",
+   "id": "park_end_0",
    "label": "Charge station",
    "side": 0,
-   "kind": "Climb",
+   "kind": "Park",
    "center": [
     3.9,
     2.75,
-    0.6
+    0.3
+   ],
+   "spots": [
+    [
+     3.9,
+     2.27
+    ],
+    [
+     3.9,
+     3.23
+    ]
    ],
    "tolerance": 1.0,
-   "lift": 0.23,
-   "points": 10,
+   "lift": 0,
+   "points": 0,
    "phases": [
     "endgame"
-   ],
-   "group": "charge_0",
-   "assessment": {
-    "phase": "settle",
-    "clearance": 0.2,
-    "slots": 3
-   }
+   ]
   },
   {
-   "id": "charge_auto_1",
+   "id": "park_auto_1",
    "label": "Charge station",
    "side": 1,
-   "kind": "Climb",
+   "kind": "Park",
    "center": [
     12.64,
     2.75,
-    0.6
+    0.3
+   ],
+   "spots": [
+    [
+     12.64,
+     2.75
+    ]
    ],
    "tolerance": 1.0,
-   "lift": 0.23,
-   "points": 12,
+   "lift": 0,
+   "points": 0,
    "phases": [
     "auto"
-   ],
-   "group": "charge_1",
-   "assessment": {
-    "phase": "auto",
-    "clearance": 0.2,
-    "slots": 3
-   }
+   ]
   },
   {
-   "id": "charge_end_1",
+   "id": "park_end_1",
    "label": "Charge station",
    "side": 1,
-   "kind": "Climb",
+   "kind": "Park",
    "center": [
     12.64,
     2.75,
-    0.6
+    0.3
+   ],
+   "spots": [
+    [
+     12.64,
+     2.27
+    ],
+    [
+     12.64,
+     3.23
+    ]
    ],
    "tolerance": 1.0,
-   "lift": 0.23,
-   "points": 10,
+   "lift": 0,
+   "points": 0,
    "phases": [
     "endgame"
-   ],
-   "group": "charge_1",
-   "assessment": {
-    "phase": "settle",
-    "clearance": 0.2,
-    "slots": 3
-   }
+   ]
   }
  ],
  "sources": [
@@ -1606,7 +1668,7 @@
    "id": "B1",
    "side": 0,
    "start": [
-    2.2,
+    1.95,
     0.9,
     0.0
    ],
@@ -1639,7 +1701,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -1667,7 +1734,7 @@
    "id": "B2",
    "side": 0,
    "start": [
-    2.2,
+    1.95,
     2.75,
     0.0
    ],
@@ -1700,7 +1767,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -1728,7 +1800,7 @@
    "id": "B3",
    "side": 0,
    "start": [
-    2.2,
+    1.95,
     4.6,
     0.0
    ],
@@ -1761,7 +1833,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -1789,7 +1866,7 @@
    "id": "R1",
    "side": 1,
    "start": [
-    14.34,
+    14.59,
     0.9,
     3.14159
    ],
@@ -1822,7 +1899,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -1850,7 +1932,7 @@
    "id": "R2",
    "side": 1,
    "start": [
-    14.34,
+    14.59,
     2.75,
     3.14159
    ],
@@ -1883,7 +1965,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -1911,7 +1998,7 @@
    "id": "R3",
    "side": 1,
    "start": [
-    14.34,
+    14.59,
     4.6,
     3.14159
    ],
@@ -1944,7 +2031,12 @@
     ],
     "launch": 3.0,
     "elevation": 0.3,
-    "fire_ticks": 40
+    "fire_ticks": 40,
+    "com": [
+     0,
+     0,
+     -0.25
+    ]
    },
    "equipment": {
     "intake": true,
@@ -2074,6 +2166,237 @@
    "rearm": 6000
   },
   {
+   "id": "engaged_auto_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Level": {
+       "block": "charge_0",
+       "within": 0.044
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 12
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 12
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_auto_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_0",
+        "within": 0.044
+       }
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 8
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 8
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "engaged_settle_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Level": {
+       "block": "charge_0",
+       "within": 0.044
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 10
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_settle_0",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 0
+     },
+     {
+      "OnBlock": "charge_0"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_0",
+        "within": 0.044
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 6
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "links_0",
+   "source": "Links",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "Side": 0
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Runs": {
+      "rows": [
+       [
+        "n0_0_0",
+        "n0_1_0",
+        "n0_2_0",
+        "n0_3_0",
+        "n0_4_0",
+        "n0_5_0",
+        "n0_6_0",
+        "n0_7_0",
+        "n0_8_0"
+       ],
+       [
+        "n0_0_1",
+        "n0_1_1",
+        "n0_2_1",
+        "n0_3_1",
+        "n0_4_1",
+        "n0_5_1",
+        "n0_6_1",
+        "n0_7_1",
+        "n0_8_1"
+       ],
+       [
+        "n0_0_2",
+        "n0_1_2",
+        "n0_2_2",
+        "n0_3_2",
+        "n0_4_2",
+        "n0_5_2",
+        "n0_6_2",
+        "n0_7_2",
+        "n0_8_2"
+       ]
+      ],
+      "length": 3,
+      "points": 5,
+      "key": "links"
+     }
+    }
+   ]
+  },
+  {
    "id": "mobility_1",
    "source": "Mobility",
    "on": "RobotEnter",
@@ -2111,6 +2434,237 @@
    "rearm": 6000
   },
   {
+   "id": "engaged_auto_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Level": {
+       "block": "charge_1",
+       "within": 0.044
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 12
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 12
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_auto_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_1",
+        "within": 0.044
+       }
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "auto_dock",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 8
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 8
+     }
+    },
+    {
+     "Add": {
+      "key": "auto_dock",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "engaged_settle_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Level": {
+       "block": "charge_1",
+       "within": 0.044
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 10
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked_settle_1",
+   "source": "Charge station",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "RobotSide": 1
+     },
+     {
+      "OnBlock": "charge_1"
+     },
+     {
+      "Not": {
+       "Level": {
+        "block": "charge_1",
+        "within": 0.044
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 6
+    },
+    {
+     "Add": {
+      "key": "charge",
+      "value": 6
+     }
+    }
+   ]
+  },
+  {
+   "id": "links_1",
+   "source": "Links",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "settle"
+     },
+     {
+      "Side": 1
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Runs": {
+      "rows": [
+       [
+        "n1_0_0",
+        "n1_1_0",
+        "n1_2_0",
+        "n1_3_0",
+        "n1_4_0",
+        "n1_5_0",
+        "n1_6_0",
+        "n1_7_0",
+        "n1_8_0"
+       ],
+       [
+        "n1_0_1",
+        "n1_1_1",
+        "n1_2_1",
+        "n1_3_1",
+        "n1_4_1",
+        "n1_5_1",
+        "n1_6_1",
+        "n1_7_1",
+        "n1_8_1"
+       ],
+       [
+        "n1_0_2",
+        "n1_1_2",
+        "n1_2_2",
+        "n1_3_2",
+        "n1_4_2",
+        "n1_5_2",
+        "n1_6_2",
+        "n1_7_2",
+        "n1_8_2"
+       ]
+      ],
+      "length": 3,
+      "points": 5,
+      "key": "links"
+     }
+    }
+   ]
+  },
+  {
    "id": "rp_win",
    "source": "Ranking points",
    "on": "Finish",
@@ -2126,6 +2680,38 @@
    "source": "Ranking points",
    "on": "Finish",
    "when": "Tied",
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_sustain",
+   "source": "Sustainability and activation bonuses",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "links",
+     "value": 4
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_activate",
+   "source": "Sustainability and activation bonuses",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "charge",
+     "value": 26
+    }
+   },
    "effects": [
     {
      "Rank": 1
@@ -2172,21 +2758,21 @@
   },
   {
    "source": "Charge station",
-   "status": "Unsupported",
+   "status": "Approximate",
    "required": true,
-   "impact": "The station is a seesaw: docked means touching it, engaged means level with every robot on it. The vocabulary has no hinged or tilting bodies, so engagement cannot be judged."
+   "impact": "A hinged deck (15 degrees each way, 30 kg, damped) that robots tip by driving on, with a ramp flap pinned to each edge and resting on the carpet. Docked is resting on the deck off the carpet; engaged is docked with the deck within 2.5 degrees of level, judged per robot at the end of auto and after the settle period. Bots park from the low end and lean toward the high end to balance it. Only the first robot judged in auto scores (a counter). Disabled robots have no brake, so a deck left tipped at the buzzer sheds them during the settle period. Not modelled: that every robot touching the station must be docked for engagement."
   },
   {
    "source": "Links",
-   "status": "Unsupported",
+   "status": "Automatic",
    "required": true,
-   "impact": "5 points for each run of three adjacent scored nodes in a row. Rules count entries but not adjacency, so links cannot be counted."
+   "impact": "5 points for each run of three neighbouring filled nodes in a row of the alliance's grid, counted at the end of the match (Runs effect)."
   },
   {
    "source": "Sustainability and activation bonuses",
-   "status": "Unsupported",
+   "status": "Approximate",
    "required": true,
-   "impact": "Both depend on links or engagement."
+   "impact": "1 ranking point for 4 or more links and 1 for 26 or more charge station points. Coopertition lowering the link threshold is not modelled."
   }
  ]
 }

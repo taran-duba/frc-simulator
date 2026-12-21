@@ -5,6 +5,8 @@
 //! are not official seasons and say nothing about those games. They test that the vocabulary
 //! can express them, that the gaps are refused where they should be, and that bots keep
 //! playing. Thresholds are floors well under what the probes score, not pinned results.
+//! The engine is not bit-identical across platforms, so floors are summed over seeds where a
+//! single seed could sit near one.
 use frc_sim::{model::*, sim::*};
 
 fn season(raw: &str) -> Season {
@@ -27,7 +29,7 @@ fn count(g: &Game, side: usize, prefix: &str) -> usize {
 }
 
 #[test]
-fn a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs() {
+fn a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs_its_staggered_ladder() {
     let s = season(include_str!("fixtures/stress/rapid-react-probe.json"));
     s.validate().unwrap();
     let g = play(&s, 1);
@@ -38,10 +40,16 @@ fn a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs() {
         );
         assert!(count(&g, side, "Rule taxi") >= 1, "side {side} taxi");
     }
-    assert!(
-        g.ledger.iter().any(|e| e.kind.starts_with("Climb")),
-        "no climb"
-    );
+    // The traversal rung is 1.8 m across from the low one and out of reach from the floor:
+    // only bar-to-bar climbing along the ladder gets there.
+    for colour in ["blue", "red"] {
+        assert!(
+            g.ledger
+                .iter()
+                .any(|e| e.kind == format!("Climb traversal_{colour}")),
+            "no traversal climb for {colour}"
+        );
+    }
     let again = play(&s, 1);
     assert_eq!(
         serde_json::to_string(&g.ledger).unwrap(),
@@ -49,14 +57,89 @@ fn a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs() {
     );
 }
 
+/// The probe sets `bot_driver` (the uncalibrated Developing preset) for every bot. It changes
+/// play without writing a driver into any robot, and a robot's own driver still wins.
 #[test]
-fn a_tilting_charge_station_and_links_declared_unsupported_are_refused() {
-    let s = season(include_str!("fixtures/stress/charged-up-strict.json"));
-    let e = s.validate().unwrap_err().to_string();
+fn a_season_bot_driver_slows_every_bot_without_editing_robots() {
+    let s = season(include_str!("fixtures/stress/rapid-react-probe.json"));
+    assert!(s.bot_driver.is_some());
+    let mut plain = s.clone();
+    plain.bot_driver = None;
+    let (a, b) = (play(&s, 1), play(&plain, 1));
+    assert!(a.season.robots.iter().all(|r| r.driver.is_none()));
+    let total = |g: &Game| g.snapshot().score.iter().sum::<i32>();
     assert!(
-        e.contains("E_UNSUPPORTED") && e.contains("Charge station"),
-        "{e}"
+        total(&a) < total(&b),
+        "bot_driver {} vs none {}",
+        total(&a),
+        total(&b)
     );
+    // Robots that bring their own driver ignore the season's.
+    let mut own = s.clone();
+    for r in &mut own.robots {
+        r.driver = plain
+            .bot_driver
+            .clone()
+            .or_else(|| Some(serde_json::from_value(serde_json::json!({"label": "own"})).unwrap()));
+    }
+    let mut own_plain = own.clone();
+    own_plain.bot_driver = None;
+    assert_eq!(
+        serde_json::to_string(&play(&own, 1).ledger).unwrap(),
+        serde_json::to_string(&play(&own_plain, 1).ledger).unwrap()
+    );
+}
+
+/// Charged Up modelled with general pieces: a hinged deck with ramp flaps pinned to it (the
+/// charge station), Park stations for bots, OnBlock and Level rules for docked and engaged, and
+/// a Runs effect for links. It validates strictly and plays; bots dock and balance it, links
+/// are counted, and no robot goes over.
+#[test]
+fn a_charged_up_shaped_probe_with_a_tilting_station_and_links_validates_and_plays() {
+    let s = season(include_str!("fixtures/stress/charged-up-strict.json"));
+    s.validate().unwrap();
+    assert!(s
+        .coverage
+        .iter()
+        .all(|c| c.status != Status::Unsupported || !c.required));
+    let (mut engaged, mut docked, mut links) = (0, 0, 0);
+    for seed in 1..=3 {
+        let mut g = Game::new(s.clone(), seed, None).unwrap();
+        while !g.snapshot().done {
+            g.step(Input::default());
+            assert!(g.conserved(), "conservation broke at tick {}", g.tick);
+            if g.tick.is_multiple_of(50) {
+                for (k, r) in g.snapshot().robots.iter().enumerate() {
+                    let [x, y, _, _] = r.pose.rotation;
+                    assert!(
+                        1. - 2. * (x * x + y * y) > 0.7,
+                        "seed {seed} robot {k} tipped over at tick {}",
+                        g.tick
+                    );
+                }
+            }
+        }
+        engaged += g
+            .ledger
+            .iter()
+            .filter(|e| e.kind.contains("engaged_") && e.delta > 0)
+            .count();
+        docked += g
+            .ledger
+            .iter()
+            .filter(|e| e.kind.contains("docked_") && e.delta > 0)
+            .count();
+        links += g
+            .ledger
+            .iter()
+            .filter(|e| e.kind.contains("Runs(") && e.delta > 0)
+            .count();
+        // The deck moves, and the snapshot carries its pose.
+        assert!(!g.snapshot().blocks.is_empty());
+    }
+    assert!(engaged >= 3, "engaged {engaged} over seeds 1-3");
+    assert!(engaged + docked >= 6, "docked {docked} over seeds 1-3");
+    assert!(links >= 3, "links awarded {links} times over seeds 1-3");
 }
 
 /// Charged Up's nodes sit over the grid's base, so the usual stand-off (half a chassis plus
