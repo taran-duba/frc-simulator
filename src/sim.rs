@@ -2489,8 +2489,9 @@ impl Game {
                     let dist = diff.xy().norm();
                     if dist < 1.05 && dist > 0.01 && diff.x * cmd.x + diff.y * cmd.y < 0. {
                         let f = (1.05 - dist) / dist;
-                        cmd.x += f * (diff.x - diff.y);
-                        cmd.y += f * (diff.y + diff.x);
+                        let [x, y] = driver::swerve([cmd.x, cmd.y], [diff.x, diff.y]);
+                        cmd.x += f * x;
+                        cmd.y += f * y;
                     }
                 }
             }

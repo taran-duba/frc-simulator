@@ -80,4 +80,8 @@ Staged pieces: the season first had cones and cubes in each other's places and l
 ### Still open
 
 - Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.
-- Blue outscores red in 7 of 10 seeds on the CAD season (red 6 of 10 on the strict probe). The cause was not looked for.
+- Arena favours red by 24.0 ± 4.8 points over 60 seeds (28.9 ± 5.7 before the dodge fix below). Its field is turned half a turn, not mirrored, so this is something else. Not looked into.
+
+### Blue ahead of red on the CAD season
+
+With openings varied (60 of them, 2 seeds each, starts moved up to 10 cm alike on both ends) blue led by 10.4 ± 1.6 points and 1.9 ± 0.2 placements. Reflecting the field across its long axis handed the lead to red, so something had a favourite hand. Single bots played alike on both ends; two teammates did not, and most of the gap went with the community barrier. Cause: a bot without a driver profile dodged every robot to the same rotational side, so on a mirrored field red's outgoing bots were pushed at the barrier and blue's away from it. Bots with a profile got this fix in v1.0.2 (`swerve` in src/sim/driver.rs); bots without one now use the same rule. After: -1.0 ± 1.9 points, -0.1 ± 0.2 placements. Over seeds 1-30, 83 robots are engaged and 22 docked at the end (70 and 39 before), and in auto 24 and 24 (28 and 8 before). Test: `bots_without_a_profile_dodge_alike_on_both_ends_of_a_mirrored_field`.

@@ -1,6 +1,13 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (second follow-up PR): one dodge rule for every bot
+
+- A bot without a driver profile dodged other robots to the same rotational side whatever side they were on, which favours one alliance on a mirrored field. It now uses the profiled bots' `swerve` (src/sim.rs, src/sim/driver.rs). Real-CAD Charged Up: blue ahead by 10.4 ± 1.6 points before, -1.0 ± 1.9 after. Details: docs/STRESS_TESTS.md.
+- **Needs the owner's decision: this moves the arena matches** (means over seeds 1-60 from 499/528 to 509/533), so the five PINS in tests/arena_baseline.rs fail on macOS until they are accepted and re-recorded there. Linux CI skips that test.
+- `identical_spec_gives_identical_bytes_whatever_the_thread_count` runs 12 seeds instead of 6: the slower driver still never beat the baseline on the old 6 (mean -4.5), but 6 no longer settled the verdict. Its assertions are unchanged.
+- Checks on Linux: clippy clean, 405 Rust tests passed with 4 ignored. Not run: macOS, desktop click-through.
+
 ## December 21 (follow-up PR): tilting decks that level
 
 - Hinges take `stiffness` (N·m/rad, a spring to the declared pose) and `friction` (left out: 0.5 averaged with the other surface; declared: the lower of the two): src/model.rs, src/physics.rs, kit schema and MECHANICS.md, so the kit needs a refreeze. No bot change, and seasons without the fields play as before.

@@ -563,9 +563,9 @@ fn diff_and_held_constant_describe_exactly_what_changes() {
 #[test]
 fn identical_spec_gives_identical_bytes_whatever_the_thread_count() {
     let s = arena();
-    let mut spec = compare(&s, "reaction_time", 0.5, 6);
+    let mut spec = compare(&s, "reaction_time", 0.5, 12);
     // Seeds may be listed in any order; trials are always ordered by seed, then arm.
-    spec.seeds = vec![5, 2, 9, 1, 30, 4];
+    spec.seeds = vec![5, 2, 9, 1, 30, 4, 3, 11, 6, 10, 7, 8];
     let one = go(&spec, 1);
     let three = go(&spec, 3);
     let bytes = serde_json::to_vec_pretty(&one).unwrap();
@@ -581,10 +581,10 @@ fn identical_spec_gives_identical_bytes_whatever_the_thread_count() {
             .map(|t| t.seed)
             .collect()
     };
-    assert_eq!(of(ArmId::Baseline), [1, 2, 4, 5, 9, 30]);
+    assert_eq!(of(ArmId::Baseline), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 30]);
     assert_eq!(of(ArmId::Baseline), of(ArmId::Variant));
-    assert_eq!(one.summary.seeds, [1, 2, 4, 5, 9, 30]);
-    assert_eq!((one.summary.requested, one.summary.pairs), (6, 6));
+    assert_eq!(one.summary.seeds, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 30]);
+    assert_eq!((one.summary.requested, one.summary.pairs), (12, 12));
     for pair in one.trials.chunks(2) {
         assert_eq!(
             (pair[0].arm, pair[1].arm),
@@ -630,7 +630,7 @@ fn identical_spec_gives_identical_bytes_whatever_the_thread_count() {
         .unwrap();
     assert_eq!(one.summary.primary, "focus.direct_points");
     let paired = primary.paired.as_ref().unwrap();
-    assert!(paired.mean < 0. && paired.n == 6, "{paired:?}");
+    assert!(paired.mean < 0. && paired.n == 12, "{paired:?}");
     assert_eq!(one.summary.verdict, paired.verdict);
     assert_eq!(one.summary.verdict, Verdict::FavorsBaseline);
     // Seeds genuinely differ in this arena, so the spread is not zero. The baseline focus

@@ -579,7 +579,7 @@ impl Game {
 
 /// The push away from a robot at `-diff`, turned 45 degrees to the side that robot is not on, so
 /// a mirrored field plays the same for both alliances. Dead ahead keeps the legacy left turn.
-fn swerve(cmd: [f32; 2], diff: [f32; 2]) -> [f32; 2] {
+pub(super) fn swerve(cmd: [f32; 2], diff: [f32; 2]) -> [f32; 2] {
     let turn = if cmd[0] * diff[1] - cmd[1] * diff[0] <= 0. {
         1.
     } else {
@@ -591,6 +591,56 @@ fn swerve(cmd: [f32; 2], diff: [f32; 2]) -> [f32; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Bots without a driver profile dodge a teammate the same way seen from either end of a
+    /// mirrored field: one leaves the community as the other comes back, beside the barrier.
+    #[test]
+    fn bots_without_a_profile_dodge_alike_on_both_ends_of_a_mirrored_field() {
+        let season: Season = serde_json::from_str(include_str!(
+            "../../tests/fixtures/stress/charged-up-cad.json"
+        ))
+        .unwrap();
+        let length = season.field[0];
+        let play = |side: usize| {
+            let mut s = season.clone();
+            s.robots.retain(|r| r.side == side);
+            s.robots.truncate(2);
+            for (r, (x, y, yaw)) in s
+                .robots
+                .iter_mut()
+                .zip([(1.95, 4.8, 0.3f32), (3.3, 4.6, 3.)])
+            {
+                r.start = if side == 0 {
+                    [x, y, yaw]
+                } else {
+                    [length - x, y, std::f32::consts::PI - yaw]
+                };
+                r.bot.as_mut().unwrap().steering_noise = 0.;
+            }
+            s.robots[0].preload = 0;
+            s.robots[0].preload_type = None;
+            let mut g = Game::new(s, 1, None).unwrap();
+            assert!(g.profile(0).is_none() && g.profile(1).is_none());
+            let mut met = false;
+            let mut path = vec![];
+            for _ in 0..90 {
+                g.step(Input::default());
+                let at: Vec<_> = (g.drivers.iter())
+                    .map(|d| *g.world.bodies[d.body].translation())
+                    .collect();
+                met |= (at[0] - at[1]).xy().norm() < 1.05;
+                path.extend(at.iter().map(|p| {
+                    let x = if side == 0 { p.x } else { length - p.x };
+                    [x, p.y]
+                }));
+            }
+            assert!(met, "the two must come within dodging distance");
+            path
+        };
+        for (n, (a, b)) in play(0).iter().zip(play(1)).enumerate() {
+            let off = (a[0] - b[0]).hypot(a[1] - b[1]);
+            assert!(off < 0.01, "tick {}: {a:?} and {b:?}", n / 2);
+        }
+    }
     #[test]
     fn the_swerve_around_a_robot_mirrors_with_the_field() {
         for (cmd, diff) in [
