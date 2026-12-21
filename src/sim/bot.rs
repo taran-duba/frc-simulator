@@ -18,6 +18,8 @@ pub(super) struct Memory {
     /// A place to collect nothing near until the tick: the bot stalled there repeatedly.
     pub shun: Option<(Vector<f32>, u32)>,
     pub retries: usize,
+    /// Carrying a piece to station `.0`: where it stood at the last jam check, and when.
+    pub jam: Option<(usize, Vector<f32>, u32)>,
     /// No topping up before this tick: the last look for another piece found none.
     pub dry: u32,
     /// Shooting what it holds: no topping up until the hopper is empty.

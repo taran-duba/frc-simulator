@@ -1,6 +1,16 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (late night): the real Charged Up field CAD
+
+- Ran FIRST's official 2023 field STEP and WPILib's 2023 tag layout through `prepare-field`, `check-registration` (RMS 1.45 mm), `provisional-layout`, `validate-season` and `import-season`. Details, hashes and numbers: docs/STRESS_TESTS.md, "On FIRST's official 2023 field CAD". The files stay out of git (work/ is ignored).
+- New `tools/stress/charged_up_cad.py` and fixture `tests/fixtures/stress/charged-up-cad.json`: the strict probe's rules on CAD-measured geometry, plus PARK.
+- Navigation (src/sim/navigation.rs): `crosses_solid` (thin walls on the last stretch), `escape` (out of a closed cell, never through a gap narrower than the chassis: `room`, `narrow`), `detour` (plan round nearby robots for 400 ticks after a stall).
+- Bots (src/sim.rs): a bot carrying a piece that stands still 160 ticks short of its station backs out and detours (`Memory::jam`, `JAM_TICKS`, `back_out`). Collect stalls also detour.
+- 2D view: overlapping station names are culled (web/labels.ts, test web/labels.test.ts).
+- Results: CAD season seeds 1-10 from 52.0/43.5 to 111.3/98.9, idle robots 6 to 0; strict probe 96/88 to 132/142. Commands: `cargo test --release --locked --workspace --no-fail-fast` 402 passed, 0 failed, 4 ignored; clippy clean; `npx vitest run` 37 files, 605 passed; `npm run build` ok. Pinned ledgers unchanged.
+- Open: end-game engagement on the CAD station (2 in 10 matches), blue/red imbalance on the CAD season.
+
 ## December 21 (night): fixes from the second review of PR 3
 
 - **Compare with `bot_driver`.** A bot's own driver fields now sit over the season's `bot_driver` field by field (`DriverProfile::over`, `Season::driver_for`; Game keeps each robot's profile in `Driver.profile`). Experiments compare and change robots as played: `Season::resolved` writes the season profile into each bot and clears it, in `single_variable`, `ExperimentSpec::validate`, `SweepSpec::plan`, `robot_provenance`, `frc-sim experiment parameters` and the desktop request plan (before pacing). web/parameters.ts `playedRobots` does the same for the Compare workspace. Before, one driver field created an otherwise empty profile that replaced the season's: B1 aim_error 0.06 (its current value) moved blue 224.7 to 267.3. Test: `one_driver_setting_on_a_bot_keeps_the_rest_of_the_season_driver`, web/playedRobots.test.ts.

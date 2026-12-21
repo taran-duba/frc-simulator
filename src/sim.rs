@@ -1191,6 +1191,16 @@ impl Game {
         } else {
             vec![]
         };
+        // Where the other robots stand, for a detour when this bot is stuck behind them.
+        let traffic: Vec<(Vector<f32>, f32)> = self
+            .positions()
+            .into_iter()
+            .filter(|(j, _)| *j != i)
+            .map(|(j, at)| {
+                let size = self.season.robots[j].profile.size;
+                (at, size[0].hypot(size[1]) / 2.)
+            })
+            .collect();
         let d = &mut self.drivers[i];
         d.memory.approach = None;
         d.grid.set_phase(self.phase);
@@ -1598,6 +1608,35 @@ impl Game {
             }) {
                 d.mode = format!("{:?}", t.kind);
                 let delta = flat(t.center) - pos;
+                // A bot carrying a piece to a station it has not reached and standing still is
+                // jammed: in a lane one robot wide, bots meeting head on otherwise wait for each
+                // other all match. It backs out and plans round the robots near it.
+                if r.bot.is_some() && !human && t.kind == Task::Place && d.task.is_none() {
+                    if self.tick < d.recover {
+                        return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
+                    }
+                    let far = delta.norm() > stand_off(p.size[0], arm.reach) + 0.3;
+                    match d.memory.jam {
+                        Some((k, at, since)) if k == j && far => {
+                            if self.tick >= since + JAM_TICKS {
+                                d.memory.jam = Some((j, pos, self.tick));
+                                if (pos - at).norm() < 0.14 {
+                                    d.recover = self.tick + 65;
+                                    d.memory.retries += 1;
+                                    let near: Vec<_> = traffic
+                                        .iter()
+                                        .filter(|(v, _)| (v - pos).norm() < 2.)
+                                        .copied()
+                                        .collect();
+                                    d.grid.detour(&near, self.tick.saturating_add(400));
+                                    let parity = self.seed as usize + i;
+                                    return back_out(d, profile.is_some(), parity, pos, yaw);
+                                }
+                            }
+                        }
+                        _ => d.memory.jam = far.then_some((j, pos, self.tick)),
+                    }
+                }
                 // The driver lines up on its own heading error for this attempt (aim_error).
                 let offset = profile.as_ref().and_then(|p| {
                     let key = driver::Attempt {
@@ -1719,6 +1758,16 @@ impl Game {
             {
                 d.recover = self.tick + 65;
                 d.memory.retries += 1;
+                // Plan the next legs around the robots standing near it for a few seconds, so
+                // a blocked lane sends it the other way round.
+                if r.bot.is_some() {
+                    let near: Vec<_> = traffic
+                        .iter()
+                        .filter(|(at, _)| (at - pos).norm() < 2.)
+                        .copied()
+                        .collect();
+                    d.grid.detour(&near, self.tick.saturating_add(400));
+                }
                 if d.mode == "Collect" {
                     // Stalled again while already avoiding a piece here: the spot is the problem,
                     // often a corner holding pieces the intake cannot reach. Work elsewhere.
@@ -1731,29 +1780,7 @@ impl Game {
             d.anchor = pos.into()
         }
         if self.tick < d.recover {
-            d.mode = "Recover".into();
-            // Backing out keeps the objective (and its abandon clock).
-            if profile.is_some() {
-                d.drive.next = None;
-            }
-            let sign = if (self.seed as usize + i).is_multiple_of(2) {
-                1.
-            } else {
-                -1.
-            };
-            let back = vector![
-                -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
-                -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
-                0.
-            ];
-            // Backing out is a controller move too: do not wiggle into a barred zone.
-            let blocked = d.grid.crosses_bar(pos, back);
-            return Input {
-                x: if blocked { 0. } else { back.x },
-                y: if blocked { 0. } else { back.y },
-                turn: sign * 0.4,
-                ..Default::default()
-            };
+            return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
         }
         if let Some(goal) = unpin {
             d.mode = "Back off".into();
@@ -2759,5 +2786,29 @@ mod resting_tests {
         let n = s.blocks.len();
         assert_eq!(resting_on(&s, [n - 1]), ["step", "deck"]);
         assert_eq!(resting_on(&s, [n - 2]), ["deck"]);
+    }
+}
+
+/// How long a bot carrying a piece may stand still short of its station before it backs out.
+const JAM_TICKS: u32 = 160;
+/// Backing out of a stall: reverse and swing aside for a moment, keeping the objective (and its
+/// abandon clock). Backing out is a controller move too: it does not wiggle into a barred zone.
+fn back_out(d: &mut Driver, profiled: bool, parity: usize, pos: Vector<f32>, yaw: f32) -> Input {
+    d.mode = "Recover".into();
+    if profiled {
+        d.drive.next = None;
+    }
+    let sign = if parity.is_multiple_of(2) { 1. } else { -1. };
+    let back = vector![
+        -0.4 * yaw.cos() - sign * 0.35 * yaw.sin(),
+        -0.4 * yaw.sin() + sign * 0.35 * yaw.cos(),
+        0.
+    ];
+    let blocked = d.grid.crosses_bar(pos, back);
+    Input {
+        x: if blocked { 0. } else { back.x },
+        y: if blocked { 0. } else { back.y },
+        turn: sign * 0.4,
+        ..Default::default()
     }
 }

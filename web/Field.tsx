@@ -3,6 +3,7 @@ import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
 import { footprint, shapeGeometry } from "./pieceShape";
+import { labelBox, overlaps } from "./labels";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -213,7 +214,7 @@ export function Plan({
           label(t.label ?? t.id, t.center[0], t.center[1]);
         });
       if (zones) {
-        const names = new Map<string, () => void>();
+        const names = new Map<string, { name: string; at: number[]; color: string; live: boolean }>();
         for (const t of s.stations ?? []) {
           if (t.socket) {
             circle(t.center, 0.065, colors[t.side]);
@@ -227,10 +228,24 @@ export function Plan({
           const spot = t.group ? [name, t.side, t.group].join() : [name, t.center[0], t.center[1]].join();
           const mates = t.group ? (s.stations ?? []).filter((o) => !o.socket && o.side === t.side && o.group === t.group && (o.label ?? (o.transfer_to ? o.id : o.kind)) === name) : [t];
           const at = [mates.reduce((sum, o) => sum + o.center[0], 0) / mates.length, Math.max(...mates.map((o) => o.center[1]))];
-          if (live || !names.has(spot))
-            names.set(spot, () => label(name, at[0], at[1] + 0.36, live ? "white" : colors[t.side]));
+          if (live || !names.has(spot)) names.set(spot, { name, at: [at[0], at[1] + 0.36], color: live ? "white" : colors[t.side], live });
         }
-        names.forEach((draw) => draw());
+        // Stations packed closer than their names (a grid of nodes a few centimetres apart)
+        // would print over each other: a name that would overlap one already drawn is left
+        // out, live ones first. The markers still show every station.
+        const { x: ox, y: oy } = view();
+        ctx.save();
+        ctx.font = "800 12px Archivo, system-ui";
+        const taken = [...names.values()]
+          .sort((m, n) => Number(n.live) - Number(m.live))
+          .map((m) => ({ ...m, box: labelBox(ctx.measureText(m.name).width, m.at[0] * scale + ox, oy - m.at[1] * scale) }));
+        ctx.restore();
+        const drawn: number[][] = [];
+        for (const m of taken) {
+          if (drawn.some((b) => overlaps(b, m.box))) continue;
+          drawn.push(m.box);
+          label(m.name, m.at[0], m.at[1], m.color);
+        }
       }
       snap.pieces.forEach((p, i) => {
         if (!p) return;

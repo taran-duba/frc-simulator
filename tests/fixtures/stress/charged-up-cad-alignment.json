@@ -1,0 +1,105 @@
+{
+ "field": [
+  16.54175,
+  8.0137
+ ],
+ "variant": "official",
+ "cad_offset": [
+  8.270875,
+  4.00685,
+  0.0
+ ],
+ "cad_rotation": [
+  1.5707963267948966,
+  3.141592653589793,
+  0.0
+ ],
+ "registration": {
+  "variant": "official",
+  "step_sha256": "379254a89351078a8c2609237d1803d2d88bacba35a63d8eed4ec8c840c4af1e",
+  "layout_sha256": "9769108d5591e0d70846608c3c1b4e63364103a2564a5f85c83b537459d66162",
+  "geometry_sha256": "016a21357efd5a0211b32e44b60b7eb4ea0ef1ff3c72639df2b1afb2e6b05278",
+  "landmarks": [
+   {
+    "part": 4453,
+    "name": "FE-00081-Vinyl_FE-00081-Tag1-Vinyl",
+    "tag": 1,
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 4456,
+    "name": "FE-00081-Vinyl_FE-00081-Tag2-Vinyl",
+    "tag": 2,
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 4459,
+    "name": "FE-00081-Vinyl_FE-00081-Tag3-Vinyl",
+    "tag": 3,
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 888,
+    "name": "FE-00081-Vinyl_FE-00081-Tag4-Vinyl",
+    "tag": 4,
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 5207,
+    "name": "FE-00081-Vinyl_FE-00081-Tag5-Vinyl",
+    "tag": 5,
+    "normal": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 8812,
+    "name": "FE-00081-Vinyl_FE-00081-Tag6-Vinyl",
+    "tag": 6,
+    "normal": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 8815,
+    "name": "FE-00081-Vinyl_FE-00081-Tag7-Vinyl",
+    "tag": 7,
+    "normal": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "part": 8818,
+    "name": "FE-00081-Vinyl_FE-00081-Tag8-Vinyl",
+    "tag": 8,
+    "normal": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   }
+  ]
+ }
+}

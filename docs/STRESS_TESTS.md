@@ -52,7 +52,25 @@ Fix (`src/sim.rs`, Place stations without a socket): when the usual stand point 
 
 After the fix, seeds 1-10: 7 to 27 placements per alliance, scores 51.5 and 65.6 on average. (The sandbox later got the same robot starts and low centre of mass as the strict probe: 5 to 23 placements, 72 and 58.)
 
+### On FIRST's official 2023 field CAD
+
+The probes above are hand-written boxes. To check the real kickoff path, the official 2023 field STEP (FIRST's CHARGEDUP2023Field-STEP.zip, sha256 2f244009...d39331f; the STEP inside 379254a8...) and WPILib's 2023-chargedup.json tag layout (v2023.4.3, sha256 97691088...59d66162) went through the same commands kickoff uses. Neither file is in the repository.
+
+- `prepare-field`: 44 s, 11,216 parts, 10.4 M triangles, no unmeshed faces (3 mm deflection). The CAD is y-up and centred: `cad_rotation` [π/2, π, 0], `cad_offset` half the field.
+- `check-registration` with the tag vinyls of tags 1-8 as landmarks: aligned, RMS 1.45 mm, worst 1.52 mm. `provisional-layout` on the same STEP reproduces the official tag positions within 1.5 mm.
+- `tools/stress/charged_up_cad.py` puts the strict probe's rules on geometry measured from the CAD parts (charge station, grid base, barrier, substations; manual 2023-04-11 copy for the station's 15 degree limit and the point table) and adds PARK. The result is `tests/fixtures/stress/charged-up-cad.json`. `validate-season`, `check-registration --definition` and `import-season` all pass; the desktop app shows the real field mesh under the play (screenshots from tests/look.py with tests/look-match.js).
+
+What the real geometry broke, all fixed in the engine, nothing Charged Up specific:
+
+- **Thin walls.** The 2 cm barrier is thinner than a nav cell. The short last stretch to a target went straight through it, and a bot whose cell was closed got no route at all. Now the last stretch checks the blocks between (`Grid::crosses_solid`) and a bot in a closed cell backs out to the nearest open one (`Grid::escape`).
+- **Gaps narrower than a robot.** The barrier meets the grid's base with a 1 cm gap. A bot pressed into that corner planned its way out through the gap and pushed into the wall all match. The way out now keeps the chassis' centre at least most of its narrower half from any block.
+- **Head-on jams.** The lane between the charge station and the barrier is about one robot wide. Bots carrying a piece never checked for a stall, so two meeting head on waited for each other all match. A bot that stands still for 1.6 s short of its station now backs out and plans round the robots near it for 4 s (`Grid::detour`). Bots that stall while collecting do the same.
+- **Heavy ramps** (25 kg) held the deck tipped; the CAD season uses 7 kg, which balances in auto.
+
+Seeds 1-10 on the CAD season, before and after: scores 52.0/43.5 then 111.3/98.9, placements 162 then 376, every robot idle in the last third then none. The hand-written strict probe also gained: 96/88 then 132/142, 307 then 447 placements, 9 then 21 robots engaged at the end. Tests: `bots_keep_working_on_the_official_charged_up_field_geometry` (old code: 25 and 16 placements over seeds 1-3; now 59 and 55) and `a_bot_in_a_corner_does_not_leave_through_a_gap_narrower_than_itself`. The 2D view also drew 27 node names over each other; a name that would overlap one already drawn is now left out (web/labels.ts).
+
 ### Still open
 
-- Bots still go idle late in a match once the nodes left for their piece type are ones they cannot reach. Not chased further.
-- Blue now outscores red in 7 of 10 seeds of both Charged Up probes (red won 7 of 10 before the robot starts moved). The probe's mirroring is rough and the cause was not looked for.
+- On the CAD season, robots rarely engage at the end (2 in 10 matches): one robot often stops short of the lean point and the deck stays tipped. The hand-written probe engages 21.
+- Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.
+- Blue outscores red in 7 of 10 seeds on the CAD season (red 6 of 10 on the strict probe). The cause was not looked for.

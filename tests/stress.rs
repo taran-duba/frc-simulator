@@ -4,7 +4,9 @@
 //! shaped like FRC 2022 Rapid React and 2023 Charged Up with rough, unchecked dimensions. They
 //! are not official seasons and say nothing about those games. They test that the vocabulary
 //! can express them, that the gaps are refused where they should be, and that bots keep
-//! playing. Thresholds are floors well under what the probes score, not pinned results.
+//! playing. charged-up-cad.json is the strict probe's rules on geometry measured from FIRST's
+//! official 2023 field CAD (the CAD is not in the repository); it is still not an official
+//! season. Thresholds are floors well under what the probes score, not pinned results.
 //! The engine is not bit-identical across platforms, so floors are summed over seeds where a
 //! single seed could sit near one.
 use frc_sim::{model::*, sim::*};
@@ -222,5 +224,46 @@ fn bots_work_nodes_set_back_behind_a_low_base() {
     }
     for (side, n) in placed.iter().enumerate() {
         assert!(*n >= 20, "side {side} placed {n} over seeds 1-3");
+    }
+}
+
+/// Charged Up's geometry as measured on FIRST's official 2023 field CAD (charged-up-cad.json,
+/// written by tools/stress/charged_up_cad.py; the CAD itself is not in the repository): a
+/// 2 cm barrier that meets the grid's base with a 1 cm gap, and a 1.5 m lane between it and
+/// the charge station. Bots used to press into the barrier, plan their way out through the
+/// gap, and jam head on in the lane while carrying a piece: 25 and 16 placements over seeds
+/// 1-3 and every robot idle in the last third. Linux now gives 59 and 55, every robot still
+/// working at the end. Floors sit well clear of both.
+#[test]
+fn bots_keep_working_on_the_official_charged_up_field_geometry() {
+    let s = season(include_str!("fixtures/stress/charged-up-cad.json"));
+    s.validate().unwrap();
+    let duration: u32 = s.phases.iter().map(|p| p.ticks).sum();
+    let mut placed = [0; 2];
+    let mut late = vec![0; s.robots.len()];
+    for seed in 1..=3 {
+        let g = play(&s, seed);
+        for (side, n) in placed.iter_mut().enumerate() {
+            *n += count(&g, side, "Place ");
+        }
+        for (i, n) in late.iter_mut().enumerate() {
+            let acts = g.ledger.iter().any(|e| {
+                e.robot == Some(i)
+                    && e.tick > duration - duration / 3
+                    && ["Pickup ", "Place ", "Release "]
+                        .iter()
+                        .any(|k| e.kind.starts_with(k))
+            });
+            *n += usize::from(acts);
+        }
+    }
+    for (side, n) in placed.iter().enumerate() {
+        assert!(*n >= 38, "side {side} placed {n} over seeds 1-3");
+    }
+    for (i, n) in late.iter().enumerate() {
+        assert!(
+            *n >= 2,
+            "robot {i} worked in the last third of only {n} of 3 seeds"
+        );
     }
 }
