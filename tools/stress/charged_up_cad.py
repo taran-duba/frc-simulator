@@ -73,6 +73,10 @@ for b in s["blocks"]:
         # Polycarbonate, about 0.39 x 2.44 m x 1/4 in: some 7 kg. The probe's 25 kg flaps held
         # a real-size deck tipped (no robot engaged in auto over seeds 1-10).
         b["hinge"]["mass"] = 7
+        # The manual's ramps pivot and slide (5.4). Friction is an estimate for polycarbonate;
+        # 0.2 and 0.3 play alike. No damper: they hang on plain hinges.
+        b["hinge"]["friction"] = 0.2
+        b["hinge"].pop("damping", None)
     elif b["id"].startswith("grid_"):
         # Grid base plate from the CAD (GE-23001): 1.366 x 5.49 m, 0.122 m high.
         b["center"] = mx([0.683, 2.7465, 0.061], side)
@@ -94,6 +98,12 @@ for st in s["stations"]:
 for src in s["sources"]:
     side = src["side"]
     src["outlet"][0] = round(L - 0.6, 3) if side == 0 else 0.6
+# "A CHARGE STATION will naturally return to the middle of the LEVEL range" (manual 5.4). The
+# spring rate is an estimate: about the least that brings the empty deck back within 2.5
+# degrees in a few seconds, and well under what one robot near the edge pushes with.
+for b in s["blocks"]:
+    if b["id"] in ("charge_0", "charge_1"):
+        b["hinge"]["stiffness"] = 300
 # Staged pieces where the CAD has them: cones (GE-23700, 0.325 m tall) at y 2.14 and 3.36, cubes
 # (GE-23701, 0.241 m) at 0.92 and 4.58, 7.07 m from each alliance wall. The probe has them the
 # other way round. The CAD's own pieces (on the field and in the racks behind the walls) are

@@ -66,7 +66,8 @@
    "hinge": {
     "limit": 0.26,
     "mass": 30,
-    "damping": 400
+    "damping": 400,
+    "stiffness": 300
    }
   },
   {
@@ -86,13 +87,13 @@
    "hinge": {
     "limit": 0.7,
     "mass": 7,
-    "damping": 20,
     "pivot": [
      0.195,
      0,
      0
     ],
-    "to": "charge_0"
+    "to": "charge_0",
+    "friction": 0.2
    }
   },
   {
@@ -112,13 +113,13 @@
    "hinge": {
     "limit": 0.7,
     "mass": 7,
-    "damping": 20,
     "pivot": [
      -0.195,
      0,
      0
     ],
-    "to": "charge_0"
+    "to": "charge_0",
+    "friction": 0.2
    }
   },
   {
@@ -168,7 +169,8 @@
    "hinge": {
     "limit": 0.26,
     "mass": 30,
-    "damping": 400
+    "damping": 400,
+    "stiffness": 300
    }
   },
   {
@@ -188,13 +190,13 @@
    "hinge": {
     "limit": 0.7,
     "mass": 7,
-    "damping": 20,
     "pivot": [
      -0.195,
      0,
      0
     ],
-    "to": "charge_1"
+    "to": "charge_1",
+    "friction": 0.2
    }
   },
   {
@@ -214,13 +216,13 @@
    "hinge": {
     "limit": 0.7,
     "mass": 7,
-    "damping": 20,
     "pivot": [
      0.195,
      0,
      0
     ],
-    "to": "charge_1"
+    "to": "charge_1",
+    "friction": 0.2
    }
   }
  ],

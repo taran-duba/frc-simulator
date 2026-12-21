@@ -1401,6 +1401,14 @@
             "null"
           ]
         },
+        "friction": {
+          "description": "Friction coefficient of the body against the carpet and blocks, for one that slides\n(a plastic ramp foot). Absent means 0.5. Robot tyres keep their own grip.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "limit": {
           "description": "Furthest the body turns either way from its declared pose about its local Y axis, rad.",
           "format": "float",
@@ -1421,6 +1429,14 @@
           "minItems": 3,
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "stiffness": {
+          "description": "Centering torque per angle from the declared pose (springs under a deck that returns\nto level), N·m/rad. Absent means none.",
+          "format": "float",
+          "type": [
+            "number",
             "null"
           ]
         },

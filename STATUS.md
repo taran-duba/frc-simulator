@@ -1,6 +1,11 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (follow-up PR): tilting decks that level
+
+- Hinges take `stiffness` (N·m/rad, a spring to the declared pose) and `friction` (default 0.5): src/model.rs, src/physics.rs, kit schema and MECHANICS.md, so the kit needs a refreeze. No bot change, and seasons without the fields play as before.
+- The CAD season uses both, as the 2023 manual describes its station. Robots engaged at the end over 30 seeds: 2 to 77. Numbers and caveats: docs/STRESS_TESTS.md.
+
 ## December 21 (late night): the real Charged Up field CAD
 
 - Ran FIRST's official 2023 field STEP and WPILib's 2023 tag layout through `prepare-field`, `check-registration` (RMS 1.45 mm), `provisional-layout`, `validate-season` and `import-season`. Details, hashes and numbers: docs/STRESS_TESTS.md, "On FIRST's official 2023 field CAD". The files stay out of git (work/ is ignored).
@@ -10,7 +15,7 @@
 - 2D view: overlapping station names are culled (web/labels.ts, test web/labels.test.ts).
 - Results: CAD season seeds 1-10 from 52.0/43.5 to 111.3/98.9, idle robots 6 to 0; strict probe 96/88 to 132/142. Commands: `cargo test --release --locked --workspace --no-fail-fast` 402 passed, 0 failed, 4 ignored; clippy clean; `npx vitest run` 37 files, 605 passed; `npm run build` ok. tests/fidelity_contract.rs pins unchanged. The five pinned matches in tests/arena_baseline.rs did move (found by the second review on Linux; the pin test only runs on macOS arm64). Owner decision, December 21: accept the new results and keep the bot fixes for every season; the pins were re-recorded on the owner's Mac (macOS 27.3.1 arm64, rustc 1.99.1) at 29784ae, each seed run twice with identical ledgers.
 - Then the end of the match: robots slid off the tipped station during settle because disabled legacy robots coast (pinned by `disabled_force_model_robot_brakes_and_legacy_robot_still_slides`, left alone). The CAD season's robots now have force-model drivetrains and brake: on the station at the end 17 to 110 over 30 seeds (2 engaged). Its staged cones and cubes now sit where the CAD has them, and the CAD's own pieces are hidden. Fixed in src/physics.rs: a hinge with damping 0 was a stiff joint (zero-gain motor). kit/MECHANICS.md notes both, so the kit needs a refreeze.
-- Open: two robots rarely level the CAD station (three bot balancing variants did not help); blue/red imbalance on the CAD season.
+- Open: blue/red imbalance on the CAD season.
 
 ## December 21 (night): fixes from the second review of PR 3
 
