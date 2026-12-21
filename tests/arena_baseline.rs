@@ -26,38 +26,42 @@ const ARENA: &str = include_str!("../seasons/arena.json");
 /// Re-recorded again the same day with the owner's approval for bot sweeping (piles before lone
 /// pieces), the lane-aware refill budget and stealing while the alliance cannot score.
 ///
+/// Re-recorded on 2026-12-21 with the owner's approval on macOS 27.3.1 arm64, rustc 1.99.1, at
+/// commit 29784ae, after the thin-wall, narrow-gap and jam fixes for bots (STATUS.md). Each
+/// seed gave the same ledger twice. seasons/arena.json is unchanged.
+///
 /// Do not re-pin to make an engine change pass. A mismatch means a season without fidelity
 /// fields no longer replays as recorded: fix the engine, or have the owner accept the change.
 const PINS: [(u32, &str, [i32; 2], usize); 5] = [
     (
         1,
-        "c193c754f6d7c8b3f54ce8052e55ad040223fafb76f279ec059b037bf5fce4b3",
-        [523, 529],
-        2276,
+        "cf0c12c44da01b011369f663c0eaab66075baa70d17a6cdeb44c917eb700bb5d",
+        [496, 529],
+        2230,
     ),
     (
         2,
-        "04b7e4ab4e973f824be75c402c470f7e9d5d2b9f95a71ced1513175282ca56e8",
-        [533, 549],
-        2341,
+        "3ceeb869852b84e52c5af73c3541108fb6a6c38de1d9e172348dfc27835b42c3",
+        [478, 549],
+        2186,
     ),
     (
         3,
-        "9b70aee96a04029a18d1623a73b6c410c77524e015ea8a580eb6f5046d9d42e3",
-        [495, 557],
-        2254,
+        "bb9b7e37087a7cea14951dc7c73c7c4ac17b893ba1e3058242874f94066a69dd",
+        [490, 474],
+        2053,
     ),
     (
         42,
-        "cea117cde7dd6891ff780c23f5d3f5fee4629a60aee638ccb48a679e47473a69",
-        [539, 536],
-        2320,
+        "c6821eca503543a5435600b6c9523b38cf8d2b8d7bc8b8bcdbe46d682abfb088",
+        [552, 585],
+        2455,
     ),
     (
         43,
-        "f99bc7ba7c775c988306a2007503b08abd3e0ebf9fb00402167d1203284dcb01",
-        [453, 562],
-        2183,
+        "b128eec456ae412ad3b619249936c8def1620313c20d5167e2fa9f279aa983e8",
+        [523, 506],
+        2222,
     ),
 ];
 
