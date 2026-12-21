@@ -339,10 +339,21 @@ impl Physics {
     }
     /// Whether something that must not be crushed is in the way of a slider moving along `dir`:
     /// a robot ahead of it, or under one coming down a piece too. Going up it lifts what
-    /// stands on it.
+    /// stands on it, until a robot it lifts meets field structure overhead.
     fn blocked(&self, v: &Slider, dir: Vector<f32>) -> bool {
         if dir.z > FLOOR {
-            return false;
+            return self.bodies[v.body].colliders().iter().any(|&own| {
+                self.above(own).any(|c| {
+                    c.user_data != PIECE
+                        && c.parent().is_some_and(|robot| {
+                            !ground(c)
+                                && self.bodies[robot].colliders().iter().any(|&part| {
+                                    self.above(part)
+                                        .any(|o| ground(o) && o.parent() != Some(v.body))
+                                })
+                        })
+                })
+            });
         }
         self.bodies[v.body].colliders().iter().any(|&own| {
             self.narrow
@@ -363,6 +374,23 @@ impl Physics {
                             .any(|m| (m.data.normal * sign).dot(&dir) > FLOOR)
                 })
         })
+    }
+    /// Colliders in contact with the upper side of `own`.
+    fn above(&self, own: ColliderHandle) -> impl Iterator<Item = &Collider> + '_ {
+        self.narrow
+            .contact_pairs_with(own)
+            .filter(|p| p.has_any_active_contact)
+            .filter_map(move |p| {
+                let (other, sign) = if p.collider1 == own {
+                    (p.collider2, 1.)
+                } else {
+                    (p.collider1, -1.)
+                };
+                p.manifolds
+                    .iter()
+                    .any(|m| m.data.normal.z * sign > FLOOR)
+                    .then(|| self.colliders.get(other))?
+            })
     }
     fn move_slides(&mut self) {
         for k in 0..self.slides.len() {

@@ -413,3 +413,104 @@ fn a_bot_caught_behind_a_goal_near_a_wall_goes_round_to_shoot() {
     let g = run(&s, 1000, 1);
     assert_eq!(g.snapshot().score, [3, 0], "{:?}", g.ledger);
 }
+
+#[test]
+fn a_lift_stops_when_the_robot_on_it_meets_a_block_overhead() {
+    let mut lift = plate(2.5, 0., [0., 0., 1.2], 300);
+    lift.blocks[0].size = [1.4, 1.4, 0.01];
+    let mut roof = lift.blocks[0].clone();
+    roof.id = "roof".into();
+    roof.slide = None;
+    roof.center[2] = 1.0;
+    lift.blocks.push(roof);
+    lift.validate().unwrap();
+    let mut g = Game::new(lift, 1, Some(0)).unwrap();
+    while g.snapshot().robots[0].pose.pos[0] < 2.4 {
+        assert!(g.tick < 300);
+        g.step(Input {
+            movement: Movement::Field,
+            x: 0.6,
+            ..Default::default()
+        });
+    }
+    for _ in 0..600 {
+        g.step(Input::default());
+    }
+    // 0.995 m under the roof less a 0.45 m robot.
+    let z = height(&g);
+    assert!((0.5..0.56).contains(&z), "{z}");
+    // Once the robot drives off, the lift finishes its travel up to the roof and beyond.
+    for _ in 0..400 {
+        g.step(Input {
+            movement: Movement::Field,
+            x: 1.,
+            ..Default::default()
+        });
+    }
+    assert!((height(&g) - 1.2).abs() < 1e-3, "{}", height(&g));
+}
+
+#[test]
+fn a_piece_the_human_player_feeds_back_starts_a_new_assist_count() {
+    // B1 hands its preload to the human player, who feeds it back to B2.
+    let s = range(|v| {
+        v["piece"]["spawns"] = json!([]);
+        v["piece"]["bounce"] = json!(0);
+        v["targets"][0]["center"] = json!([8, 0.7, 3]);
+        v["stations"] = json!([{"id": "slot", "side": 0, "kind": "Place", "center": [1.6, 2.5, 0.6],
+            "tolerance": 0.5, "lift": 0, "points": 0, "phases": ["practice"], "transfer_to": "reserve"}]);
+        v["sources"] = json!([{"id": "reserve", "side": 0, "stock": 0, "outlet": [6, 4, 0.3],
+            "velocity": [0, 0, 0], "interval": 10, "phases": ["practice"], "open": true}]);
+        v["robots"][0]["preload"] = json!(1);
+        v["robots"][0]["arm"] = json!({"reach": 0.9, "height": 1, "lift": 0, "ticks": 50});
+        let mut b2 = v["robots"][0].clone();
+        b2["id"] = json!("B2");
+        b2["start"] = json!([4.5, 4, 0]);
+        b2["preload"] = json!(0);
+        b2["arm"] = json!(null);
+        b2["bot"] =
+            json!({"role": "Scorer", "speed_scale": 1, "reaction_ticks": 5, "steering_noise": 0});
+        v["robots"].as_array_mut().unwrap().push(b2);
+        v["rules"] = json!([
+            rule("any", "Pickup", json!("Always"), json!([{"Award": 1}])),
+            rule(
+                "pass",
+                "Pickup",
+                json!({"HandledByAtLeast": 2}),
+                json!([{"Award": 7}])
+            )
+        ]);
+    });
+    s.validate().unwrap();
+    let mut g = Game::new(s, 1, Some(0)).unwrap();
+    for _ in 0..800 {
+        g.step(Input {
+            place: true,
+            ..Default::default()
+        });
+    }
+    assert!(fired(&g, "any") >= 1, "{:?}", g.ledger);
+    assert_eq!(fired(&g, "pass"), 0, "{:?}", g.ledger);
+}
+
+#[test]
+fn intervals_start_over_at_every_phase() {
+    let s = range(|v| {
+        v["phases"] = json!([
+            {"id": "a", "ticks": 150, "control": "Drive", "active": "Both", "count_entries": false},
+            {"id": "b", "ticks": 850, "control": "Drive", "active": "Both", "count_entries": false}]);
+        let mut beat = rule(
+            "beat",
+            "Interval",
+            json!({"Side": 0}),
+            json!([{"Award": 1}]),
+        );
+        beat["every"] = json!(100);
+        v["rules"] = json!([beat]);
+    });
+    let g = run(&s, 400, 1);
+    let at: Vec<_> = (g.ledger.iter().filter(|e| e.delta > 0))
+        .map(|e| e.tick)
+        .collect();
+    assert_eq!(at, [100, 250, 350]);
+}
