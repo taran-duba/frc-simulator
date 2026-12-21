@@ -4,7 +4,7 @@
 ## December 21 (second follow-up PR): one dodge rule for every bot
 
 - A bot without a driver profile dodged other robots to the same rotational side whatever side they were on, which favours one alliance on a mirrored field. It now uses the profiled bots' `swerve` (src/sim.rs, src/sim/driver.rs). Real-CAD Charged Up: blue ahead by 10.4 ± 1.6 points before, -1.0 ± 1.9 after. Details: docs/STRESS_TESTS.md.
-- **Needs the owner's decision: this moves the arena matches** (means over seeds 1-60 from 499/528 to 509/533), so the five PINS in tests/arena_baseline.rs fail on macOS until they are accepted and re-recorded there. Linux CI skips that test.
+- This moves the arena matches (means over seeds 1-60 from 499/528 to 509/533). The owner accepted the new results on December 21; the five PINS in tests/arena_baseline.rs still have to be re-recorded on macOS arm64. Linux CI skips that test. Arena's red lead is by design (its roles differ).
 - `identical_spec_gives_identical_bytes_whatever_the_thread_count` runs 12 seeds instead of 6: the slower driver still never beat the baseline on the old 6 (mean -4.5), but 6 no longer settled the verdict. Its assertions are unchanged.
 - Checks on Linux: clippy clean, 405 Rust tests passed with 4 ignored. Not run: macOS, desktop click-through.
 
