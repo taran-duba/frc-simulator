@@ -431,6 +431,16 @@ record!(DriverProfile {
     #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
 });
 impl DriverProfile {
+    /// This profile with every field it leaves unset taken from `base`.
+    pub fn over(&self, base: &DriverProfile) -> DriverProfile {
+        let (Ok(serde_json::Value::Object(mut out)), Ok(serde_json::Value::Object(own))) =
+            (serde_json::to_value(base), serde_json::to_value(self))
+        else {
+            unreachable!("a driver profile serializes to an object")
+        };
+        out.extend(own);
+        serde_json::from_value(serde_json::Value::Object(out)).expect("same fields")
+    }
     /// Sets nothing but `pacing`: a decision rule with no chance in it, so the robot's inputs
     /// stay nominal.
     pub fn only_paces(&self) -> bool {
@@ -737,6 +747,17 @@ impl Piece {
                 .fold(0., f32::max)
         })
     }
+    /// Reach of the piece above its body origin as it rests.
+    pub fn height_top(&self) -> f32 {
+        if let Some(shape) = &self.shape {
+            return shape
+                .points(self.radius)
+                .iter()
+                .map(|p| p[2])
+                .fold(f32::MIN, f32::max);
+        }
+        self.tube.as_ref().map_or(self.radius, |t| t.length / 2.)
+    }
     /// Height of the body origin above the floor when the piece rests as declared.
     pub fn height_radius(&self) -> f32 {
         if let Some(shape) = &self.shape {
@@ -851,6 +872,29 @@ impl Season {
     }
     pub fn piece_index(&self, name: Option<&str>) -> Option<usize> {
         name.map_or(Some(0), |name| self.pieces().position(|p| p.id == name))
+    }
+    /// The driver profile robot `i` plays with: its own fields over the season's `bot_driver`
+    /// for a bot, its own profile otherwise.
+    pub fn driver_for(&self, i: usize) -> Option<DriverProfile> {
+        let r = &self.robots[i];
+        match (
+            &r.driver,
+            self.bot_driver.as_ref().filter(|_| r.bot.is_some()),
+        ) {
+            (Some(own), Some(base)) => Some(own.over(base)),
+            (own, base) => own.as_ref().or(base).cloned(),
+        }
+    }
+    /// The same game with `bot_driver` written into each bot's own profile and then cleared.
+    /// It simulates exactly like `self`; experiments compare robots in this form, so a driver
+    /// setting reads and changes the profile the bot actually plays with.
+    pub fn resolved(&self) -> Season {
+        let mut out = self.clone();
+        for i in 0..out.robots.len() {
+            out.robots[i].driver = self.driver_for(i);
+        }
+        out.bot_driver = None;
+        out
     }
     pub fn piece_at(&self, kind: usize) -> &Piece {
         if kind == 0 {
@@ -1235,6 +1279,31 @@ impl Season {
             );
             if let Some(shape) = &p.shape {
                 let fine = |v: &V| v.iter().all(|c| c.is_finite() && c.abs() <= 1.);
+                // A hull part must be a solid at least 5 mm thick: its volume over half its
+                // surface area, which is the thickness of a plate. Flat or nearly flat points
+                // would collide as a sheet of no thickness.
+                let solid = |q: &[V]| {
+                    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
+                    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(
+                        |hull| {
+                            let (vertices, faces) = hull.to_trimesh();
+                            let area: f32 = faces
+                                .iter()
+                                .map(|[i, j, k]| {
+                                    let (a, b, c) = (
+                                        vertices[*i as usize],
+                                        vertices[*j as usize],
+                                        vertices[*k as usize],
+                                    );
+                                    (b - a).cross(&(c - a)).norm() / 2.
+                                })
+                                .sum();
+                            let volume =
+                                rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
+                            area > 0. && volume / (area / 2.) >= 0.005
+                        },
+                    )
+                };
                 ensure!(
                     match shape {
                         PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
@@ -1244,12 +1313,10 @@ impl Season {
                             (1..=8).contains(&parts.len())
                                 && parts.iter().all(|q| (4..=64).contains(&q.len())
                                     && q.iter().all(fine)
-                                    && rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(
-                                        &q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect::<Vec<_>>()
-                                    ).is_some()),
+                                    && solid(q)),
                     } && (0.005..=1.).contains(&p.height_radius())
                         && r <= p.extent() + 0.001,
-                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m that enclose a volume; radius no larger than the shape; and not also a tube",
+                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
                     p.id
                 );
             }
@@ -1555,7 +1622,8 @@ impl Season {
                 anyhow::bail!("E_ROUTE /robots/{i}/route/{j} {cause}");
             }
         }
-        let mut seen: Vec<(V, f32, f32)> = Vec::new();
+        // Centre, plan radius, reach below and above the centre, and whether it is a sphere.
+        let mut seen: Vec<(V, f32, f32, f32, bool)> = Vec::new();
         for (kind, p) in self.pieces().enumerate() {
             let path = if kind == 0 {
                 "/piece".to_string()
@@ -1563,25 +1631,31 @@ impl Season {
                 format!("/extra_pieces/{}", kind - 1)
             };
             let r = p.plan_radius();
+            let (below, above) = (p.height_radius(), p.height_top());
+            let sphere = p.tube.is_none() && p.shape.is_none();
             for (i, &[x, y, z]) in p.spawns.iter().enumerate() {
                 ensure!(
                     inside([x, y, z.max(r)], r)
                         && z >= p.height_radius()
                         && z <= 10.
-                        && seen.iter().all(|([a, b, c], other, h)| {
-                            let dz = (z - c).abs();
+                        && seen.iter().all(|&([a, b, c], other, under, over, round)| {
                             let d2 = (x - a).powi(2) + (y - b).powi(2);
-                            if p.tube.is_none() && p.shape.is_none() && h == other {
-                                d2 + dz * dz >= (other + r - 0.0001).powi(2)
+                            if sphere && round {
+                                d2 + (z - c).powi(2) >= (other + r - 0.0001).powi(2)
                             } else {
-                                dz >= p.height_radius() + h - 0.0001
-                                    || d2 >= (other + r - 0.0001).powi(2)
+                                // Apart in plan, or one wholly above the other.
+                                let gap = if z >= c {
+                                    (z - below) - (c + over)
+                                } else {
+                                    (c - under) - (z + above)
+                                };
+                                gap >= -0.0001 || d2 >= (other + r - 0.0001).powi(2)
                             }
                         }),
                     "E_SPAWN {path}/spawns/{i} {}",
                     p.id
                 );
-                seen.push(([x, y, z], r, p.height_radius()));
+                seen.push(([x, y, z], r, below, above, sphere));
                 for (block, (other, object)) in self.blocks.iter().map(obstacle).enumerate() {
                     ensure!(
                         !intersection_test(

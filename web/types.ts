@@ -144,6 +144,8 @@ export type Piece = {
 export type Limit = { max: number; source: string };
 export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper", Limit>> & { one_side?: string };
 export type Season = {
+  /** Driver profile for every bot, under each bot's own driver fields (Season::driver_for). */
+  bot_driver?: DriverProfile;
   id: string;
   revision: string;
   manual: string;

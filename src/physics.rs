@@ -904,20 +904,40 @@ mod tests {
             },
             "E_SHAPE",
         );
-        // Flat points enclose no volume.
-        refuse(
-            &|p| {
-                p.shape = Some(PieceShape::Hull {
-                    parts: vec![vec![
-                        [0., 0., 0.],
-                        [0.1, 0., 0.],
-                        [0., 0.1, 0.],
-                        [0.1, 0.1, 0.],
-                    ]],
-                })
-            },
-            "E_SHAPE",
-        );
+        // Flat points enclose no volume, lying (below the origin, so the rest height is fine)
+        // or standing, alone or as one part of several; 2 mm thick is still a sheet.
+        let lying = |z: f32| vec![[0., 0., z], [0.1, 0., z], [0., 0.1, z], [0.1, 0.1, z]];
+        let standing = vec![
+            [0., 0., -0.05],
+            [0.1, 0., -0.05],
+            [0., 0., 0.05],
+            [0.1, 0., 0.05],
+        ];
+        let sheet = [lying(-0.05), lying(-0.048)].concat();
+        let cube: Vec<V> = (0..8)
+            .map(|k| {
+                [
+                    (k & 1) as f32 * 0.1 - 0.05,
+                    (k >> 1 & 1) as f32 * 0.1 - 0.05,
+                    (k >> 2) as f32 * 0.1 - 0.05,
+                ]
+            })
+            .collect();
+        for parts in [
+            vec![lying(-0.05)],
+            vec![standing],
+            vec![sheet],
+            vec![cube.clone(), lying(-0.05)],
+        ] {
+            refuse(
+                &|p| {
+                    p.shape = Some(PieceShape::Hull {
+                        parts: parts.clone(),
+                    })
+                },
+                "E_SHAPE",
+            );
+        }
         // A radius far larger than the shape would let intakes grab thin air.
         refuse(
             &|p| {
@@ -939,6 +959,28 @@ mod tests {
         let mut s = base.clone();
         s.piece.shape = Some(PieceShape::Box { size: [0.1; 3] });
         s.piece.radius = 0.05;
+        s.validate().unwrap();
+        s.piece.shape = Some(PieceShape::Hull { parts: vec![cube] });
+        s.validate().unwrap();
+        // A post whose origin sits near its base reaches 0.4 m up: two spawned 5 cm apart on
+        // the same spot overlap, two a post's height apart stack.
+        let post: Vec<V> = (0..8)
+            .map(|k| {
+                [
+                    (k & 1) as f32 * 0.1 - 0.05,
+                    (k >> 1 & 1) as f32 * 0.1 - 0.05,
+                    (k >> 2) as f32 * 0.41 - 0.01,
+                ]
+            })
+            .collect();
+        s.piece.shape = Some(PieceShape::Hull { parts: vec![post] });
+        // The shooter's outlet must clear the taller piece.
+        for r in &mut s.robots {
+            r.profile.outlet[2] = 1.;
+        }
+        s.piece.spawns = vec![[3., 2., 0.011], [3., 2., 0.061]];
+        assert!(s.validate().unwrap_err().to_string().contains("E_SPAWN"));
+        s.piece.spawns[1][2] = 0.011 + 0.41;
         s.validate().unwrap();
     }
     #[test]

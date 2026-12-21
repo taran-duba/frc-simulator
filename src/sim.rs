@@ -154,6 +154,8 @@ pub struct AutoReport {
     pub missed: u32,
 }
 struct Driver {
+    /// The driver profile this robot plays with (`Season::driver_for`).
+    profile: Option<DriverProfile>,
     memory: bot::Memory,
     auto: AutoReport,
     progress: u32,
@@ -304,7 +306,7 @@ impl Game {
             }));
         }
         let mut drivers = vec![];
-        for r in &season.robots {
+        for (index, r) in season.robots.iter().enumerate() {
             let mut inventory = VecDeque::new();
             for _ in 0..r.preload {
                 inventory.push_back(balls.len());
@@ -319,6 +321,7 @@ impl Game {
                 })
             }
             drivers.push(Driver {
+                profile: season.driver_for(index),
                 memory: Default::default(),
                 body: world.robot(r),
                 auto: Default::default(),
@@ -529,13 +532,7 @@ impl Game {
                 if floor {
                     return vec![];
                 }
-                blocks
-                    .into_iter()
-                    .map(|k| {
-                        let b = &self.season.blocks[k];
-                        b.part_of.as_deref().unwrap_or(b.id.as_str())
-                    })
-                    .collect()
+                resting_on(&self.season, blocks)
             }),
             tilts: self
                 .season
@@ -2726,5 +2723,41 @@ mod stand_off_tests {
         assert!(super::stand_off(0.875, 0.552) < 0.552);
         // A long arm keeps the bumper stand-off.
         assert_eq!(super::stand_off(0.875, 1.0), 0.875 / 2. + 0.14);
+    }
+}
+
+/// The block ids a robot resting on these blocks is `OnBlock`: a part answers to its own id and
+/// to its owner's.
+fn resting_on(season: &Season, blocks: impl IntoIterator<Item = usize>) -> Vec<&str> {
+    blocks
+        .into_iter()
+        .flat_map(|k| {
+            let b = &season.blocks[k];
+            std::iter::once(b.id.as_str()).chain(b.part_of.as_deref())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod resting_tests {
+    use super::*;
+    #[test]
+    fn a_robot_on_a_part_is_on_the_part_and_on_its_owner() {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let block = |v| serde_json::from_value::<Block>(v).unwrap();
+        s.blocks.extend([
+            block(
+                serde_json::json!({"id": "deck", "center": [5., 3.5, 0.3], "size": [2., 1., 0.04],
+                "pitch": 0., "hinge": {"limit": 0.2, "mass": 10.}}),
+            ),
+            block(
+                serde_json::json!({"id": "step", "center": [5., 3.5, 0.35], "size": [1., 1., 0.04],
+                "pitch": 0., "part_of": "deck"}),
+            ),
+        ]);
+        s.validate().unwrap();
+        let n = s.blocks.len();
+        assert_eq!(resting_on(&s, [n - 1]), ["step", "deck"]);
+        assert_eq!(resting_on(&s, [n - 2]), ["deck"]);
     }
 }

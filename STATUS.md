@@ -1,6 +1,14 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (night): fixes from the second review of PR 3
+
+- **Compare with `bot_driver`.** A bot's own driver fields now sit over the season's `bot_driver` field by field (`DriverProfile::over`, `Season::driver_for`; Game keeps each robot's profile in `Driver.profile`). Experiments compare and change robots as played: `Season::resolved` writes the season profile into each bot and clears it, in `single_variable`, `ExperimentSpec::validate`, `SweepSpec::plan`, `robot_provenance`, `frc-sim experiment parameters` and the desktop request plan (before pacing). web/parameters.ts `playedRobots` does the same for the Compare workspace. Before, one driver field created an otherwise empty profile that replaced the season's: B1 aim_error 0.06 (its current value) moved blue 224.7 to 267.3. Test: `one_driver_setting_on_a_bot_keeps_the_rest_of_the_season_driver`, web/playedRobots.test.ts.
+- **Flat hull parts** are refused: each part must be at least 5 mm thick (volume over half its surface area).
+- **Spawn overlap** uses each piece's reach below and above its origin (`Piece::height_top`), so tall shapes whose origin sits low cannot be spawned inside each other.
+- **`OnBlock` on a part** (`part_of`) now matches it; a robot on a part is on the part and on its owner (src/sim.rs `resting_on`).
+- **2D view** draws each Hull part's outline, so non-convex pieces keep their notches. Held pieces are still a dot in 2D.
+
 ## December 21 (evening): odd-shaped game pieces
 
 Taran asked how the sim handles a game piece that is not a ball or a tube. It now has general solid shapes; nothing names a season.

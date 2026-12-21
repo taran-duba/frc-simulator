@@ -601,7 +601,7 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
             },
         ),
         ExperimentCmd::Parameters { source, slot, all } => {
-            let season = source.get()?;
+            let season = source.get()?.resolved();
             let robot = season
                 .robots
                 .get(slot)

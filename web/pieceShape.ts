@@ -45,10 +45,15 @@ export function shapeGeometry(shape: PieceShape, radius: number): T.BufferGeomet
   return parts.length === 1 ? parts[0] : mergeGeometries(parts)!;
 }
 
-/** Outline seen from above at this rotation: the convex hull of the projected points, CCW. */
+/** Outlines seen from above at this rotation, one per convex part (a Hull's parts, otherwise
+ * the whole shape): the convex hull of each part's projected points, CCW. */
 export function footprint(shape: PieceShape, radius: number, rotation: [number, number, number, number] = [0, 0, 0, 1]) {
   const q = new T.Quaternion(...rotation);
-  const pts = shapePoints(shape, radius)
+  const parts = "Hull" in shape ? shape.Hull.parts : [shapePoints(shape, radius)];
+  return parts.map((part) => outline(part, q));
+}
+function outline(points: V[], q: T.Quaternion) {
+  const pts = points
     .map((v) => new T.Vector3(...v).applyQuaternion(q))
     .map((v) => [v.x, v.y] as [number, number])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);

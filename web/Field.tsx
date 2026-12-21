@@ -237,14 +237,15 @@ export function Plan({
         const { radius, color, tube, shape } = styles[snap.piece_types?.[i] ?? 0];
         const q = snap.piece_rotations?.[i];
         if (shape) {
-          const outline = footprint(shape, radius, q ?? undefined);
-          ctx.beginPath();
-          outline.forEach(([dx, dy], k) =>
-            k ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy),
-          );
-          ctx.closePath();
           ctx.fillStyle = color;
-          ctx.fill();
+          for (const outline of footprint(shape, radius, q ?? undefined)) {
+            ctx.beginPath();
+            outline.forEach(([dx, dy], k) =>
+              k ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy),
+            );
+            ctx.closePath();
+            ctx.fill();
+          }
           return;
         }
         if (tube && q) {

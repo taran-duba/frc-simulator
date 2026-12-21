@@ -280,12 +280,9 @@ impl Game {
             && self.human != Some(i)
             && self.driver_of(i).is_none_or(|p| p.pacing != Some(false))
     }
-    /// The robot's own driver profile, or the season's `bot_driver` for a bot without one.
+    /// The robot's driver profile: its own fields over the season's `bot_driver` for a bot.
     pub(super) fn driver_of(&self, i: usize) -> Option<&DriverProfile> {
-        let r = &self.season.robots[i];
-        r.driver
-            .as_ref()
-            .or(self.season.bot_driver.as_ref().filter(|_| r.bot.is_some()))
+        self.drivers[i].profile.as_ref()
     }
     pub(super) fn profile(&self, i: usize) -> Option<&DriverProfile> {
         self.driver_of(i).filter(|_| self.drivers[i].drive.active)

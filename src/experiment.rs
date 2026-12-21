@@ -365,7 +365,12 @@ impl ExperimentSpec {
                 .validate()
                 .with_context(|| format!("E_SEASON the {name} season is invalid"))?;
         }
-        let (a, b) = (&self.baseline.season, &self.variant.season);
+        // Compared as played: a season's `bot_driver` sits in each bot's own profile, so a
+        // driver field set to the value the bot already plays with is no change.
+        let (a, b) = (
+            &self.baseline.season.resolved(),
+            &self.variant.season.resolved(),
+        );
         let (ja, jb) = (json(a)?, json(b)?);
         let keys: BTreeSet<&String> = [&ja, &jb]
             .iter()
@@ -536,6 +541,9 @@ pub fn single_variable(
     question: Option<String>,
 ) -> Result<ExperimentSpec> {
     let p = parameters::parameter(parameter)?;
+    // Both arms carry each bot's whole driver profile, so the parameter reads and changes the
+    // profile the bot plays with rather than replacing the season's `bot_driver`.
+    let season = &season.resolved();
     let robot = season
         .robots
         .get(slot)
@@ -673,6 +681,7 @@ pub fn held_constant(spec: &ExperimentSpec, changes: &[Change], engine: &Engine)
 /// Calibration reference, nominal or uncertain label, driver label and bot role per robot.
 pub fn robot_provenance(season: &Season) -> Vec<RobotProvenance> {
     season
+        .resolved()
         .robots
         .iter()
         .enumerate()

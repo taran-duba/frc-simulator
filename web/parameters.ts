@@ -12,7 +12,7 @@
 //   - bots scale their drive command by bot.speed_scale (src/sim/bot.rs)
 //   - field ranges are the ones Season::validate enforces (src/model.rs)
 // tests/fixtures/parameters.json pins the shot and intake conversions for this file and the Rust core.
-import type { Drivetrain, Reliability, Robot, Variation } from "./types";
+import type { Drivetrain, Reliability, Robot, Season, Variation } from "./types";
 
 export type UnitSystem = "imperial" | "metric";
 export type Unit = { label: string; k: number };
@@ -864,6 +864,13 @@ const first = (...tests: ((r: Robot) => string | null)[]) => (r: Robot) => {
 };
 /** The driver fields that change behaviour: every field but `label` (src/sim/driver.rs `behavioural`). */
 const DRIVER_KEYS = ["reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk"];
+/** The robots as they play: each bot's own driver fields over the season's `bot_driver`
+ * (Season::resolved in src/model.rs). Settings read and change this profile, so changing one
+ * driver field keeps the rest of the season's. */
+export function playedRobots(s: Pick<Season, "robots" | "bot_driver">): Robot[] {
+  const base = s.bot_driver;
+  return base ? s.robots.map((r) => (r.bot ? { ...r, driver: { ...base, ...r.driver } } : r)) : s.robots;
+}
 /** A driver profile with a field that changes behaviour (src/sim/driver.rs `behavioural`). */
 export const behavioural = (r: Robot) => DRIVER_KEYS.some((k) => (r.driver as Record<string, unknown> | null | undefined)?.[k] != null);
 /** The note both implementations give when a driver field would also switch the profiled behaviour on. */

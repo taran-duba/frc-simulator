@@ -58,7 +58,7 @@ fn a_rapid_react_shaped_probe_validates_scores_both_hubs_and_climbs_its_staggere
 }
 
 /// The probe sets `bot_driver` (the uncalibrated Developing preset) for every bot. It changes
-/// play without writing a driver into any robot, and a robot's own driver still wins.
+/// play without writing a driver into any robot, and a robot's own driver fields still win.
 #[test]
 fn a_season_bot_driver_slows_every_bot_without_editing_robots() {
     let s = season(include_str!("fixtures/stress/rapid-react-probe.json"));
@@ -74,19 +74,55 @@ fn a_season_bot_driver_slows_every_bot_without_editing_robots() {
         total(&a),
         total(&b)
     );
-    // Robots that bring their own driver ignore the season's.
+    // Robots that bring a whole driver profile play exactly that: their fields win.
     let mut own = s.clone();
     for r in &mut own.robots {
-        r.driver = plain
-            .bot_driver
-            .clone()
-            .or_else(|| Some(serde_json::from_value(serde_json::json!({"label": "own"})).unwrap()));
+        r.driver = s.bot_driver.clone().map(|mut d| {
+            d.label = Some("own".into());
+            d.aim_error = Some(0.);
+            d
+        });
     }
     let mut own_plain = own.clone();
     own_plain.bot_driver = None;
     assert_eq!(
         serde_json::to_string(&play(&own, 1).ledger).unwrap(),
         serde_json::to_string(&play(&own_plain, 1).ledger).unwrap()
+    );
+}
+
+/// A bot's own driver fields sit over the season's `bot_driver`, so a Compare that changes one
+/// driver setting changes only that. It used to create an otherwise empty profile that replaced
+/// the whole season profile: setting B1's aim error to the value it already played with moved
+/// blue from 224.7 to 267.3 over seeds 1-10.
+#[test]
+fn one_driver_setting_on_a_bot_keeps_the_rest_of_the_season_driver() {
+    use frc_sim::experiment::{self as xp, Inputs};
+    let s = season(include_str!("fixtures/stress/rapid-react-probe.json"));
+    let base = s.bot_driver.clone().unwrap();
+    let slot = s.robots.iter().position(|r| r.bot.is_some()).unwrap();
+    let aim = base.aim_error.unwrap() as f64;
+    // The value the bot already plays with is no change.
+    let same = xp::single_variable(&s, slot, "aim_error", aim, vec![1], None, None);
+    assert!(same.unwrap_err().to_string().contains("E_NOCHANGE"));
+    // Another value changes only that field.
+    let spec = xp::single_variable(&s, slot, "aim_error", 0.12, vec![1], None, None).unwrap();
+    spec.validate().unwrap();
+    let driver = spec.variant.season.robots[slot].driver.clone().unwrap();
+    assert_eq!(driver.aim_error, Some(0.12));
+    assert_eq!(driver.reaction_jitter, base.reaction_jitter);
+    assert_eq!(driver.execution, base.execution);
+    // Provenance names the profile the bot plays with.
+    let p = &xp::robot_provenance(&s)[slot];
+    assert_eq!(p.inputs, Inputs::Uncertain);
+    assert_eq!(p.driver, base.label);
+    // In play, a profile with one field set to the season's value is the season's profile.
+    let mut one = s.clone();
+    one.robots[slot].driver =
+        Some(serde_json::from_value(serde_json::json!({"aim_error": aim})).unwrap());
+    assert_eq!(
+        serde_json::to_string(&play(&one, 1).ledger).unwrap(),
+        serde_json::to_string(&play(&s, 1).ledger).unwrap()
     );
 }
 
