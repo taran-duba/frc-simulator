@@ -5,7 +5,7 @@ import { can, show, type UnitSystem } from "./parameters";
 import type { Robot, RobotLimits } from "./types";
 
 export const TYPICAL_BUILD = { bumper: 0.0826, bumper_mass: 6.8, battery_mass: 5.85 };
-export type Measure = { key: keyof RobotLimits; what: string; value: number; max: number; source: string; mass: boolean; over: boolean };
+export type Measure = { key: keyof RobotLimits; what: string; value: number; max: number; source: string; mass: boolean; count: boolean; over: boolean };
 
 /** Every limit the season declares, measured on this robot. */
 export function measure(limits: RobotLimits | undefined | null, r: Robot): Measure[] {
@@ -25,16 +25,19 @@ export function measure(limits: RobotLimits | undefined | null, r: Robot): Measu
     // A mechanism behind the bumper face leaves only the bumper, which is exempt.
     ["extension", "Reach past the frame", out > 0 ? out + b.bumper : 0],
     ["bumper", "Bumper thickness", b.bumper],
+    ["pieces", "Pieces held", r.profile.capacity as number],
   ];
   return rows.flatMap(([key, what, value]) => {
     const limit = limits[key],
-      mass = key.startsWith("weight");
-    return limit ? [{ key, what, value, max: limit.max, source: limit.source, mass, over: value > limit.max + (mass ? 0.005 : 0.0005) }] : [];
+      mass = key.startsWith("weight"),
+      count = key === "pieces";
+    return limit ? [{ key, what, value, max: limit.max, source: limit.source, mass, count, over: value > limit.max + (count ? 0 : mass ? 0.005 : 0.0005) }] : [];
   });
 }
-const text = (v: number, mass: boolean, u: UnitSystem) => show(v, mass ? "mass" : "length", u);
+/** A measured value or its limit in the units shown; pieces are a plain count. */
+export const text = (v: number, m: Pick<Measure, "mass" | "count">, u: UnitSystem) => (m.count ? String(v) : show(v, m.mass ? "mass" : "length", u));
 /** "Starting height: 34 in, limit 30 in (R104)." */
-export const sentence = (m: Measure, u: UnitSystem) => `${m.what}: ${text(m.value, m.mass, u)}, limit ${text(m.max, m.mass, u)} (${m.source}).`;
+export const sentence = (m: Measure, u: UnitSystem) => `${m.what}: ${text(m.value, m, u)}, limit ${text(m.max, m, u)} (${m.source}).`;
 /** The limits a robot breaks, as sentences. */
 export const illegal = (limits: RobotLimits | undefined | null, r: Robot, u: UnitSystem) => measure(limits, r).filter((m) => m.over).map((m) => sentence(m, u));
 
@@ -61,6 +64,10 @@ export function trim(s: Spec, limits: RobotLimits | undefined | null, bumper: nu
   if (limits?.height) {
     if (s.arm && (arm || !s.place)) down("arm_height", limits.height.max - s.height / 2, s.place ? "Arm height" : "Hook height", limits.height.source);
     if (s.intake && arm) down("intake_height", limits.height.max, "Pickup height", limits.height.source);
+  }
+  if (limits?.pieces && spec.capacity > Math.floor(limits.pieces.max)) {
+    notes.push(`Capacity lowered from ${spec.capacity} to ${Math.floor(limits.pieces.max)} to meet ${limits.pieces.source}.`);
+    spec.capacity = Math.floor(limits.pieces.max);
   }
   return { spec, notes };
 }

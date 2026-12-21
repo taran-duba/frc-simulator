@@ -18,7 +18,7 @@ The agent reads text. In rehearsals it could not read drawings, so anything that
 - [ ] Field size, and each goal's or station's position and height against the field drawings.
 - [ ] Scoring openings: radius or rectangle, height, and which way a piece must travel to count.
 - [ ] Climb or endgame structures: bar or platform heights, and how many robots fit.
-- [ ] Game piece size, shape and mass. Anything that is not a ball or a tube should use `shape` (Box, Frustum or Hull) with its real dimensions, not a sphere. A soft or squishy piece is still rigid in the sim; read what the coverage entry says that changes.
+- [ ] Game piece size, shape and mass. Anything that is not a ball or a tube should use `shape` (Box, Frustum, Ellipsoid or Hull) with its real dimensions, not a sphere. A soft or squishy piece is still rigid in the sim; read what the coverage entry says that changes.
 - [ ] Starting zones and robot construction limits, if declared.
 
 ## Fouls, the usual weak spot

@@ -17,6 +17,17 @@ export function shapePoints(shape: PieceShape, radius: number): V[] {
       k & 4 ? z / 2 : -z / 2,
     ]);
   }
+  if ("Ellipsoid" in shape) {
+    const [x, y, z] = shape.Ellipsoid.size;
+    const rings = [1, 2, 3, 4, 5].flatMap((ring) => {
+      const a = (ring * Math.PI) / 6;
+      return Array.from({ length: 12 }, (_, k): V => {
+        const b = (k * Math.PI) / 6;
+        return [(x / 2) * Math.sin(a) * Math.cos(b), (y / 2) * Math.sin(a) * Math.sin(b), (z / 2) * Math.cos(a)];
+      });
+    });
+    return [[0, 0, -z / 2], [0, 0, z / 2], ...rings];
+  }
   if ("Frustum" in shape) {
     const { height, top_radius } = shape.Frustum;
     return Array.from({ length: 16 }, (_, k) => {
@@ -33,6 +44,10 @@ export function shapePoints(shape: PieceShape, radius: number): V[] {
 /** Mesh in the piece frame (Z up as it rests). */
 export function shapeGeometry(shape: PieceShape, radius: number): T.BufferGeometry {
   if ("Box" in shape) return new T.BoxGeometry(...shape.Box.size);
+  if ("Ellipsoid" in shape) {
+    const [x, y, z] = shape.Ellipsoid.size;
+    return new T.SphereGeometry(0.5, 20, 14).rotateX(Math.PI / 2).scale(x, y, z);
+  }
   if ("Frustum" in shape) {
     const { height, top_radius } = shape.Frustum;
     // Three's cylinder runs along Y; turn it so its top faces +Z.
@@ -75,6 +90,7 @@ function outline(points: V[], q: T.Quaternion) {
 export function pieceVolume(piece: Pick<Piece, "radius" | "tube" | "shape">) {
   const { radius: r, tube, shape } = piece;
   if (shape && "Box" in shape) return shape.Box.size.reduce((a, b) => a * b, 1);
+  if (shape && "Ellipsoid" in shape) return (Math.PI / 6) * shape.Ellipsoid.size.reduce((a, b) => a * b, 1);
   if (shape && "Frustum" in shape) {
     const { height: h, top_radius: t } = shape.Frustum;
     return (Math.PI * h * (r * r + r * t + t * t)) / 3;

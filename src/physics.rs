@@ -100,8 +100,20 @@ pub struct Physics {
     ccd: CCDSolver,
     /// Hinged blocks: season block index, moving body, and the body's pose at rest.
     hinged: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
+    slides: Vec<Slider>,
     /// Every block on a moving body: season block index, body, and its pose on the body.
     moving: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
+}
+/// A block rules move along a line (`Block::slide`), as a kinematic body.
+struct Slider {
+    block: usize,
+    body: RigidBodyHandle,
+    rest: Isometry<f32>,
+    travel: Vector<f32>,
+    ticks: u32,
+    /// Where it is and where it is going, as a fraction of its travel.
+    at: f32,
+    goal: f32,
 }
 #[derive(Default)]
 pub(crate) struct Contacts {
@@ -173,7 +185,7 @@ impl Physics {
             world.block(center, size, 0., 0., 0);
         }
         for (index, b) in s.blocks.iter().enumerate() {
-            if b.hinge.is_none() && b.part_of.is_none() {
+            if b.hinge.is_none() && b.part_of.is_none() && b.slide.is_none() {
                 world.block(
                     b.center,
                     b.size,
@@ -181,6 +193,11 @@ impl Physics {
                     b.yaw.unwrap_or_default(),
                     index as u128 + 1,
                 );
+            }
+        }
+        for (index, b) in s.blocks.iter().enumerate() {
+            if let Some(v) = &b.slide {
+                world.slider(s, index, b, v);
             }
         }
         // Bodies pinned to the field first, so a flap finds the deck it rides on.
@@ -274,6 +291,98 @@ impl Physics {
         }
         self.joints.insert(anchor, body, joint, true);
         self.hinged.push((index, body, rest));
+    }
+    fn slider(&mut self, s: &Season, index: usize, b: &Block, v: &Slide) {
+        let rest = Self::pose(b);
+        let body = self
+            .bodies
+            .insert(RigidBodyBuilder::kinematic_position_based().position(rest));
+        for (k, o) in s
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(k, o)| *k == index || o.part_of.as_deref() == Some(b.id.as_str()))
+        {
+            let local = rest.inverse() * Self::pose(o);
+            let [x, y, z] = o.size;
+            self.colliders.insert_with_parent(
+                ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
+                    .position(local)
+                    .user_data(MOVING | (k as u128 + 1))
+                    .friction(0.5),
+                body,
+                &mut self.bodies,
+            );
+            self.moving.push((k, body, local));
+        }
+        self.slides.push(Slider {
+            block: index,
+            body,
+            rest,
+            travel: v.travel.into(),
+            ticks: v.ticks,
+            at: 0.,
+            goal: 0.,
+        });
+    }
+    /// Sends a sliding block to a fraction of its travel. True when that is a new destination.
+    pub(crate) fn slide(&mut self, block: usize, goal: f32) -> bool {
+        let Some(v) = self.slides.iter_mut().find(|v| v.block == block) else {
+            return false;
+        };
+        std::mem::replace(&mut v.goal, goal) != goal
+    }
+    /// Each sliding block by season index: how far out it is and where it is going, as
+    /// fractions of its travel.
+    pub(crate) fn slides(&self) -> impl Iterator<Item = (usize, f32, f32)> + '_ {
+        self.slides.iter().map(|v| (v.block, v.at, v.goal))
+    }
+    /// Whether something that must not be crushed is in the way of a slider moving along `dir`:
+    /// a robot ahead of it, or under one coming down a piece too. Going up it lifts what
+    /// stands on it.
+    fn blocked(&self, v: &Slider, dir: Vector<f32>) -> bool {
+        if dir.z > FLOOR {
+            return false;
+        }
+        self.bodies[v.body].colliders().iter().any(|&own| {
+            self.narrow
+                .contact_pairs_with(own)
+                .filter(|p| p.has_any_active_contact)
+                .any(|p| {
+                    let (other, sign) = if p.collider1 == own {
+                        (p.collider2, 1.)
+                    } else {
+                        (p.collider1, -1.)
+                    };
+                    let Some(c) = self.colliders.get(other).filter(|c| !ground(c)) else {
+                        return false;
+                    };
+                    (c.user_data != PIECE || dir.z < -FLOOR)
+                        && p.manifolds
+                            .iter()
+                            .any(|m| (m.data.normal * sign).dot(&dir) > FLOOR)
+                })
+        })
+    }
+    fn move_slides(&mut self) {
+        for k in 0..self.slides.len() {
+            let v = &self.slides[k];
+            let left = v.goal - v.at;
+            if left == 0. || self.blocked(v, v.travel.normalize() * left.signum()) {
+                continue;
+            }
+            let v = &mut self.slides[k];
+            let step = 1. / v.ticks as f32;
+            // Land exactly on the goal, so an arrived block stops being "moving".
+            v.at = if left.abs() <= step * 1.001 {
+                v.goal
+            } else {
+                v.at + step * left.signum()
+            };
+            let mut pose = v.rest;
+            pose.translation.vector += v.travel * v.at;
+            self.bodies[v.body].set_next_kinematic_position(pose);
+        }
     }
     /// Angle between a hinged block's up axis and vertical, rad, by season block index.
     pub(crate) fn tilt(&self, block: usize) -> Option<f32> {
@@ -419,7 +528,9 @@ impl Physics {
                 PieceShape::Box { size: [x, y, z] } => {
                     ColliderBuilder::cuboid(x / 2., y / 2., z / 2.)
                 }
-                PieceShape::Frustum { .. } => hull(&shape.points(p.radius)),
+                PieceShape::Frustum { .. } | PieceShape::Ellipsoid { .. } => {
+                    hull(&shape.points(p.radius))
+                }
                 PieceShape::Hull { parts } if parts.len() == 1 => hull(&parts[0]),
                 PieceShape::Hull { parts } => ColliderBuilder::compound(
                     parts
@@ -484,10 +595,11 @@ impl Physics {
         let shape = Cuboid::new(vector![size[0] / 2., size[1] / 2., half]);
         let pos = Isometry::new(vector![at[0], at[1], 0.06 + half], Vector::z() * yaw);
         !self.colliders.iter().any(|(_, c)| {
-            c.parent().is_none_or(|b| self.bodies[b].is_fixed())
-                && c.user_data & MOVING == 0
-                && rapier3d::parry::query::intersection_test(&pos, &shape, c.position(), c.shape())
-                    .unwrap_or(true)
+            c.parent().is_none_or(|b| {
+                self.bodies[b].is_kinematic()
+                    || self.bodies[b].is_fixed() && c.user_data & MOVING == 0
+            }) && rapier3d::parry::query::intersection_test(&pos, &shape, c.position(), c.shape())
+                .unwrap_or(true)
         })
     }
     pub fn remove(&mut self, id: RigidBodyHandle) {
@@ -622,6 +734,7 @@ impl Physics {
         b.set_angvel(av, true)
     }
     pub fn step(&mut self) {
+        self.move_slides();
         let parameters = IntegrationParameters {
             dt: DT,
             ..Default::default()

@@ -144,6 +144,7 @@ impl Game {
             release: None,
             fresh: false,
             owner: None,
+            handlers: 0,
         };
         let settled = self.balls.iter_mut().enumerate().find_map(|(n, b)| {
             let Life::Placed(k, points) = b.life else {
@@ -286,6 +287,7 @@ impl Game {
                 t.kind == Task::Place
                     && t.from_climb.is_none()
                     && t.side == r.side
+                    && !self.disabled.contains(&t.id)
                     && t.phases.contains(phase)
                     && pooled(*j, t)
                     && (t.socket.as_ref().is_none_or(|s| s.supported_by.is_none())
@@ -343,6 +345,7 @@ impl Game {
         let eligible = move |station: &&Station| {
             r.arm.is_some()
                 && station.side == side
+                && !self.disabled.contains(&station.id)
                 && station.from_climb.is_none()
                 && !self.yielded(i, station)
                 // An arm recovering from a failed attempt starts nothing, nor while its robot is
@@ -600,6 +603,7 @@ impl Game {
         let goal = d.inventory.front().filter(|_| ready).and_then(|&id| {
             stations.iter().position(|s| {
                 s.side == r.side
+                    && !self.disabled.contains(&s.id)
                     && s.from_climb
                         .as_ref()
                         .is_some_and(|v| v.contains(&stations[on].id))

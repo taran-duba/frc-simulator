@@ -19,12 +19,19 @@ describe("robot limits", () => {
   test.each(file.cases as any[])("$name: same answer as the engine", ({ limits, robot: x, over }) => {
     const robot = {
       ...base,
-      profile: { ...base.profile, size: x.size, mass: x.mass, intake: x.intake },
+      profile: { ...base.profile, size: x.size, mass: x.mass, intake: x.intake, capacity: x.capacity ?? base.profile.capacity },
       equipment: { ...base.equipment!, place: !!x.arm, intake_height: x.intake_height },
       arm: x.arm ? { ...x.arm, lift: 0, ticks: 100 } : null,
       ...(x.build ? { build: x.build } : {}),
     } as Robot;
     expect(measure(file.limits[limits], robot).filter((m) => m.over).map((m) => m.source)).toEqual(over);
+  });
+  it("holds a library robot to the season's carry limit", () => {
+    const season = { ...range, robot_limits: file.limits.carry } as Season,
+      made = presetSpec(base, toSpec(base), presets.find((p) => p.id === "254-2024")!, season, "imperial");
+    const robot = merge(base, fromSpec(base, made.spec));
+    expect(robot.profile.capacity).toBeLessThanOrEqual(2);
+    expect(illegal(season.robot_limits, robot, "imperial")).toEqual([]);
   });
   it("shortens a library intake to the limit and says so, but leaves a typed reach alone", () => {
     const made = fitPart(toSpec(base), "full-width-otb-roller", short.robot_limits, 0.0826, "imperial");

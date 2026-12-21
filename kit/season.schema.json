@@ -142,7 +142,7 @@
           "type": "string"
         },
         "part_of": {
-          "description": "Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).",
+          "description": "Id of a hinged or sliding block this block is fixed to: it moves with it (a ramp on a\ntilting deck).",
           "type": [
             "string",
             "null"
@@ -168,6 +168,17 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "slide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Slide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or\nstructure that grows. It starts at its declared place and carries its `part_of` blocks."
         },
         "yaw": {
           "format": "float",
@@ -394,6 +405,59 @@
           },
           "required": [
             "Source"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Closes or opens a station: a level that unlocks, a node that is only there later.",
+          "properties": {
+            "Station": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "enabled"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Station"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sends a sliding block to a fraction of its travel: 0 its declared place, 1 fully out.",
+          "properties": {
+            "Block": {
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "format": "float",
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "at"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Block"
           ],
           "type": "object"
         },
@@ -712,6 +776,61 @@
           },
           "required": [
             "CounterAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "This alliance's counter is higher than the opponent's: who owns, holds or leads something.",
+          "properties": {
+            "CounterLeads": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "CounterLeads"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The acting robot's own counter (`RobotAdd`, `RobotSet`): laps, one award per robot.",
+          "properties": {
+            "RobotCounterAtLeast": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "RobotCounterAtLeast"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At least this many different robots of the event's alliance have held the piece since\nit last entered play: assists and passes.",
+          "properties": {
+            "HandledByAtLeast": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "HandledByAtLeast"
           ],
           "type": "object"
         },
@@ -1213,6 +1332,142 @@
           },
           "required": [
             "Set"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Changes the acting robot's own counter. Nothing without a robot.",
+          "properties": {
+            "RobotAdd": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "RobotAdd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "RobotSet": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "RobotSet"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sets the counter to a number from 0 up to but not including `options`, drawn from the\nmatch seed. Both alliances draw the same number for the same key on the same tick.",
+          "properties": {
+            "Draw": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "options": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "options"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Draw"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Counts pieces whose centre is inside the box, loose or placed but not held by a robot,\nawards `points` for each and, with `key`, sets that counter to the count.",
+          "properties": {
+            "PiecesIn": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "max": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "min": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "piece_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "points": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "min",
+                "max",
+                "points"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PiecesIn"
           ],
           "type": "object"
         },
@@ -1741,6 +1996,34 @@
           },
           "required": [
             "Frustum"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An ellipsoid of this length, width and height, m, centred on the origin: an egg, seed,\nfootball or flattened ball. It collides as a 62-point solid, not a smooth surface.",
+          "properties": {
+            "Ellipsoid": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "items": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "size"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ellipsoid"
           ],
           "type": "object"
         },
@@ -2295,6 +2578,17 @@
           ],
           "description": "Longest way round the frame, without bumpers, m."
         },
+        "pieces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Most pieces a robot may hold at once (`profile.capacity`)."
+        },
         "start_height": {
           "anyOf": [
             {
@@ -2348,6 +2642,15 @@
           },
           "type": "array"
         },
+        "every": {
+          "description": "Interval and RobotInterval only: ticks between firings, counted from the phase's start.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
@@ -2394,6 +2697,32 @@
       "required": [
         "margin",
         "landing_fraction"
+      ],
+      "type": "object"
+    },
+    "Slide": {
+      "additionalProperties": false,
+      "properties": {
+        "ticks": {
+          "description": "Ticks a full trip takes, either way.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "travel": {
+          "description": "How far the block moves from its declared place when fully out, m along the field axes:\nup for a lift, a growing tower or a gate that rises, sideways for a sliding door.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "travel",
+        "ticks"
       ],
       "type": "object"
     },
@@ -2954,6 +3283,16 @@
         {
           "const": "Catch",
           "description": "A robot took a piece a target released before it touched anything else.",
+          "type": "string"
+        },
+        {
+          "const": "Interval",
+          "description": "Every `every` ticks of a phase, once per alliance: points for time held.",
+          "type": "string"
+        },
+        {
+          "const": "RobotInterval",
+          "description": "The same, once per robot: points or fouls for time a robot spends somewhere.",
           "type": "string"
         },
         {

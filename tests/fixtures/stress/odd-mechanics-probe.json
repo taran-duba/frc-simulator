@@ -1,0 +1,1398 @@
+{
+ "version": 1,
+ "id": "odd-mechanics-probe",
+ "revision": "probe1",
+ "manual": "SYNTHETIC stress probe of unusual mechanics. An invented game, not a prediction of any real one.",
+ "variant": "synthetic",
+ "field": [
+  16.0,
+  8.0
+ ],
+ "cad_offset": [
+  0,
+  0,
+  0
+ ],
+ "cad_rotation": [
+  0,
+  0,
+  0
+ ],
+ "blocks": [
+  {
+   "id": "trunk_blue",
+   "side": 0,
+   "center": [
+    3.0,
+    6.6,
+    0.45
+   ],
+   "size": [
+    0.3,
+    0.3,
+    0.9
+   ],
+   "pitch": 0,
+   "slide": {
+    "travel": [
+     0,
+     0,
+     0.9
+    ],
+    "ticks": 300
+   }
+  },
+  {
+   "id": "branch_blue",
+   "side": 0,
+   "center": [
+    3.0,
+    6.6,
+    0.87
+   ],
+   "size": [
+    0.06,
+    1.2,
+    0.06
+   ],
+   "pitch": 0,
+   "part_of": "trunk_blue"
+  },
+  {
+   "id": "trunk_red",
+   "side": 1,
+   "center": [
+    13.0,
+    1.4,
+    0.45
+   ],
+   "size": [
+    0.3,
+    0.3,
+    0.9
+   ],
+   "pitch": 0,
+   "slide": {
+    "travel": [
+     0,
+     0,
+     0.9
+    ],
+    "ticks": 300
+   }
+  },
+  {
+   "id": "branch_red",
+   "side": 1,
+   "center": [
+    13.0,
+    1.4,
+    0.87
+   ],
+   "size": [
+    0.06,
+    1.2,
+    0.06
+   ],
+   "pitch": 0,
+   "part_of": "trunk_red"
+  },
+  {
+   "id": "hedge_low",
+   "center": [
+    8.0,
+    1.3,
+    0.3
+   ],
+   "size": [
+    0.2,
+    2.6,
+    0.6
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "hedge_high",
+   "center": [
+    8.0,
+    6.7,
+    0.3
+   ],
+   "size": [
+    0.2,
+    2.6,
+    0.6
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "gate",
+   "center": [
+    8.0,
+    4.0,
+    0.61
+   ],
+   "size": [
+    0.12,
+    2.7,
+    0.6
+   ],
+   "pitch": 0,
+   "slide": {
+    "travel": [
+     0,
+     0,
+     1.2
+    ],
+    "ticks": 150
+   }
+  }
+ ],
+ "targets": [
+  {
+   "id": "pod0_blue",
+   "label": "Pod 1",
+   "side": 0,
+   "center": [
+    1.0,
+    2.2,
+    1.3
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 150,
+   "return_to": [
+    5.5,
+    1.0,
+    0.6
+   ]
+  },
+  {
+   "id": "pod1_blue",
+   "label": "Pod 2",
+   "side": 0,
+   "center": [
+    1.0,
+    4.4,
+    1.3
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 150,
+   "return_to": [
+    5.5,
+    1.6,
+    0.6
+   ]
+  },
+  {
+   "id": "pod0_red",
+   "label": "Pod 1",
+   "side": 1,
+   "center": [
+    15.0,
+    5.8,
+    1.3
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 150,
+   "return_to": [
+    10.5,
+    7.0,
+    0.6
+   ]
+  },
+  {
+   "id": "pod1_red",
+   "label": "Pod 2",
+   "side": 1,
+   "center": [
+    15.0,
+    3.6,
+    1.3
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 150,
+   "return_to": [
+    10.5,
+    6.4,
+    0.6
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "id": "canopy_blue",
+   "label": "Canopy",
+   "side": 0,
+   "kind": "Climb",
+   "center": [
+    3.0,
+    6.6,
+    1.35
+   ],
+   "tolerance": 0.6,
+   "lift": 0.3,
+   "points": 12,
+   "phases": [
+    "endgame"
+   ],
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 2
+   }
+  },
+  {
+   "id": "canopy_red",
+   "label": "Canopy",
+   "side": 1,
+   "kind": "Climb",
+   "center": [
+    13.0,
+    1.4,
+    1.35
+   ],
+   "tolerance": 0.6,
+   "lift": 0.3,
+   "points": 12,
+   "phases": [
+    "endgame"
+   ],
+   "assessment": {
+    "phase": "settle",
+    "clearance": 0.05,
+    "slots": 2
+   }
+  }
+ ],
+ "sources": [
+  {
+   "id": "nursery_blue",
+   "label": "Nursery",
+   "side": 0,
+   "stock": 8,
+   "outlet": [
+    15.4,
+    7.4,
+    0.5
+   ],
+   "velocity": [
+    -1,
+    -0.5,
+    0
+   ],
+   "interval": 500,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "nursery_red",
+   "label": "Nursery",
+   "side": 1,
+   "stock": 8,
+   "outlet": [
+    0.6,
+    0.6,
+    0.5
+   ],
+   "velocity": [
+    1,
+    0.5,
+    0
+   ],
+   "interval": 500,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  }
+ ],
+ "phases": [
+  {
+   "id": "auto",
+   "ticks": 1500,
+   "control": "Auto",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "teleop",
+   "ticks": 10500,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "endgame",
+   "ticks": 3000,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": false
+  },
+  {
+   "id": "settle",
+   "ticks": 300,
+   "control": "Coast",
+   "active": "Both",
+   "count_entries": false
+  }
+ ],
+ "robots": [
+  {
+   "id": "B1",
+   "side": 0,
+   "start": [
+    4.2,
+    1.6,
+    0
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": false,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "B2",
+   "side": 0,
+   "start": [
+    4.2,
+    3.2,
+    0
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.2,
+    "lift": 0.5,
+    "ticks": 150
+   }
+  },
+  {
+   "id": "B3",
+   "side": 0,
+   "start": [
+    4.2,
+    4.8,
+    0
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.2,
+    "lift": 0.5,
+    "ticks": 150
+   }
+  },
+  {
+   "id": "R1",
+   "side": 1,
+   "start": [
+    11.8,
+    6.4,
+    3.1416
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": false,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "R2",
+   "side": 1,
+   "start": [
+    11.8,
+    4.8,
+    3.1416
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.2,
+    "lift": 0.5,
+    "ticks": 150
+   }
+  },
+  {
+   "id": "R3",
+   "side": 1,
+   "start": [
+    11.8,
+    3.2,
+    3.1416
+   ],
+   "preload": 1,
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.8,
+     0.8,
+     0.5
+    ],
+    "mass": 60,
+    "speed": 4,
+    "accel": 6,
+    "yaw_rate": 6,
+    "grip": 1,
+    "capacity": 3,
+    "intake": 0.25,
+    "pickup_ticks": 20,
+    "outlet": [
+     0.2,
+     0,
+     0.5
+    ],
+    "launch": 7.5,
+    "elevation": 1.0,
+    "fire_ticks": 30,
+    "com": [
+     0,
+     0,
+     -0.1
+    ]
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": false,
+    "climb": true,
+    "intake_edge": "Front",
+    "transfer_ticks": 15,
+    "elevation_spread": 0.02
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.2,
+    "lift": 0.5,
+    "ticks": 150
+   }
+  }
+ ],
+ "robot_limits": {
+  "pieces": {
+   "max": 3,
+   "source": "Probe carry limit"
+  }
+ },
+ "piece": {
+  "id": "seed",
+  "radius": 0.07,
+  "mass": 0.15,
+  "friction": 0.7,
+  "bounce": 0.3,
+  "color": "#e0b030",
+  "shape": {
+   "Ellipsoid": {
+    "size": [
+     0.2,
+     0.14,
+     0.14
+    ]
+   }
+  },
+  "spawns": [
+   [
+    6.4,
+    1.0,
+    0.071
+   ],
+   [
+    6.4,
+    2.0,
+    0.071
+   ],
+   [
+    6.4,
+    3.0,
+    0.071
+   ],
+   [
+    6.4,
+    4.0,
+    0.071
+   ],
+   [
+    6.4,
+    5.0,
+    0.071
+   ],
+   [
+    6.4,
+    6.0,
+    0.071
+   ],
+   [
+    6.4,
+    7.0,
+    0.071
+   ],
+   [
+    7.2,
+    1.0,
+    0.071
+   ],
+   [
+    7.2,
+    2.0,
+    0.071
+   ],
+   [
+    7.2,
+    3.0,
+    0.071
+   ],
+   [
+    7.2,
+    4.0,
+    0.071
+   ],
+   [
+    7.2,
+    5.0,
+    0.071
+   ],
+   [
+    7.2,
+    6.0,
+    0.071
+   ],
+   [
+    7.2,
+    7.0,
+    0.071
+   ],
+   [
+    8.8,
+    1.0,
+    0.071
+   ],
+   [
+    8.8,
+    2.0,
+    0.071
+   ],
+   [
+    8.8,
+    3.0,
+    0.071
+   ],
+   [
+    8.8,
+    4.0,
+    0.071
+   ],
+   [
+    8.8,
+    5.0,
+    0.071
+   ],
+   [
+    8.8,
+    6.0,
+    0.071
+   ],
+   [
+    8.8,
+    7.0,
+    0.071
+   ],
+   [
+    9.6,
+    1.0,
+    0.071
+   ],
+   [
+    9.6,
+    2.0,
+    0.071
+   ],
+   [
+    9.6,
+    3.0,
+    0.071
+   ],
+   [
+    9.6,
+    4.0,
+    0.071
+   ],
+   [
+    9.6,
+    5.0,
+    0.071
+   ],
+   [
+    9.6,
+    6.0,
+    0.071
+   ],
+   [
+    9.6,
+    7.0,
+    0.071
+   ]
+  ]
+ },
+ "rules": [
+  {
+   "id": "count",
+   "source": "Pods",
+   "on": "Entry",
+   "when": "Credited",
+   "effects": [
+    {
+     "Add": {
+      "key": "seeds",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "weeds_blue",
+   "source": "Garden",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "endgame"
+     },
+     {
+      "Side": 0
+     }
+    ]
+   },
+   "effects": [
+    {
+     "PiecesIn": {
+      "min": [
+       11.0,
+       0,
+       0
+      ],
+      "max": [
+       16.0,
+       8.0,
+       1
+      ],
+      "points": 1,
+      "key": "weeds"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wind0_blue",
+   "source": "Wind",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Objective": "pod0_blue"
+     },
+     {
+      "CounterAtLeast": {
+       "key": "wind",
+       "value": 0
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "wind",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "wind1_blue",
+   "source": "Wind",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Objective": "pod1_blue"
+     },
+     {
+      "CounterAtLeast": {
+       "key": "wind",
+       "value": 1
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "dormant_blue",
+   "source": "Growth",
+   "on": "PhaseStart",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "Side": 0
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Transition": {
+      "after": 0,
+      "change": {
+       "Station": {
+        "id": "canopy_blue",
+        "enabled": false
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "grow_blue",
+   "source": "Growth",
+   "on": "Entry",
+   "when": {
+    "All": [
+     {
+      "Side": 0
+     },
+     {
+      "CounterAtLeast": {
+       "key": "seeds",
+       "value": 8
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "grown",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Set": {
+      "key": "grown",
+      "value": 1
+     }
+    },
+    {
+     "Transition": {
+      "after": 0,
+      "change": {
+       "Block": {
+        "id": "trunk_blue",
+        "at": 1
+       }
+      }
+     }
+    },
+    {
+     "Transition": {
+      "after": 300,
+      "change": {
+       "Station": {
+        "id": "canopy_blue",
+        "enabled": true
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "weeds_red",
+   "source": "Garden",
+   "on": "PhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Phase": "endgame"
+     },
+     {
+      "Side": 1
+     }
+    ]
+   },
+   "effects": [
+    {
+     "PiecesIn": {
+      "min": [
+       0,
+       0,
+       0
+      ],
+      "max": [
+       5,
+       8.0,
+       1
+      ],
+      "points": 1,
+      "key": "weeds"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wind0_red",
+   "source": "Wind",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Objective": "pod0_red"
+     },
+     {
+      "CounterAtLeast": {
+       "key": "wind",
+       "value": 0
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "wind",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "wind1_red",
+   "source": "Wind",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "Objective": "pod1_red"
+     },
+     {
+      "CounterAtLeast": {
+       "key": "wind",
+       "value": 1
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "dormant_red",
+   "source": "Growth",
+   "on": "PhaseStart",
+   "when": {
+    "All": [
+     {
+      "Phase": "auto"
+     },
+     {
+      "Side": 1
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Transition": {
+      "after": 0,
+      "change": {
+       "Station": {
+        "id": "canopy_red",
+        "enabled": false
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "grow_red",
+   "source": "Growth",
+   "on": "Entry",
+   "when": {
+    "All": [
+     {
+      "Side": 1
+     },
+     {
+      "CounterAtLeast": {
+       "key": "seeds",
+       "value": 8
+      }
+     },
+     {
+      "Not": {
+       "CounterAtLeast": {
+        "key": "grown",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Set": {
+      "key": "grown",
+      "value": 1
+     }
+    },
+    {
+     "Transition": {
+      "after": 0,
+      "change": {
+       "Block": {
+        "id": "trunk_red",
+        "at": 1
+       }
+      }
+     }
+    },
+    {
+     "Transition": {
+      "after": 300,
+      "change": {
+       "Station": {
+        "id": "canopy_red",
+        "enabled": true
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gate_open",
+   "source": "Gate",
+   "on": "PhaseStart",
+   "when": {
+    "Phase": "teleop"
+   },
+   "effects": [
+    {
+     "Transition": {
+      "after": 0,
+      "change": {
+       "Block": {
+        "id": "gate",
+        "at": 1
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "wind",
+   "source": "Wind",
+   "on": "PhaseStart",
+   "when": {
+    "Phase": "teleop"
+   },
+   "effects": [
+    {
+     "Draw": {
+      "key": "wind",
+      "options": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "lead",
+   "source": "Lead",
+   "on": "Interval",
+   "every": 500,
+   "when": {
+    "All": [
+     {
+      "Phase": "teleop"
+     },
+     {
+      "CounterLeads": "seeds"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 1
+    }
+   ]
+  },
+  {
+   "id": "assist",
+   "source": "Assist",
+   "on": "Entry",
+   "when": {
+    "All": [
+     "Credited",
+     {
+      "HandledByAtLeast": 2
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 3
+    }
+   ]
+  },
+  {
+   "id": "rover",
+   "source": "Rover",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Overlaps": {
+       "min": [
+        7.9,
+        0,
+        0
+       ],
+       "max": [
+        8.1,
+        8.0,
+        2
+       ]
+      }
+     },
+     {
+      "Not": {
+       "RobotCounterAtLeast": {
+        "key": "crossed",
+        "value": 1
+       }
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "RobotAdd": {
+      "key": "crossed",
+      "value": 1
+     }
+    },
+    {
+     "Award": 2
+    }
+   ]
+  }
+ ],
+ "coverage": [
+  {
+   "source": "Pods",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Invented goals. Each scored seed counts toward growth and returns to the field."
+  },
+  {
+   "source": "Growth",
+   "status": "Approximate",
+   "required": true,
+   "impact": "At 8 seeds the trunk rises 0.9 m over 3 s and the canopy climb opens."
+  },
+  {
+   "source": "Gate",
+   "status": "Approximate",
+   "required": true,
+   "impact": "The middle gate lifts when teleop starts; bots route through it once it is up."
+  },
+  {
+   "source": "Wind",
+   "status": "Approximate",
+   "required": true,
+   "impact": "A seeded draw at teleop picks which pod pays one extra point, the same for both alliances."
+  },
+  {
+   "source": "Lead",
+   "status": "Approximate",
+   "required": true,
+   "impact": "One point every 5 s of teleop to the alliance with more seeds scored."
+  },
+  {
+   "source": "Assist",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Three points when two robots of the alliance handled the seed. Bots do not pass on purpose."
+  },
+  {
+   "source": "Rover",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Two points the first time each robot touches the centre line."
+  },
+  {
+   "source": "Garden",
+   "status": "Approximate",
+   "required": true,
+   "impact": "One point per loose seed on the opponents' end when the endgame ends."
+  }
+ ]
+}
