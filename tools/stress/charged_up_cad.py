@@ -94,6 +94,13 @@ for st in s["stations"]:
 for src in s["sources"]:
     side = src["side"]
     src["outlet"][0] = round(L - 0.6, 3) if side == 0 else 0.6
+# Staged pieces where the CAD has them: cones (GE-23700, 0.325 m tall) at y 2.14 and 3.36, cubes
+# (GE-23701, 0.241 m) at 0.92 and 4.58, 7.07 m from each alliance wall. The probe has them the
+# other way round. The CAD's own pieces (on the field and in the racks behind the walls) are
+# props replaced by simulated pieces, so they are hidden.
+s["piece"]["spawns"] = [[x, y, 0.165] for x in (7.07, round(L - 7.07, 3)) for y in (2.14, 3.36)]
+s["extra_pieces"][0]["spawns"] = [[x, y, 0.121] for x in (7.07, round(L - 7.07, 3)) for y in (0.92, 4.58)]
+s["hidden_parts"] = ["GE-23700", "GE-23701"]
 # Force-model drivetrains (330 N, about 5.5 m/s² on 60 kg): a disabled force-model robot
 # brakes, as FRC drivetrains left in brake mode do, so robots on the tipped charge station at
 # the buzzer stay on it through the settle period. Legacy robots coast and slide off.

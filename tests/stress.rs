@@ -232,7 +232,7 @@ fn bots_work_nodes_set_back_behind_a_low_base() {
 /// 2 cm barrier that meets the grid's base with a 1 cm gap, and a 1.5 m lane between it and
 /// the charge station. Bots used to press into the barrier, plan their way out through the
 /// gap, and jam head on in the lane while carrying a piece: 25 and 16 placements over seeds
-/// 1-3 and every robot idle in the last third. Linux now gives 67 and 61, every robot still
+/// 1-3 and every robot idle in the last third. Linux now gives 65 and 59, every robot still
 /// working at the end. Its robots have force-model drivetrains, so the ones on the charge
 /// station at the buzzer brake and stay on through the settle period: 12 docked over seeds
 /// 1-3, where coasting legacy robots slid off (none). Floors sit well clear of both.
