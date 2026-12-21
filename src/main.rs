@@ -61,6 +61,22 @@ enum Cmd {
         tags: PathBuf,
         #[arg(long)]
         prepared: PathBuf,
+        /// Accept a layout made by provisional-layout (state "provisional") as well as an
+        /// official one. Without it only "aligned" passes.
+        #[arg(long)]
+        allow_provisional: bool,
+    },
+    /// Kickoff fallback when FIRST has not released the tag layout: writes a layout derived
+    /// from the alignment's landmarks and the prepared CAD, marked provisional. Drafts built on
+    /// it register as "provisional", never "aligned", and cannot be recorded as reviewed.
+    ProvisionalLayout {
+        #[arg(long)]
+        alignment: PathBuf,
+        #[arg(long)]
+        prepared: PathBuf,
+        /// A new file to write the layout to.
+        #[arg(long)]
+        out: PathBuf,
     },
     ImportSeason {
         #[arg(long)]
@@ -796,6 +812,7 @@ fn main() -> Result<()> {
             alignment: spec,
             tags,
             prepared,
+            allow_provisional,
         } => {
             let bytes = read(&tags, LIMIT)?;
             let tags = serde_json::from_slice(&bytes)?;
@@ -809,11 +826,28 @@ fn main() -> Result<()> {
                     &hash(&bytes),
                 )?
             };
-            if r["state"] != "aligned" {
+            let provisional = allow_provisional && r["state"] == "provisional";
+            if r["state"] != "aligned" && !provisional {
                 println!("{r}");
-                anyhow::bail!("E_REGISTRATION missing or failed");
+                anyhow::bail!(if r["state"] == "provisional" {
+                    "E_REGISTRATION the layout is provisional: pass --allow-provisional to accept it"
+                } else {
+                    "E_REGISTRATION missing or failed"
+                });
             }
             r
+        }
+        Cmd::ProvisionalLayout {
+            alignment: file,
+            prepared,
+            out,
+        } => {
+            anyhow::ensure!(!out.exists(), "E_EXISTS choose a new output file");
+            let layout = frc_sim::package::provisional(&load(&file)?, &prepared)?;
+            let bytes = serde_json::to_vec_pretty(&layout)?;
+            std::fs::write(&out, &bytes)?;
+            json!({"layout":out,"layout_sha256":hash(&bytes),"tags":layout.tags.len(),
+                "next":"Set registration.layout_sha256 to layout_sha256, then check-registration --allow-provisional"})
         }
         Cmd::ImportSeason {
             definition,

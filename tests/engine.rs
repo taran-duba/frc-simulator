@@ -266,6 +266,7 @@ fn tags_and_storage() {
                 },
             },
         }],
+        provisional: None,
     };
     let s = range();
     s.check_tags(&l).unwrap();

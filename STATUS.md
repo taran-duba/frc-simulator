@@ -1,6 +1,16 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21: kickoff hardening
+
+- **No tag layout yet.** `frc-sim provisional-layout --alignment A --prepared P --out F` derives a tag layout from the registration landmarks and the CAD transform, marked `provisional` with the CAD hashes (`registration::provisional_layout`, `Layout.provisional`). Registration against it reports `provisional`, never `aligned`; `check-registration` needs `--allow-provisional`; import accepts it; the app shows CAD provisional with a note and still refuses Record human review. Tests: three in src/registration.rs, one in web/Registration.test.tsx. kit/MECHANICS.md and kit/AGENT_PROMPT.md describe it: refreeze the kit.
+- **Stress probes on unseen games.** Synthetic Rapid React and Charged Up shapes (tools/stress, tests/fixtures/stress, tests/stress.rs). Findings and numbers: docs/STRESS_TESTS.md. Rapid React fits with approximations (staggered rungs must be stacked). Charged Up's tilting station and links are refused as required Unsupported; a labeled sandbox plays.
+- **Bot fix: set-back placement stations.** A bot whose usual stand point for a Place station (no socket) is inside a fixed part now stands farther out, up to 95% of its reach, where the chassis fits on the field. Before: Charged Up probe bots froze after 4 placements an alliance. Bundled seasons' pinned ledgers unchanged.
+- **Review checklist and plan B.** docs/KICKOFF_REVIEW.md: what to check in a draft by hand, what to do when the agent stops on Unsupported (practise on range or reference, then a Manual/Approximate sandbox labeled LIMITED SANDBOX), the tag fallback and the checks left for the owner's hardware.
+- **Native click-through.** tests/clickthrough.js and tests/clickthrough.py drive Compare, the builder and the calibration panel in the walkthrough build. Passed on Linux under Xvfb (webkit2gtk 4.1). Native dialogs and Cancel on a long run remain by hand.
+- **Regression.** See the PR for the exact commands and results.
+- **Not done, needs the owner.** K06 with the real agent, a fresh install on the kickoff laptop, the 30-minute benchmark, Windows hardware, code signing.
+
 ## December 19 (later): every bot paces by default
 
 - **Bots fill their hopper before shooting everywhere.** `paces` in src/sim/driver.rs is now true for every bot-driven robot unless `driver.pacing` is false, so the engine, the CLI, practice and matches behave like comparisons. A paced bot keeps collecting until its hopper is full, and shoots a partial load only when no piece is left, the goal would close before it could fetch one, drive back and empty a full hopper, or it has to leave to climb. The 2 m detour limit (`FILL_DETOUR`) is gone. samples/rebuilt, seeds 1 to 3: before, 132 to 136 of about 146 shooting bursts were a single ball and alliances scored 171 to 185; now about 80% of bursts are a full 12 and alliances score 365 to 396. Owner approved re-pinning tests/arena_baseline.rs. `paced` in desktop/src/experiment/request.rs is now redundant but left in place.

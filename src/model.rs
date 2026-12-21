@@ -583,7 +583,17 @@ record!(Season {
 });
 record!(Layout {
     field:Dimensions,
-    tags: Vec<Tag>
+    tags: Vec<Tag>,
+    /// Set only on a layout derived from the field CAD by `frc-sim provisional-layout`
+    /// because the official one was not available. Never present in an official file.
+    #[serde(default, skip_serializing_if="Option::is_none")] provisional: Option<Provisional>
+});
+record!(Provisional {
+    /// Always "cad": tag poses were computed from the registration landmarks.
+    source: String,
+    step_sha256: String,
+    geometry_sha256: String,
+    note: String
 });
 record!(Dimensions {
     length: f32,

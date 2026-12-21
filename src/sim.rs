@@ -1538,6 +1538,32 @@ impl Game {
                     (travel, facing) = fit.unwrap_or((travel, facing));
                 }
                 if t.kind == Task::Place {
+                    // A node set back behind a fixed part (a grid's base, a shelf front) has no
+                    // room for the chassis at the usual stand-off, and a bot sent there holds its
+                    // piece all match. Only then, stand farther out, up to the arm's reach, on the
+                    // nearest bearing where the chassis fits. Stations that had room are unchanged.
+                    let here = pos + travel;
+                    let [length, width] = self.season.field;
+                    let margin = p.size[0].hypot(p.size[1]) / 2.;
+                    let inside = |v: &Vector<f32>| {
+                        (margin..=length - margin).contains(&v.x)
+                            && (margin..=width - margin).contains(&v.y)
+                    };
+                    if !self.world.fits([here.x, here.y], facing, p.size, 0.) {
+                        let far = arm.reach * 0.95;
+                        let fit = (0usize..=8)
+                            .map(|k| off + (far - off).max(0.) * k as f32 / 8.)
+                            .find_map(|dist| {
+                                (0usize..48).find_map(|n| {
+                                    let turn = n.div_ceil(2) as f32 * std::f32::consts::TAU / 48.;
+                                    let h = facing + if n % 2 == 0 { -turn } else { turn };
+                                    let v = flat(t.center) - vector![h.cos(), h.sin(), 0.] * dist;
+                                    (inside(&v) && self.world.fits([v.x, v.y], h, p.size, 0.))
+                                        .then_some((v - pos, h))
+                                })
+                            });
+                        (travel, facing) = fit.unwrap_or((travel, facing));
+                    }
                     d.memory.approach = Some(pos + travel);
                 }
                 if profile.is_some() {

@@ -247,6 +247,8 @@ export type Validation = {
     rms_mm?: number;
     max_degrees?: number;
     issues?: string[];
+    /** Present when the tag layout was derived from the CAD (frc-sim provisional-layout). */
+    provisional?: { source: string; note: string } | null;
     unmatched_tags: number[];
     hidden: { name: string; matches: number }[];
     landmarks: { tag: number; part: number; mm: number; degrees: number }[];

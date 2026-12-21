@@ -570,7 +570,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                                 .evidence
                                 .as_ref()
                                 .is_none_or(|e| e.registration.is_none())
-                                || state == "aligned"),
+                                || state == "aligned"
+                                // Only a layout marked provisional can report this state.
+                                || state == "provisional"),
                         "E_REGISTRATION Check the definition in Edit season before applying. {}",
                         report["registration"]["issues"]
                     );
