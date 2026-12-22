@@ -30,38 +30,43 @@ const ARENA: &str = include_str!("../seasons/arena.json");
 /// commit 29784ae, after the thin-wall, narrow-gap and jam fixes for bots (STATUS.md). Each
 /// seed gave the same ledger twice. seasons/arena.json is unchanged.
 ///
+/// Re-recorded again with the owner's approval on the same machine and toolchain, at commit
+/// c8280c2, after bots without a driver profile took the mirrored dodge rule (STATUS.md).
+/// The previous pins still passed on main at f01182d, just before that change. Each seed gave
+/// the same ledger twice.
+///
 /// Do not re-pin to make an engine change pass. A mismatch means a season without fidelity
 /// fields no longer replays as recorded: fix the engine, or have the owner accept the change.
 const PINS: [(u32, &str, [i32; 2], usize); 5] = [
     (
         1,
-        "cf0c12c44da01b011369f663c0eaab66075baa70d17a6cdeb44c917eb700bb5d",
-        [496, 529],
-        2230,
+        "369e31ee0b870a85c37e370cd3a52ad3694ca31bc432fe742e129b5e2edf8867",
+        [512, 490],
+        2141,
     ),
     (
         2,
-        "3ceeb869852b84e52c5af73c3541108fb6a6c38de1d9e172348dfc27835b42c3",
-        [478, 549],
-        2186,
+        "6a9e34f78490c558a392529afdf0c77a9dfac89af70ed5a87003548ec57e6a92",
+        [477, 526],
+        2159,
     ),
     (
         3,
-        "bb9b7e37087a7cea14951dc7c73c7c4ac17b893ba1e3058242874f94066a69dd",
-        [490, 474],
-        2053,
+        "6f6859072239e50097b2ad4ce664d5bda15aa51403f777f0a4abcca9dbf45435",
+        [501, 539],
+        2254,
     ),
     (
         42,
-        "c6821eca503543a5435600b6c9523b38cf8d2b8d7bc8b8bcdbe46d682abfb088",
-        [552, 585],
-        2455,
+        "9980ee01d7a62aa09c367e02798d5ba35146e32d5800718c511ab75d55beb160",
+        [532, 550],
+        2337,
     ),
     (
         43,
-        "b128eec456ae412ad3b619249936c8def1620313c20d5167e2fa9f279aa983e8",
-        [523, 506],
-        2222,
+        "3f1032c96103bf26eb7146366882ff3450da06142672f63be3071d6ce2d18af1",
+        [516, 528],
+        2227,
     ),
 ];
 
