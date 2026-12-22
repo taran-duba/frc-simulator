@@ -976,6 +976,25 @@ fn seed_ranges(text: &str) -> Result<Vec<u32>> {
     ensure!((1..=64).contains(&out.len()), "E_SEEDS give 1 to 64 seeds");
     Ok(out)
 }
+/// When each robot fell onto its side or back and never got up again.
+struct Falls(Vec<Option<u32>>);
+impl Falls {
+    fn see(&mut self, tick: u32, robots: &[RobotState]) {
+        for (fallen, r) in self.0.iter_mut().zip(robots) {
+            let [x, y, ..] = r.pose.rotation;
+            self::note_fall(fallen, tick, 1. - 2. * (x * x + y * y));
+        }
+    }
+}
+/// `up` is the vertical part of the robot's up axis: 1 level, 0 on its side. A robot on a steep
+/// ramp stays above 0.8.
+fn note_fall(fallen: &mut Option<u32>, tick: u32, up: f32) {
+    if up >= 0.5 {
+        *fallen = None;
+    } else if fallen.is_none() {
+        *fallen = Some(tick);
+    }
+}
 fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<serde_json::Value> {
     let seeds = seed_ranges(text)?;
     if let Some(dir) = &events {
@@ -989,24 +1008,30 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
     let mut unique = seeds.clone();
     unique.sort_unstable();
     unique.dedup();
-    let play = |seed: u32| -> Result<Game> {
+    let play = |seed: u32| -> Result<(Game, Falls)> {
         let mut game = Game::new(season.clone(), seed, None)?;
+        let mut falls = Falls(vec![None; season.robots.len()]);
         while !game.done() {
             game.step(Input::default());
             ensure!(
                 game.conserved(),
                 "piece conservation seed {seed} tick {}",
                 game.tick
-            )
+            );
+            if game.tick.is_multiple_of(50) {
+                falls.see(game.tick, &game.snapshot().robots);
+            }
         }
-        ensure!(game.snapshot().fault.is_none(), "incomplete seed {seed}");
-        Ok(game)
+        let end = game.snapshot();
+        ensure!(end.fault.is_none(), "incomplete seed {seed}");
+        falls.see(game.tick, &end.robots);
+        Ok((game, falls))
     };
     // Every position in the list is played, so a repeated seed is a real second run.
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
     let mut games = Vec::with_capacity(seeds.len());
     for chunk in seeds.chunks(workers) {
-        let done: Vec<Result<Game>> = std::thread::scope(|scope| {
+        let done: Vec<Result<(Game, Falls)>> = std::thread::scope(|scope| {
             let handles: Vec<_> = chunk
                 .iter()
                 .map(|&seed| scope.spawn(move || play(seed)))
@@ -1026,8 +1051,9 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
     let mut totals = std::collections::BTreeMap::<String, usize>::new();
     let (mut wins, mut sum) = ([0usize; 3], [0i64; 2]);
     let mut idle = std::collections::BTreeSet::new();
+    let mut tipped = std::collections::BTreeMap::<String, Vec<u32>>::new();
     let duration = season.duration();
-    for (game, &seed) in games.iter().zip(&seeds) {
+    for ((game, falls), &seed) in games.iter().zip(&seeds) {
         let end = game.snapshot();
         let digest = hash(&serde_json::to_vec(&game.ledger)?);
         if let Some(dir) = &events {
@@ -1055,9 +1081,12 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
                 if last.is_none_or(|t| t < duration - duration / 3) {
                     idle.insert(r.id.clone());
                 }
+                if falls.0[i].is_some() {
+                    tipped.entry(r.id.clone()).or_default().push(seed);
+                }
                 json!({"robot":r.id,"points":mine().map(|e| e.delta).sum::<i32>(),
                     "pickups":count("Pickup"),"shots":count("Release"),"places":count("Place"),
-                    "climbs":count("Climb"),"last_action_tick":last})
+                    "climbs":count("Climb"),"last_action_tick":last,"tipped_tick":falls.0[i]})
             })
             .collect();
         let f = fouls(&game.ledger);
@@ -1091,6 +1120,7 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
             "mean_score":[sum[0] as f64 / n, sum[1] as f64 / n],
             "fouls":totals,
             "idle_robots":idle,
+            "tipped_robots":tipped,
             "repeated_seeds":repeated,
             "repeats_identical":hashes.values().all(|v| v.windows(2).all(|w| w[0] == w[1])),
             "duration_ticks":duration,"unique_seeds":unique.len()
@@ -1100,6 +1130,22 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_fall_counts_only_if_the_robot_never_gets_up() {
+        let mut fallen = None;
+        // Up a 34 degree ramp, over on its side, then righted by a push.
+        for (tick, up) in [(50, 1.), (100, 0.83), (150, 0.2), (200, 0.)] {
+            note_fall(&mut fallen, tick, up);
+        }
+        assert_eq!(fallen, Some(150));
+        note_fall(&mut fallen, 250, 0.99);
+        assert_eq!(fallen, None);
+        // The bundled range tips nobody, and says so for every robot.
+        let season: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let out = seeds_command(season, "1,2", None).unwrap();
+        assert_eq!(out["summary"]["tipped_robots"], json!({}));
+        assert!(out["matches"][0]["robots"][0]["tipped_tick"].is_null());
+    }
     #[test]
     fn save_new_writes_once_and_never_replaces() {
         let dir = tempfile::tempdir().unwrap();
