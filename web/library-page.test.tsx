@@ -43,4 +43,13 @@ describe("the coding-agent prompt", async () => {
     expect(agentPrompt).toContain("do not install into the app");
     expect(agentPrompt).not.toMatch(/Install a clearly labeled draft/);
   });
+  it("works pasted alone on kickoff day, before team updates and the tag layout are out", () => {
+    const [intro, kit] = agentPrompt.split("\nInstructions:\n");
+    expect(intro).toContain("Look in the current folder first");
+    expect(intro).toContain("Both are required");
+    expect(intro).toContain("If there are none, carry on");
+    expect(intro).toContain("carry on with the provisional layout");
+    expect(kit).toContain("provisional-layout --alignment");
+    expect(intro).toContain("no level was named");
+  });
 });

@@ -360,12 +360,12 @@ export function GameLibrary({
             </div>
           </li>
           <li>
-            <b>Give your coding agent the prompt and these files:</b>
+            <b>Put these in one folder, start your coding agent there and paste the prompt:</b>
             <ul>
               <li>the season kit folder</li>
               <li>the official field CAD (.step)</li>
-              <li>the game manual and every team update</li>
-              <li>the WPILib AprilTag layout (.json)</li>
+              <li>the game manual and any team updates</li>
+              <li>the WPILib AprilTag layout (.json), if it is out yet</li>
             </ul>
           </li>
           <li>

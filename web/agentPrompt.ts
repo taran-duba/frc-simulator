@@ -3,11 +3,17 @@ import instructions from "../kit/AGENT_PROMPT.md?raw";
 
 export const agentPrompt = `Build a game ("season") for Fieldlab FRC, a local FRC robot simulator.
 
-You have been given:
+Look in the current folder first; the files are usually there or named below. Tell them apart by content, not by file name:
 - KIT_ROOT: the "Fieldlab season kit" folder. It holds the frc-sim CLI (frc-sim.exe on Windows), the STEP converter, kit/ (season.schema.json, MECHANICS.md, this prompt) and seasons/ (example seasons). Treat it as read-only. Paths below such as kit/... and seasons/... are inside KIT_ROOT.
-- The official field CAD (.step), the game manual with every team update, and the WPILib AprilTag layout (.json) for this game. If any of these is missing, ask for it; do not download or invent a substitute.
+- The official field CAD (.step or .stp) and the game manual (PDF or HTML). Both are required: if one is missing, ask for it.
+- Team updates, if any were published. If there are none, carry on and say in the report that none were supplied.
+- The WPILib AprilTag layout (.json with tags and field size). If it is missing, it may not be out yet: carry on with the provisional layout described in the instructions and put it at the top of the report.
 
-Work in a new empty folder outside KIT_ROOT; work/ and export/ below are inside it. Start with "$KIT_ROOT/frc-sim" --help.
+Do not download or invent a substitute for any of these. Use only these files and the kit; do not search the rest of this computer or the web for a finished version of this game.
+
+If the manual gives different values by event level and no level was named, use the ones for district events, or regional events if it has none for districts. Say which you used.
+
+Make a new empty folder in the current folder, outside KIT_ROOT, and work there; work/ and export/ below are inside it. Start with "$KIT_ROOT/frc-sim" --help.
 
 Deliverable: do not install into the app. When the package validates, copy the import-season output folder (season.json, apriltags.json, assets/, manifest.json, validation.json) to export/<id>@<revision>/ and zip that folder as export/<id>@<revision>.zip with the folder at the top of the zip. Fieldlab installs either one from "Add a game". Put the manual audit, review summary and human review checklist in export/ beside them, not inside the package folder. Finish by telling me the export paths.
 
