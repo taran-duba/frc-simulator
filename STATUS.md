@@ -8,7 +8,7 @@
 
 ## December 22: gaps from the owner's Charged Up practice run
 
-The owner ran the kickoff flow with their own agent on the 2023 files (draft frc2023-charged-up@r3, not in the repository). It validated, installed cleanly and reported stuck and idle bots. Replayed here over seeds 1-64 and 101-164:
+The owner ran the kickoff flow with their own agent on the 2023 files (draft frc2023-charged-up@r3, not in the repository). It validated, and its report listed stuck and idle bots. Replayed here over seeds 1-64 and 101-164:
 
 - **Bots pinned in a `bot_avoid` zone.** Square against a barrier, a bot had no way out (`Grid::exit` searched open cells only) and stood there while opponents drew a foul at every touch. It now backs off on its own side of the wall. Most fouls in a match: 36 before, 14 after; matches with 20 or more: 6 before, 0 after.
 - **"Stalled" bots had tipped over** on the edge of the charge station ramps. Routes now leave turning room beside hinged blocks when another way exists (`Grid::brink`). Falls: 13 before (3 got up), 3 after. Placements 5413 before, 5403 after.
