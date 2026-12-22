@@ -162,12 +162,23 @@ record!(Hinge {
     /// tilting deck). Absent means pinned to the field.
     #[serde(default, skip_serializing_if="Option::is_none")] to:Option<String>
 });
+record!(Slide {
+    /// How far the block moves from its declared place when fully out, m along the field axes:
+    /// up for a lift, a growing tower or a gate that rises, sideways for a sliding door.
+    travel: V,
+    /// Ticks a full trip takes, either way.
+    ticks: u32
+});
 record!(Block {
+    /// Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or
+    /// structure that grows. It starts at its declared place and carries its `part_of` blocks.
+    #[serde(default, skip_serializing_if="Option::is_none")] slide:Option<Slide>,
     #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
     /// Makes this block a body that turns about a pivot at its centre, along its local Y axis
     /// (a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around.
     #[serde(default, skip_serializing_if="Option::is_none")] hinge:Option<Hinge>,
-    /// Id of a hinged block this block is fixed to: it moves with it (a ramp on a tilting deck).
+    /// Id of a hinged or sliding block this block is fixed to: it moves with it (a ramp on a
+    /// tilting deck).
     #[serde(default, skip_serializing_if="Option::is_none")] part_of:Option<String>,
     side: Option<usize>,
     id: String,
@@ -557,6 +568,9 @@ pub enum PieceShape {
     /// A frustum (a cone when `top_radius` is 0) standing on its base: base radius is the
     /// piece's `radius`, `height` m, centred on the origin along Z.
     Frustum { height: f32, top_radius: f32 },
+    /// An ellipsoid of this length, width and height, m, centred on the origin: an egg, seed,
+    /// football or flattened ball. It collides as a 62-point solid, not a smooth surface.
+    Ellipsoid { size: V },
     /// One or more convex solids, each the convex hull of its points (m, 4 to 64 each, at most
     /// 8 parts). Several parts make a non-convex piece such as an L, a T or a bracket.
     Hull { parts: Vec<Vec<V>> },
@@ -581,6 +595,17 @@ impl PieceShape {
                     ]
                 })
                 .collect(),
+            Self::Ellipsoid { size: [x, y, z] } => {
+                let mut out = vec![[0., 0., -z / 2.], [0., 0., z / 2.]];
+                for ring in 1..6 {
+                    let (across, up) = (ring as f32 * std::f32::consts::PI / 6.).sin_cos();
+                    out.extend((0..12).map(|k| {
+                        let (sin, cos) = (k as f32 * std::f32::consts::TAU / 12.).sin_cos();
+                        [x / 2. * across * cos, y / 2. * across * sin, z / 2. * up]
+                    }));
+                }
+                out
+            }
             Self::Hull { parts } => parts.iter().flatten().copied().collect(),
         }
     }
@@ -1238,16 +1263,29 @@ impl Season {
                         && self.blocks.iter().any(|o| o.id == *id
                             && o.hinge.as_ref().is_some_and(|g| g.to.is_none())
                             && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4))
-                    && b.part_of.is_none()),
+                    && b.part_of.is_none()
+                    && b.slide.is_none()),
                 "E_HINGE /blocks/{i} ({}): limit 0.005 to 1.6 rad, mass 0.5 to 2000 kg, damping 0 to 10000, stiffness 0 to 100000, friction 0 to 2, pivot inside the block, `to` names another hinged block with the same yaw that is pinned to the field, and a hinged block is not part_of another",
+                b.id
+            );
+            ensure!(
+                b.slide.as_ref().is_none_or(|v| {
+                    let far = Vector3::from(v.travel).norm();
+                    (1..=6000).contains(&v.ticks)
+                        && (0.005..=10.).contains(&far)
+                        && far / v.ticks as f32 / crate::DT <= 3.
+                        && inside(std::array::from_fn(|k| b.center[k] + v.travel[k]), 0.)
+                        && b.part_of.is_none()
+                }),
+                "E_SLIDE /blocks/{i} ({}): travel 0.005 to 10 m that ends inside the field, ticks 1 to 6000 and no faster than 3 m/s, and a sliding block is not part_of another or hinged",
                 b.id
             );
             if let Some(owner) = &b.part_of {
                 ensure!(
                     self.blocks.iter().any(|o| o.id == *owner
-                        && o.hinge.is_some()
+                        && (o.hinge.is_some() || o.slide.is_some())
                         && (o.yaw.unwrap_or_default() - b.yaw.unwrap_or_default()).abs() < 1e-4),
-                    "E_HINGE /blocks/{i} ({}): part_of names a hinged block with the same yaw",
+                    "E_HINGE /blocks/{i} ({}): part_of names a hinged or sliding block with the same yaw",
                     b.id
                 );
             }
@@ -1256,15 +1294,20 @@ impl Season {
             let mut seen = HashSet::new();
             for (i, b) in self.blocks.iter().enumerate() {
                 ensure!(
-                    (b.hinge.is_none() && b.part_of.is_none()) || seen.insert(b.id.as_str()),
+                    (b.hinge.is_none() && b.part_of.is_none() && b.slide.is_none())
+                        || seen.insert(b.id.as_str()),
                     "E_HINGE /blocks/{i} ({}): moving blocks need a unique id",
                     b.id
                 );
             }
-            for b in self.blocks.iter().filter(|b| b.hinge.is_some()) {
+            for b in self
+                .blocks
+                .iter()
+                .filter(|b| b.hinge.is_some() || b.slide.is_some())
+            {
                 ensure!(
                     self.blocks.iter().filter(|o| o.id == b.id).count() == 1,
-                    "E_HINGE hinged block id {} is not unique",
+                    "E_HINGE moving block id {} is not unique",
                     b.id
                 );
             }
@@ -1316,6 +1359,8 @@ impl Season {
                 ensure!(
                     match shape {
                         PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
+                        PieceShape::Ellipsoid { size } =>
+                            size.iter().all(|v| (0.02..=1.).contains(v)),
                         PieceShape::Frustum { height, top_radius } =>
                             (0.02..=1.).contains(height) && (0.0..=r).contains(top_radius),
                         PieceShape::Hull { parts } =>
@@ -1325,7 +1370,7 @@ impl Season {
                                     && solid(q)),
                     } && (0.005..=1.).contains(&p.height_radius())
                         && r <= p.extent() + 0.001,
-                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
+                    "E_SHAPE /piece {}: box sides 0.01 to 1 m; ellipsoid axes 0.02 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
                     p.id
                 );
             }

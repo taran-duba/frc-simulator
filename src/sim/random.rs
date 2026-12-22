@@ -19,6 +19,8 @@ pub const DRIVER_AIM: u32 = 10;
 pub const DRIVER_ALIGN: u32 = 11;
 pub const DRIVER_EXECUTION: u32 = 12;
 pub const DRIVER_LINE_UP: u32 = 13;
+/// Rule draws (`Effect::Draw`), apart from the per-robot streams and their counters.
+const RULE: u32 = 0x100;
 /// Number of streams, for per-actor attempt counters indexed by stream id.
 pub const STREAMS: usize = 14;
 
@@ -61,6 +63,13 @@ pub fn sample(v: &Variation, seed: u32, stream: u32, actor: u32, n: u32) -> f32 
 /// A duration draw rounded to whole ticks.
 pub fn ticks(v: &Variation, seed: u32, stream: u32, actor: u32, n: u32) -> u32 {
     sample(v, seed, stream, actor, n).round().max(0.) as u32
+}
+/// A rule's draw from 0 up to `options`: the same for one key, tick and seed.
+pub fn pick(seed: u32, tick: u32, key: &str, options: u32) -> u32 {
+    let name = key.bytes().fold(2166136261u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(16777619)
+    });
+    ((u64::from(draw(seed, RULE, name, tick)) * u64::from(options)) >> 32) as u32
 }
 
 #[cfg(test)]

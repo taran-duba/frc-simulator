@@ -26,6 +26,8 @@ record!(RobotLimits {
     #[serde(default, skip_serializing_if="Option::is_none")] extension:Option<Limit>,
     /// Farthest bumpers may stick out from the frame, m.
     #[serde(default, skip_serializing_if="Option::is_none")] bumper:Option<Limit>,
+    /// Most pieces a robot may hold at once (`profile.capacity`).
+    #[serde(default, skip_serializing_if="Option::is_none")] pieces:Option<Limit>,
     /// Rule that only one side may be extended at a time. Shown to builders, not checked.
     #[serde(default, skip_serializing_if="Option::is_none")] one_side:Option<String>
 });
@@ -55,12 +57,24 @@ pub struct Measure<'a> {
     pub what: &'static str,
     pub value: f32,
     pub limit: &'a Limit,
-    pub mass: bool,
+    pub unit: Unit,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unit {
+    Mass,
+    Length,
+    Count,
 }
 impl Measure<'_> {
-    /// Over by more than rounding: 0.5 mm or 5 g.
+    /// Over by more than rounding: 0.5 mm or 5 g. A count has no rounding.
     pub fn over(&self) -> bool {
-        self.value > self.limit.max + if self.mass { 0.005 } else { 0.0005 }
+        self.value
+            > self.limit.max
+                + match self.unit {
+                    Unit::Mass => 0.005,
+                    Unit::Length => 0.0005,
+                    Unit::Count => 0.,
+                }
     }
 }
 
@@ -87,32 +101,43 @@ pub fn measure<'a>(limits: &'a RobotLimits, r: &Robot) -> Vec<Measure<'a>> {
             "weight without bumpers and battery",
             bare - b.bumper_mass,
             &limits.weight,
-            true,
+            Unit::Mass,
         ),
         (
             "weight with bumpers, without battery",
             bare,
             &limits.weight_with_bumpers,
-            true,
+            Unit::Mass,
         ),
         (
             "frame perimeter",
             2. * (l + w) - 8. * b.bumper,
             &limits.perimeter,
-            false,
+            Unit::Length,
         ),
-        ("starting height", h, &limits.start_height, false),
-        ("height when extended", top, &limits.height, false),
-        ("reach past the frame", extension, &limits.extension, false),
-        ("bumper thickness", b.bumper, &limits.bumper, false),
+        ("starting height", h, &limits.start_height, Unit::Length),
+        ("height when extended", top, &limits.height, Unit::Length),
+        (
+            "reach past the frame",
+            extension,
+            &limits.extension,
+            Unit::Length,
+        ),
+        ("bumper thickness", b.bumper, &limits.bumper, Unit::Length),
+        (
+            "pieces held",
+            r.profile.capacity as f32,
+            &limits.pieces,
+            Unit::Count,
+        ),
     ]
     .into_iter()
-    .filter_map(|(what, value, limit, mass)| {
+    .filter_map(|(what, value, limit, unit)| {
         limit.as_ref().map(|limit| Measure {
             what,
             value,
             limit,
-            mass,
+            unit,
         })
     })
     .collect()
@@ -143,6 +168,7 @@ pub fn validate(s: &Season) -> Result<()> {
         &limits.height,
         &limits.extension,
         &limits.bumper,
+        &limits.pieces,
     ]
     .into_iter()
     .flatten()
@@ -154,12 +180,10 @@ pub fn validate(s: &Season) -> Result<()> {
     }
     for (i, r) in s.robots.iter().enumerate() {
         if let Some(m) = measure(limits, r).iter().find(|m| m.over()) {
-            let show = |v: f32| {
-                if m.mass {
-                    format!("{v:.1} kg ({:.1} lb)", v * 2.20462)
-                } else {
-                    format!("{v:.3} m ({:.1} in)", v / 0.0254)
-                }
+            let show = |v: f32| match m.unit {
+                Unit::Mass => format!("{v:.1} kg ({:.1} lb)", v * 2.20462),
+                Unit::Length => format!("{v:.3} m ({:.1} in)", v / 0.0254),
+                Unit::Count => format!("{v}"),
             };
             anyhow::bail!(
                 "E_ILLEGAL /robots/{i} {} is over this game's limit: {} is {}, limit {} ({})",

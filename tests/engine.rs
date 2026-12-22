@@ -608,6 +608,7 @@ fn actual_ramp_and_clearance() {
         s.robots[0].profile.size[2] = z;
         s.robots[0].profile.outlet[2] = 0.55;
         s.blocks = vec![Block {
+            slide: None,
             yaw: None,
             hinge: None,
             part_of: None,
@@ -633,6 +634,7 @@ fn actual_ramp_and_clearance() {
     s.blocks = vec![];
     for sign in [-1., 1.] {
         s.blocks.push(Block {
+            slide: None,
             yaw: None,
             hinge: None,
             part_of: None,

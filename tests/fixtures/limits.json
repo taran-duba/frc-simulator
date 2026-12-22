@@ -48,6 +48,12 @@
     "max": 0.4572,
     "source": "B4"
    }
+  },
+  "carry": {
+   "pieces": {
+    "max": 2,
+    "source": "A9"
+   }
   }
  },
  "cases": [
@@ -385,6 +391,44 @@
     "build": null
    },
    "over": []
+  },
+  {
+   "name": "holds as many pieces as allowed",
+   "limits": "carry",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": null,
+    "capacity": 2
+   },
+   "over": []
+  },
+  {
+   "name": "holds one piece too many",
+   "limits": "carry",
+   "robot": {
+    "size": [
+     0.851,
+     0.826,
+     0.45
+    ],
+    "mass": 60,
+    "intake": 0.22,
+    "intake_height": null,
+    "arm": null,
+    "build": null,
+    "capacity": 3
+   },
+   "over": [
+    "A9"
+   ]
   }
  ]
 }

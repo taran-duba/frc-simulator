@@ -69,58 +69,7 @@ impl Grid {
             detour: vec![false; width * rows],
             detour_until: 0,
         };
-        let margin = p.size[0].max(p.size[1]) * 0.55;
-        for i in 0..grid.open.len() {
-            let v = grid.point(i);
-            grid.open[i] = v.x >= margin
-                && v.y >= margin
-                && v.x <= l - margin
-                && v.y <= w - margin
-                && !s.blocks.iter().any(|b| {
-                    let [a, breadth, h] = b.size;
-                    let [x, y, z] = b.center;
-                    let (sin, cos) = b.pitch.sin_cos();
-                    let height = (sin.abs() * a + cos.abs() * h) / 2.;
-                    let gentle = b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && z - height < 0.05;
-                    let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
-                    let dx = x - v.x;
-                    let dy = y - v.y;
-                    let across = (dy * cy - dx * sy).abs();
-                    // A tilting deck and its ramps (Block::hinge, part_of) are routed around:
-                    // the end that is up stands behind a steep ramp. A bot parking on one drives
-                    // the last stretch straight from the low end (Game::park_route).
-                    let moving = b.hinge.is_some() || b.part_of.is_some();
-                    !(gentle && !moving)
-                        && z - height < p.size[2]
-                        && z + height > 0.03
-                        && (dx * cy + dy * sy).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
-                        && across < breadth / 2. + margin
-                })
-        }
-        grid.solids = s
-            .blocks
-            .iter()
-            .filter(|b| {
-                let (sin, cos) = b.pitch.sin_cos();
-                let height = (sin.abs() * b.size[0] + cos.abs() * b.size[2]) / 2.;
-                let gentle =
-                    b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && b.center[2] - height < 0.05;
-                let moving = b.hinge.is_some() || b.part_of.is_some();
-                !(gentle && !moving)
-                    && b.center[2] - height < p.size[2]
-                    && b.center[2] + height > 0.03
-            })
-            .map(|b| {
-                let (sin, cos) = b.pitch.sin_cos();
-                let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
-                let along = (b.size[0] * cos.abs() + b.size[2] * sin.abs()) / 2.;
-                (
-                    vector![b.center[0], b.center[1], 0.],
-                    [along, b.size[1] / 2.],
-                    [cy, sy],
-                )
-            })
-            .collect();
+        grid.survey(&s.blocks, r);
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
         // The footprint must clear the box at any yaw from anywhere in an unbarred cell.
         let margin = p.size[0].hypot(p.size[1]) / 2. + CELL / 2.;
@@ -152,6 +101,65 @@ impl Grid {
             grid.zones.push((mask, phases));
         }
         grid
+    }
+    /// Closes the cells these blocks leave no room in and drops the cached waypoint. Called again
+    /// with a sliding block's new place whenever one sets off or arrives.
+    pub fn survey(&mut self, blocks: &[Block], r: &Robot) {
+        let p = &r.profile;
+        let [l, w] = self.field;
+        let margin = p.size[0].max(p.size[1]) * 0.55;
+        for i in 0..self.open.len() {
+            let v = self.point(i);
+            self.open[i] = v.x >= margin
+                && v.y >= margin
+                && v.x <= l - margin
+                && v.y <= w - margin
+                && !blocks.iter().any(|b| {
+                    let [a, breadth, h] = b.size;
+                    let [x, y, z] = b.center;
+                    let (sin, cos) = b.pitch.sin_cos();
+                    let height = (sin.abs() * a + cos.abs() * h) / 2.;
+                    let gentle = b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && z - height < 0.05;
+                    let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                    let dx = x - v.x;
+                    let dy = y - v.y;
+                    let across = (dy * cy - dx * sy).abs();
+                    // A tilting deck and its ramps (Block::hinge, part_of) are routed around:
+                    // the end that is up stands behind a steep ramp. A bot parking on one drives
+                    // the last stretch straight from the low end (Game::park_route).
+                    let moving = b.hinge.is_some() || b.part_of.is_some();
+                    !(gentle && !moving)
+                        && z - height < p.size[2]
+                        && z + height > 0.03
+                        && (dx * cy + dy * sy).abs() < (a * cos.abs() + h * sin.abs()) / 2. + margin
+                        && across < breadth / 2. + margin
+                })
+        }
+        self.solids = blocks
+            .iter()
+            .filter(|b| {
+                let (sin, cos) = b.pitch.sin_cos();
+                let height = (sin.abs() * b.size[0] + cos.abs() * b.size[2]) / 2.;
+                let gentle =
+                    b.pitch.abs() > 0.01 && b.pitch.abs() < 0.38 && b.center[2] - height < 0.05;
+                let moving = b.hinge.is_some() || b.part_of.is_some();
+                !(gentle && !moving)
+                    && b.center[2] - height < p.size[2]
+                    && b.center[2] + height > 0.03
+            })
+            .map(|b| {
+                let (sin, cos) = b.pitch.sin_cos();
+                let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                let along = (b.size[0] * cos.abs() + b.size[2] * sin.abs()) / 2.;
+                (
+                    vector![b.center[0], b.center[1], 0.],
+                    [along, b.size[1] / 2.],
+                    [cy, sy],
+                )
+            })
+            .collect();
+        self.next = Route::Direct;
+        self.until = 0;
     }
     // Recompute the barred cells when the phase changes. A changed mask drops the cached waypoint.
     pub fn set_phase(&mut self, phase: usize) {

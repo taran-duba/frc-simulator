@@ -122,9 +122,10 @@ export type Robot = {
   start: XYZ;
   preload: number;
 };
-/** A box, frustum (cone) or convex-hull piece; mirrors PieceShape in src/model.rs. */
+/** A box, ellipsoid, frustum (cone) or convex-hull piece; mirrors PieceShape in src/model.rs. */
 export type PieceShape =
   | { Box: { size: [number, number, number] } }
+  | { Ellipsoid: { size: [number, number, number] } }
   | { Frustum: { height: number; top_radius: number } }
   | { Hull: { parts: [number, number, number][][] } };
 export type Piece = {
@@ -142,7 +143,7 @@ export type Piece = {
   linear_damping?: number;
 };
 export type Limit = { max: number; source: string };
-export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper", Limit>> & { one_side?: string };
+export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper" | "pieces", Limit>> & { one_side?: string };
 export type Season = {
   /** Driver profile for every bot, under each bot's own driver fields (Season::driver_for). */
   bot_driver?: DriverProfile;
@@ -216,6 +217,8 @@ export type Season = {
     yaw?: number;
     /** A body turning about a pivot (a tilting deck). Its pose comes in `snapshot.blocks`. */
     hinge?: { limit: number; mass: number; damping?: number; stiffness?: number; friction?: number; pivot?: XYZ; to?: string } | null;
+    /** A block rules move along a line (a gate, lift or growing structure). Pose in `snapshot.blocks`. */
+    slide?: { travel: XYZ; ticks: number } | null;
     part_of?: string | null;
   }[];
   phases: {
@@ -380,7 +383,7 @@ export type Frame = {
     ready_stations?: number[];
     piece_rotations?: ([number, number, number, number] | null)[];
     piece_types?: number[] | null;
-    /** Pose of each block on a moving (hinged) body; fixed blocks stand where the season says. */
+    /** Pose of each block on a moving (hinged or sliding) body; fixed blocks stand where the season says. */
     blocks?: { index: number; position: XYZ; rotation: [number, number, number, number] }[];
   };
 };

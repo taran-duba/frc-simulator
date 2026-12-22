@@ -8,6 +8,18 @@
 - Two tests in tests/experiment.rs hung on a few arena seeds. `identical_spec_gives_identical_bytes_whatever_the_thread_count` now slows the robot to 1 m/s instead of its reactions to 0.5 s (six sets of six seeds all favour the baseline); `a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field` looks at seeds 1-20 instead of only 4, which failed on Windows CI.
 - Checks on Linux: clippy clean, 405 Rust tests passed with 4 ignored. Not run: macOS, desktop click-through.
 
+## December 21 (stacked PR): vocabulary for unusual mechanics
+
+General declarations for mechanics past games have used and the engine could not express. All are optional; nothing names a season.
+
+- **Moving blocks**: `Block.slide` with a Transition `Block` change (src/physics.rs `slider`, `move_slides`, `blocked`; src/sim/navigation.rs `survey` rebuilds bot paths). `part_of` may name a sliding block.
+- **Rules** (src/rules.rs): triggers `Interval` and `RobotInterval` (`every`), conditions `CounterLeads`, `RobotCounterAtLeast`, `HandledByAtLeast`, effects `RobotSet`, `RobotAdd`, `Draw`, `PiecesIn`, and the Transition `Station` change.
+- **Pieces and robots**: `Ellipsoid` shape, `robot_limits.pieces` (carry limit, checked in the engine and the robot builder).
+- **Bot fix**: a bot stalled behind a goal near a wall goes round to a spot that fits (`off_field`).
+- **Evidence**: `cargo test --release --locked --workspace --no-fail-fast` 419 passed, 0 failed, 4 ignored (Linux); clippy clean; `npx vitest run` 608 passed; `npm run build` ok. Ledgers against the PR 4 build: 12 seeds each of the bundled seasons and older probes, and 200 arena matches (seeds 1-40, as shipped and with four altered bot settings), none changed. The arena pin test itself only runs on macOS arm64 and was not run here. `tests/cli.sh` stops at the import step here because work/rebuilt.json is not in the repository; the steps before it pass.
+- kit/MECHANICS.md, kit/AGENT_PROMPT.md and the schema changed: refreeze the kit.
+- Known gaps: docs/STRESS_TESTS.md, "Odd mechanics".
+
 ## December 21 (follow-up PR): tilting decks that level
 
 - Hinges take `stiffness` (N·m/rad, a spring to the declared pose) and `friction` (left out: 0.5 averaged with the other surface; declared: the lower of the two): src/model.rs, src/physics.rs, kit schema and MECHANICS.md, so the kit needs a refreeze. No bot change, and seasons without the fields play as before.
