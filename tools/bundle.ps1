@@ -10,4 +10,7 @@ Run npm.cmd @('run', 'build')
 Run cargo @('build', '--locked', '--release', '-p', 'frc-sim')
 Run work\venv\Scripts\pyinstaller.exe @('--noconfirm', '--onefile', '--specpath', 'work', '--distpath', 'work\bin', '--workpath', 'work\build', '--name', 'field-converter', 'tools\convert.py')
 Set-Location desktop
-Run ..\node_modules\.bin\tauri.cmd @('build', '--bundles', 'nsis', '--config', '..\tools\resources.windows.json')
+$cfg = @('build', '--bundles', 'nsis', '--config', '..\tools\resources.windows.json')
+# Signed updater artifacts need the private key, which only release CI has.
+if ($env:TAURI_SIGNING_PRIVATE_KEY) { $cfg += @('--config', '..\tools\updater.json') }
+Run ..\node_modules\.bin\tauri.cmd $cfg

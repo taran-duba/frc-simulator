@@ -2,11 +2,27 @@
   "productName": "Fieldlab FRC",
   "version": "1.0.2",
   "identifier": "org.fieldlab.frc",
-  "build": { "frontendDist": "../dist" },
+  "build": {
+    "frontendDist": "../dist"
+  },
   "app": {
-    "windows": [{ "title": "Fieldlab FRC", "width": 1200, "height": 800 }],
+    "windows": [
+      {
+        "title": "Fieldlab FRC",
+        "width": 1200,
+        "height": 800
+      }
+    ],
     "security": {
       "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM5ODhBQkFENzVFODYxNjAKUldSZ1llaDFyYXVJT1JRSEVvNHlGZkw0VDNiUHZ0SlhlYWNwQStXM21OY21KOFdHRFhNZ1NldHQK",
+      "endpoints": [
+        "https://github.com/taran-duba/frc-simulator/releases/latest/download/latest.json"
+      ]
     }
   }
 }

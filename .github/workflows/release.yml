@@ -42,14 +42,21 @@ jobs:
           python -m venv work/venv
           work/venv/bin/pip install -r tools/requirements.txt
       - run: npm run bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: |
           app=$(ls -d target/release/bundle/macos/*.app | head -1)
-          ditto -c -k --keepParent "$app" "fieldlab-v${{ needs.check.outputs.version }}-macos.zip"
+          # Drag-to-install disk image: the app beside an Applications link.
+          mkdir dmg && cp -R "$app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Fieldlab FRC" -srcfolder dmg -format UDZO "fieldlab-v${{ needs.check.outputs.version }}-macos.dmg"
+          cp "$app.tar.gz" "fieldlab-v${{ needs.check.outputs.version }}-macos.app.tar.gz"
+          cp "$app.tar.gz.sig" "fieldlab-v${{ needs.check.outputs.version }}-macos.app.tar.gz.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: fieldlab-macos
           if-no-files-found: error
-          path: fieldlab-v*-macos.zip
+          path: fieldlab-v*-macos*
   windows:
     needs: check
     if: needs.check.outputs.new == 'true'
@@ -74,6 +81,9 @@ jobs:
           python -m venv work/venv
           work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
       - run: npm run bundle:win
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Frozen converter beside the CLI converts a generated STEP cube
         run: |
           Copy-Item work\bin\field-converter.exe target\release\
@@ -83,11 +93,12 @@ jobs:
           $installer = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
           if ($installer.Count -ne 1) { throw "expected one NSIS installer, found $($installer.Count)" }
           Copy-Item $installer[0].FullName "fieldlab-v${{ needs.check.outputs.version }}-windows-x64-setup.exe"
+          Copy-Item "$($installer[0].FullName).sig" "fieldlab-v${{ needs.check.outputs.version }}-windows-x64-setup.exe.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: fieldlab-windows-release
           if-no-files-found: error
-          path: fieldlab-v*-windows-x64-setup.exe
+          path: fieldlab-v*-windows-x64-setup.exe*
   publish:
     needs: [check, mac, windows]
     runs-on: ubuntu-latest
@@ -99,6 +110,16 @@ jobs:
         with:
           path: dist-release
           merge-multiple: true
+      - name: Updater feed (desktop/tauri.conf.json plugins.updater reads releases/latest/download/latest.json)
+        run: |
+          v=${{ needs.check.outputs.version }}
+          d=dist-release
+          jq -n --arg v "$v" --arg base "https://github.com/${{ github.repository }}/releases/download/v$v" \
+            --rawfile mac "$d/fieldlab-v$v-macos.app.tar.gz.sig" --rawfile win "$d/fieldlab-v$v-windows-x64-setup.exe.sig" \
+            '{version: $v, platforms: {
+              "darwin-aarch64": {url: "\($base)/fieldlab-v\($v)-macos.app.tar.gz", signature: $mac},
+              "windows-x86_64": {url: "\($base)/fieldlab-v\($v)-windows-x64-setup.exe", signature: $win}}}' > "$d/latest.json"
+          rm "$d"/*.sig
       - run: >
           gh release create "v${{ needs.check.outputs.version }}"
           dist-release/* --target "$GITHUB_SHA" --generate-notes

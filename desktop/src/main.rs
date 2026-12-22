@@ -3,6 +3,8 @@ mod diagnostics;
 mod experiment;
 mod library;
 mod portable;
+#[cfg(not(feature = "walkthrough"))]
+mod update;
 use anyhow::{ensure, Context, Result};
 use frc_sim::{model::*, package::*, sim::*, validation::report};
 use serde_json::{json, Value};
@@ -1017,7 +1019,14 @@ fn main() {
             view.eval(script).expect("native walkthrough");
         }
     });
+    // Automated GUI runs must not be interrupted by an update prompt.
+    #[cfg(not(feature = "walkthrough"))]
+    let builder = builder.setup(|app| {
+        update::spawn(app.handle().clone());
+        Ok(())
+    });
     builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
             command, frame, ingest, cancel, mesh, mesh_tints, open_url, save_kit

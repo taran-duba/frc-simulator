@@ -1,5 +1,10 @@
 # Implementation handoff · December 16, 2026
 
+## December 20: over-the-air updates
+
+- **The desktop app checks for a newer release at launch** (desktop/src/update.rs, `tauri-plugin-updater`). It reads `releases/latest/download/latest.json` from the GitHub repo, asks Yes/No in a native dialog, then downloads, verifies the minisign signature against `plugins.updater.pubkey` in desktop/tauri.conf.json, installs and restarts. Failures (offline, no feed) only log to stderr. Disabled in `walkthrough` builds so GUI automation is never interrupted.
+- **Release CI signs and publishes the feed.** tools/bundle.sh and bundle.ps1 add tools/updater.json (`createUpdaterArtifacts`) only when `TAURI_SIGNING_PRIVATE_KEY` is set, so local bundles are unchanged. release.yml now ships the Mac app as `fieldlab-v<v>-macos.dmg` (hdiutil, app beside an Applications link; replaces the .zip) and uploads `fieldlab-v<v>-macos.app.tar.gz` as the updater payload, which the updater requires on macOS (darwin-aarch64 only, macos-latest is arm64) and writes `latest.json` from the macOS and NSIS signatures. Needs repo secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the key lives in the owner's `~/.tauri/fieldlab.key`. Losing it means shipped apps can never accept another update.
+- Verified: signed local `npm run bundle` produced `Fieldlab FRC.app.tar.gz` + `.sig`; jq feed step dry-run; desktop clippy (with and without `walkthrough`) and tests pass. Not verified: a real install-and-restart cycle (needs two published releases; v1.0.2 and earlier have no updater, so users must install the first OTA-enabled release by hand), Windows NSIS signing.
 
 ## December 21 (second follow-up PR): one dodge rule for every bot
 
