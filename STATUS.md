@@ -1,6 +1,13 @@
 # Implementation handoff · December 16, 2026
 
 
+## December 21 (second follow-up PR): one dodge rule for every bot
+
+- A bot without a driver profile dodged other robots to the same rotational side whatever side they were on, which favours one alliance on a mirrored field. It now uses the profiled bots' `swerve` (src/sim.rs, src/sim/driver.rs). Real-CAD Charged Up: blue ahead by 10.4 ± 1.6 points before; after, red by 3.9 ± 1.0 over 200 varied openings (cause open). Details: docs/STRESS_TESTS.md.
+- This moves the arena matches (means over seeds 1-60 from 499/528 to 509/533). The owner accepted the new results on December 21; the five PINS in tests/arena_baseline.rs were re-recorded on the owner's Mac (macOS 27.3.1 arm64, rustc 1.99.1) at c8280c2, each seed run twice with identical ledgers. The old pins still passed there on main at f01182d, so earlier PRs moved nothing. Linux CI skips that test. Arena's red lead is by design (its roles differ).
+- Two tests in tests/experiment.rs hung on a few arena seeds. `identical_spec_gives_identical_bytes_whatever_the_thread_count` now slows the robot to 1 m/s instead of its reactions to 0.5 s (six sets of six seeds all favour the baseline); `a_first_driver_field_on_an_unprofiled_bot_changes_more_than_that_field` looks at seeds 1-20 instead of only 4, which failed on Windows CI.
+- Checks: on Linux with main merged in, clippy clean and 420 Rust tests passed with 4 ignored. On macOS at c8280c2, before the new pins, the root crate gave 372 passed, 3 ignored and only the pin test failing. Not run: desktop click-through.
+
 ## December 21 (stacked PR): vocabulary for unusual mechanics
 
 General declarations for mechanics past games have used and the engine could not express. All are optional; nothing names a season.
