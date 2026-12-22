@@ -158,6 +158,7 @@ impl Game {
                 release: Some(from),
                 fresh: false,
                 owner: None,
+                handlers: self.balls[id].handlers,
             };
         }
         self.log("Placement failed".into(), Some(i), Some(id), side, 0);

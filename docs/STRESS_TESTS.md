@@ -77,6 +77,24 @@ On that geometry over 30 seeds, 109 robots are on the station at the end: 70 eng
 
 Staged pieces: the season first had cones and cubes in each other's places and left the CAD's own pieces visible, so both were drawn. Cones are now at y 2.14 and 3.36, cubes at 0.92 and 4.58, as the CAD has them, and `hidden_parts` hides the CAD's (GE-23700, GE-23701). The hand-written probes keep their rough positions. With both changes seeds 1-10 average 127.3/123.5.
 
+## Odd mechanics (invented game)
+
+`tools/stress/odd_mechanics.py` writes a made-up game that uses the mechanics no other probe covers. It is **synthetic**: not a prediction of any real game, every dimension and point value is invented.
+
+Expressed, all with general vocabulary (kit/MECHANICS.md): egg-shaped pieces (`Ellipsoid`), a three-piece carry limit (`robot_limits.pieces`), a trunk that rises 0.9 m once 8 seeds are in and then unlocks its climb (`slide`, Transition Block and Station), a gate that lifts at teleop, a point every 5 s to the leader (`Interval`, `CounterLeads`), a seeded pick of the bonus pod (`Draw`), one crossing award per robot (`RobotCounterAtLeast`), assists (`HandledByAtLeast`) and a point per loose piece on the far end (`PiecesIn`).
+
+Seeds 1-10: 410.6 and 400.3 on average, five wins each, no idle robots, seed 42 repeats identically. The totals mean nothing, since the point values are invented. Tests: tests/mechanics.rs (one per mechanic, plus `the_odd_mechanics_probe_plays_every_mechanic`).
+
+**Bug found and fixed: bots stuck behind a goal near a wall.** A bot shoots from a set distance on the line from the goal to itself. Behind a goal 1 m from the wall that point is outside the field, so a loaded bot pushed into the corner for the rest of the match. Three robots went idle over seeds 1-10. A bot that has stalled now goes round to the nearest shooting spot that fits (src/sim.rs `off_field`). Test: `a_bot_caught_behind_a_goal_near_a_wall_goes_round_to_shoot`. Arena is unchanged: 200 matches (seeds 1-40, as shipped and with four altered bot settings) gave the same ledgers as the build before.
+
+Not covered, and still to be marked Approximate or Unsupported in a season:
+
+- Soft pieces are rigid. Discs have no aerodynamic lift.
+- Goals, stations and sources do not ride on a moving block, and goals cannot be carried by a robot.
+- A block that moves sideways does not reliably carry a robot standing on it.
+- Free-form stacking is limited to the fixed two-layer seats.
+- Bots do not pass on purpose, so assists are mostly luck in bot matches.
+
 ### Still open
 
 - Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.

@@ -155,6 +155,7 @@ impl Game {
             .filter(|(_, t)| {
                 t.kind == Task::Park
                     && t.side == r.side
+                    && !self.disabled.contains(&t.id)
                     && t.bot_phases
                         .as_ref()
                         .unwrap_or(&t.phases)
@@ -347,6 +348,7 @@ impl Game {
         let eligible = |t: &Station| {
             t.kind == Task::Climb
                 && t.side == r.side
+                && !self.disabled.contains(&t.id)
                 && t.bot_phases
                     .as_ref()
                     .unwrap_or(&t.phases)
@@ -653,6 +655,7 @@ impl Game {
             .filter(|(j, t)| {
                 t.kind == Task::Climb
                     && t.side == r.side
+                    && !self.disabled.contains(&t.id)
                     && self.scales(i, t)
                     && t.bot_phases
                         .as_ref()

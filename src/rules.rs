@@ -20,6 +20,10 @@ pub enum Trigger {
     PhaseStart,
     PhaseEnd,
     RobotPhaseEnd,
+    /// Every `every` ticks of a phase, once per alliance: points for time held.
+    Interval,
+    /// The same, once per robot: points or fouls for time a robot spends somewhere.
+    RobotInterval,
     Pickup,
     Release,
     Entry,
@@ -66,6 +70,16 @@ pub enum Condition {
         key: String,
         value: i32,
     },
+    /// This alliance's counter is higher than the opponent's: who owns, holds or leads something.
+    CounterLeads(String),
+    /// The acting robot's own counter (`RobotAdd`, `RobotSet`): laps, one award per robot.
+    RobotCounterAtLeast {
+        key: String,
+        value: i32,
+    },
+    /// At least this many different robots of the event's alliance have held the piece since
+    /// it last entered play: assists and passes.
+    HandledByAtLeast(u32),
     /// On Button: the button that was pressed.
     Button(String),
     Inside {
@@ -95,6 +109,16 @@ pub enum Change {
         id: String,
         open: bool,
     },
+    /// Closes or opens a station: a level that unlocks, a node that is only there later.
+    Station {
+        id: String,
+        enabled: bool,
+    },
+    /// Sends a sliding block to a fraction of its travel: 0 its declared place, 1 fully out.
+    Block {
+        id: String,
+        at: f32,
+    },
     /// Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.
     Counter {
         key: String,
@@ -119,6 +143,32 @@ pub enum Effect {
     Set {
         key: String,
         value: i32,
+    },
+    /// Changes the acting robot's own counter. Nothing without a robot.
+    RobotAdd {
+        key: String,
+        value: i32,
+    },
+    RobotSet {
+        key: String,
+        value: i32,
+    },
+    /// Sets the counter to a number from 0 up to but not including `options`, drawn from the
+    /// match seed. Both alliances draw the same number for the same key on the same tick.
+    Draw {
+        key: String,
+        options: u32,
+    },
+    /// Counts pieces whose centre is inside the box, loose or placed but not held by a robot,
+    /// awards `points` for each and, with `key`, sets that counter to the count.
+    PiecesIn {
+        min: V,
+        max: V,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece_type: Option<String>,
+        points: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
     },
     Rank(u32),
     /// Counts runs of `length` neighbouring occupied Place stations along each row, left to
@@ -146,6 +196,9 @@ pub struct Rule {
     /// again. For RobotEnter and the opponent triggers; absent means 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rearm: Option<u32>,
+    /// Interval and RobotInterval only: ticks between firings, counted from the phase's start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u32>,
 }
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct State {
@@ -156,6 +209,9 @@ pub struct Context<'a> {
     pub climbed: bool,
     pub group: Option<&'a str>,
     pub opponent_state: &'a State,
+    pub robot_counters: Option<&'a BTreeMap<String, i32>>,
+    /// Robots of the event's alliance that have held the piece.
+    pub handlers: u32,
     pub opponent_bottom: Option<f32>,
     pub opponent_station: Option<&'a str>,
     pub opponent_blocks: Vec<&'a str>,
@@ -182,6 +238,20 @@ pub struct Context<'a> {
     pub opponent: i32,
     pub state: &'a State,
 }
+impl Trigger {
+    /// Whether the event can have an acting robot.
+    fn has_robot(self) -> bool {
+        !matches!(
+            self,
+            Self::Finish
+                | Self::PhaseStart
+                | Self::PhaseEnd
+                | Self::Interval
+                | Self::Dislodged
+                | Self::Button
+        )
+    }
+}
 impl Rule {
     pub fn zones(&self) -> Vec<(V, V)> {
         let mut out = vec![];
@@ -200,18 +270,9 @@ impl Condition {
                 | Self::HeldAtLeast(_)
                 | Self::RobotSide(_)
                 | Self::OnBlock(_)
+                | Self::RobotCounterAtLeast { .. }
         ) {
-            ensure!(
-                !matches!(
-                    on,
-                    Trigger::Finish
-                        | Trigger::PhaseStart
-                        | Trigger::PhaseEnd
-                        | Trigger::Dislodged
-                        | Trigger::Button
-                ),
-                "E_CONTEXT {on:?} has no robot"
-            );
+            ensure!(on.has_robot(), "E_CONTEXT {on:?} has no robot");
         }
         match self {
             Self::OpponentAbove(h) => ensure!(
@@ -254,7 +315,21 @@ impl Condition {
                     "E_CONTEXT Group needs a placement group"
                 )
             }
-            Self::OpponentCounterAtLeast { key, .. } => ensure!(valid_id(key), "E_COUNTER"),
+            Self::OpponentCounterAtLeast { key, .. }
+            | Self::RobotCounterAtLeast { key, .. }
+            | Self::CounterLeads(key) => ensure!(valid_id(key), "E_COUNTER"),
+            Self::HandledByAtLeast(n) => ensure!(
+                (1..=6).contains(n)
+                    && matches!(
+                        on,
+                        Trigger::Pickup
+                            | Trigger::Catch
+                            | Trigger::Release
+                            | Trigger::Entry
+                            | Trigger::Placement
+                    ),
+                "E_CONTEXT HandledByAtLeast is 1 to 6 and needs a piece a robot handled"
+            ),
             Self::TargetEnabled(id) => {
                 ensure!(s.targets.iter().any(|t| t.id == *id), "E_TARGET {id}")
             }
@@ -350,6 +425,15 @@ impl Condition {
             Self::Tied => c.score == c.opponent,
             Self::Active => c.active,
             Self::TargetEnabled(id) => !c.disabled.contains(id),
+            Self::RobotCounterAtLeast { .. } if c.robot_counters.is_none() => return None,
+            Self::RobotCounterAtLeast { key, value } => c
+                .robot_counters
+                .is_some_and(|m| m.get(key).copied().unwrap_or(0) >= *value),
+            Self::CounterLeads(key) => {
+                let read = |s: &State| s.counters.get(key).copied().unwrap_or(0);
+                read(c.state) > read(c.opponent_state)
+            }
+            Self::HandledByAtLeast(n) => c.handlers >= *n,
             Self::Climbed => c.climbed,
             Self::Group(g) => c.group == Some(g.as_str()),
             Self::OpponentCounterAtLeast { key, value } => {
@@ -419,6 +503,15 @@ pub fn validate(s: &Season) -> Result<()> {
             "E_REARM /rules/{i} ({}): rearm is 1 to 6000 ticks, on a RobotEnter, OpponentContact or OpponentInteraction rule", r.id
         );
         ensure!(
+            match r.on {
+                Trigger::Interval | Trigger::RobotInterval =>
+                    r.every.is_some_and(|n| (10..=60000).contains(&n)),
+                _ => r.every.is_none(),
+            },
+            "E_INTERVAL /rules/{i} ({}): an Interval or RobotInterval rule needs `every`, 10 to 60000 ticks, and no other rule takes it",
+            r.id
+        );
+        ensure!(
             valid_id(&r.id)
                 && ids.insert(&r.id)
                 && s.coverage.iter().any(|c| c.source == r.source
@@ -452,6 +545,15 @@ pub fn validate(s: &Season) -> Result<()> {
                             s.sources.iter().flatten().any(|t| t.id == *id),
                             "E_SOURCE /rules/{i}/effects {id}"
                         ),
+                        Change::Station { id, .. } => ensure!(
+                            s.stations.iter().flatten().any(|t| t.id == *id),
+                            "E_STATION /rules/{i}/effects {id}"
+                        ),
+                        Change::Block { id, at } => ensure!(
+                            (0.0..=1.).contains(at)
+                                && s.blocks.iter().any(|b| b.id == *id && b.slide.is_some()),
+                            "E_SLIDE /rules/{i}/effects: {id} must be a block with `slide`, at 0 to 1"
+                        ),
                         Change::Counter { key, .. } => {
                             ensure!(valid_id(key), "E_COUNTER /rules/{i}/effects")
                         }
@@ -474,6 +576,30 @@ pub fn validate(s: &Season) -> Result<()> {
                 Effect::Add { key, value } | Effect::Set { key, value } => ensure!(
                     valid_id(key) && value.unsigned_abs() <= 1000,
                     "E_COUNTER /rules/{i}"
+                ),
+                Effect::RobotAdd { key, value } | Effect::RobotSet { key, value } => ensure!(
+                    r.on.has_robot() && valid_id(key) && value.unsigned_abs() <= 1000,
+                    "E_COUNTER /rules/{i}: a robot counter needs an event with a robot, a valid key and a value within 1000"
+                ),
+                Effect::Draw { key, options } => ensure!(
+                    valid_id(key) && (2..=1000).contains(options),
+                    "E_DRAW /rules/{i}: a valid key and 2 to 1000 options"
+                ),
+                Effect::PiecesIn {
+                    min,
+                    max,
+                    piece_type,
+                    points,
+                    key,
+                } => ensure!(
+                    (0..3).all(|k| min[k] >= 0. && min[k] < max[k] && max[k] < 100.)
+                        && (0..=1000).contains(points)
+                        && (*points > 0 || key.is_some())
+                        && key.as_ref().is_none_or(|k| valid_id(k))
+                        && piece_type
+                            .as_ref()
+                            .is_none_or(|id| s.piece_index(Some(id)).is_some()),
+                    "E_PIECES /rules/{i}/effects/{j}: a box with 0 <= min < max < 100, a known piece type, points 0 to 1000 and a counter key when points is 0"
                 ),
                 Effect::Award(v) | Effect::Penalty(v) | Effect::OpponentAward(v) => {
                     ensure!((1..=1000).contains(v), "E_POINTS /rules/{i}")

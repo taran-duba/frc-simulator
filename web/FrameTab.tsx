@@ -4,7 +4,7 @@ import { useState } from "react";
 import { NumberBox, SpecRow } from "./Fields";
 import { overfilled, suggest } from "./frame";
 import type { Spec } from "./library";
-import { measure } from "./limits";
+import { measure, text } from "./limits";
 import { resize, type Fitted } from "./robots";
 import type { Robot, Season } from "./types";
 import { Switch, Tip } from "./ui";
@@ -34,8 +34,8 @@ export function Limits({ season, robot, ctx }: { season: Season; robot: Robot; c
               <th>
                 {m.what} <small>{m.source}</small>
               </th>
-              <td className="m">{show(m.value, m.mass ? "mass" : "length", ctx.units)}</td>
-              <td className="m">of {show(m.max, m.mass ? "mass" : "length", ctx.units)}</td>
+              <td className="m">{text(m.value, m, ctx.units)}</td>
+              <td className="m">of {text(m.max, m, ctx.units)}</td>
               <td>{m.over ? "Over" : "OK"}</td>
             </tr>
           ))}

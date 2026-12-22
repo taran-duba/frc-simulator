@@ -70,7 +70,7 @@ pub fn robot_limits(s: &Season) -> Value {
                 .iter()
                 .map(|m| {
                     json!({"limit":m.what,"value":m.value,"max":m.limit.max,
-                        "unit":if m.mass {"kg"} else {"m"},"source":m.limit.source,"over":m.over()})
+                        "unit":match m.unit { crate::limits::Unit::Mass => "kg", crate::limits::Unit::Length => "m", crate::limits::Unit::Count => "pieces" },"source":m.limit.source,"over":m.over()})
                 })
                 .collect();
             json!({"robot":r.id,"measured":rows})

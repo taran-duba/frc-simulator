@@ -191,6 +191,7 @@ struct Driver {
     spin: drivetrain::Spinup,
     mech: reliability::Mechanism,
     drive: driver::State,
+    counters: BTreeMap<String, i32>,
 }
 enum Life {
     Reserve(usize),
@@ -211,6 +212,8 @@ struct Ball {
     fresh: bool,
     /// The alliance a reserved source released this piece to, until that alliance collects it.
     owner: Option<usize>,
+    /// Robots that have held this piece since it last entered play, one bit per slot.
+    handlers: u8,
 }
 pub struct Game {
     pub season: Season,
@@ -241,6 +244,8 @@ pub struct Game {
     /// Buttons left to the human player; the others are pressed by the game whenever they act.
     manual: Vec<bool>,
     phase: usize,
+    /// Tick this phase began, which Interval rules count from.
+    started: u32,
     end: u32,
     resting_ticks: u32,
     assessed: bool,
@@ -303,6 +308,7 @@ impl Game {
                 release: None,
                 fresh: false,
                 owner: None,
+                handlers: 0,
             }));
         }
         let mut drivers = vec![];
@@ -318,6 +324,7 @@ impl Game {
                     release: None,
                     fresh: false,
                     owner: None,
+                    handlers: 1 << index,
                 })
             }
             drivers.push(Driver {
@@ -351,6 +358,7 @@ impl Game {
                 spin: Default::default(),
                 mech: Default::default(),
                 drive: Default::default(),
+                counters: Default::default(),
             })
         }
         let gates = source::stage(&season, &mut balls);
@@ -382,6 +390,7 @@ impl Game {
             pressing: None,
             manual: vec![false; buttons],
             phase: 0,
+            started: 0,
             resting_ticks: 0,
             assessed: false,
         })
@@ -433,6 +442,7 @@ impl Game {
             release: None,
             fresh: false,
             owner: None,
+            handlers: 0,
         });
         self.log("Spawn".into(), None, Some(id), 0, 0);
         Ok(())
@@ -487,6 +497,14 @@ impl Game {
         Context {
             climbed: driver.is_some_and(|d| d.climbed),
             opponent_state: &self.rules[1 - side],
+            robot_counters: driver.map(|d| &d.counters),
+            handlers: piece.map_or(0, |id| {
+                (0..self.season.robots.len())
+                    .filter(|&k| {
+                        self.season.robots[k].side == side && self.balls[id].handlers >> k & 1 == 1
+                    })
+                    .count() as u32
+            }),
             group: objective.and_then(|j| {
                 if matches!(on, Trigger::Placement | Trigger::Dislodged) {
                     self.season.stations.as_ref()?[j].group.as_deref()
@@ -571,7 +589,11 @@ impl Game {
         let n = rules.len();
         for index in 0..n {
             let rule = &self.season.rules.as_ref().unwrap()[index];
-            if rule.on != on {
+            if rule.on != on
+                || rule
+                    .every
+                    .is_some_and(|n| !(self.tick - self.started).is_multiple_of(n))
+            {
                 continue;
             }
             let mut ctx = self.context(on, side, robot, piece, objective, opponent);
@@ -662,6 +684,51 @@ impl Game {
                         state.counters.insert(key, value);
                         0
                     }
+                    Effect::RobotAdd { key, value } => {
+                        let Some(i) = robot else { continue };
+                        *self.drivers[i].counters.entry(key).or_default() += value;
+                        0
+                    }
+                    Effect::RobotSet { key, value } => {
+                        let Some(i) = robot else { continue };
+                        self.drivers[i].counters.insert(key, value);
+                        0
+                    }
+                    Effect::Draw { key, options } => {
+                        let value = random::pick(self.seed, self.tick, &key, options);
+                        label = format!("Rule {id} Draw({key} = {value} of {options})");
+                        state.counters.insert(key, value as i32);
+                        0
+                    }
+                    Effect::PiecesIn {
+                        min,
+                        max,
+                        piece_type,
+                        points,
+                        key,
+                    } => {
+                        let kind = piece_type.map(|t| self.season.piece_index(Some(&t)));
+                        let found = self
+                            .balls
+                            .iter()
+                            .filter(|b| kind.is_none_or(|k| k == Some(b.kind)))
+                            .filter_map(|b| match b.life {
+                                Life::Free(h) => {
+                                    Some(<V>::from(*self.world.bodies[h].translation()))
+                                }
+                                Life::Placed(j, _) => {
+                                    Some(self.season.stations.as_ref().unwrap()[j].center)
+                                }
+                                _ => None,
+                            })
+                            .filter(|p| (0..3).all(|k| min[k] <= p[k] && p[k] <= max[k]))
+                            .count() as i32;
+                        label = format!("Rule {id} PiecesIn({found})");
+                        if let Some(key) = key {
+                            state.counters.insert(key, found);
+                        }
+                        found * points
+                    }
                     Effect::Runs {
                         rows,
                         length,
@@ -705,7 +772,13 @@ impl Game {
             Change::Counter { key, value } => {
                 self.rules[side].counters.insert(key, value);
             }
-            Change::Target { id, enabled } => {
+            Change::Block { id, at } => {
+                let k = self.season.blocks.iter().position(|b| b.id == id);
+                if k.is_some_and(|k| self.world.slide(k, at)) {
+                    self.survey();
+                }
+            }
+            Change::Target { id, enabled } | Change::Station { id, enabled } => {
                 let changed = if enabled {
                     self.disabled.remove(&id)
                 } else {
@@ -718,6 +791,32 @@ impl Game {
                 }
             }
             Change::Source { id, open } => self.set_source(&id, open),
+        }
+    }
+    /// Redraws the bots' map around sliding blocks: a block at rest where it stands, one on the
+    /// move both where it is and where it is going.
+    fn survey(&mut self) {
+        let mut blocks = self.season.blocks.clone();
+        for (k, at, goal) in self.world.slides() {
+            let b = &self.season.blocks[k];
+            let Some(v) = &b.slide else { continue };
+            for (j, o) in self.season.blocks.iter().enumerate() {
+                if j != k && o.part_of.as_ref() != Some(&b.id) {
+                    continue;
+                }
+                let place =
+                    |f: f32| std::array::from_fn::<f32, 3, _>(|n| o.center[n] + v.travel[n] * f);
+                blocks[j].center = place(goal);
+                if at != goal {
+                    let mut now = o.clone();
+                    now.center = place(at);
+                    blocks.push(now);
+                }
+            }
+        }
+        for (d, r) in self.drivers.iter_mut().zip(&self.season.robots) {
+            d.grid.survey(&blocks, r);
+            d.memory.until = self.tick;
         }
     }
     fn run_transitions(&mut self) {
@@ -837,6 +936,26 @@ impl Game {
         }
         if pin {
             self.observe_pins(&contacts);
+        }
+    }
+    /// Interval rules, after this tick's scoring and before a phase boundary on it.
+    fn intervals(&mut self) {
+        let due = |on: Trigger| {
+            (self.season.rules.iter().flatten()).any(|r| {
+                r.on == on
+                    && r.every
+                        .is_some_and(|n| (self.tick - self.started).is_multiple_of(n))
+            })
+        };
+        let (sides, robots) = (due(Trigger::Interval), due(Trigger::RobotInterval));
+        if sides {
+            self.boundary(Trigger::Interval);
+        }
+        if robots {
+            for i in 0..self.drivers.len() {
+                let side = self.season.robots[i].side;
+                self.dispatch(Trigger::RobotInterval, side, Some(i), None, None);
+            }
         }
     }
     fn boundary(&mut self, trigger: Trigger) {
@@ -1521,6 +1640,7 @@ impl Game {
                         !d.drive.banned(driver::Goal::Station(*j), self.tick)
                             && !d.grid.barred_at(stand(t))
                     }) && t.side == r.side
+                        && !self.disabled.contains(&t.id)
                         && t.bot_phases
                             .as_ref()
                             .unwrap_or(&t.phases)
@@ -1890,6 +2010,25 @@ impl Game {
                             .filter(|v| !d.grid.barred_at(*v)),
                     )
                 };
+                // Behind a goal near a wall the usual spot lies past the perimeter, where a bot
+                // would push into the wall all match: once it has stalled, go round to the nearest
+                // pose that fits.
+                let off_field = |t: &Target| -> Option<Option<Vector<f32>>> {
+                    if r.bot.is_none() || d.memory.retries == 0 {
+                        return None;
+                    }
+                    let delta = flat(t.center) - pos;
+                    let range = stand_off(t);
+                    let spot = flat(t.center)
+                        - delta.try_normalize(0.001).unwrap_or_else(Vector::x) * range;
+                    let half = p.size[0].min(p.size[1]) / 2.;
+                    (0..2)
+                        .any(|k| !(half..=self.season.field[k] - half).contains(&spot[k]))
+                        .then(|| {
+                            let bearing = delta.y.atan2(delta.x);
+                            d.grid.approach(flat(t.center), bearing, range, 0)
+                        })
+                };
                 let options: Vec<(usize, &Target)> = self
                     .season
                     .targets
@@ -1998,7 +2137,7 @@ impl Game {
                     } else {
                         preferred
                     }
-                } else if let Some(Some(spot)) = free_stand(t) {
+                } else if let Some(Some(spot)) = free_stand(t).or_else(|| off_field(t)) {
                     spot - pos
                 } else {
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
@@ -2253,6 +2392,7 @@ impl Game {
                     release: Some(from),
                     fresh: false,
                     owner: None,
+                    handlers: self.balls[id].handlers,
                 };
                 released.push(id);
                 let gap = ((lane + 1) * p.fire_ticks) / lanes - (lane * p.fire_ticks) / lanes;
@@ -2342,6 +2482,7 @@ impl Game {
                         );
                         d.inventory.push_back(id);
                         ball.owner = None;
+                        ball.handlers |= 1 << i;
                         if !missed {
                             d.pickup = self.tick + p.pickup_ticks;
                         }
@@ -2540,8 +2681,13 @@ impl Game {
                         .collect::<Vec<_>>(),
                 )
             });
+        let sliding = |w: &Physics| w.slides().filter(|(_, at, goal)| at != goal).count();
+        let before = sliding(&self.world);
         self.world.step();
         self.tick += 1;
+        if sliding(&self.world) != before {
+            self.survey();
+        }
         self.run_transitions();
         self.observe_robots();
         let active = self.active();
@@ -2571,6 +2717,7 @@ impl Game {
                         ball.last = None;
                         ball.release = None;
                         ball.fresh = true;
+                        ball.handlers = 0;
                         self.log("Return".into(), None, Some(i), side, 0)
                     }
                 }
@@ -2619,6 +2766,7 @@ impl Game {
                 self.assessed = true;
             }
         }
+        self.intervals();
         if self.tick == self.end {
             if self.season.phases[self.phase].control == Control::Auto {
                 for (d, r) in self.drivers.iter_mut().zip(&self.season.robots) {
@@ -2664,6 +2812,7 @@ impl Game {
                 });
             }
             self.phase += 1;
+            self.started = self.tick;
             self.resting_ticks = 0;
             self.assessed = false;
             let next = self.active();

@@ -52,7 +52,7 @@ impl Game {
         let at = pose.translation.vector;
         contacts.blocks.iter().any(|&k| {
             let b = &self.season.blocks[k];
-            b.pitch == 0. && b.hinge.is_none() && b.part_of.is_none()
+            b.pitch == 0. && b.hinge.is_none() && b.slide.is_none() && b.part_of.is_none()
         }) || (0..2).any(|k| at[k] < reach[k] || at[k] > self.season.field[k] - reach[k])
     }
     /// Counts pins and dispatches `Trigger::Pin` each time a count reaches another full period.

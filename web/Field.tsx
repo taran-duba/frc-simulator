@@ -547,12 +547,12 @@ export function Perspective(props: Props) {
       for (const y of [-0.05, w + 0.05])
         box([l, 0.1, height], "#5F645E", [l / 2, y, height / 2], collisionLayer);
     }
-    // Blocks on a hinged body move: their meshes, by season index, follow snapshot.blocks.
+    // Blocks on a hinged or sliding body move: their meshes, by season index, follow snapshot.blocks.
     const moving = new Map<number, T.Mesh>();
     s.blocks.forEach((b, i) => {
       const m = box(b.size, b.side == null ? "#5F645E" : colors[b.side], b.center, collisionLayer);
       m.rotation.set(0, b.pitch, b.yaw ?? 0, "ZYX");
-      if (b.hinge || b.part_of) moving.set(i, m);
+      if (b.hinge || b.slide || b.part_of) moving.set(i, m);
     });
     for (const t of s.stations ?? []) {
       if (t.socket?.peg_radius) {

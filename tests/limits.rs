@@ -16,6 +16,9 @@ fn measures_match_the_shared_cases() {
         for k in ["size", "mass", "intake"] {
             v["profile"][k] = want[k].clone();
         }
+        if !want["capacity"].is_null() {
+            v["profile"]["capacity"] = want["capacity"].clone();
+        }
         v["equipment"] = json!({"intake":true,"shooter":true,"place":!want["arm"].is_null(),"climb":false,
             "intake_edge":"Front","intake_height":want["intake_height"],"transfer_ticks":0,"elevation_spread":0});
         if !want["arm"].is_null() {
