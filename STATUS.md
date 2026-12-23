@@ -12,6 +12,18 @@
 - **Release CI signs and publishes the feed.** tools/bundle.sh and bundle.ps1 add tools/updater.json (`createUpdaterArtifacts`) only when `TAURI_SIGNING_PRIVATE_KEY` is set, so local bundles are unchanged. release.yml now ships the Mac app as `fieldlab-v<v>-macos.dmg` (hdiutil, app beside an Applications link; replaces the .zip) and uploads `fieldlab-v<v>-macos.app.tar.gz` as the updater payload, which the updater requires on macOS (darwin-aarch64 only, macos-latest is arm64) and writes `latest.json` from the macOS and NSIS signatures. Needs repo secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the key lives in the owner's `~/.tauri/fieldlab.key`. Losing it means shipped apps can never accept another update.
 - Verified: signed local `npm run bundle` produced `Fieldlab FRC.app.tar.gz` + `.sig`; jq feed step dry-run; desktop clippy (with and without `walkthrough`) and tests pass. Not verified: a real install-and-restart cycle (needs two published releases; v1.0.2 and earlier have no updater, so users must install the first OTA-enabled release by hand), Windows NSIS signing.
 
+## December 22: gaps from the owner's Charged Up practice run
+
+The owner ran the kickoff flow with their own agent on the 2023 files (draft frc2023-charged-up@r3, not in the repository). It validated, and its report listed stuck and idle bots. Replayed here over seeds 1-64 and 101-164:
+
+- **Bots pinned in a `bot_avoid` zone.** Square against a barrier, a bot had no way out (`Grid::exit` searched open cells only) and stood there while opponents drew a foul at every touch. It now backs off on its own side of the wall. Most fouls in a match: 36 before, 14 after; matches with 20 or more: 6 before, 0 after.
+- **"Stalled" bots had tipped over** on the edge of the charge station ramps. Routes now leave turning room beside hinged blocks when another way exists (`Grid::brink`). Falls: 13 before (3 got up), 3 after. Placements 5413 before, 5403 after.
+- **`seeds` reports falls**: `tipped_tick` per robot and `tipped_robots` in the summary.
+- **Kit:** size limits, no Coast phases on stations, spring and ramp grip guidance, which end a flap hinges at, audit file before the first season.json. MECHANICS.md and AGENT_PROMPT.md changed: save the kit again.
+- **Left to the draft:** docking rate (follows its deck spring and ramp friction estimates), no MOBILITY for its two auto-docking robots (its authored routes).
+- Season ledgers: 256 arena matches (as shipped and three altered bot settings) and 12 seeds of the other bundled seasons unchanged. Only seasons with hinged blocks, or a bot pinned in an avoided zone, play differently.
+- Checks (Linux): fmt and clippy clean, 423 Rust tests passed with 4 ignored, 608 web tests passed.
+
 ## December 21 (second follow-up PR): one dodge rule for every bot
 
 - A bot without a driver profile dodged other robots to the same rotational side whatever side they were on, which favours one alliance on a mirrored field. It now uses the profiled bots' `swerve` (src/sim.rs, src/sim/driver.rs). Real-CAD Charged Up: blue ahead by 10.4 ± 1.6 points before; after, red by 3.9 ± 1.0 over 200 varied openings (cause open). Details: docs/STRESS_TESTS.md.
