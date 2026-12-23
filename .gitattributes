@@ -1,0 +1,2 @@
+# Hash-checked byte for byte, so Windows checkouts must not change line endings.
+tests/fixtures/package-v1.0.2/** -text

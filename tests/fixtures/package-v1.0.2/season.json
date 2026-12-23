@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "range",
+  "revision": "v1",
+  "manual": "Synthetic range exercise 1",
+  "variant": "synthetic",
+  "field": [10, 5],
+  "cad_offset": [0, 0, 0],
+  "cad_rotation": [0, 0, 0],
+  "blocks": [
+    { "id": "rail", "center": [5, 1, 0.3], "size": [0.2, 2, 0.6], "pitch": 0 }
+  ],
+  "targets": [
+    {
+      "id": "basket",
+      "side": 0,
+      "center": [7, 2.5, 1],
+      "radius": 0.52,
+      "points": 3,
+      "return_to": null,
+      "delay": 0
+    }
+  ],
+  "phases": [
+    {
+      "id": "practice",
+      "ticks": 1000,
+      "control": "Drive",
+      "active": "Both",
+      "count_entries": false
+    }
+  ],
+  "robots": [
+    {
+      "id": "B1",
+      "side": 0,
+      "start": [1, 2.5, 0],
+      "preload": 0,
+      "route": [],
+      "profile": {
+        "drive": "Swerve",
+        "size": [0.75, 0.72, 0.45],
+        "mass": 52,
+        "speed": 3.5,
+        "accel": 6,
+        "yaw_rate": 5,
+        "grip": 1,
+        "capacity": 4,
+        "pickup_ticks": 15,
+        "intake": 0.28,
+        "outlet": [0.25, 0, 0.37],
+        "launch": 6.4,
+        "elevation": 0.85,
+        "fire_ticks": 25
+      }
+    }
+  ],
+  "piece": {
+    "id": "ball",
+    "radius": 0.09,
+    "mass": 0.25,
+    "friction": 0.6,
+    "bounce": 0.3,
+    "spawns": [[2.6, 2.5, 0.091]]
+  },
+  "coverage": [
+    {
+      "source": "Exercise 1",
+      "status": "Automatic",
+      "impact": "A descending entry scores three points once.",
+      "required": true
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"unit": "m", "backend": "cadquery-ocp-novtk 7.9.3.1.1", "deflection_mm": 3, "angular": 0.6, "unmeshed_faces": {}, "vertices": 3, "triangles": 1, "parts": [{"id": 0, "name": "plate", "first": 0, "count": 1, "box": [[0, 0, 0], [1, 1, 0]]}]}
