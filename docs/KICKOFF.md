@@ -4,7 +4,19 @@ Reviewing the draft, the plan B when the agent stops on Unsupported, and the fal
 
 Fieldlab is an unsigned local development build. Check that the app opens, the reference project runs offline and a save reopens before kickoff. Rehearse the external agent in a separate workspace with adequate time and normal access to the input files, app resources, workspace and local season library. Stop if access prompts require attention. Keep the machine powered and avoid sleep during conversion. There is no AI service in the simulator.
 
-## Before lunch
+## The short way: from the app
+
+Use this on kickoff day. The kit and the prompt both come from the app, so build it from the latest main first (`npm run bundle`), or install the newest release if it is current.
+
+1. Make a folder with the field CAD (.step), the manual, any team updates and the WPILib tag layout (.json) if it is out.
+2. In the app: Games and saves → Add a game → Make a new game with a coding agent. Choose **Save kit folder** and pick that folder.
+3. Start your coding agent in that folder. Choose **Copy prompt** in the app and paste it. It needs no extra text.
+4. The agent writes a .zip into its export folder and gives you the path. Read its report, then choose **Install game .zip**.
+5. Go through "After lunch" below and [KICKOFF_REVIEW.md](KICKOFF_REVIEW.md) before trusting the game.
+
+After any app update, save the kit and copy the prompt again. The rest of this page is the audited way, for rehearsals that need a locked, hashed kit and a record of what the agent changed.
+
+## The audited way
 
 Run this once in the simulator checkout. It creates a unique folder, checks the bundled CLI and prints the two actual paths to give your agent. Adjust APP if you moved the app.
 

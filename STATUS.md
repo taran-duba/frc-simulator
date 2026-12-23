@@ -1,5 +1,11 @@
 # Implementation handoff · December 16, 2026
 
+## December 22: the copied agent prompt works on its own
+
+- The prompt from Add a game → Make a new game with a coding agent (web/agentPrompt.ts) told the agent to ask for missing team updates and a missing tag layout, which would stop it on kickoff day before either exists. It now carries on without updates, uses the kit's provisional layout when there is no tag file, defaults to district event values when no level is named, looks for its files in the current folder and does not search the computer for a finished version of the game.
+- docs/KICKOFF.md now starts with the app flow; tests/frozen_kit.sh stays as the audited way. Kit files are unchanged.
+- Not done: a full run of the new prompt with a coding agent.
+
 ## December 20: over-the-air updates
 
 - **The desktop app checks for a newer release at launch** (desktop/src/update.rs, `tauri-plugin-updater`). It reads `releases/latest/download/latest.json` from the GitHub repo, asks Yes/No in a native dialog, then downloads, verifies the minisign signature against `plugins.updater.pubkey` in desktop/tauri.conf.json, installs and restarts. Failures (offline, no feed) only log to stderr. Disabled in `walkthrough` builds so GUI automation is never interrupted.
