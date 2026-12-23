@@ -12,6 +12,16 @@
 - **Release CI signs and publishes the feed.** tools/bundle.sh and bundle.ps1 add tools/updater.json (`createUpdaterArtifacts`) only when `TAURI_SIGNING_PRIVATE_KEY` is set, so local bundles are unchanged. release.yml now ships the Mac app as `fieldlab-v<v>-macos.dmg` (hdiutil, app beside an Applications link; replaces the .zip) and uploads `fieldlab-v<v>-macos.app.tar.gz` as the updater payload, which the updater requires on macOS (darwin-aarch64 only, macos-latest is arm64) and writes `latest.json` from the macOS and NSIS signatures. Needs repo secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the key lives in the owner's `~/.tauri/fieldlab.key`. Losing it means shipped apps can never accept another update.
 - Verified: signed local `npm run bundle` produced `Fieldlab FRC.app.tar.gz` + `.sig`; jq feed step dry-run; desktop clippy (with and without `walkthrough`) and tests pass. Not verified: a real install-and-restart cycle (needs two published releases; v1.0.2 and earlier have no updater, so users must install the first OTA-enabled release by hand), Windows NSIS signing.
 
+## December 23: updating the app no longer locks installed games
+
+After an update, the owner's installed REBUILT, REEFSCAPE and Crescendo packages were refused with `E_REPORT stale validation.json`.
+
+- **Cause.** Opening a package rebuilt its report and required an exact match with the saved validation.json. PR 3 added a `provisional` field to the report, so every version 3 package written before it was refused. Reproduced with a package written by the v1.0.2 CLI; that field was the only difference.
+- **Fix (src/package.rs).** The saved report must name the same id, revision and input hashes. The rest is a record of what the installing version found; the app and CLI always show a fresh report. Season, tag and mesh hashes are checked as before.
+- **Second lockout, same kind.** Three of those packages were written by an earlier converter and were already refused with `E_STALE converter`, also by v1.0.2. The converter identity now matters only when `prepare-field` reuses a cached conversion; an installed mesh is bound by its hash.
+- Checked on copies of all 18 installed REBUILT, REEFSCAPE and Crescendo packages (manifest versions 1 to 3): main before this change refused 11, now all 18 open. Nothing on the owner's Mac was changed.
+- tests/packages.rs opens tests/fixtures/package-v1.0.2 (synthetic, written by v1.0.2; never regenerate it) and checks that edited files and foreign reports are still refused. A season rule tightened in `Season::validate` can still refuse an old game; this fixture only covers what the range uses.
+
 ## December 22: gaps from the owner's Charged Up practice run
 
 The owner ran the kickoff flow with their own agent on the 2023 files (draft frc2023-charged-up@r3, not in the repository). It validated, and its report listed stuck and idle bots. Replayed here over seeds 1-64 and 101-164:

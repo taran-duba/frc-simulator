@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "id": "range",
+  "revision": "v1",
+  "draft": true,
+  "definition": "28609b406dc6a57de2f9336f9d76d84082fa6243e2aebb4c55b8c9107571de26",
+  "tags": "0228d851fe95b8cedc3c6581db759ff898c1e8153d576bee0e78bba5425e11d1",
+  "cad": {
+    "source": "0000000000000000000000000000000000000000000000000000000000000000",
+    "converter": "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+    "files": [
+      "2f67d95b7f50f43d11c1b3464a4ae44cdec810de783a393b307bc80a545250f3",
+      "d8b87038ed2ace74ed183166f6b0a541eab77f7184d50e65edc4bca5ccb5445a",
+      "ad5dc1478de06a4c2728ea528bd9361a4b945e92a414bf4d180cedaaeaa5f4cc"
+    ]
+  }
+}

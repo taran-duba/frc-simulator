@@ -85,17 +85,6 @@ pub fn converter() -> String {
 fn verify(p: &Path) -> Result<Cache> {
     dir(p)?;
     let c: Cache = load(&p.join("cache.json"))?;
-    // Earlier converters whose mesh output matches the current one: adef80 predates the
-    // current requirements, 16fa20 differs only in the CPU limit Windows cannot set.
-    ensure!(
-        c.converter == converter()
-            || [
-                "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
-                "16fa2061aca2c4aa2a0dcfbdc90cb147abe760c2f8043783442a0ed38b2e2a7b"
-            ]
-            .contains(&c.converter.as_str()),
-        "E_STALE converter"
-    );
     let g: serde_json::Value = load(&p.join(ASSETS[0]))?;
     let count = |k: &str| {
         g[k].as_u64()
@@ -158,6 +147,18 @@ fn verify(p: &Path) -> Result<Cache> {
     }
     Ok(c)
 }
+/// Whether a cached conversion can stand in for a new one. Installed packages do not need this:
+/// their mesh is bound by hash, so a converter change must not lock them out.
+fn converts_alike(c: &Cache) -> bool {
+    // Earlier converters whose mesh output matches the current one: adef80 predates the
+    // current requirements, 16fa20 differs only in the CPU limit Windows cannot set.
+    c.converter == converter()
+        || [
+            "adef80dc7676d0011c368022457ea60567e47c0e8cab4dda72d65013cff9aa47",
+            "16fa2061aca2c4aa2a0dcfbdc90cb147abe760c2f8043783442a0ed38b2e2a7b",
+        ]
+        .contains(&c.converter.as_str())
+}
 pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_json::Value> {
     ensure!(
         matches!(
@@ -172,9 +173,14 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     );
     let source = hash(&read(step, 512 << 20)?);
     if out.exists() {
+        let cached = verify(out)?;
         ensure!(
-            verify(out)?.source == source,
+            cached.source == source,
             "E_STALE source changed, use new output"
+        );
+        ensure!(
+            converts_alike(&cached),
+            "E_STALE converter changed, use new output"
         );
         eprintln!("Cache hit");
         return load(&out.join(ASSETS[0]));
@@ -291,10 +297,22 @@ fn manifest(p: &Path, version: u32) -> Result<(Manifest, Season, Layout)> {
         l,
     ))
 }
-fn validation(m: &Manifest, s: &Season) -> serde_json::Value {
-    let mut v = crate::validation::legacy(s);
-    v["inputs"] = serde_json::json!({"definition":m.definition,"tags":m.tags,"cad":m.cad});
-    v
+fn inputs(m: &Manifest) -> serde_json::Value {
+    serde_json::json!({"definition":m.definition,"tags":m.tags,"cad":m.cad})
+}
+/// The saved report must be the one written for this package: same season and same input hashes.
+/// The rest of it records what the installing version found. A later version may word or
+/// measure a report differently, and that must not lock anyone out of an installed game, so
+/// the app reads a fresh report (`full_report`) and never the saved text.
+fn describes(saved: &serde_json::Value, m: &Manifest) -> Result<()> {
+    ensure!(
+        saved["validation_version"].is_u64()
+            && saved["id"] == m.id
+            && saved["revision"] == m.revision
+            && saved["inputs"] == inputs(m),
+        "E_REPORT validation.json does not describe this package"
+    );
+    Ok(())
 }
 fn checked(p: &Path) -> Result<(Manifest, Season, Layout)> {
     let stored: Manifest = load(&p.join("manifest.json"))?;
@@ -305,16 +323,7 @@ fn checked(p: &Path) -> Result<(Manifest, Season, Layout)> {
     let (m, s, l) = manifest(p, stored.version)?;
     ensure!(m == stored, "E_MANIFEST stale or corrupted");
     if m.version >= 2 || p.join("validation.json").symlink_metadata().is_ok() {
-        let saved: serde_json::Value = load(&p.join("validation.json"))?;
-        ensure!(
-            saved
-                == if m.version < 3 {
-                    validation(&m, &s)
-                } else {
-                    full_report(p, &m, &s, &l)?
-                },
-            "E_REPORT stale validation.json"
-        );
+        describes(&load(&p.join("validation.json"))?, &m)?;
     }
     Ok((m, s, l))
 }
@@ -363,7 +372,7 @@ pub fn provisional(s: &crate::registration::Alignment, cad: &Path) -> Result<Lay
 }
 fn full_report(p: &Path, m: &Manifest, s: &Season, l: &Layout) -> Result<serde_json::Value> {
     let mut v = crate::validation::report(s);
-    v["inputs"] = validation(m, s)["inputs"].take();
+    v["inputs"] = inputs(m);
     let geom = load(&p.join("assets/geometry.json"))?;
     v["registration"] =
         crate::registration::check(&s.into(), l, &geom, &m.cad.source, &m.tags, &m.cad.files[0])?;
