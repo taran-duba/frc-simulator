@@ -246,7 +246,8 @@ function App() {
       }
       if (name === "export") notify("Results exported");
       if (name === "export_validation") notify("Validation report exported");
-      if (name.startsWith("write_")) notify("Saved locally");
+      // A project folder says so when a robot's CAD could not go along.
+      if (name.startsWith("write_")) notify(typeof v === "string" ? v : "Saved locally");
     } catch (e) {
       report(e);
     }

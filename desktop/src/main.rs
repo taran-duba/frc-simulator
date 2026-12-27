@@ -1,8 +1,13 @@
+mod bench;
+#[cfg(test)]
+mod cad_tests;
 mod calibration;
 mod diagnostics;
 mod experiment;
+mod keys;
 mod library;
 mod portable;
+mod robot_cad;
 #[cfg(not(feature = "walkthrough"))]
 mod update;
 use anyhow::{ensure, Context, Result};
@@ -200,7 +205,7 @@ fn info(s: &Session) -> Result<Value> {
     items.sort();
     let quick = home()?.join("project.json");
     Ok(
-        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"soft":s.game.season.pieces().any(|p| p.soft.is_some()),"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]
@@ -239,6 +244,29 @@ fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Proje
     p.season.robots.get_mut(slot).context("slot")?.route = imported.route;
     Ok(p)
 }
+/// The solids of an imported robot fit one outside size. The core only sees that they no longer do;
+/// here it is known that the user just edited it, on that robot or on a copy of it.
+fn keeps_cad_size(now: &Season, edited: &Season) -> Result<()> {
+    for b in &edited.robots {
+        let Some(cad) = &b.cad else { continue };
+        let same: Vec<[f32; 3]> = (now.robots.iter())
+            .filter(|a| {
+                a.cad
+                    .as_ref()
+                    .is_some_and(|c| c.id == cad.id && json!(c) == json!(cad))
+            })
+            .map(|a| a.profile.size)
+            .collect();
+        if let Some(size) = same.first().filter(|_| !same.contains(&b.profile.size)) {
+            let [l, w, h] = size.map(|x| (x * 1000.).round() / 1000.);
+            anyhow::bail!(
+                "E_CAD The size of {} comes from its imported CAD ({l} m long, {w} m wide, {h} m high), so it cannot be edited here. Put it back, or take the CAD off this robot first",
+                b.id
+            );
+        }
+    }
+    Ok(())
+}
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
@@ -266,6 +294,15 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     if op.starts_with("calibration_") || op == "model_validate" {
         return calibration::operation(shared, op, data);
     }
+    if op.starts_with("cad_") {
+        return robot_cad::operation(shared, op, data);
+    }
+    if op.starts_with("onshape_") {
+        return keys::operation(op, data);
+    }
+    if op.starts_with("bench_") || op == "soft" {
+        return bench::operation(shared, op, data);
+    }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
         let out = project_path("exercise.fieldlab", || {
@@ -275,8 +312,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 .save_file()
                 .context("Cancelled")
         })?;
-        portable::write(&p, &out)?;
-        return Ok(Value::Null);
+        let notes = portable::write(&p, &out)?;
+        // Null when everything went along.
+        return Ok(json!((!notes.is_empty()).then(|| notes.join(" "))));
     }
     if op == "write_project" || op == "write_route" {
         let mut project = shared.lock().unwrap().project();
@@ -547,7 +585,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                     }
                 }
                 "reset" => s.project(),
-                _ => serde_json::from_value(data)?,
+                _ => {
+                    let p: Project = serde_json::from_value(data)?;
+                    keeps_cad_size(&s.game.season, &p.season)?;
+                    p
+                }
             };
             let tags = if let Some(ref name) = p.package {
                 let (base, l) = open(&installed(name)?)?;
@@ -966,6 +1008,24 @@ fn new_session(benchmark: bool) -> Shared {
     }))
 }
 
+/// Ends the background work before the process does. Waits for `Exit`, not for the window: Cmd+Q on
+/// macOS and the restart after an update never close a window.
+fn on_run(event: &tauri::RunEvent) {
+    if matches!(event, tauri::RunEvent::Exit) {
+        wind_down();
+    }
+}
+/// An import gets a moment to stop, because it may have a temporary document to delete from the
+/// user's Onshape account.
+fn wind_down() {
+    bench::stop();
+    CANCEL.store(true, Ordering::Relaxed);
+    let start = Instant::now();
+    while BUSY.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(10) {
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn main() {
     let benchmark =
         std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark"));
@@ -1029,10 +1089,21 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh, mesh_tints, open_url, save_kit
+            command,
+            frame,
+            ingest,
+            cancel,
+            mesh,
+            mesh_tints,
+            open_url,
+            save_kit,
+            robot_cad::robot_ingest,
+            robot_cad::robot_progress,
+            robot_cad::robot_mesh
         ])
-        .run(context)
+        .build(context)
         .unwrap()
+        .run(|_, event| on_run(&event))
 }
 
 #[cfg(test)]

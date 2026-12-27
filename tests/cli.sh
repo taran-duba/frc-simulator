@@ -63,4 +63,23 @@ printf 'bad' > "$tmp/wrong.stp"
 must_fail "$cli" prepare-field --step "$tmp/wrong.stp" --out work/prepared
 must_fail "$cli" prepare-field --step "$tmp/wrong.stp" --out "$tmp/corrupt"
 test ! -e "$tmp/corrupt"
+# Robot CAD: no source asks for keys it does not need, and none is ever printed.
+unset ONSHAPE_ACCESS_KEY ONSHAPE_SECRET_KEY
+onshape=https://cad.onshape.com/documents/0123456789abcdef01234567/w/0123456789abcdef01234567/e/0123456789abcdef01234567
+must_fail "$cli" robot import --out "$tmp/none"
+must_fail "$cli" robot import --step "$tmp/wrong.stp" --bundle "$tmp/x.fieldlab-robot" --out "$tmp/none"
+must_fail "$cli" robot import --step "$tmp/wrong.stp" --keep --out "$tmp/none"
+must_fail "$cli" robot import --onshape "$onshape" --out "$tmp/deep/none"
+grep -q 'E_ONSHAPE_KEYS' "$tmp/error"
+if ONSHAPE_ACCESS_KEY=ACCESSaccess0123 ONSHAPE_SECRET_KEY='SECRET secret' "$cli" robot import --pack "$tmp/wrong.stp" --out "$tmp/deep/none" > "$tmp/out" 2>&1; then exit 1; fi
+if grep -q 'ACCESSaccess0123\|SECRET secret' "$tmp/out"; then exit 1; fi
+if ONSHAPE_ACCESS_KEY=ACCESSaccess0123 ONSHAPE_SECRET_KEY=SECRETsecret4567 "$cli" robot import --onshape https://example.com/documents/a --out "$tmp/deep/none" > "$tmp/out" 2>&1; then exit 1; fi
+if grep -q 'ACCESSaccess0123\|SECRETsecret4567' "$tmp/out"; then exit 1; fi
+test ! -e "$tmp/deep"
+mkdir "$tmp/robot"
+work/venv/bin/python tests/robot_step.py --write "$tmp/robot" > /dev/null
+"$cli" robot import --step "$tmp/robot/robot.step" --out "$tmp/new/folder/robot" > "$tmp/robot.json"
+"$cli" robot inspect --cad "$tmp/new/folder/robot" | cmp - "$tmp/robot.json"
+must_fail "$cli" robot import --step "$tmp/robot/robot.step" --out "$tmp/new/folder/robot"
+grep -q 'E_EXISTS' "$tmp/error"
 echo "CLI integration passed"
