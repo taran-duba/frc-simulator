@@ -208,7 +208,14 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             let (a, s) = read(&dir)?;
             // Outside the lock: it reads the mesh and takes a while.
             let d = derived(&dir, &a, &s)?;
-            swap(shared, |season| derive::apply_in(season, slot, &d, &skip))?
+            let mut moved = None;
+            let mut info = swap(shared, |season| {
+                let out = derive::apply_in(season, slot, &d, &skip)?;
+                moved = derive::moved(season, &out, slot);
+                Ok(out)
+            })?;
+            info["moved"] = json!(moved);
+            info
         }
         "cad_clear" => {
             let slot: usize = field(&data, "slot")?;
@@ -273,6 +280,10 @@ impl Request {
         Ok(path.clone())
     }
 }
+/// Passes on how far the converter is, after what the user should keep seeing.
+fn reading(note: &str) -> impl Fn(&str) + '_ {
+    move |text| say(format!("{note} {text}. A whole robot takes a few minutes").trim_start())
+}
 fn stopped(cancel: &AtomicBool) -> Result<()> {
     ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
     Ok(())
@@ -297,13 +308,13 @@ fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String
             let step = r.file("Robot STEP file", &["step", "stp"])?;
             stopped(cancel)?;
             say("Reading the STEP file. A whole robot takes a few minutes");
-            import::import_into(&step, None, &library, cancel)?
+            import::import_into_saying(&step, None, &library, &reading(""), cancel)?
         }
         "solidworks" => {
             let zip = r.file("Fieldlab file from SolidWorks", &["fieldlab-robot"])?;
             stopped(cancel)?;
             say("Reading the file from SolidWorks. A whole robot takes a few minutes");
-            import::import_bundle(&zip, &library, cancel)?
+            import::import_bundle_saying(&zip, &library, &reading(""), cancel)?
         }
         "onshape" => {
             let link = onshape::parse_link(r.link.as_deref().unwrap_or_default())?;
@@ -347,7 +358,8 @@ fn fetched(
     say(&format!(
         "{note} Reading the parts. A whole robot takes a few minutes"
     ));
-    let a = import::import_into(&got.step, Some(got.definition), library, cancel)?;
+    let said = reading(&note);
+    let a = import::import_into_saying(&got.step, Some(got.definition), library, &said, cancel)?;
     // Stays up after the import: it is the only place the call count is shown.
     say(&note);
     Ok(a)

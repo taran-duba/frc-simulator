@@ -8,7 +8,7 @@ import { Select } from "./Select";
 import type { UnitSystem } from "./parameters";
 import type { Info, Robot } from "./types";
 
-type Load = (op: string, data: unknown) => Promise<void>;
+type Load = (op: string, data: unknown) => Promise<unknown>;
 export function SendPanel({ session, info, slot, units, locked, command, load, toTest }: { session: Session; info: Info; slot: number; units: UnitSystem; locked: boolean; command: Command; load: Load; toTest: () => void }) {
   const s = useStore(session.state),
     robots = info.project.season.robots,

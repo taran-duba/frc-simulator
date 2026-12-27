@@ -10,6 +10,7 @@ use crate::package::{
 use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -42,6 +43,8 @@ const BLOCK_FILL: f64 = 0.5;
 const STEEL: f32 = 8500.;
 const CROWDED: f32 = 5000.;
 const LEAD: f32 = 12000.;
+/// Denser than any wood, foam or cloth, kg/m³.
+const WOOD: f32 = 1500.;
 const FILES: [&str; 3] = ["assembly.json", "positions.bin", "indices.bin"];
 
 record!(Manifest {
@@ -103,12 +106,22 @@ pub fn import(
     out: &Path,
     cancel: &AtomicBool,
 ) -> Result<Assembly> {
+    import_saying(step, def, out, &|_| (), cancel)
+}
+/// `import`, telling `say` in a few words what it is doing as it goes.
+pub fn import_saying(
+    step: &Path,
+    def: Option<Definition>,
+    out: &Path,
+    say: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<Assembly> {
     ensure!(
         out.symlink_metadata().is_err(),
         "E_EXISTS {} is already there. Choose a new folder.",
         out.display()
     );
-    let (tmp, a) = build(step, def, parent(out), cancel)?;
+    let (tmp, a) = build(step, def, parent(out), say, cancel)?;
     commit(tmp, out)?;
     Ok(a)
 }
@@ -121,8 +134,18 @@ pub fn import_into(
     parent: &Path,
     cancel: &AtomicBool,
 ) -> Result<Assembly> {
+    import_into_saying(step, def, parent, &|_| (), cancel)
+}
+/// `import_into`, telling `say` in a few words what it is doing as it goes.
+pub fn import_into_saying(
+    step: &Path,
+    def: Option<Definition>,
+    parent: &Path,
+    say: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<Assembly> {
     fs::create_dir_all(parent)?;
-    let (tmp, a) = build(step, def, parent, cancel)?;
+    let (tmp, a) = build(step, def, parent, say, cancel)?;
     let out = parent.join(&a.id);
     if out.symlink_metadata().is_ok() {
         if let Ok((kept, _)) = open(&out) {
@@ -153,10 +176,19 @@ fn replace(tmp: TempDir, a: Assembly, out: &Path) -> Result<Assembly> {
 }
 /// Imports a `.fieldlab-robot` file into `out_parent/<id>`.
 pub fn import_bundle(zip: &Path, out_parent: &Path, cancel: &AtomicBool) -> Result<Assembly> {
+    import_bundle_saying(zip, out_parent, &|_| (), cancel)
+}
+/// `import_bundle`, telling `say` in a few words what it is doing as it goes.
+pub fn import_bundle_saying(
+    zip: &Path,
+    out_parent: &Path,
+    say: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<Assembly> {
     fs::create_dir_all(out_parent)?;
     let tmp = TempDir::new_in(out_parent)?;
     let (step, def) = unbundle(zip, tmp.path())?;
-    import_into(&step, Some(def), out_parent, cancel)
+    import_into_saying(&step, Some(def), out_parent, say, cancel)
 }
 /// Unpacks a `.fieldlab-robot` file, a zip of exactly robot.json and robot.step, into `to`.
 pub fn unbundle(zip: &Path, to: &Path) -> Result<(PathBuf, Definition)> {
@@ -206,6 +238,38 @@ fn digest(file: &Path, max: u64) -> Result<String> {
     std::io::copy(&mut fs::File::open(file)?.take(max + 1), &mut h)?;
     Ok(format!("{:x}", h.finalize()))
 }
+/// The CAD system that wrote a STEP file, from the file's own first lines, as in "SolidWorks 2025".
+/// FILE_NAME( name, time, (authors), (organizations), preprocessor, originating system, ...
+fn written_by(step: &Path) -> Option<String> {
+    let mut head = Vec::new();
+    fs::File::open(step)
+        .and_then(|f| f.take(1 << 16).read_to_end(&mut head))
+        .ok()?;
+    let text = String::from_utf8_lossy(&head);
+    let mut rest = text.split_once("FILE_NAME")?.1;
+    let (mut depth, mut commas) = (0, 0);
+    while let Some(c) = rest.chars().next() {
+        match c {
+            // Quoted text can hold commas and brackets. A quote inside it is doubled, which reads
+            // here as two texts in a row.
+            '\'' => {
+                let end = rest[1..].find('\'')? + 1;
+                if depth == 1 && commas == 5 {
+                    let name = rest[1..end].trim();
+                    return (!name.is_empty()).then(|| name.chars().take(100).collect());
+                }
+                rest = &rest[end..];
+            }
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 1 => commas += 1,
+            ';' => return None,
+            _ => {}
+        }
+        rest = &rest[rest.chars().next()?.len_utf8()..];
+    }
+    None
+}
 /// Why the converter failed, for the user.
 fn reason(raw: &Path, e: &anyhow::Error) -> String {
     // It leaves its reason here. Without one it was stopped, or Open CASCADE crashed.
@@ -226,6 +290,7 @@ fn build(
     step: &Path,
     def: Option<Definition>,
     parent: &Path,
+    say: &dyn Fn(&str),
     cancel: &AtomicBool,
 ) -> Result<(TempDir, Assembly)> {
     let ext = step.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -240,7 +305,7 @@ fn build(
     fs::create_dir(&raw)?;
     let mut command = converter_command("cad.py")?;
     command.arg("--robot").arg(step).arg(&raw);
-    if let Err(e) = run_converter(command, SECONDS, cancel) {
+    if let Err(e) = run_converter(command, SECONDS, cancel, say) {
         bail!(reason(&raw, &e));
     }
     ensure!(
@@ -277,7 +342,10 @@ fn build(
         .as_bytes(),
     );
     id.truncate(16);
-    let a = assemble(id, geometry, def);
+    let mut a = assemble(id, geometry, def);
+    if a.source.kind == SourceKind::Step && a.source.exporter.is_none() {
+        a.source.exporter = written_by(step);
+    }
     let text = serde_json::to_vec(&a)?;
     files[0] = hash(&text);
     fs::write(tmp.path().join(FILES[0]), text)?;
@@ -472,7 +540,7 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
     }
 
     let mut parts = Vec::with_capacity(geometry.parts.len());
-    let (mut guessed, mut guess, mut blocks, mut centres) = (0, 0f64, 0, 0);
+    let (mut blocks, mut centres) = (0, 0);
     for (i, (s, p)) in geometry.parts.into_iter().zip(&pairs).enumerate() {
         let c = p.map(|p| &def.components[p.component]);
         let name = c.map_or(s.name.clone(), |c| c.name.clone());
@@ -485,8 +553,6 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
         let (mass, mass_from) = weigh(&s, c, entry, material.as_deref());
         // A part without a solid weighs nothing here, and the converter's notes name it.
         if mass_from == MassFrom::Assumed && mass > 0. {
-            guessed += 1;
-            guess += mass;
             blocks += usize::from(block(&s));
         }
         let (mut com, mut inertia) = (s.com.map(|v| v as f32), spread(&s, mass));
@@ -519,10 +585,18 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
             catalog: entry.map(|e| e.id.clone()),
         });
     }
-    if guessed > 0 {
+    share(&mut parts);
+    products(&mut parts);
+    pad(&mut parts, &mut notes);
+    default_material(&parts, &mut notes);
+    let guessed: Vec<_> = (parts.iter())
+        .filter(|p| p.mass_from == MassFrom::Assumed && p.mass > 0.)
+        .collect();
+    let guess: f32 = guessed.iter().map(|p| p.mass).sum();
+    if !guessed.is_empty() {
         notes.push(format!(
             "{} weighed at an assumed density because the CAD gives no mass or material: {guess:.2} kg in all{}.",
-            are(guessed, "part"),
+            are(guessed.len(), "part"),
             if blocks > 0 {
                 format!(", with {blocks} large solid blocks taken as half hollow")
             } else {
@@ -586,6 +660,154 @@ fn weigh(
     }
     let fill = if block(s) { BLOCK_FILL } else { 1. };
     (ASSUMED_DENSITY * fill * s.volume, MassFrom::Assumed)
+}
+/// Gives a part another mass, spread the way it was.
+fn reweigh(p: &mut Part, mass: f32) {
+    let by = mass / p.mass;
+    p.inertia = p.inertia.map(|v| v * by);
+    p.mass = mass;
+}
+/// A motor or a battery is often a subassembly of nameless solids. When the subassembly has the
+/// product's name and its size, the vendor's weight replaces what the solids would weigh.
+fn products(parts: &mut [Part]) {
+    let root = links::root_of(parts);
+    let mut inside: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
+    for (i, p) in parts.iter().enumerate() {
+        for depth in root + 1..p.path.len() {
+            inside.entry(p.path[..depth].to_vec()).or_default().push(i);
+        }
+    }
+    // Outer subassemblies come first, so a motor drawn inside a motor counts once.
+    for (path, list) in inside {
+        if list
+            .iter()
+            .any(|&i| parts[i].mass_from < MassFrom::Material || parts[i].component.is_some())
+        {
+            continue;
+        }
+        let all = links::hull(parts, &list);
+        let size = extent(all).map(|x| x as f32);
+        let volume: f32 = list.iter().map(|&i| parts[i].volume).sum();
+        let Some((entry, mass)) = parts::recognize(&path[path.len() - 1], None, size, volume)
+            .filter(|e| volume > 0. && e.is_size(size))
+            .and_then(|e| Some((e, e.mass?)))
+        else {
+            continue;
+        };
+        for i in list {
+            let p = &mut parts[i];
+            if p.mass > 0. && p.volume > 0. {
+                reweigh(p, mass * p.volume / volume);
+                p.mass_from = MassFrom::Catalog;
+                p.catalog = Some(entry.id.clone());
+            }
+        }
+    }
+}
+/// A product drawn as several parts can carry its number on each: a case, a lid and a shaft. The
+/// vendor's weight is then for all of them together, so they share it by volume. They count as
+/// one product when they sit in the same subassembly and the others fit in the largest one's box,
+/// or nearly. Two of the same motor side by side do not.
+fn share(parts: &mut [Part]) {
+    let mut alike: BTreeMap<(Vec<String>, String), Vec<usize>> = BTreeMap::new();
+    for (i, p) in parts.iter().enumerate() {
+        if let (MassFrom::Catalog, Some(id)) = (p.mass_from, &p.catalog) {
+            let within = p.path[..p.path.len().saturating_sub(1)].to_vec();
+            alike.entry((within, id.clone())).or_default().push(i);
+        }
+    }
+    let size = |b: [V; 2]| {
+        let d = extent(b);
+        (d[0].max(d[1]).max(d[2]), d.iter().product::<f64>())
+    };
+    for mut list in alike.into_values().filter(|l| l.len() > 1) {
+        list.sort_by(|x, y| {
+            size(parts[*y].r#box)
+                .1
+                .total_cmp(&size(parts[*x].r#box).1)
+                .then(x.cmp(y))
+        });
+        while !list.is_empty() {
+            let first = list.remove(0);
+            let (long, full) = size(parts[first].r#box);
+            let mut hull = parts[first].r#box;
+            let mut one = vec![first];
+            list.retain(|&i| {
+                let b = parts[i].r#box;
+                let both: [V; 2] = [
+                    std::array::from_fn(|k| hull[0][k].min(b[0][k])),
+                    std::array::from_fn(|k| hull[1][k].max(b[1][k])),
+                ];
+                let (l, f) = size(both);
+                let fits = l <= 1.25 * long && f <= 1.5 * full;
+                if fits {
+                    hull = both;
+                    one.push(i);
+                }
+                !fits
+            });
+            let volume: f32 = one.iter().map(|&i| parts[i].volume).sum();
+            for &i in one.iter().filter(|_| one.len() > 1) {
+                let p = &mut parts[i];
+                let part = if volume > 0. {
+                    p.volume / volume
+                } else {
+                    1. / one.len() as f32
+                };
+                reweigh(p, p.mass * part);
+            }
+        }
+    }
+}
+/// Bumpers are foam, plywood and cloth, and CAD draws them as solid blocks. At the density of
+/// aluminium they would outweigh the robot, so bumper parts without a material, or with the metal
+/// a CAD system writes by default, together weigh at most what a typical set does.
+fn pad(parts: &mut [Part], notes: &mut Vec<String>) {
+    let root = links::root_of(parts);
+    let set: Vec<usize> = (0..parts.len())
+        .filter(|&i| {
+            let p = &parts[i];
+            p.volume > 2e-4
+                && match p.mass_from {
+                    MassFrom::Assumed => true,
+                    MassFrom::Material => p.mass > WOOD * p.volume,
+                    _ => false,
+                }
+                && links::of_bumper(p, root)
+        })
+        .collect();
+    let solid: f32 = set.iter().map(|&i| parts[i].mass).sum();
+    let usual = crate::limits::Build::default().bumper_mass;
+    if solid <= usual {
+        return;
+    }
+    for &i in &set {
+        let p = &mut parts[i];
+        reweigh(p, p.mass * usual / solid);
+        p.mass_from = MassFrom::Assumed;
+    }
+    notes.push(format!(
+        "{} solid, with no foam, wood or cloth as material. As solid metal they would weigh {solid:.1} kg, so together they are taken to weigh {usual} kg, a typical set.",
+        are(set.len(), "bumper part")
+    ));
+}
+/// Fusion and others write a material for every part, whether anyone chose it or not.
+fn default_material(parts: &[Part], notes: &mut Vec<String>) {
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for p in parts.iter().filter(|p| p.component.is_none()) {
+        if let Some(m) = &p.material {
+            *count.entry(m).or_default() += 1;
+        }
+    }
+    let all: usize = count.values().sum();
+    let Some((most, n)) = count.into_iter().max_by_key(|(_, n)| *n) else {
+        return;
+    };
+    if n >= 20 && n * 20 >= all * 19 {
+        notes.push(format!(
+            "{n} of the {all} parts with a material in the STEP file say {most}. A CAD system can write that for every part nobody chose a material for, so check it before trusting the weight."
+        ));
+    }
 }
 /// Inertia of `mass` spread evenly through the solid, or through the box of a part without one.
 fn spread(s: &Solid, mass: f64) -> [f32; 6] {
@@ -725,6 +947,203 @@ mod tests {
         assert!(!fits(1.72, [0.1331, 0.0127, 0.1331], 5.12e-5));
         assert!(!fits(1.72, [0.05, 0.05, 0.05], 1.25e-4), "over solid steel");
         assert!(fits(1.72, [0.1, 0.1, 0.], 0.), "no box to judge by");
+    }
+    /// One solid as the converter reports it: a box `size` at `at`, its volume a share of that.
+    fn solid(path: &str, at: V, size: V, fill: f64, material: Option<&str>) -> serde_json::Value {
+        let lo: V = std::array::from_fn(|k| at[k] - size[k] / 2.);
+        let hi: V = std::array::from_fn(|k| at[k] + size[k] / 2.);
+        let path: Vec<&str> = path.split('/').collect();
+        let volume = size.iter().map(|&v| f64::from(v)).product::<f64>() * fill;
+        serde_json::json!({"name": path.last(), "path": path, "first": 0, "count": 1,
+            "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "box": [lo, hi], "size": size,
+            "volume": volume, "com": at, "inertia": [volume, volume, volume, 0, 0, 0],
+            "color": null, "material": material})
+    }
+    fn weighed(parts: Vec<serde_json::Value>) -> Assembly {
+        let g = serde_json::json!({"unit": "m", "name": "Bot", "vertices": 3, "triangles": 1,
+            "parts": parts, "notes": []});
+        assemble("0".into(), serde_json::from_value(g).unwrap(), None)
+    }
+    fn total(a: &Assembly) -> f32 {
+        a.parts.iter().map(|p| p.mass).sum()
+    }
+    #[test]
+    fn bumpers_drawn_solid_weigh_what_bumpers_weigh() {
+        // Sizes from a real robot: two noodle blocks and two boards, 26 litres in all.
+        let set = |board: Option<&str>| {
+            vec![
+                solid("Bot/Frame <1>/Rail", [0.; 3], [0.7, 0.05, 0.05], 0.3, None),
+                solid(
+                    "Bot/Bumpers <1>/02-004",
+                    [0., 0.4, 0.],
+                    [0.86, 0.06, 0.127],
+                    0.9,
+                    None,
+                ),
+                solid(
+                    "Bot/Bumpers <1>/02-005",
+                    [0., -0.4, 0.],
+                    [0.86, 0.06, 0.127],
+                    0.9,
+                    None,
+                ),
+                solid(
+                    "Bot/Bumpers <1>/02-002",
+                    [0.4, 0., 0.],
+                    [0.02, 0.7, 0.127],
+                    1.,
+                    board,
+                ),
+                solid(
+                    "Bot/Bumpers <1>/bolt",
+                    [0.4, 0., 0.],
+                    [0.01, 0.01, 0.03],
+                    0.7,
+                    None,
+                ),
+            ]
+        };
+        let usual = crate::limits::Build::default().bumper_mass;
+        for board in [None, Some("Aluminum 6061"), Some("Steel")] {
+            let a = weighed(set(board));
+            let bumpers: f32 = a.parts[1..4].iter().map(|p| p.mass).sum();
+            assert!((bumpers - usual).abs() < 1e-3, "{board:?} {bumpers}");
+            assert!(a.parts[1..4]
+                .iter()
+                .all(|p| p.mass_from == MassFrom::Assumed));
+            assert!(
+                a.notes.iter().any(|n| n.contains("typical set")),
+                "{:?}",
+                a.notes
+            );
+            // The frame and the bolts are metal and stay so. Inertia follows the mass.
+            assert!((a.parts[0].mass - 2700. * a.parts[0].volume).abs() < 1e-3);
+            assert!((a.parts[4].mass - 2700. * a.parts[4].volume).abs() < 1e-6);
+            let p = &a.parts[1];
+            assert!((p.inertia[0] / p.mass - 1.).abs() < 1e-3, "{:?}", p.inertia);
+        }
+        // A user who chose wood for the board is believed.
+        let a = weighed(set(Some("Plywood")));
+        assert_eq!(a.parts[3].mass_from, MassFrom::Material);
+    }
+    #[test]
+    fn a_vendor_weight_counts_once_however_the_product_is_drawn() {
+        let entry = |id| parts::catalog().entry(id).unwrap().mass.unwrap();
+        let near = |a: &Assembly, m: f32| {
+            assert!((total(a) - m).abs() < 1e-4, "{} {m}", total(a));
+        };
+        // An encoder as a case, a lid and a shaft that all carry the number.
+        let encoder = |n: usize, at: f32| {
+            let of = |leaf: &str| format!("Bot/Arm <1>/Encoder <{n}>/{leaf}");
+            vec![
+                solid(
+                    &of("REV-11-1271-1"),
+                    [at, 0., 0.],
+                    [0.061, 0.047, 0.011],
+                    0.2,
+                    None,
+                ),
+                solid(
+                    &of("REV-11-1271-2"),
+                    [at, 0., 0.004],
+                    [0.047, 0.044, 0.005],
+                    0.2,
+                    None,
+                ),
+                solid(
+                    &of("REV-11-1271-3"),
+                    [at, 0., 0.],
+                    [0.02, 0.02, 0.012],
+                    0.2,
+                    None,
+                ),
+            ]
+        };
+        near(&weighed(encoder(1, 0.)), entry("rev-through-bore"));
+        near(
+            &weighed([encoder(1, 0.), encoder(2, 0.2)].concat()),
+            2. * entry("rev-through-bore"),
+        );
+        // Two motors bolted next to each other in one gearbox are two motors.
+        let motor = |at: f32| {
+            solid(
+                "Bot/Gearbox <1>/Kraken X60",
+                [at, 0., 0.],
+                [0.06, 0.0635, 0.11],
+                0.5,
+                None,
+            )
+        };
+        near(
+            &weighed(vec![motor(0.), motor(0.061)]),
+            2. * entry("kraken-x60"),
+        );
+        // A motor whose name is only on the subassembly, with nameless steel solids in it.
+        let inside = |size: V| {
+            let of = "Bot/Gear Stage <1>/Falcon 500, Powered by Talon FX (217-6515) v2:1";
+            vec![
+                solid("Bot/Frame <1>/Rail", [0.5, 0., 0.], [0.1; 3], 0., None),
+                solid(&format!("{of}/SOLID"), [0.; 3], size, 0.4, Some("Steel")),
+                solid(
+                    &format!("{of}/Shaft"),
+                    [0., 0., 0.04],
+                    [0.01, 0.01, 0.02],
+                    0.8,
+                    Some("Steel"),
+                ),
+            ]
+        };
+        let a = weighed(inside([0.06, 0.06, 0.11]));
+        near(&a, entry("falcon-500"));
+        assert!(a.parts[1..]
+            .iter()
+            .all(|p| p.mass_from == MassFrom::Catalog));
+        // The name on something else, a mount as large as a plate, changes nothing.
+        let a = weighed(inside([0.2, 0.2, 0.006]));
+        assert!(a.parts[1..]
+            .iter()
+            .all(|p| p.mass_from == MassFrom::Material));
+    }
+    #[test]
+    fn one_material_on_everything_is_pointed_out() {
+        let parts = |n: usize, other: &str| -> Vec<_> {
+            (0..30)
+                .map(|i| {
+                    let of = if i < n { "Steel" } else { other };
+                    solid(&format!("Bot/Part {i}"), [0.; 3], [0.1; 3], 0.1, Some(of))
+                })
+                .collect()
+        };
+        let said = |a: &Assembly| a.notes.iter().any(|n| n.contains("say Steel"));
+        assert!(said(&weighed(parts(30, ""))) && said(&weighed(parts(29, "Nylon"))));
+        assert!(!said(&weighed(parts(20, "Aluminum 6061"))));
+    }
+    #[test]
+    fn the_file_says_which_system_wrote_it() -> Result<()> {
+        let dir = TempDir::new()?;
+        let step = dir.path().join("a.step");
+        let by = |text: &str| -> Result<Option<String>> {
+            fs::write(&step, text)?;
+            Ok(written_by(&step))
+        };
+        // As SolidWorks writes it, then as Autodesk does, with comments and lists.
+        let one = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION (( 'STEP AP214' ),'1' );\nFILE_NAME ('Bob''s, (robot).STEP','2026-01-08T17:05:55',( '' ),( '' ),'SwSTEP 2.0','SolidWorks 2025','' );\n";
+        assert_eq!(by(one)?.as_deref(), Some("SolidWorks 2025"));
+        let two = "FILE_NAME(\n/* name */ 'x',\n/* time_stamp */ 't',\n/* author */ ('a','b'),\n/* organization */ (''),\n/* preprocessor_version */ 'ST-DEVELOPER v19.2',\n/* originating_system */ 'Autodesk Translation Framework v12.4.0.73',\n/* authorisation */ '');";
+        assert_eq!(
+            by(two)?.as_deref(),
+            Some("Autodesk Translation Framework v12.4.0.73")
+        );
+        for text in [
+            "",
+            "FILE_NAME(",
+            "FILE_NAME('a",
+            "FILE_NAME('','',(''),(''),'','','');",
+            "FILE_NAME('\u{fffd}é','',(''),",
+        ] {
+            assert_eq!(by(text)?, None, "{text}");
+        }
+        Ok(())
     }
     #[test]
     fn a_crash_is_explained_and_a_reason_or_a_cancel_is_passed_on() -> Result<()> {

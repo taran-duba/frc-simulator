@@ -154,6 +154,9 @@ describe("putting it on a robot", () => {
     expect(text).toContain("B1 is drawn from the CAD");
     expect(text).toContain("Drive it now");
     expect(text).toContain("own value for 1 other thing");
+    const moved = "B1 is too large for the place it started from, so it now starts 4 cm away, at x 3.59 m and y 3.30 m.";
+    expect(text).not.toContain("too large");
+    expect(page(<Done applied={{ slot: 0, name: "B1", changes, kept: 1, moved }} busy={false} drive={nothing} tune={nothing} again={nothing} />)).toContain(moved);
   });
 });
 

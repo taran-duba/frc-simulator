@@ -4,8 +4,10 @@
 """
 import json
 import math
+import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -310,8 +312,8 @@ def damaged(folder):
     w.write(folder / 'damaged.step')
     mesh = r.mesh
     for number in (np.nan, np.inf, 1e12):
-        def broken(shape, size, level):
-            xyz, tri, missing = mesh(shape, size, level)
+        def broken(shape, *rest):
+            xyz, tri, missing = mesh(shape, *rest)
             if xyz.max(0)[0] == 11:
                 xyz[0, 0] = number
             return xyz, tri, missing
@@ -328,6 +330,76 @@ def damaged(folder):
     assert r.sane((volume, com, tensor), low, high, 0)
     assert not r.sane((volume, com, tensor * np.nan), low, high, 0)
     print('Parts with impossible numbers are left out')
+
+
+def crew(folder):
+    """Every way of sharing the work gives the same robot, and a part that Open CASCADE crashes on
+    or never finishes costs that part alone."""
+    import robot as r
+    if not hasattr(os, 'fork'):
+        return print('NOT TESTED on Windows: sharing the work')
+    keep = r.mesh, r.Crew.__init__, r.PATIENCE
+    names = 'geometry.json', 'positions.bin', 'indices.bin'
+    size, alone = 3, False
+
+    def staffed(self, parts, *rest):
+        keep[1](self, parts, *rest)
+        self.size, self.alone = size, alone
+    r.Crew.__init__ = staffed
+
+    def run(name):
+        out = folder / f'crew {name}'
+        out.mkdir()
+        r.convert(folder / 'robot.step', out)
+        return [(out / n).read_bytes() for n in names]
+    shared = run('shared')
+    assert 1 <= r.room(folder / 'robot.step') and r.room(folder / 'robot.step') >= r.CREW, 'a small file needs little memory'
+    alone = True
+    assert run('alone') == shared, 'other processes give another robot'
+    alone = False
+
+    def heavy(shape):
+        return sum(1 for _ in r.faces(shape)) == 12  # only the part made of two blocks
+
+    tries = folder / 'tries'
+
+    def falls(shape, *rest):
+        """Dies the first time, as when the system runs out of memory."""
+        if heavy(shape) and not tries.exists():
+            tries.touch()
+            os.kill(os.getpid(), signal.SIGKILL)
+        return keep[0](shape, *rest)
+    r.mesh = falls
+    assert run('killed once') == shared and tries.exists()
+
+    def crashes(shape, *rest):
+        if heavy(shape):
+            os.kill(os.getpid(), signal.SIGSEGV)
+        return keep[0](shape, *rest)
+
+    def hangs(shape, *rest):
+        while heavy(shape):
+            pass
+        return keep[0](shape, *rest)
+    full = json.loads(shared[0])
+    for name, way in (('crash', crashes), ('hang', hangs)):
+        r.mesh, r.PATIENCE = way, 1 if way is hangs else keep[2]
+        got = json.loads(run(name)[0])
+        assert len(got['parts']) == len(full['parts'])
+        other = [p['name'] for p, f in zip(got['parts'], full['parts']) if p['volume'] != f['volume']]
+        assert other and len(set(other)) == 1, other
+        assert any('drawn as a box' in n and other[0] in n for n in got['notes']), got['notes']
+        solid = next(p for p in got['parts'] if p['name'] == other[0])
+        assert solid['count'] == 12 and solid['volume'] > 0
+
+    # Where no fork survives, this process does the work itself.
+    me, mesh_part = os.getpid(), r.Parts.mesh
+    r.Parts.mesh = lambda self, *a: mesh_part(self, *a) if os.getpid() == me else os._exit(1)
+    r.mesh, r.PATIENCE = keep[0], keep[2]
+    assert run('no forks') == shared
+    r.Parts.mesh = mesh_part
+    r.mesh, r.Crew.__init__, r.PATIENCE = keep
+    print('Shared work gives the same robot, and a part that crashes the reader costs only itself')
 
 
 def orphan(folder):
@@ -425,5 +497,6 @@ if __name__ == '__main__':
             damaged(Path(tmp))
             budget(Path(tmp))
             fields(Path(tmp))
+            crew(Path(tmp))
             orphan(Path(tmp))
         pieces()

@@ -497,6 +497,22 @@ impl Game {
         } else {
             (-self.season.field[0] / 2., -1.)
         };
+        // A piece lying in the open top of a CAD robot is out of every intake's reach, this one's
+        // own included. A box has no top to lie in: pieces roll off it.
+        let tops: Vec<_> = (self.season.robots.iter().zip(&self.drivers))
+            .filter_map(|(r, d)| {
+                let cad = r.cad.as_ref().filter(|c| !c.solids.is_empty())?;
+                let [l, w, h] = r.profile.size;
+                Some((d.body, [l / 2., w / 2.], cad.base - h / 2.))
+            })
+            .collect();
+        let carried = |p: Vector<f32>| {
+            tops.iter().any(|&(body, [l, w], low)| {
+                let b = &self.world.bodies[body];
+                let v = b.rotation().inverse() * (p - b.translation());
+                v.x.abs() < l && v.y.abs() < w && v.z > low
+            })
+        };
         let mut best = None;
         let mut cost = f32::INFINITY;
         let mut committed = None;
@@ -529,6 +545,9 @@ impl Game {
                             r.profile.size[2] + self.season.piece_at(ball.kind).extent()
                         })
             {
+                continue;
+            }
+            if carried(*p) {
                 continue;
             }
             let delta = flat((*p).into()) - pos;

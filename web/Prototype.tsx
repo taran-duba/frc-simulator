@@ -40,7 +40,7 @@ export function Prototype({
   units: UnitSystem;
   command: Command;
   /** Runs an operation that returns a new `info` and restarts the match. Throws the message when refused. */
-  load: (op: string, data: unknown) => Promise<void>;
+  load: (op: string, data: unknown) => Promise<unknown>;
   /** Tests bring their own. */
   session?: Session;
 }) {

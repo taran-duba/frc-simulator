@@ -145,7 +145,15 @@ fn number(c: &Component) -> usize {
 fn a_step_file_alone_gives_every_part_its_place_and_mass() -> Result<()> {
     let f = fixture();
     let out = f.dir.path().join("alone");
-    let a = import::import(&f.step(), None, &out, &go())?;
+    // The user watches this for minutes on a full robot, so it has to move.
+    let said = std::cell::RefCell::new(vec![]);
+    let say = |text: &str| said.borrow_mut().push(text.to_owned());
+    let a = import::import_saying(&f.step(), None, &out, &say, &go())?;
+    let said = said.into_inner();
+    assert!(
+        said.len() >= 2 && said.iter().any(|s| s.starts_with("Reading the file")),
+        "{said:?}"
+    );
     assert_eq!(a.source.kind, SourceKind::Step);
     assert_eq!(a.source.name, "Test Robot");
     assert_eq!(a.parts.len(), f.truth.len());
