@@ -1,0 +1,87 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices;
+
+namespace Fieldlab.SolidWorks
+{
+    static class Program
+    {
+        const string Help = "Usage: fieldlab-solidworks [--out FILE.fieldlab-robot] [--no-wait]\n" +
+            "Reads the assembly that is open in SolidWorks and writes a robot file for Fieldlab beside it.\n" +
+            "It never saves or changes your model and never uses the network.\n" +
+            "Exit codes: 0 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is open,\n" +
+            "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written.";
+
+        // SolidWorks is an apartment-threaded server: calls and its "busy" answers need this thread to be one too.
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            string output = null;
+            bool wait = !Console.IsInputRedirected && !Console.IsOutputRedirected;
+            int code;
+            Console.WriteLine("Fieldlab SolidWorks exporter " + Exporter.Version);
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--no-wait") wait = false;
+                else if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
+                else { Console.WriteLine(Help); return new[] { "--help", "-h", "/?" }.Contains(args[i]) ? Exporter.Ok : Exporter.Failed; }
+            }
+            try { code = Run(output); }
+            catch (ExportError e) { Console.WriteLine(); Console.WriteLine(e.Message); code = e.Exit; }
+            catch (Exception e)
+            {
+                Console.WriteLine();
+                Console.WriteLine("E_UNEXPECTED: The export stopped. Nothing in your model was changed. Please report this text:");
+                Console.WriteLine(e);
+                code = Exporter.Failed;
+            }
+            if (wait) { Console.WriteLine(); Console.WriteLine("Press Enter to close."); Console.ReadLine(); }
+            return code;
+        }
+
+        static int Run(string output)
+        {
+            object app;
+            try { app = Marshal.GetActiveObject("SldWorks.Application"); }
+            catch (COMException)
+            {
+                throw new ExportError(Exporter.NotRunning, "E_NO_SOLIDWORKS",
+                    "SolidWorks was not found. Start SolidWorks, open the robot assembly, then run this again. " +
+                    "If SolidWorks is running as administrator, run this as administrator too, or start both normally.");
+            }
+            Exporter.Nothing = new DispatchWrapper(null);
+            Reader.Dispatch = o => new[] { new DispatchWrapper(o) };
+            using (new Patience()) Exporter.Run(app, output, Console.WriteLine);
+            return Exporter.Ok;
+        }
+    }
+
+    /// <summary>
+    /// Waits when SolidWorks is busy (rebuilding, or showing a dialog) instead of failing with
+    /// RPC_E_CALL_REJECTED: the standard COM message filter.
+    /// </summary>
+    sealed class Patience : IDisposable, Patience.IOleMessageFilter
+    {
+        [ComImport, Guid("00000016-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        internal interface IOleMessageFilter
+        {
+            [PreserveSig] int HandleInComingCall(int callType, IntPtr caller, int ticks, IntPtr info);
+            [PreserveSig] int RetryRejectedCall(IntPtr callee, int ticks, int rejectType);
+            [PreserveSig] int MessagePending(IntPtr callee, int ticks, int pendingType);
+        }
+        [DllImport("ole32.dll")] static extern int CoRegisterMessageFilter(IOleMessageFilter filter, out IOleMessageFilter old);
+
+        bool said;
+        public Patience() => CoRegisterMessageFilter(this, out _);
+        public void Dispose() => CoRegisterMessageFilter(null, out _);
+        public int HandleInComingCall(int callType, IntPtr caller, int ticks, IntPtr info) => 0; // SERVERCALL_ISHANDLED
+        public int RetryRejectedCall(IntPtr callee, int ticks, int rejectType)
+        {
+            if (rejectType != 2) return -1; // only SERVERCALL_RETRYLATER is worth another try
+            if (ticks > 10000 && !said) { said = true; Console.WriteLine("SolidWorks is busy. If it shows a message, answer it and this will go on."); }
+            return ticks > 600000 ? -1 : 250; // ms until the next try; give up after ten minutes
+        }
+        public int MessagePending(IntPtr callee, int ticks, int pendingType) => 2; // PENDINGMSG_WAITDEFPROCESS
+    }
+}
