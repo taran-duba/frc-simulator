@@ -194,6 +194,8 @@ pub struct Run {
     rows: Vec<Row>,
     bounds: [V2; 2],
     stored: f64,
+    /// See `Run::given`.
+    given: f64,
     over: bool,
 }
 
@@ -356,9 +358,11 @@ impl Run {
             rows: vec![],
             bounds: bounds(b),
             stored: 0.,
+            given: 0.,
             over: false,
             bench: b.clone(),
         };
+        run.given = run.machine();
         run.enter();
         run
     }
@@ -449,6 +453,7 @@ impl Run {
             item.body.place(centre, turn, velocity, V3::zeros());
             item.centre = centre;
             item.life = Life::Live;
+            self.given += item.carries();
         }
     }
 
@@ -692,6 +697,7 @@ impl Run {
             // The slope jumps at the current limit and where the losses change sign, so it is
             // bounded.
             let change = h * torque / (s.inertia + h * slope.min(1e3));
+            self.given += s.inertia * change * (s.speed + change / 2.);
             s.speed += change;
         }
         for a in &mut self.arms {
@@ -947,7 +953,7 @@ impl Run {
             rows.push(row);
         }
         for row in &mut rows {
-            row.weigh(&self.items, &self.shafts, &self.arms);
+            row.weigh(h, &self.items, &self.shafts, &self.arms);
         }
         // A held piece needs nearly the same push every substep, so each contact starts from its
         // last one; three passes from nothing would leave the surface sliding. Rows come in the
@@ -1047,6 +1053,10 @@ impl Run {
             if row.push <= 0. {
                 continue;
             }
+            if row.moving != V3::zeros() {
+                let drag = row.slide[0] * row.drag[0] + row.slide[1] * row.drag[1];
+                self.given += (row.normal * row.push + drag).dot(&row.moving);
+            }
             for k in [Some(row.piece), row.other.map(|o| o.0)]
                 .into_iter()
                 .flatten()
@@ -1126,6 +1136,7 @@ impl Run {
                 Life::Leaving(until) => {
                     if self.tick >= until {
                         item.life = Life::Gone;
+                        self.given -= item.carries();
                     }
                     continue;
                 }
@@ -1149,6 +1160,7 @@ impl Run {
                     Outcome::Missed
                 });
                 item.life = Life::Gone;
+                self.given -= item.carries();
                 continue;
             }
             let held = item.trail.len() == WAIT
@@ -1271,8 +1283,23 @@ impl Run {
             pivots: self.arms.iter().map(|a| a.angle as f32).collect(),
         }
     }
+    /// What can be put to use at once, J: the motion and height of the pieces that are in the bench,
+    /// and the same of shafts and pivots with their springs. What squashed pieces and treads hold is
+    /// left out, so this may rise as they let go, but never above `given`.
+    pub fn moving(&self) -> f64 {
+        let live = |i: &&Item| matches!(i.life, Life::Live | Life::Leaving(_));
+        let pieces: f64 = self.items.iter().filter(live).map(Item::carries).sum();
+        pieces + self.machine()
+    }
+    /// Everything put into the bench so far, J: by motors and a moving floor, less what they took
+    /// back, by the pieces that came in, less what those that are gone took with them, and what the
+    /// shafts and pivots had at the start.
+    pub fn given(&self) -> f64 {
+        self.given
+    }
     /// Everything stored or moving in the bench, J: pieces, shafts with their rotors, pivots with
-    /// their springs, and squashed treads. Without motors or a moving floor it never grows.
+    /// their springs, and squashed treads. Without motors or a moving floor it never grows. What a
+    /// squashed piece holds is only known roughly (`Body::elastic`), so nothing is decided by this.
     pub fn energy(&self) -> f64 {
         let pieces: f64 = self
             .items
@@ -1287,6 +1314,10 @@ impl Run {
                 body.kinetic() + body.elastic() + body.mesh.total * GRAVITY * centre.z
             })
             .sum();
+        pieces + self.machine() + self.stored
+    }
+    /// Energy of shafts and pivots, J.
+    fn machine(&self) -> f64 {
         let shafts: f64 = self
             .shafts
             .iter()
@@ -1301,7 +1332,7 @@ impl Run {
                     - a.gravity * a.angle.sin()
             })
             .sum();
-        pieces + shafts + arms + self.stored
+        shafts + arms
     }
     /// Centre, velocity and spin (rad/s) of a piece that is in the bench.
     pub fn motion(&self, piece: usize) -> Option<(V3, V3, V3)> {
@@ -1312,6 +1343,8 @@ impl Run {
 /// Rows farther apart than this are not worth solving, m. A point closing faster than this per
 /// substep is caught one substep later.
 const ROW: f64 = 1e-4;
+/// Fastest a piece is moved out of something it is already inside, m/s.
+const EJECT: f64 = 1.;
 /// Share of the last substep's contact impulse a contact starts from.
 const WARM: f64 = 0.95;
 
@@ -1328,6 +1361,11 @@ pub fn piece(b: &Bench, substeps: usize) -> Result<Body> {
     )
 }
 impl Item {
+    /// Motion and height, J.
+    fn carries(&self) -> f64 {
+        let (centre, _, _) = self.body.momentum();
+        self.body.kinetic() + self.body.mesh.total * GRAVITY * centre.z
+    }
     fn look(&mut self) {
         self.now = if self.free { 0. } else { self.body.squash() };
         self.squash = self.squash.max(self.now);
@@ -1377,7 +1415,7 @@ impl Row {
             .sum()
     }
     /// Friction directions and inverse masses.
-    fn weigh(&mut self, items: &[Item], shafts: &[Shaft], arms: &[Arm]) {
+    fn weigh(&mut self, h: f64, items: &[Item], shafts: &[Shaft], arms: &[Arm]) {
         let n = self.normal;
         let first = if n.y.abs() > 0.9 {
             V3::x()
@@ -1394,14 +1432,25 @@ impl Row {
         if let Some((b, j)) = self.other {
             own += items[b].body.mobility_of(&j);
         }
-        if let Some((stiffness, _)) = &mut self.layer {
-            let mut parting: f64 = self.at[..self.count]
-                .iter()
-                .map(|(i, w)| body.speed(*i as usize).dot(&n) * w)
-                .sum();
-            if let Some(a) = self.pivot {
-                parting -= self.swinging.dot(&n) * arms[a].rate;
+        let mut parting: f64 = self.at[..self.count]
+            .iter()
+            .map(|(i, w)| body.speed(*i as usize).dot(&n) * w)
+            .sum();
+        if let Some(a) = self.pivot {
+            parting -= self.swinging.dot(&n) * arms[a].rate;
+        }
+        if let Some((b, j)) = &self.other {
+            for (i, w) in j {
+                parting -= items[*b].body.speed(*i as usize).dot(&n) * w;
             }
+        }
+        // What was inside a solid thing before this substep comes out at a limited speed. A corner
+        // can be deep in a piece that is forced over it, or be found there by one more triangle, and
+        // all of it at once would be a shove from nowhere.
+        let solid = self.layer.map_or(0., |l| l.1);
+        let inside = h * parting - self.gap - solid;
+        self.gap += (inside - h * EJECT).max(0.);
+        if let Some((stiffness, _)) = &mut self.layer {
             *stiffness *= returned(parting);
         }
         let turn = self.shaft.map_or(0., |s| 1. / shafts[s].inertia);
@@ -1503,6 +1552,10 @@ pub(crate) struct Foot {
 }
 impl Foot {
     pub(crate) fn new(body: &Body, triangles: &[u32], p: &V3) -> Self {
+        Self::on(body, |i| body.point(i as usize), triangles, p)
+    }
+    /// The same with the surface points already worked out.
+    pub(crate) fn on(body: &Body, at: impl Fn(u32) -> V3, triangles: &[u32], p: &V3) -> Self {
         let mut best = Self {
             away: f64::INFINITY,
             at: [(0, 0.); 3],
@@ -1511,7 +1564,7 @@ impl Foot {
         };
         for k in triangles {
             let t = body.mesh.triangles[*k as usize];
-            let [a, b, c] = t.map(|i| body.point(i as usize));
+            let [a, b, c] = t.map(&at);
             let (w, spot) = closest(p, [a, b, c]);
             let away = (p - spot).norm();
             if away > best.away + 1e-9 {

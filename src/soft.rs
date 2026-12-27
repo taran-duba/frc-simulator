@@ -129,6 +129,13 @@ pub struct Fit {
     pub rotation: Turn,
     pub affine: M3,
 }
+/// How coarse a mesh a body is made on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Grain {
+    Light,
+    Normal,
+    Fine,
+}
 /// What a surface point meets, from `press`'s callback.
 #[derive(Debug, Clone, Copy)]
 pub struct Touch {
@@ -177,7 +184,7 @@ impl Body {
         soft: &SoftPiece,
         h: f64,
     ) -> Result<Self> {
-        Self::made(shape, tube, radius, mass, soft, h, false)
+        Self::made(shape, tube, radius, mass, soft, h, Grain::Normal)
     }
     /// The same piece on a mesh with about a quarter of the nodes, for matches.
     pub fn light(
@@ -188,7 +195,18 @@ impl Body {
         soft: &SoftPiece,
         h: f64,
     ) -> Result<Self> {
-        Self::made(shape, tube, radius, mass, soft, h, true)
+        Self::made(shape, tube, radius, mass, soft, h, Grain::Light)
+    }
+    /// A ball or box with every element cut in eight, to see how much a result owes to the mesh. It
+    /// needs a shorter substep and is far too slow for anything but that.
+    pub fn fine(
+        shape: Option<&PieceShape>,
+        radius: f32,
+        mass: f32,
+        soft: &SoftPiece,
+        h: f64,
+    ) -> Result<Self> {
+        Self::made(shape, None, radius, mass, soft, h, Grain::Fine)
     }
     fn made(
         shape: Option<&PieceShape>,
@@ -197,7 +215,7 @@ impl Body {
         mass: f32,
         soft: &SoftPiece,
         h: f64,
-        light: bool,
+        grain: Grain,
     ) -> Result<Self> {
         ensure!(
             radius.is_finite() && radius > 0. && mass.is_finite() && mass > 0.,
@@ -208,13 +226,16 @@ impl Body {
             "E_SOFT a piece needs a positive squash force and damping from 0 to 1"
         );
         let form = Form::new(shape, tube, radius)?;
-        let mut body = Self::build(&form, mass.into(), h, light)?;
+        let mut body = Self::build(&form, mass.into(), h, grain)?;
         body.calibrate(soft.squash.into())?;
         body.damping(soft.damping.into());
         Ok(body)
     }
-    fn build(form: &Form, total: f64, h: f64, light: bool) -> Result<Self> {
-        let (cage, surface, solid) = shape::build(form, light)?;
+    fn build(form: &Form, total: f64, h: f64, grain: Grain) -> Result<Self> {
+        let (mut cage, surface, solid) = shape::build(form, grain == Grain::Light)?;
+        if grain == Grain::Fine {
+            cage = shape::finer(form, &cage)?;
+        }
         let mut rest: Vec<V3> = cage.nodes.iter().map(|p| p - solid.centre).collect();
         let skin: Vec<V3> = surface.points.iter().map(|p| p - solid.centre).collect();
         let mut tets = vec![];
@@ -756,7 +777,12 @@ impl Body {
             .map(|(v, m)| v.norm_squared() * m / 2.)
             .sum()
     }
-    /// Stored elastic energy, J, zero at rest.
+    /// Energy the material law gives for this shape, J, zero at rest. A figure to look at, not one to
+    /// decide by: a substep lets a light, stiff element give more than the law says, and the
+    /// calibration makes up for it with a stiffer law, so this reads more than the work that was
+    /// done. On the bench's mesh that is up to a quarter more at 20 % squash and up to three
+    /// quarters at half; on the light mesh of a match it can be many times the work.
+    /// Use `strain` to ask whether a body is deformed.
     pub fn elastic(&self) -> f64 {
         self.mesh
             .tets
@@ -808,6 +834,19 @@ impl Body {
     pub fn turn(&self) -> &Turn {
         &self.turn
     }
+    /// How strained the material is: the root mean square over the volume of the size of its strain
+    /// tensor. Only the shape counts, not how stiff it is, and a ring that sags a little hardly
+    /// shows.
+    pub fn strain(&self) -> f64 {
+        let (mut sum, mut all) = (0., 0.);
+        for t in &self.mesh.tets {
+            let f = gradient(t, &self.x);
+            let strain = (f.transpose() * f - M3::identity()) / 2.;
+            sum += t.volume * strain.norm_squared();
+            all += t.volume;
+        }
+        (sum / all).sqrt()
+    }
     /// Largest squash of any line through the body, as a fraction of its rest length.
     pub fn squash(&self) -> f64 {
         let points: Vec<V3> = (0..self.mesh.ties.len()).map(|i| self.point(i)).collect();
@@ -842,7 +881,7 @@ impl Body {
             .sum::<f64>();
         // Energy that would move the whole surface by a thousandth of the size.
         let little = m.shear * m.size.powi(3) * 1e-6;
-        self.elastic() + still < little
+        still < little && self.strain() < 1e-3
     }
     /// One substep of free flight as a rigid body, keeping whatever tiny deformation it has.
     /// Exact for a ball; for other shapes the spin axis is held within the substep.
