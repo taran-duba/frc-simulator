@@ -1,3 +1,4 @@
+mod cli_bench;
 use anyhow::{ensure, Result};
 use clap::{Args, Parser, Subcommand};
 use frc_sim::experiment::{self, legacy::Record, parameters, sweep, Options, Progress, Status};
@@ -135,6 +136,11 @@ enum Cmd {
     Robot {
         #[command(subcommand)]
         cmd: cli_robot::RobotCmd,
+    },
+    /// Mechanism bench: rollers, belts and pieces that deform.
+    Bench {
+        #[command(subcommand)]
+        cmd: cli_bench::BenchCmd,
     },
 }
 #[derive(Subcommand)]
@@ -952,6 +958,7 @@ fn main() -> Result<()> {
         Cmd::Calibration { cmd } => calibration_command(cmd)?,
         Cmd::Robot { cmd } => cli_robot::run(cmd)?,
         Cmd::Model { cmd } => model_command(cmd)?,
+        Cmd::Bench { cmd } => cli_bench::run(cmd, seed_ranges)?,
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
     Ok(())
