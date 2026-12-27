@@ -1279,7 +1279,7 @@ fn an_arena_match_with_cad_robots_repeats_and_loses_no_piece() {
 #[test]
 fn a_cad_block_that_cannot_collide_is_refused() {
     type Break = fn(&mut RobotCad);
-    let cases: [(&str, Break); 9] = [
+    let cases: [(&str, Break); 12] = [
         ("base", |c| c.base = 0.02),
         ("base", |c| c.base = 1.5),
         ("solids/0 needs", |c| c.solids[0].truncate(3)),
@@ -1300,6 +1300,21 @@ fn a_cad_block_that_cannot_collide_is_refused() {
                 limits: None,
                 parent: Some(0),
                 parts: vec![],
+            })
+        }),
+        // The app writes these out part by part, so one that never ends would freeze it.
+        ("part ranges", |c| c.hidden = vec![[0, u32::MAX]]),
+        ("part ranges", |c| c.hidden = vec![[0, 9]; 2]),
+        ("joints/0", |c| {
+            c.joints.push(CadJoint {
+                name: "j".into(),
+                kind: JointKind::Revolute,
+                role: JointRole::Other,
+                origin: [0.; 3],
+                axis: Z,
+                limits: None,
+                parent: None,
+                parts: vec![[0, 20_000]],
             })
         }),
     ];

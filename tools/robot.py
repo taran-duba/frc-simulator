@@ -10,7 +10,6 @@ import json
 import multiprocessing.connection
 import os
 import re
-import shutil
 import signal
 import sys
 import time
@@ -524,8 +523,6 @@ def convert(source, out):
 def run(source, out):
     if sys.byteorder != 'little':
         raise ValueError('E_CAD little endian host required')
-    if sys.platform != 'win32':
-        follow()
     doc, exact = read(source)
     roots = TDF_LabelSequence()
     XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(roots)
@@ -685,28 +682,3 @@ def damaged(shape):
     if not len(tri) or not (abs(xyz) < AWAY).all():
         return None, ['lost']
     return (xyz, tri, mesh_solid(xyz, tri), extent(xyz)), ['boxed', 'measured']
-
-
-def follow():
-    """A one-file build runs this as a child of its own loader. Cancelling an import kills only the
-    loader, so stop when it goes. A process of its own watches: Open CASCADE holds the interpreter
-    for as long as it reads, which on a damaged file can be forever, and no thread runs then."""
-    me, parent = os.getpid(), os.getppid()
-    unpacked = getattr(sys, '_MEIPASS', '')
-    if os.fork():
-        return
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    for stream in range(3):  # whoever reads our output must not wait for the watcher
-        os.close(stream)
-    while os.getppid() == me:
-        try:
-            os.kill(parent, 0)
-        except ProcessLookupError:
-            os.kill(me, signal.SIGKILL)
-            # The loader unpacked the whole converter here and can no longer clean up.
-            if os.path.basename(unpacked).startswith('_MEI'):
-                shutil.rmtree(unpacked, ignore_errors=True)
-        except PermissionError:
-            pass
-        time.sleep(.5)
-    os._exit(0)

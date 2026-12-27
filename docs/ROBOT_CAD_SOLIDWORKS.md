@@ -33,7 +33,8 @@ It never saves your files and never edits a feature, a mate or a configuration. 
 - The STEP file is saved as a copy in a temporary folder, so your assembly keeps its name. SolidWorks
   may still ask to save the assembly when you close it. You can say no.
 
-The STEP version setting (AP214) is changed during the export and put back.
+Three STEP export settings are changed during the export and put back: AP214, solids instead of
+curves, and one file instead of one file for each part.
 
 ## What is carried over
 
@@ -61,6 +62,8 @@ that joint in Fieldlab.
 - Cam, path, universal joint, symmetric and free slot mates. Tangent mates between two round faces.
 - Limits on a part that is exactly at 0 or 180 degrees, or exactly touching the face its distance is
   measured from: there is no telling which way it opens. Move it a little and export again.
+- A screw mate's length is read in the assembly's own length unit, as the API help says. The help names
+  no unit for a rack mate, so the pinion's size decides. Check both ratios once in Fieldlab.
 - Which way two gears turn is taken from the **Reverse** box: unticked means against each other. Check
   it once in Fieldlab.
 - A weight typed in for a whole subassembly. Its parts are written with their own weights, and the
@@ -72,8 +75,8 @@ that joint in Fieldlab.
 Hidden parts are written with their weight. We do not know yet whether SolidWorks puts their shape in
 the STEP file; show them first if you need them.
 
-If the STEP export options say to write each component to its own file, turn that off (Save As, STEP,
-Options). The robot file can hold only one.
+If Fieldlab says that the STEP file keeps its parts in other files, turn off the option that writes each
+component to its own file (Save As, STEP, Options) and export again. The robot file can hold only one.
 
 ## No SolidWorks on your computer
 

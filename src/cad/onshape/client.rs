@@ -1,5 +1,6 @@
-//! HTTP for Onshape: one host, HTTPS only, the keys in one header and nowhere else. Every
-//! failure becomes a plain sentence behind a stable code; nothing a server says is trusted to be
+//! HTTP for Onshape: one host, HTTPS only, the keys in one header and nowhere else. The one
+//! exception is a read that Onshape itself passes on to another onshape.com server: that server
+//! gets a signature, never the secret key. Every failure becomes a plain sentence behind a stable code; nothing a server says is trusted to be
 //! small, quick or free of the keys it was sent.
 use super::{host, Keys};
 use anyhow::{bail, ensure, Result};
@@ -98,6 +99,7 @@ pub struct Client {
     agent: Agent,
     base: String,
     auth: HeaderValue,
+    keys: Keys,
     /// Anything that must never leave in a message: both keys and the header made from them.
     private: Vec<String>,
     calls: Cell<u32>,
@@ -166,6 +168,10 @@ impl Client {
             agent: config.build().new_agent(),
             base,
             auth,
+            keys: Keys {
+                access: access.into(),
+                secret: secret.into(),
+            },
             // Without its padding, which an echo may have dropped or encoded.
             private: vec![
                 pair.trim_end_matches('=').into(),
@@ -320,7 +326,7 @@ impl Client {
     }
 
     /// One call: waits out short rate limits, retries reads after a broken connection, follows
-    /// redirects on the same host only.
+    /// redirects within Onshape only.
     fn call(
         &self,
         method: &'static str,
@@ -370,13 +376,13 @@ impl Client {
                         .get("location")
                         .and_then(|h| h.to_str().ok());
                     hops += 1;
-                    url = match to.and_then(|to| self.same_host(to)) {
+                    url = match to.and_then(|to| self.follow(&url, to)) {
                         Some(next) if method == "GET" && hops <= 5 => next,
                         _ => {
                             return Err(self.fail(
                                 code,
                                 "E_ONSHAPE_REDIRECT",
-                                "Onshape pointed to a different server. The keys only go to the address you entered, so this stops here. If your team uses an enterprise address, use links from that address",
+                                "Onshape pointed to a server that is not one of its own, or kept passing the request on. Nothing was sent there. If your team uses an enterprise address, use links from that address",
                             ))
                         }
                     };
@@ -403,7 +409,7 @@ impl Client {
         send: &mut Send,
         cancel: &AtomicBool,
     ) -> Result<Response<Body>> {
-        let auth = self.auth.clone();
+        let headers = self.headers(method, url);
         let result = match send {
             // Waiting for a big assembly can take minutes, so a read waits on its own thread and
             // a cancelled one is left to time out. Writes are never abandoned: the caller has to
@@ -412,8 +418,11 @@ impl Client {
                 let (agent, url) = (self.agent.clone(), url.to_owned());
                 let (tx, rx) = mpsc::channel();
                 std::thread::spawn(move || {
-                    let request = agent.get(&url).header(AUTHORIZATION, auth);
-                    let _ = tx.send(request.header("accept", ACCEPT).call());
+                    let mut request = agent.get(&url).header("accept", ACCEPT);
+                    for (name, value) in headers {
+                        request = request.header(name, value);
+                    }
+                    let _ = tx.send(request.call());
                 });
                 loop {
                     match rx.recv_timeout(TICK) {
@@ -426,13 +435,13 @@ impl Client {
             Send::Nothing => self
                 .agent
                 .delete(url)
-                .header(AUTHORIZATION, auth)
+                .header(AUTHORIZATION, self.auth.clone())
                 .header("accept", ACCEPT)
                 .call(),
             Send::Json(text) => self
                 .agent
                 .post(url)
-                .header(AUTHORIZATION, auth)
+                .header(AUTHORIZATION, self.auth.clone())
                 .header("accept", ACCEPT)
                 .header("content-type", "application/json;charset=UTF-8; qs=0.09")
                 .send(text.as_str()),
@@ -443,7 +452,7 @@ impl Client {
             } => self
                 .agent
                 .post(url)
-                .header(AUTHORIZATION, auth)
+                .header(AUTHORIZATION, self.auth.clone())
                 .header("accept", ACCEPT)
                 .header(
                     "content-type",
@@ -473,15 +482,65 @@ impl Client {
         })
     }
 
-    /// Where a redirect goes, if that is the host the user entered.
-    fn same_host(&self, to: &str) -> Option<String> {
-        if to.starts_with('/') && !to.starts_with("//") {
-            return Some(format!("{}{to}", self.base));
-        }
+    /// Whether `url` is on the server the user entered.
+    fn home(&self, url: &str) -> bool {
         // The slash keeps `cad.onshape.com.example` and `cad.onshape.com@example` out.
-        to.strip_prefix(&self.base)?
-            .starts_with('/')
-            .then(|| to.to_owned())
+        url.strip_prefix(&self.base)
+            .is_some_and(|rest| rest.starts_with('/'))
+    }
+    /// Where a redirect from `from` goes, if that is an Onshape server over HTTPS. Onshape's API
+    /// guide says a 307 may name another of its servers.
+    fn follow(&self, from: &str, to: &str) -> Option<String> {
+        let to = to.split('#').next()?;
+        if to.starts_with('/') && !to.starts_with("//") {
+            let path = from.find("://")? + 3;
+            let end = from[path..].find('/')? + path;
+            return Some(format!("{}{to}", &from[..end]));
+        }
+        if self.home(to) {
+            return Some(to.to_owned());
+        }
+        let rest = match to.strip_prefix("https://") {
+            Some(rest) => rest,
+            // A second mock server on this computer, in tests.
+            None if self.base.starts_with("http://127.0.0.1:") => {
+                let port = to.strip_prefix("http://127.0.0.1:")?.split('/').next()?;
+                return port.parse::<u16>().ok().map(|_| to.to_owned());
+            }
+            None => return None,
+        };
+        let end = rest.find(['/', '?'])?;
+        let (server, path) = rest.split_at(end);
+        // Takes letters, digits, dots and dashes only, so no other port and no user name.
+        let server = host(server.strip_suffix(":443").unwrap_or(server)).ok()?;
+        path.starts_with('/')
+            .then(|| format!("https://{server}{path}"))
+    }
+    /// What proves who is asking. The server the user entered gets the keys. Any other gets the
+    /// request signature that Onshape documents for redirects, which holds the access key but
+    /// not the secret and is good for this one address for a few minutes.
+    fn headers(&self, method: &str, url: &str) -> Vec<(&'static str, HeaderValue)> {
+        if self.home(url) {
+            return vec![("authorization", self.auth.clone())];
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |t| t.as_secs());
+        let (date, nonce) = (http_date(now), boundary());
+        let signed = signature(method, url, &nonce, &date, &self.keys);
+        [
+            ("authorization", signed),
+            ("date", date),
+            ("on-nonce", nonce),
+            ("content-type", SIGNED_TYPE.into()),
+        ]
+        .into_iter()
+        .filter_map(|(name, text)| {
+            let mut value = HeaderValue::from_str(&text).ok()?;
+            value.set_sensitive(name == "authorization");
+            Some((name, value))
+        })
+        .collect()
     }
     fn refused(
         &self,
@@ -549,6 +608,62 @@ impl Client {
 }
 
 const ACCEPT: &str = "application/json, application/octet-stream";
+/// Onshape signs over the content type even when nothing is sent.
+const SIGNED_TYPE: &str = "application/json";
+
+/// The Authorization value from "Request signature" in Onshape's API key guide, read on December
+/// 27, 2026: https://onshape-public.github.io/docs/auth/apikeys/
+fn signature(method: &str, url: &str, nonce: &str, date: &str, keys: &Keys) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let path = &rest[rest.find('/').unwrap_or(rest.len())..];
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let text = format!("{method}\n{nonce}\n{date}\n{SIGNED_TYPE}\n{path}\n{query}\n");
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, keys.secret.as_bytes());
+    let tag = ring::hmac::sign(&key, text.to_lowercase().as_bytes());
+    let tag = base64::engine::general_purpose::STANDARD.encode(tag);
+    format!("On {}:HmacSHA256:{tag}", keys.access)
+}
+/// The date form HTTP headers use, from seconds since 1970.
+fn http_date(now: u64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    let (days, time) = (now / 86400, now % 86400);
+    let (mut left, mut year, mut month) = (days, 1970, 0);
+    while left >= 365 + u64::from(leap(year)) {
+        left -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let lengths = [
+        31,
+        28 + u64::from(leap(year)),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    while left >= lengths[month] {
+        left -= lengths[month];
+        month += 1;
+    }
+    format!(
+        "{}, {:02} {} {year} {:02}:{:02}:{:02} GMT",
+        DAYS[(days % 7) as usize],
+        left + 1,
+        MONTHS[month],
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
+}
 
 fn retry_after(answer: &Response<Body>) -> Option<u64> {
     let value = answer.headers().get("retry-after")?.to_str().ok()?;
@@ -626,28 +741,116 @@ mod tests {
         assert!(e.to_string().starts_with("E_ONSHAPE_SIZE "), "{e}");
     }
     #[test]
-    fn redirects_stay_on_the_host() {
+    fn redirects_stay_inside_onshape() {
         let keys = Keys {
             access: "a".into(),
             secret: "s".into(),
         };
         let c = Client::new(&keys, "cad.onshape.com").unwrap();
+        let here = "https://cad.onshape.com/api/v17/x?y=1";
         for bad in [
             "http://cad.onshape.com/api",
+            "http://127.0.0.1:80/api",
             "https://cad.onshape.com.example.org/api",
             "https://cad.onshape.com@example.org/api",
+            "https://example.org@cad.onshape.com/api",
             "https://cad.onshape.com:8443/api",
-            "https://team.onshape.com/api",
+            "https://example.org/api",
+            "https://example.org#.onshape.com/api",
+            "https://example.org?.onshape.com/api",
+            "https://example.org\\.onshape.com/api",
+            "https://onshape.com/api",
+            "https://notonshape.com/api",
+            "https://.onshape.com/api",
+            "https://team.onshape.com",
+            "https://team.onshape.com?x=/",
+            "https://bucket.s3.amazonaws.com/onshape.com/file",
+            "ftp://cad.onshape.com/api",
             "//example.org/api",
             "api",
+            "",
         ] {
-            assert_eq!(c.same_host(bad), None, "{bad}");
+            assert_eq!(c.follow(here, bad), None, "{bad}");
         }
         for (to, full) in [
             ("/api/x?y=1", "https://cad.onshape.com/api/x?y=1"),
-            ("https://cad.onshape.com/z", "https://cad.onshape.com/z"),
+            ("https://cad.onshape.com/z#w", "https://cad.onshape.com/z"),
+            (
+                "https://Files.Onshape.com:443/z",
+                "https://files.onshape.com/z",
+            ),
         ] {
-            assert_eq!(c.same_host(to).as_deref(), Some(full));
+            assert_eq!(c.follow(here, to).as_deref(), Some(full));
+        }
+        // A bare path stays on the server that sent it.
+        assert_eq!(
+            c.follow("https://files.onshape.com/a/b", "/c").as_deref(),
+            Some("https://files.onshape.com/c")
+        );
+    }
+    #[test]
+    fn only_the_entered_server_gets_the_secret() {
+        let keys = Keys {
+            access: "AccessKey123".into(),
+            secret: "SecretKey456".into(),
+        };
+        let c = Client::new(&keys, "team.onshape.com").unwrap();
+        let sent = |url: &str| -> Vec<(&str, String)> {
+            let all = c.headers("GET", url);
+            assert!(all.iter().any(|(_, v)| v.is_sensitive()));
+            let text = |v: HeaderValue| v.to_str().unwrap().to_owned();
+            all.into_iter().map(|(n, v)| (n, text(v))).collect()
+        };
+        assert!(sent("https://team.onshape.com/a")[0]
+            .1
+            .starts_with("Basic "));
+        for other in [
+            "https://cad.onshape.com/a",
+            "https://team.onshape.com.example.org/a",
+        ] {
+            let headers = sent(other);
+            assert_eq!(headers.len(), 4);
+            assert!(headers[0].1.starts_with("On AccessKey123:HmacSHA256:"));
+            let all = format!("{headers:?}");
+            assert!(!c.private[..1].iter().any(|k| all.contains(k)), "{all}");
+            assert!(!all.contains("SecretKey456"), "{all}");
+        }
+    }
+    #[test]
+    fn signatures_follow_the_published_recipe() {
+        let keys = Keys {
+            access: "AccessKey123".into(),
+            secret: "SecretKey456".into(),
+        };
+        let sign = |url| {
+            signature(
+                "GET",
+                url,
+                "Nonce0123456789abcdefghij",
+                "Mon, 11 Apr 2016 20:08:56 GMT",
+                &keys,
+            )
+        };
+        // Made with the createSignature function printed in Onshape's guide, run in Node.
+        assert_eq!(
+            sign("https://files.onshape.com/api/Documents/d/1?A=1&b=x%2Fy"),
+            "On AccessKey123:HmacSHA256:57YY8V4BJfHd1C+UuizLQIOmcst4no+m5VbIA+2zses="
+        );
+        assert_eq!(
+            sign("https://files.onshape.com/api/documents"),
+            "On AccessKey123:HmacSHA256:4Y2R11+qoUZ6Cg70f1g+7yctp/EzxZp4rqZYxUA+mfw="
+        );
+    }
+    #[test]
+    fn dates_are_written_the_http_way() {
+        for (now, text) in [
+            (0, "Thu, 01 Jan 1970 00:00:00 GMT"),
+            (951_782_400, "Tue, 29 Feb 2000 00:00:00 GMT"),
+            (1_460_405_336, "Mon, 11 Apr 2016 20:08:56 GMT"),
+            (1_798_761_599, "Thu, 31 Dec 2026 23:59:59 GMT"),
+            (4_107_542_400, "Mon, 01 Mar 2100 00:00:00 GMT"),
+        ] {
+            assert_eq!(http_date(now), text);
         }
     }
     #[test]

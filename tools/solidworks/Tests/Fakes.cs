@@ -12,11 +12,15 @@ namespace Fieldlab.SolidWorks.Tests
     public sealed class FakeApp
     {
         public object ActiveDoc;
-        public Dictionary<int, int> Integers = new Dictionary<int, int> { [75] = 203 };
+        public Dictionary<int, int> Integers = new Dictionary<int, int> { [75] = 203, [142] = 0 };
+        public bool SeparateFiles, NoSeparateFiles;
         public List<int> StepApAtSave = new List<int>();
+        public List<(int shapes, bool apart)> StepAtSave = new List<(int, bool)>();
         public string RevisionNumber() => "32.1.0";
         public int GetUserPreferenceIntegerValue(int which) => Integers[which];
         public bool SetUserPreferenceIntegerValue(int which, int value) { Integers[which] = value; return true; }
+        public bool GetUserPreferenceToggle(int which) => which == 786 && !NoSeparateFiles ? SeparateFiles : throw new ArgumentException();
+        public void SetUserPreferenceToggle(int which, bool on) { if (which != 786 || NoSeparateFiles) throw new ArgumentException(); SeparateFiles = on; }
     }
 
     public sealed class FakeTransform
@@ -40,7 +44,7 @@ namespace Fieldlab.SolidWorks.Tests
         public bool Dirty, SaveFails, DirtyAfterSave;
         public List<string> Saved = new List<string>();
         public string OutputCoordinates = "";
-        public int Resolved;
+        public int Resolved, Unit = 0; // swLengthUnit_e: millimetres
         List<FakeComponent> components;
 
         public FakeDoc(string path) => PathName = path;
@@ -116,10 +120,12 @@ namespace Fieldlab.SolidWorks.Tests
         public object CreateMassProperty() { if (doc.Mass == null) throw new InvalidOperationException("no solids"); return doc.Mass; }
         public object CreateMassProperty2() => new FakeMass2(doc);
         public string GetUserPreferenceString(int which, int option) => which == 16 ? doc.OutputCoordinates : throw new ArgumentException();
+        public int GetUserPreferenceInteger(int which, int option) => which == 47 && option == 0 ? doc.Unit : throw new ArgumentException();
         public bool SaveAs(string name, int version, int options, object data, ref int errors, ref int warnings)
         {
             if ((options & 3) != 3) throw new InvalidOperationException("SaveAs without Silent and Copy would rename the user's document");
             doc.App.StepApAtSave.Add(doc.App.Integers[75]);
+            doc.App.StepAtSave.Add((doc.App.Integers[142], doc.App.SeparateFiles));
             doc.Dirty |= doc.DirtyAfterSave;
             if (doc.SaveFails) { errors = 1; return false; }
             doc.Saved.Add(name);
@@ -177,7 +183,9 @@ namespace Fieldlab.SolidWorks.Tests
         public string GetPathName() => P.Doc.PathName;
         public object GetModelDoc2() => State == 3 || State == 2 ? P.Doc : null;
         public int GetSuppression() => State;
-        public int SetSuppression2(int state) { State = state; return 1; }
+        public bool Stuck;
+        /// <summary>swSuppressionError_e: 2 changed, 3 failed.</summary>
+        public int SetSuppression2(int state) { if (Stuck) return 3; State = state; return 2; }
         public bool IsSuppressed() => State == 0;
         public bool IsFixed() => P.Fixed;
         public bool IsHidden(bool considerSuppressed) => P.Hidden;

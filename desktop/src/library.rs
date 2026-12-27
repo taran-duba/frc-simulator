@@ -17,6 +17,12 @@ pub(super) fn path(name: &str) -> Result<PathBuf> {
     );
     Ok(directory()?.join(format!("{name}.json")))
 }
+/// CON, NUL, COM1 and so on: Windows opens a device for these, whatever extension follows.
+fn device(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    matches!(name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(name.as_bytes(), [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] if d.is_ascii_digit())
+}
 pub(super) fn list() -> Result<Vec<String>> {
     let mut items: Vec<_> = fs::read_dir(directory()?)?
         .flatten()
@@ -61,6 +67,10 @@ pub(super) fn summary(name: &str, file: &Path) -> Value {
 }
 pub(super) fn write(name: &str, p: &Project, replace: bool) -> Result<()> {
     let file = path(name)?;
+    ensure!(
+        replace || !device(name),
+        "Windows keeps the name {name} for itself. Choose another name"
+    );
     let bytes = serde_json::to_vec_pretty(&json!(p))?;
     ensure!(
         bytes.len() as u64 <= LIMIT,
@@ -113,6 +123,17 @@ pub(super) fn revision(mut project: Project, revision: &str) -> Result<Project> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn device_names_are_not_projects() {
+        for name in ["CON", "nul", "Com1", "LPT9", "aux", "prn"] {
+            assert!(device(name), "{name}");
+            let e = write(name, &range(), false).unwrap_err().to_string();
+            assert!(e.contains("Choose another name"), "{e}");
+        }
+        for name in ["CONE", "COM10", "COM", "null", "comb", "robot-1"] {
+            assert!(!device(name), "{name}");
+        }
+    }
     #[test]
     fn summary_names_the_game_and_survives_unreadable_files() -> Result<()> {
         let dir = tempfile::tempdir()?;

@@ -27,7 +27,10 @@ screen that shows a result says so.
    wall clock, or thread-order dependence in results.
 6. **Keys stay private.** Onshape keys live in the system keychain (app) or environment variables
    (CLI). They are never logged, stored in a project, put in an error message or written to a
-   `Source`. Requests go only to the Onshape host the user entered, over HTTPS.
+   `Source`. Requests go only to the Onshape host the user entered, over HTTPS. When that host
+   passes a read on to another `onshape.com` server, as Onshape's API guide says some do, that
+   server gets a request signature and never the secret key. A redirect anywhere else stops the
+   import with `E_ONSHAPE_REDIRECT`.
 
 Types: `src/cad.rs`, `src/bench.rs`. SI units; bench angles are radians, counter-clockwise in the
 side view.
@@ -49,6 +52,9 @@ folder anywhere.
 | Onshape link | the same plus mates, limits, relations, materials, masses | REST API: assembly definition, mass properties and a STEP translation |
 | SolidWorks exporter file (`.fieldlab-robot`, a zip of `robot.json` = `Definition` and `robot.step`) | the same as Onshape | `tools/solidworks` runs beside SolidWorks on Windows |
 | SolidWorks Pack and Go zip | geometry and names; mates are lost | uploaded to the user's Onshape account, converted there, then as Onshape |
+
+The converter reads the one STEP file it is given. A STEP file that keeps parts in other files is
+refused, and a drawing or data sheet it names is not opened.
 
 `import` pairs STEP leaves with components by name and placement; both must agree for repeated
 parts. An unpaired component or leaf is counted in `notes`, never guessed.

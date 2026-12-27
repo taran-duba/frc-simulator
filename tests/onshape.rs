@@ -931,21 +931,33 @@ fn waits_out_a_short_rate_limit_only() {
     assert!(e.to_string().contains("in 8 minutes"), "{e}");
     assert_eq!(server.seen().len(), 1);
 }
-#[test]
-fn does_not_follow_a_redirect_to_another_host() {
-    let other = Server::new(|_| raw(STEP));
-    let to = format!("http://127.0.0.1:{}/api/v17/file", other.port);
-    let server = Server::new(move |r| {
+/// Answers a download with a redirect, and everything else like Onshape.
+fn moved(status: u16, to: String) -> Server {
+    Server::new(move |r| {
         if r.path.contains("externaldata") {
-            let mut a = error(307, "");
+            let mut a = error(status, "");
             a.headers.push(("location", to.clone()));
             return a;
         }
         working(r)
-    });
+    })
+}
+#[test]
+fn does_not_follow_a_redirect_away_from_onshape() {
+    let other = Server::new(|_| raw(STEP));
     let dir = tempfile::tempdir().unwrap();
-    let e = server.fetch(&link(), dir.path()).unwrap_err();
-    assert_eq!(code(&e), "E_ONSHAPE_REDIRECT");
+    // The mock stands for Onshape at its number, so by name it is a stranger's server.
+    for to in [
+        format!("http://localhost:{}/api/v17/file", other.port),
+        format!("http://127.0.0.1:{}@localhost:{0}/api/v17/file", other.port),
+        format!("//127.0.0.1:{}/api/v17/file", other.port),
+        "https://bucket.s3.amazonaws.com/robot.step?X-Amz-Signature=1".into(),
+    ] {
+        let server = moved(307, to.clone());
+        let e = server.fetch(&link(), dir.path()).unwrap_err();
+        assert_eq!(code(&e), "E_ONSHAPE_REDIRECT", "{to}");
+        assert!(!e.to_string().contains("file"), "{e}");
+    }
     assert!(other.seen().is_empty(), "nothing reached the other host");
     // On the same host it is followed, keys and all.
     let server = Server::new(|r| {
@@ -955,11 +967,77 @@ fn does_not_follow_a_redirect_to_another_host() {
             return a;
         }
         if r.path == "/moved" {
+            assert_eq!(r.header("authorization"), format!("Basic {PAIR}"));
             return raw(STEP);
         }
         working(r)
     });
     assert_eq!(server.fetch(&link(), dir.path()).unwrap().calls, 11);
+}
+#[test]
+fn signs_for_another_onshape_server_and_keeps_the_secret() {
+    // The way Onshape's API key guide describes a 307: another of its servers, and a query that
+    // the new signature covers. That server passes it on once more by path.
+    let other = Server::new(|r| {
+        if r.path == "/file" {
+            let mut a = error(307, "");
+            a.headers.push(("location", "/api/v17/last?B=%2F".into()));
+            return a;
+        }
+        raw(STEP)
+    });
+    let to = format!("http://127.0.0.1:{}/api/v17/file?Token=a%2Bb", other.port);
+    let server = moved(307, to);
+    let dir = tempfile::tempdir().unwrap();
+    let got = server.fetch(&link(), dir.path()).unwrap();
+    assert_eq!(std::fs::read_to_string(got.step).unwrap(), STEP);
+    let seen = other.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!((&*seen[0].query, &*seen[1].query), ("Token=a%2Bb", "B=%2F"));
+    assert_eq!(seen[1].path, "/last", "a bare path stays on that server");
+    let signed = format!("On {ACCESS}:HmacSHA256:");
+    for r in &seen {
+        assert!(r.header("authorization").starts_with(&signed), "{r:?}");
+        assert_eq!(r.header("content-type"), "application/json");
+        assert!(r.header("date").ends_with(" GMT"));
+        let nonce = r.header("on-nonce");
+        assert!(nonce.len() >= 16 && nonce.bytes().all(|b| b.is_ascii_alphanumeric()));
+        let all = format!("{r:?}");
+        assert!(!all.contains(SECRET) && !all.contains(PAIR), "{all}");
+    }
+    assert_ne!(seen[0].header("on-nonce"), seen[1].header("on-nonce"));
+    assert_ne!(
+        seen[0].header("authorization"),
+        seen[1].header("authorization")
+    );
+}
+#[test]
+fn gives_up_on_a_redirect_that_never_ends_and_never_moves_a_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = moved(307, format!("/api/v17/documents/d/{DOC}/externaldata/x"));
+    let e = server.fetch(&link(), dir.path()).unwrap_err();
+    assert_eq!(code(&e), "E_ONSHAPE_REDIRECT");
+    assert_eq!(
+        server
+            .seen()
+            .iter()
+            .filter(|r| r.path.contains("externaldata"))
+            .count(),
+        6
+    );
+    let other = Server::new(|_| ok(json!({})));
+    let to = format!("http://127.0.0.1:{}/api/v17/file", other.port);
+    let server = Server::new(move |r| {
+        if r.method == "POST" {
+            let mut a = error(307, "");
+            a.headers.push(("location", to.clone()));
+            return a;
+        }
+        working(r)
+    });
+    let e = server.fetch(&link(), dir.path()).unwrap_err();
+    assert_eq!(code(&e), "E_ONSHAPE_REDIRECT");
+    assert!(other.seen().is_empty());
 }
 #[test]
 fn stops_when_asked() {
