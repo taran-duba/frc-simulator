@@ -29,6 +29,10 @@ import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
 import { merge } from "./robots";
 import { Home } from "./Home";
+import { Start, UsageSummary } from "./StartPanel";
+import { began, finish, finished, firstForm, forget, pick, readStart, reopened, results, visit, writeStart } from "./start";
+import { emptyForm, loadList, type Form } from "./experiments";
+import { metrics } from "./metrics";
 import { Results } from "./Results";
 import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from "./ui";
 import { show } from "./units";
@@ -94,6 +98,21 @@ function App() {
     ),
     [compared, comparedOnce] = useState(false),
     [didReset, markReset] = useState(false);
+  const [start, track] = useState(readStart),
+    [begin, setBegin] = useState<{ form: Form; at: number; saved: boolean } | null>(null);
+  useEffect(() => writeStart(start), [start]);
+  // Each page change counts the day, so an app left open overnight still counts the next one.
+  useEffect(() => {
+    track((s) => visit(s));
+    // A comparison can finish while Compare is closed; Home then catches up from the saved list.
+    if (page === "Home" && start.running)
+      loadList((op, data = null) => call(op, data)).then(
+        (rows) => track((s) => results(s, rows)),
+        () => {},
+      );
+  }, [page]);
+  // Setup changes since the last save or load; the saved question asks before replacing them.
+  const unsaved = useRef(false);
   const dirty = useRef(false);
   const [saveName, setSaveName] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -213,6 +232,8 @@ function App() {
       notify("");
       const v = await call<Info>(name, data);
       if (name === "reset") markReset(true);
+      if (name === "apply") unsaved.current = true;
+      else if (["save", "create_named", "replace_named", "load_named", "load", "open", "range", "read_project", "read_bundle"].includes(name)) unsaved.current = false;
       const named = (data as { name?: string } | null)?.name;
       if (["create_named", "replace_named", "delete_named"].includes(name)) {
         setInfo(v);
@@ -402,6 +423,21 @@ function App() {
       current = false;
     };
   }, [page, frame?.snap.events, info?.epoch]);
+  // The first score by a person driving. The ledger is read only until it happens.
+  const driven = !start.done.score && !info?.lesson ? info?.project.human : null;
+  useEffect(() => {
+    if (driven == null || !frame?.snap.events || frame.epoch !== info?.epoch) return;
+    let current = true;
+    const { side } = info.project.season.robots[driven],
+      { tick } = frame.snap;
+    call<Entry[]>("events").then(
+      (v) => current && metrics(v, driven, side, tick)["Direct points"] > 0 && track((s) => finish(s, "score")),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [driven, frame?.snap.events, info?.epoch]);
   if (!info || !frame || frame.epoch !== info.epoch)
     return <p>{error || "Connecting to simulation…"}</p>;
   const p = info.project,
@@ -494,26 +530,59 @@ function App() {
       report(e);
     }
   }
+  /** Reports edits Compare would not see, and says whether there are any. */
+  function pendingEdits() {
+    const pending =
+      pretty(route) !== pretty(r.route) ||
+      raw !== pretty(s) ||
+      (draft &&
+        draft.selection.kind !== "tags" &&
+        position(draft) &&
+        pretty(revise(s, draft)) !== pretty(s));
+    if (pending) report("Apply or revert pending field, definition and route edits before testing.");
+    return !!pending;
+  }
+  /** Opens Compare with a filled-in form. */
+  function compare(form: Form, at: number, saved: boolean) {
+    setBegin({ form, at, saved });
+    go("Test");
+  }
+  /** Brings back the setup the saved question was asked about, then opens it. */
+  async function resume() {
+    const q = start.next;
+    if (!q || pendingEdits()) return;
+    const { project } = q.setup,
+      { form, at } = reopened(q, units);
+    try {
+      if (pretty(project) !== pretty(p)) {
+        if (
+          unsaved.current &&
+          !(await ask("This loads the robots and game the question was asked about. Changes you have not saved are lost.", {
+            title: "Replace your current setup?",
+            yes: "Load that setup",
+            danger: true,
+          }))
+        )
+          return;
+        fail("");
+        init(await call<Info>("apply", project), form.slot);
+        setSaveName(null);
+        unsaved.current = false;
+      }
+      select(form.slot);
+      compare(form, at, true);
+    } catch (e) {
+      report(e);
+    }
+  }
   async function navigate(t: string) {
     if (page === t) return;
     // Robot edits stay pending while you move between the Build tabs; leaving Build asks.
     const withinBuild = building(page) && building(t);
     if (dirty.current && !withinBuild && !(await discardRobotEdits())) return;
-    if (
-      t === "Test" &&
-      (pretty(route) !== pretty(r.route) ||
-        raw !== pretty(s) ||
-        (draft &&
-          draft.selection.kind !== "tags" &&
-          position(draft) &&
-          pretty(revise(s, draft)) !== pretty(s)))
-    ) {
-      report(
-        "Apply or revert pending field, definition and route edits before testing.",
-      );
-      return;
-    }
+    if (t === "Test" && pendingEdits()) return;
     if (!withinBuild) markDirty(false);
+    setBegin(null);
     go(t);
     if (t === "Autos") setThree(false);
   }
@@ -991,9 +1060,47 @@ function App() {
             go={navigate}
             learn={(current, restart) => void startLesson(current, restart)}
             match={runMatch}
+            top={
+              !info.lesson && (
+                <Start
+                  state={start}
+                  here={{ form: emptyForm(slot), units, project: p }}
+                  robot={r.id}
+                  locked={locked}
+                  open={(step) => (step === "compare" ? !pendingEdits() && compare(firstForm(slot), 2, false) : void navigate(step === "score" ? "Simulator" : "Robots"))}
+                  pick={(q) => track((old) => pick(old, q))}
+                  resume={() => void resume()}
+                  hide={() => track((old) => ({ ...old, hidden: true }))}
+                />
+              )
+            }
+            foot={
+              <>
+                {start.hidden && !info.lesson && (
+                  <button className="quiet" onClick={() => track((old) => ({ ...old, hidden: false }))}>
+                    {finished(start) ? "Next question" : "Getting started"}
+                  </button>
+                )}
+                <UsageSummary state={start} forget={() => track((old) => forget(old))} />
+              </>
+            }
           />
         )}
-        {page === "Test" && !info.lesson && <Workspace info={info} slot={slot} select={(i) => { select(i); path(s.robots[i].route); }} units={units} />}
+        {page === "Test" && !info.lesson && (
+          <Workspace
+            info={info}
+            slot={slot}
+            select={(i) => {
+              select(i);
+              path(s.robots[i].route);
+            }}
+            units={units}
+            begin={begin}
+            started={(request, form, saved) => track((old) => began(old, request, { form, units, project: p }, saved))}
+            settled={(rows) => track((old) => results(old, rows))}
+            onward={start.last && !start.next && !start.hidden ? () => void navigate("Home") : undefined}
+          />
+        )}
         {page === "Test" &&
           info.lesson &&
           (frame.running ? (
@@ -1214,6 +1321,7 @@ function App() {
             apply={changeRobot}
             dirty={markDirty}
             command={call}
+            saved={() => track((old) => finish(old, "build"))}
             load={(project) => void op("apply", project)}
           />
           </div>

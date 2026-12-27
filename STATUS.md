@@ -1,5 +1,13 @@
 # Implementation handoff · December 16, 2026
 
+## December 27: first steps, a saved question and local usage counts
+
+- **Home opens with four steps** (web/start.ts, web/StartPanel.tsx): score once, save a build, finish a comparison, pick the next question. Any order, can be hidden. Any verdict finishes step three; the lesson, cancelled runs and imported files do not count.
+- **The next question is kept with its whole setup.** The app opens the default setup at launch, so **Set it up** applies the saved project (robots and game) before opening the Compare wizard. It asks first when the current setup has unsaved changes. A value typed in other units is asked for again.
+- **Usage counts stay on the laptop.** The PRD rules out telemetry, so nothing is sent: Home → Usage shows days and counts, and a person copies a summary or a spreadsheet row to share them. No names, questions or results are included.
+- All of it is one localStorage record, `fieldlab-start-v1`. No engine, IPC or season change.
+- Checked in the real app on Linux with tests/getting_started.py (two launches with the same HOME; the saved day is moved back one day by the script). Not checked: macOS, clipboard in the desktop window, or whether new teams do come back.
+
 ## December 22: the copied agent prompt works on its own
 
 - The prompt from Add a game → Make a new game with a coding agent (web/agentPrompt.ts) told the agent to ask for missing team updates and a missing tag layout, which would stop it on kickoff day before either exists. It now carries on without updates, uses the kit's provisional layout when there is no tag file, defaults to district event values when no level is named, looks for its files in the current folder and does not search the computer for a finished version of the game.
