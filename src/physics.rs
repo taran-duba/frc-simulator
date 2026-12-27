@@ -1,6 +1,9 @@
 use crate::{model::*, sim::drivetrain, DT};
 use rapier3d::prelude::*;
 use std::collections::VecDeque;
+
+mod soften;
+pub(crate) use soften::body as soft_body;
 // Dynamic collider identities are independent of their collision geometry.
 const PIECE: u128 = 1;
 /// Set on the colliders of hinged blocks and their parts, over the block label (index + 1).
@@ -153,6 +156,8 @@ pub struct Physics {
     slides: Vec<Slider>,
     /// Every block on a moving body: season block index, body, and its pose on the body.
     moving: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
+    /// Present when the season's pieces deform.
+    soften: Option<Box<soften::Soften>>,
 }
 /// A block rules move along a line (`Block::slide`), as a kinematic body.
 struct Slider {
@@ -218,6 +223,7 @@ impl Physics {
     pub fn field(s: &Season) -> Self {
         let mut world = Self {
             surface_grip: s.surface_grip.unwrap_or(1.),
+            soften: soften::Soften::new(s),
             ..Self::default()
         };
         let [l, w] = s.field;
@@ -656,6 +662,9 @@ impl Physics {
             id,
             &mut self.bodies,
         );
+        if let Some(s) = &mut self.soften {
+            s.add(id, p);
+        }
         id
     }
     pub fn clear(&self, at: V, r: f32) -> bool {
@@ -684,7 +693,15 @@ impl Physics {
                 .unwrap_or(true)
         })
     }
+    /// Pieces deforming now: each one's body and the matrix, by rows in world axes, that takes its
+    /// resting shape to the shape it has.
+    pub(crate) fn deformed(&self) -> impl Iterator<Item = (RigidBodyHandle, [f32; 9])> + '_ {
+        self.soften.iter().flat_map(|s| s.deformed())
+    }
     pub fn remove(&mut self, id: RigidBodyHandle) {
+        if let Some(s) = &mut self.soften {
+            s.remove(id);
+        }
         self.bodies.remove(
             id,
             &mut self.islands,
@@ -815,6 +832,10 @@ impl Physics {
     }
     pub fn step(&mut self) {
         self.move_slides();
+        let mut soften = self.soften.take();
+        if let Some(s) = &mut soften {
+            s.prepare(self);
+        }
         let parameters = IntegrationParameters {
             dt: DT,
             ..Default::default()
@@ -850,6 +871,10 @@ impl Physics {
             }
             t.commanded = false;
         }
+        if let Some(s) = &mut soften {
+            s.finish(self);
+        }
+        self.soften = soften;
     }
 }
 pub fn forward(b: &RigidBody) -> Vector<f32> {

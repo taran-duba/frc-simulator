@@ -1462,6 +1462,19 @@ impl Season {
                     p.id
                 );
             }
+            if let Some(soft) = &p.soft {
+                ensure!(
+                    (0.5..=20_000.).contains(&soft.squash)
+                        && (0.0..=1.).contains(&soft.damping)
+                        && soft.max_squash.is_none_or(|v| (0.01..=0.9).contains(&v)),
+                    "E_SOFT /piece {}: squash 0.5 to 20000 N, damping 0 to 1, max_squash 0.01 to 0.9",
+                    p.id
+                );
+                if self.soft_pieces == Some(true) {
+                    crate::soft::whole(p.shape.as_ref(), p.tube.as_ref(), p.radius)
+                        .map_err(|e| anyhow::anyhow!("{e} (/piece {})", p.id))?;
+                }
+            }
             ensure!(
                 p.color.as_ref().is_none_or(|c| c.len() == 7
                     && c.starts_with('#')

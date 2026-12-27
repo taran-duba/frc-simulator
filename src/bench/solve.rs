@@ -26,7 +26,7 @@ const GRAVITY: f64 = 9.81;
 /// Substeps between searches for what each piece might touch.
 const SEARCH: usize = 4;
 /// Nothing is felt from the wrong side of a thin plate beyond this share of the piece.
-const THROUGH: f64 = 0.3;
+pub(crate) const THROUGH: f64 = 0.3;
 
 // Outcome thresholds.
 /// A driven roller below this share of its free speed counts as stopped.
@@ -1494,15 +1494,15 @@ impl Line {
     }
 }
 /// The spot nearest to a point on some of the triangles of a piece.
-struct Foot {
+pub(crate) struct Foot {
     away: f64,
-    at: [(u32, f64); 3],
-    spot: V3,
+    pub(crate) at: [(u32, f64); 3],
+    pub(crate) spot: V3,
     /// Out of the piece there.
-    face: V3,
+    pub(crate) face: V3,
 }
 impl Foot {
-    fn new(body: &Body, triangles: &[u32], p: &V3) -> Self {
+    pub(crate) fn new(body: &Body, triangles: &[u32], p: &V3) -> Self {
         let mut best = Self {
             away: f64::INFINITY,
             at: [(0, 0.); 3],

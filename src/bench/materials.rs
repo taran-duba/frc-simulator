@@ -1,6 +1,7 @@
 //! Tread materials, game pieces and starting mechanisms for the bench. The numbers and where they
 //! come from are data (`data/materials.json`); nothing here knows about a particular game.
 use super::*;
+use crate::model::Season;
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,6 +78,72 @@ pub fn treads() -> &'static [TreadMaterial] {
 }
 pub fn pieces() -> &'static [PiecePreset] {
     &DATA.pieces
+}
+
+/// Length, width and height of a piece, m, and the kind of shape it is.
+fn form(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> ([f32; 3], u8) {
+    let across = 2. * radius;
+    match (shape, tube) {
+        (Some(s), _) => {
+            let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+            for p in s.points(radius) {
+                for k in 0..3 {
+                    low[k] = low[k].min(p[k]);
+                    high[k] = high[k].max(p[k]);
+                }
+            }
+            let kind = match s {
+                PieceShape::Ellipsoid { .. } => 0,
+                PieceShape::Box { .. } | PieceShape::Hull { .. } => 2,
+                PieceShape::Frustum { .. } => 3,
+            };
+            ([0, 1, 2].map(|k| high[k] - low[k]), kind)
+        }
+        (None, Some(t)) => ([across, across, t.length], 1),
+        (None, None) => ([across; 3], 0),
+    }
+}
+/// Gives every piece without a `soft` block one from the preset closest to it in shape, size and
+/// mass. A bigger piece of the same material takes more force for the same share of squash, in
+/// proportion to its area, so the force is scaled by that. Returns a sentence about each guess.
+pub fn fill_soft(s: &mut Season) -> Vec<String> {
+    let mut notes = vec![];
+    let extra = s.extra_pieces.iter_mut().flatten();
+    for p in std::iter::once(&mut s.piece).chain(extra) {
+        if p.soft.is_some() {
+            continue;
+        }
+        let (mine, kind) = form(p.shape.as_ref(), p.tube.as_ref(), p.radius);
+        let apart = |q: &BenchPiece| -> f32 {
+            let (theirs, other) = form(q.shape.as_ref(), q.tube.as_ref(), q.radius);
+            let size: f32 = (0..3).map(|k| (mine[k] / theirs[k]).ln().abs()).sum();
+            size + 0.5 * (p.mass / q.mass).ln().abs() + if kind == other { 0. } else { 2. }
+        };
+        let near = pieces()
+            .iter()
+            .min_by(|a, b| apart(&a.piece).total_cmp(&apart(&b.piece)))
+            .expect("materials.json lists pieces");
+        let q = &near.piece;
+        let theirs = form(q.shape.as_ref(), q.tube.as_ref(), q.radius).0;
+        let scale = (mine.iter().product::<f32>() / theirs.iter().product::<f32>()).powf(2. / 3.);
+        // Two figures: any more would look measured.
+        let force = (q.soft.squash * scale).clamp(0.5, 20_000.);
+        let unit = 10f32.powf(force.log10().floor() - 1.);
+        let squash = (force / unit).round() * unit;
+        p.soft = Some(SoftPiece {
+            squash,
+            ..q.soft.clone()
+        });
+        let rigid = match crate::physics::soft_body(p) {
+            Ok(_) => String::new(),
+            Err(why) => format!(" In matches {why}."),
+        };
+        notes.push(format!(
+            "{}: it takes about {squash} N to squash it by 10 %. This is an estimate, scaled from {}, the most similar piece on file.{rigid}",
+            p.id, q.name
+        ));
+    }
+    notes
 }
 
 fn tread(name: &str) -> Tread {
@@ -312,6 +379,44 @@ mod tests {
             modulus(50.)
         );
         assert!((modulus(70.) / 5.5e6 - 1.).abs() < 0.03, "{}", modulus(70.));
+    }
+    #[test]
+    fn missing_soft_blocks_come_from_the_closest_preset_and_say_so() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/arena.json")).unwrap();
+        // The 2022 cargo itself, as a season would write it.
+        (s.piece.radius, s.piece.mass) = (0.1207, 0.27);
+        s.piece.spawns.clear();
+        let mut cube = s.piece.clone();
+        cube.id = "cube".into();
+        cube.shape = Some(PieceShape::Box { size: [0.3; 3] });
+        cube.mass = 0.1;
+        let mut given = s.piece.clone();
+        given.id = "given".into();
+        let own = SoftPiece {
+            squash: 33.,
+            damping: 0.3,
+            max_squash: None,
+        };
+        given.soft = Some(own.clone());
+        s.extra_pieces = Some(vec![cube, given]);
+        let notes = fill_soft(&mut s);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        let preset = |id: &str| &pieces().iter().find(|p| p.id == id).unwrap().piece.soft;
+        let got = |k: usize| s.piece_at(k).soft.as_ref().unwrap();
+        assert_eq!(got(0).squash, preset("2022-cargo").squash);
+        // A bigger cube of the same stuff, by area.
+        let want = preset("2023-cube").squash * (0.3f32 / 0.2413).powi(2);
+        assert!(
+            (got(1).squash / want - 1.).abs() < 0.05,
+            "{}",
+            got(1).squash
+        );
+        assert_eq!(got(2).squash, own.squash);
+        assert!(notes.iter().all(|n| n.contains("estimate")), "{notes:?}");
+        assert!(notes[0].contains("2022"), "{notes:?}");
+        s.soft_pieces = Some(true);
+        s.validate().unwrap();
+        assert!(fill_soft(&mut s).is_empty());
     }
     #[test]
     fn every_preset_can_be_used_and_says_what_is_guessed() {

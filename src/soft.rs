@@ -153,11 +153,11 @@ pub struct Reaction {
 
 /// The skin of a piece in its own frame, without building a body.
 pub fn outline(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<Vec<V3>> {
-    Ok(shape::skin(&Form::new(shape, tube, radius)?).points)
+    Ok(shape::skin(&Form::new(shape, tube, radius)?, false).points)
 }
 /// Whether this piece is one solid body a mesh can be made for, without building it.
 pub fn whole(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<()> {
-    shape::build(&Form::new(shape, tube, radius)?).map(|_| ())
+    shape::build(&Form::new(shape, tube, radius)?, false).map(|_| ())
 }
 
 impl Mesh {
@@ -177,6 +177,28 @@ impl Body {
         soft: &SoftPiece,
         h: f64,
     ) -> Result<Self> {
+        Self::made(shape, tube, radius, mass, soft, h, false)
+    }
+    /// The same piece on a mesh with about a quarter of the nodes, for matches.
+    pub fn light(
+        shape: Option<&PieceShape>,
+        tube: Option<&Tube>,
+        radius: f32,
+        mass: f32,
+        soft: &SoftPiece,
+        h: f64,
+    ) -> Result<Self> {
+        Self::made(shape, tube, radius, mass, soft, h, true)
+    }
+    fn made(
+        shape: Option<&PieceShape>,
+        tube: Option<&Tube>,
+        radius: f32,
+        mass: f32,
+        soft: &SoftPiece,
+        h: f64,
+        light: bool,
+    ) -> Result<Self> {
         ensure!(
             radius.is_finite() && radius > 0. && mass.is_finite() && mass > 0.,
             "E_SOFT a piece needs a positive size and mass"
@@ -186,13 +208,13 @@ impl Body {
             "E_SOFT a piece needs a positive squash force and damping from 0 to 1"
         );
         let form = Form::new(shape, tube, radius)?;
-        let mut body = Self::build(&form, mass.into(), h)?;
+        let mut body = Self::build(&form, mass.into(), h, light)?;
         body.calibrate(soft.squash.into())?;
         body.damping(soft.damping.into());
         Ok(body)
     }
-    fn build(form: &Form, total: f64, h: f64) -> Result<Self> {
-        let (cage, surface, solid) = shape::build(form)?;
+    fn build(form: &Form, total: f64, h: f64, light: bool) -> Result<Self> {
+        let (cage, surface, solid) = shape::build(form, light)?;
         let mut rest: Vec<V3> = cage.nodes.iter().map(|p| p - solid.centre).collect();
         let skin: Vec<V3> = surface.points.iter().map(|p| p - solid.centre).collect();
         let mut tets = vec![];
