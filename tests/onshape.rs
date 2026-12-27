@@ -168,6 +168,9 @@ fn serve(
     reader.read_exact(&mut request.body)?;
     log.lock().unwrap().push(request.clone());
     let answer = handler(&request);
+    if answer.status == 0 {
+        return Ok(()); // hangs up
+    }
     write!(stream, "HTTP/1.1 {} X\r\n", answer.status)?;
     for (k, v) in &answer.headers {
         write!(stream, "{k}: {v}\r\n")?;
@@ -429,6 +432,8 @@ fn reads_links() {
         ("my-team.onshape.com", At::Version)
     );
     assert_eq!(l.configuration, None);
+    let shouted = format!("HTTPS://CAD.Onshape.com/documents/{DOC}/w/{WORK}/e/{ELEMENT}");
+    assert_eq!(parse_link(&shouted).unwrap(), link());
     let l = parse_link(&format!(
         "https://cad.onshape.com/documents/d/{DOC}/m/{WORK}/e/{ELEMENT}"
     ));
@@ -446,6 +451,30 @@ fn says_what_is_wrong_with_a_link() {
         (
             "https://user@evil.example/cad.onshape.com",
             "not an Onshape link",
+        ),
+        (
+            &format!("https://cad.onshape.com@evil.example/documents/{DOC}/w/{WORK}/e/{ELEMENT}"),
+            "not an Onshape link",
+        ),
+        (
+            &format!("https://evil.example#cad.onshape.com/documents/{DOC}/w/{WORK}/e/{ELEMENT}"),
+            "not an Onshape link",
+        ),
+        (
+            &format!("https://evil.example\\.onshape.com/documents/{DOC}/w/{WORK}/e/{ELEMENT}"),
+            "not an Onshape link",
+        ),
+        (
+            &format!("https://user:pass@cad.onshape.com/documents/{DOC}/w/{WORK}/e/{ELEMENT}"),
+            "not an Onshape link",
+        ),
+        (
+            &format!("ftp://cad.onshape.com/documents/{DOC}/w/{WORK}/e/{ELEMENT}"),
+            "not an Onshape link",
+        ),
+        (
+            &format!("https://cad.onshape.com/documents/{DOC}/w/..%2F..%2Fx/e/{ELEMENT}"),
+            "cut off",
         ),
         ("https://cad.onshape.com/signin", "does not open a document"),
         (
@@ -1314,4 +1343,484 @@ fn checks_the_zip_before_asking_onshape() {
     std::fs::write(&file, "not a zip").unwrap();
     let e = convert_pack(&keys(), "cad.onshape.com", &file, false, true, &|_| {}, &go).unwrap_err();
     assert_eq!(code(&e), "E_ONSHAPE_PACK");
+}
+
+// ---- Found in review ----
+/// Imports `root` with `subs`, answering everything else as usual.
+fn import(root: Value, subs: Value) -> Fetched {
+    let whole = json!({"rootAssembly": root, "subAssemblies": subs});
+    let server = Server::new(move |r| match r.is("GET", ELEMENT) {
+        true => ok(whole.clone()),
+        false => working(r),
+    });
+    let dir = tempfile::tempdir().unwrap();
+    server.fetch(&link(), dir.path()).unwrap()
+}
+fn at(origin: [f64; 3]) -> Value {
+    json!({"xAxis": [1., 0., 0.], "yAxis": [0., 1., 0.], "zAxis": [0., 0., 1.], "origin": origin})
+}
+/// Pairs of part names a Fastened mate holds together, in order; "ground" for none.
+fn held(d: &Definition) -> Vec<String> {
+    let name = |i: usize| d.components[i].path.join("/");
+    let mut out: Vec<String> = d
+        .mates
+        .iter()
+        .filter(|m| m.kind == MateKind::Fastened)
+        .map(|m| format!("{} {}", name(m.a), m.b.map_or("ground".into(), name)))
+        .collect();
+    out.sort();
+    out
+}
+#[test]
+fn places_mates_two_subassemblies_deep() {
+    let mut root = assembly(
+        ELEMENT,
+        json!([sub("A1", "A <1>", INTAKE), sub("A2", "A <2>", INTAKE)]),
+        json!([
+            // Gone, and ahead of everything, so indices have to follow what is kept.
+            mate("bad", "Bad", "REVOLUTE", (&["nowhere"], at([0.; 3])), (&[], at([0.; 3]))),
+            {"id": "g", "featureType": "mateRelation", "suppressed": false, "status": "OK", "featureData":
+                {"name": "Gear", "relationType": "GEAR", "relationRatio": 3.0, "reverseDirection": true,
+                "mates": [{"featureId": "spin", "occurrence": ["A2", "B1"]}, {"featureId": "spin", "occurrence": ["A1", "B2"]}]}}
+        ]),
+    );
+    // A1 is turned 90 degrees about X at x = 1, A2 180 degrees about Z at x = -1. Inside each,
+    // B1 is turned 90 degrees about Z at y = 2 and B2 is not moved. Products worked out by hand.
+    let a1 = [
+        1., 0., 0., 1., 0., 0., -1., 0., 0., 1., 0., 0., 0., 0., 0., 1.,
+    ];
+    let a2 = [
+        -1., 0., 0., -1., 0., -1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+    ];
+    let a1b1 = [
+        0., -1., 0., 1., 0., 0., -1., 0., 1., 0., 0., 2., 0., 0., 0., 1.,
+    ];
+    let a2b1 = [
+        0., 1., 0., -1., -1., 0., 0., -2., 0., 0., 1., 0., 0., 0., 0., 1.,
+    ];
+    let mut all = vec![occurrence(&["A1"], a1), occurrence(&["A2"], a2)];
+    for (a, b, m) in [
+        ("A1", "B1", a1b1),
+        ("A1", "B2", a1),
+        ("A2", "B1", a2b1),
+        ("A2", "B2", a2),
+    ] {
+        all.push(occurrence(&[a, b], m));
+        all.push(occurrence(&[a, b, "K"], m));
+        all.push(occurrence(&[a, b, "Q"], m));
+    }
+    root["occurrences"] = json!(all);
+    let a = assembly(
+        INTAKE,
+        json!([sub("B1", "B <1>", GEARBOX), sub("B2", "B <2>", GEARBOX)]),
+        json!([]),
+    );
+    let b = assembly(
+        GEARBOX,
+        json!([
+            part("K", "Case <1>", STUDIO, "JCD"),
+            part("Q", "Shaft <1>", STUDIO, "JHD")
+        ]),
+        json!([
+            {"id": "off", "featureType": "mate", "suppressed": true, "status": "OK", "featureData": {}},
+            mate("spin", "Spin", "REVOLUTE", (&["Q"], at([3., 0., 0.])), (&["K"], at([3., 0., 0.])))
+        ]),
+    );
+    let d = import(root, json!([a, b])).definition;
+    for (name, origin, axis) in [
+        ("A <1> / B <1> / Spin", [1., 0., 5.], [0., -1., 0.]),
+        ("A <1> / B <2> / Spin", [4., 0., 0.], [0., -1., 0.]),
+        ("A <2> / B <1> / Spin", [-1., -5., 0.], [0., 0., 1.]),
+        ("A <2> / B <2> / Spin", [-4., 0., 0.], [0., 0., 1.]),
+    ] {
+        let m = named(&d, name);
+        near(m.origin, origin, name);
+        near(m.axis, axis, name);
+        let path = &d.components[m.a].path;
+        assert_eq!(
+            path.join(" / "),
+            name.replace("Spin", "Shaft <1>"),
+            "{path:?}"
+        );
+    }
+    assert_eq!((d.mates.len(), d.relations.len()), (4, 1));
+    let gear = &d.relations[0];
+    assert_eq!(d.mates[gear.a].name, "A <2> / B <1> / Spin");
+    assert_eq!(d.mates[gear.b].name, "A <1> / B <2> / Spin");
+    assert_eq!(gear.ratio, 3.);
+}
+#[test]
+fn holds_a_rigid_subassembly_together() {
+    // A case nobody mated, a shaft with a gear on it, and a loose pin.
+    let mut root = assembly(ELEMENT, json!([sub("G", "Box <1>", GEARBOX)]), json!([]));
+    let still = pose(0., [0.; 3]);
+    let mut all = vec![occurrence(&["G"], still)];
+    for id in ["C", "S", "W", "N"] {
+        all.push(occurrence(&["G", id], still));
+    }
+    root["occurrences"] = json!(all);
+    let mut inside = assembly(
+        GEARBOX,
+        json!([
+            part("C", "Case", STUDIO, "JCD"),
+            part("S", "Shaft", STUDIO, "JHD"),
+            part("W", "Gear", STUDIO, "JGD"),
+            part("N", "Pin", STUDIO, "JND")
+        ]),
+        json!([mate(
+            "m",
+            "Key",
+            "FASTENED",
+            (&["W"], at([0.; 3])),
+            (&["S"], at([0.; 3]))
+        )]),
+    );
+    inside["isRigid"] = json!(true);
+    let d = import(root, json!([inside])).definition;
+    assert_eq!(
+        held(&d),
+        [
+            "Box <1>/Gear Box <1>/Shaft",
+            "Box <1>/Pin Box <1>/Case",
+            "Box <1>/Shaft Box <1>/Case"
+        ],
+        "the shaft and its gear are tied to the case once"
+    );
+}
+#[test]
+fn does_not_ground_what_is_only_fixed_in_a_subassembly() {
+    let still = pose(0., [0.; 3]);
+    let fixed = |path: &[&str]| {
+        let mut o = occurrence(path, still);
+        o["fixed"] = json!(true);
+        o
+    };
+    let sketch = json!({"id": "S", "name": "Layout <1>", "type": "Feature", "suppressed": false});
+    let spin =
+        |a: &[&str], b: &[&str]| mate("sp", "Spin", "REVOLUTE", (a, at([0.; 3])), (b, at([0.; 3])));
+    let mut root = assembly(
+        ELEMENT,
+        json!([
+            part("F", "Frame", STUDIO, "JFD"),
+            sub("I", "Arm", INTAKE),
+            sketch.clone()
+        ]),
+        json!([
+            spin(&["I"], &["F"]),
+            // The layout sketch is fastened to the origin, and the frame to the sketch.
+            mate(
+                "a",
+                "Hold",
+                "FASTENED",
+                (&["S"], at([0.; 3])),
+                (&[], at([0.; 3]))
+            ),
+            mate(
+                "b",
+                "Seat",
+                "FASTENED",
+                (&["F"], at([0.; 3])),
+                (&["S"], at([0.; 3]))
+            )
+        ]),
+    );
+    root["occurrences"] = json!([
+        occurrence(&["F"], still),
+        occurrence(&["S"], still),
+        occurrence(&["I"], still),
+        occurrence(&["I", "T"], still),
+        fixed(&["I", "P"]),
+        fixed(&["I", "Q"]),
+        fixed(&["I", "S"])
+    ]);
+    // One end only: the other is the subassembly's own origin.
+    let mut one = spin(&["T"], &[]);
+    one["id"] = json!("one");
+    one["featureData"]["name"] = json!("Wrist");
+    let ends = one["featureData"]["matedEntities"].as_array_mut().unwrap();
+    ends.pop();
+    let mut slide = spin(&["T"], &["S"]);
+    slide["id"] = json!("two");
+    slide["featureData"]["name"] = json!("On sketch");
+    let arm = assembly(
+        INTAKE,
+        json!([
+            part("T", "Tip", STUDIO, "JRD"),
+            part("P", "Plate", STUDIO, "JPD"),
+            part("Q", "Rib", STUDIO, "JQD"),
+            sketch
+        ]),
+        json!([one, slide]),
+    );
+    let got = import(root, json!([arm]));
+    let d = &got.definition;
+    let i = |path: &[&str]| component(d, path);
+    assert!(d.components.iter().all(|c| !c.fixed), "{:?}", d.components);
+    let (tip, plate) = (i(&["Arm", "Tip"]), i(&["Arm", "Plate"]));
+    for name in ["Arm / Wrist", "Arm / On sketch"] {
+        assert_eq!((named(d, name).a, named(d, name).b), (tip, Some(plate)));
+    }
+    assert_eq!(
+        (named(d, "Spin").a, named(d, "Spin").b),
+        (plate, Some(i(&["Frame"])))
+    );
+    assert_eq!(held(d), ["Arm/Rib Arm/Plate", "Frame ground"]);
+    assert_eq!(got.notes, Vec::<String>::new());
+}
+#[test]
+fn says_when_a_copy_of_a_copy_gets_no_mates() {
+    let still = pose(0., [0.; 3]);
+    let ids = ["W1", "W2", "W3", "F"];
+    let parts: Vec<Value> = ids.iter().map(|i| part(i, i, STUDIO, "JWD")).collect();
+    let mut root = assembly(
+        ELEMENT,
+        json!(parts),
+        json!([mate(
+            "m",
+            "Axle",
+            "REVOLUTE",
+            (&["W1"], at([0.; 3])),
+            (&["F"], at([0.; 3]))
+        )]),
+    );
+    root["patterns"] = json!([
+        {"suppressed": false, "seedToPatternInstances": {"W1": ["W2"]}},
+        {"suppressed": false, "seedToPatternInstances": {"W2": ["W3"]}}]);
+    let all: Vec<Value> = ids.iter().map(|i| occurrence(&[i], still)).collect();
+    root["occurrences"] = json!(all);
+    let got = import(root, json!([]));
+    assert_eq!(got.definition.mates.len(), 2);
+    assert!(
+        got.notes
+            .iter()
+            .any(|n| n.starts_with("1 pattern copy was left without mates")),
+        "{:?}",
+        got.notes
+    );
+}
+#[test]
+fn keeps_the_limits_it_could_read() {
+    // The root's features are refused, the intake's are not.
+    let server = Server::new(|r| {
+        if r.is("GET", "/features") && r.path.contains(ELEMENT) {
+            return error(403, "Not yours");
+        }
+        working(r)
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let got = server.fetch(&link(), dir.path()).unwrap();
+    assert!(named(&got.definition, "Intake <1> / Slide")
+        .limits
+        .is_some());
+    let notes = got.notes.join("\n");
+    assert!(
+        notes.contains("Mate limits could not be read from 1 of 2 assemblies (Onshape refused"),
+        "{notes}"
+    );
+}
+#[test]
+fn does_not_guess_a_material_between_configurations() {
+    let with = |second: &'static str| {
+        let server = Server::new(move |r| {
+            if !r.is("GET", "/bom") {
+                return working(r);
+            }
+            let mut b = bom();
+            let rows = b["rows"].as_array_mut().unwrap();
+            for (row, material) in [(0, "Steel"), (1, second)] {
+                rows[row] = json!({"itemSource": {"documentId": DOC, "elementId": STUDIO, "partId": "JPD",
+                    "configuration": format!("Size={row}")}, "headerIdToValue": {"h1": material}});
+            }
+            ok(b)
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let d = server.fetch(&link(), dir.path()).unwrap().definition;
+        let plate = component(&d, &["Intake <1>", "Plate <1>"]);
+        d.components[plate].material.clone()
+    };
+    assert_eq!(with("Brass"), None);
+    assert_eq!(with("Steel").as_deref(), Some("Steel"));
+}
+#[test]
+fn reaches_linked_parts_through_the_robot_document() {
+    // A part of another document that names no version.
+    let server = Server::new(|r| {
+        if !r.is("GET", ELEMENT) {
+            return working(r);
+        }
+        let mut a = robot();
+        for i in [3, 4] {
+            let wheel = a["rootAssembly"]["instances"][i].as_object_mut().unwrap();
+            wheel.remove("documentVersion");
+        }
+        ok(a)
+    });
+    let dir = tempfile::tempdir().unwrap();
+    server.fetch(&link(), dir.path()).unwrap();
+    let r = server.find("GET", &format!("/m/{MICRO}/e/{VENDOR}/massproperties"));
+    assert!(r.has(&format!("linkDocumentId={DOC}")), "{}", r.query);
+}
+#[test]
+fn sits_through_a_hiccup_while_onshape_converts() {
+    let looks = Mutex::new(0);
+    let server = Server::new(move |r| {
+        if r.path != "/translations/tr1" {
+            return working(r);
+        }
+        let mut looks = looks.lock().unwrap();
+        *looks += 1;
+        match *looks {
+            1 | 2 => error(502, "Bad gateway"),
+            _ => working(r),
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    server.fetch(&link(), dir.path()).unwrap();
+    // But not through a lasting failure.
+    let server = Server::new(|r| match r.path.as_str() {
+        "/translations/tr1" => error(502, "Bad gateway"),
+        _ => working(r),
+    });
+    let e = server.fetch(&link(), dir.path()).unwrap_err();
+    assert_eq!(code(&e), "E_ONSHAPE_SERVER");
+    assert_eq!(server.count("GET", "/translations/tr1"), 4);
+}
+#[test]
+fn does_not_trust_a_strange_retry_after() {
+    for second in ["18446744073709551615", "-1", "0"] {
+        let count = Mutex::new(0);
+        let server = Server::new(move |r| {
+            let mut n = count.lock().unwrap();
+            *n += 1;
+            let after = match *n {
+                1 => "0",
+                2 if second != "-1" => second,
+                _ => return working(r),
+            };
+            let mut a = error(429, "Slow down");
+            a.headers.push(("retry-after", after.into()));
+            a
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let start = Instant::now();
+        let got = server.fetch(&link(), dir.path());
+        assert!(start.elapsed() >= Duration::from_secs(1), "not at once");
+        assert_eq!(got.is_err(), second.len() > 2, "{second}");
+    }
+}
+#[test]
+fn keys_stay_out_of_reasons_and_notes() {
+    let secretive = |text: &str| {
+        for private in [ACCESS, SECRET, PAIR.trim_end_matches('=')] {
+            assert!(!text.contains(private), "{text}");
+        }
+    };
+    // The padding of the header percent-encoded, as in an echoed address.
+    let echo = |r: &Request| {
+        let sent = r.header("authorization").replace('=', "%3D");
+        format!("{sent} {ACCESS}:{SECRET}")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new(move |r| match r.path.as_str() {
+        "/translations/tr1" => {
+            ok(json!({"id": "tr1", "requestState": "FAILED", "failureReason": echo(r)}))
+        }
+        _ => working(r),
+    });
+    let e = server.fetch(&link(), dir.path()).unwrap_err();
+    assert_eq!(code(&e), "E_ONSHAPE_CONVERT");
+    secretive(&format!("{e} {e:?} {e:#}"));
+    let server = Server::new(move |r| match r.path.rsplit('/').next().unwrap() {
+        "massproperties" | "bom" | "features" => error(402, &echo(r)),
+        _ => working(r),
+    });
+    let got = server.fetch(&link(), dir.path()).unwrap();
+    assert_eq!(got.notes.len(), 4, "{:?}", got.notes);
+    secretive(&format!("{got:?}"));
+}
+#[test]
+fn never_loses_track_of_a_document_it_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Robot.zip");
+    zip(&file, &["Robot.SLDASM"]);
+    // Cancelled while Onshape makes the document: the answer is still read, and the document
+    // removed.
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let server = Server::new(move |r| {
+        if r.is("POST", "/documents") {
+            flag.store(true, Ordering::Relaxed);
+        }
+        converting(r, false)
+    });
+    let e = server
+        .client()
+        .convert_pack(&file, false, false, &|_| {}, &cancel)
+        .unwrap_err();
+    assert_eq!(code(&e), "E_STOP");
+    assert_eq!(server.count("DELETE", MADE), 1);
+    assert_eq!(server.count("POST", &format!("/w/{WORK}")), 0);
+
+    // No answer that names it: the user is told what to look for, cancelled or not.
+    for (status, want) in [
+        (0, "E_ONSHAPE_NETWORK"),
+        (200, "E_ONSHAPE_REPLY"),
+        (502, "E_ONSHAPE_SERVER"),
+    ] {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let server = Server::new(move |_| {
+            flag.store(status != 200, Ordering::Relaxed);
+            Answer {
+                status,
+                ..raw("<html>")
+            }
+        });
+        let e = server
+            .client()
+            .convert_pack(&file, false, false, &|_| {}, &cancel)
+            .unwrap_err();
+        assert_eq!(code(&e), want);
+        assert!(
+            e.to_string().contains("\"Fieldlab import (temporary)\""),
+            "{e}"
+        );
+        assert_eq!(server.seen().len(), 1, "not made twice");
+    }
+
+    // The connection drops during the upload and is still down for the first delete.
+    let drops = Mutex::new(0);
+    let server = Server::new(move |r| {
+        let gone = Answer {
+            status: 0,
+            ..raw("")
+        };
+        let mut drops = drops.lock().unwrap();
+        if r.is("POST", &format!("/w/{WORK}")) || (r.method == "DELETE" && *drops == 0) {
+            *drops += usize::from(r.method == "DELETE");
+            return gone;
+        }
+        converting(r, false)
+    });
+    let e = pack(&server, &file, false, false).unwrap_err().to_string();
+    assert!(!e.contains("could not be deleted"), "{e}");
+    assert_eq!(server.count("DELETE", MADE), 2);
+}
+#[test]
+fn does_not_return_the_empty_assembly_of_a_new_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Robot.zip");
+    zip(&file, &["Robot.SLDASM"]);
+    let server = Server::new(|r| {
+        if r.path.ends_with("/elements") {
+            return ok(json!([{"id": ELEMENT, "name": "Assembly 1", "elementType": "ASSEMBLY"}]));
+        }
+        if r.is("GET", ELEMENT) {
+            return ok(json!({"rootAssembly": {"occurrences": []}}));
+        }
+        converting(r, false)
+    });
+    let e = pack(&server, &file, true, false).unwrap_err();
+    assert_eq!(code(&e), "E_ONSHAPE_PACK");
+    assert_eq!(server.count("DELETE", MADE), 1);
 }

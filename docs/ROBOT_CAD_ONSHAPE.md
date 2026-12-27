@@ -56,7 +56,7 @@ If the year's calls run out, export a STEP file from Onshape and import that. It
 3. If Onshape will only make a public document, which is how free accounts work, it stops. Nothing has been uploaded. It goes on only if you said a public document is all right. **Anyone can find and copy a public document until it is deleted**, so do not do this with a design you want to keep to yourself.
 4. It uploads the zip, waits for the conversion, imports the assembly and deletes the document.
 
-If something fails or you cancel, the document is still deleted. If that fails too, the message says where it is so that you can delete it yourself.
+If something fails or you cancel, the document is still deleted. If that fails too, the message says where it is so that you can delete it yourself. If the connection breaks at the moment the document is made, Fieldlab cannot know its address, and the message gives you the name to look for.
 
 **Mates are lost** this way, because Onshape does not read SolidWorks mates. You set up the joints in Fieldlab. To keep the mates, use the SolidWorks exporter instead. A STEP file from SolidWorks gives the same result as Pack and Go and uploads nothing.
 
@@ -65,7 +65,9 @@ To make the zip in SolidWorks: File, Pack and Go, tick "Flatten to single folder
 ## 5. What does not come across
 
 - Tangent and width mates, and mates that Onshape shows with an error.
-- Mates to a layout sketch, unless the sketch is fixed. Then the part counts as fixed to the ground.
+- Mates to a layout sketch, unless the sketch is fixed or fastened to the origin. Then the part counts as held to the ground, or to its subassembly if the sketch is in one.
+- Copies made by an assembly pattern whose original is itself a pattern copy. Give those their own mates in Onshape.
+- Which part is fixed inside a subassembly. Onshape does not say, so a mate to the subassembly as a whole goes to the part fastened to its origin, or else to its first part.
 - Suppressed parts and mates. Hidden parts do come across.
 
 The import lists how many of each it left out.

@@ -138,10 +138,10 @@ pub fn host(name: &str) -> Result<String> {
 pub fn parse_link(url: &str) -> Result<Link> {
     const FORM: &str = "Open the assembly tab in Onshape and copy the whole address, which looks like https://cad.onshape.com/documents/.../w/.../e/...";
     let url = url.trim();
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .unwrap_or(url);
+    let rest = match url.split_once("://") {
+        Some((s, rest)) if ["https", "http"].contains(&&*s.to_ascii_lowercase()) => rest,
+        _ => url,
+    };
     let rest = rest.split('#').next().unwrap_or_default();
     let (address, query) = rest.split_once('?').unwrap_or((rest, ""));
     let mut parts = address.split('/').filter(|p| !p.is_empty());
@@ -351,15 +351,7 @@ impl Client {
         let answer = self.definition(link, cancel)?;
         let mut model = Model::new(&answer)?;
         let mut notes = vec![];
-        if let Err(e) = self.limits(link, &answer, &mut model, cancel) {
-            notes.push(format!(
-                "Mate limits could not be read ({}). Set them by hand.",
-                optional(e, cancel)?
-            ));
-            for m in &mut model.mates {
-                m.limits = None;
-            }
-        }
+        self.limits(link, &answer, &mut model, cancel)?;
         progress("Reading materials from Onshape");
         let mut name = None;
         match self.bom(link, cancel) {
@@ -440,6 +432,7 @@ impl Client {
         }
     }
 
+    /// Limits are worth having but not worth failing for. Fails only when cancelled.
     fn limits(
         &self,
         link: &Link,
@@ -451,7 +444,8 @@ impl Client {
         if sources.len() > LIMIT_CALLS {
             model.notes.push(format!("Mate limits were read from {LIMIT_CALLS} of {} subassemblies, to save API calls. Set the others by hand.", sources.len()));
         }
-        let mut found = 0;
+        let total = sources.len().min(LIMIT_CALLS);
+        let (mut found, mut read, mut why) = (0, 0, String::new());
         for (index, asm) in sources.into_iter().take(LIMIT_CALLS) {
             // getFeatures, at the state the definition was read from.
             let (at, linked) = access(
@@ -468,8 +462,25 @@ impl Client {
             let mut query = vec![("configuration", asm.configuration.as_str())];
             query.retain(|(_, v)| !v.is_empty());
             query.extend(linked);
-            let list: FeatureList = self.get(&path, &query, cancel)?;
-            found += model.read_limits(index, &list);
+            match self.get::<FeatureList>(&path, &query, cancel) {
+                Ok(list) => {
+                    found += model.read_limits(index, &list);
+                    read += 1;
+                }
+                Err(e) => {
+                    let end = spent(&e);
+                    why = optional(e, cancel)?;
+                    if end {
+                        break;
+                    }
+                }
+            }
+        }
+        if read < total {
+            model.notes.push(format!(
+                "Mate limits could not be read from {} of {total} assemblies ({why}). Set them by hand.",
+                total - read
+            ));
         }
         if found == 0 {
             return Ok(());
@@ -544,9 +555,8 @@ impl Client {
             match self.get::<Masses>(&path, &query, cancel) {
                 Ok(m) => model.weigh(parts, &m),
                 Err(e) => {
-                    let (code, why) = (status(&e), optional(e, cancel)?);
-                    // Asking again cannot help once the account, or the connection, is spent.
-                    if matches!(code, Some(0 | 401 | 402 | 429 | 503)) {
+                    let (end, why) = (spent(&e), optional(e, cancel)?);
+                    if end {
                         notes.push(format!("Masses were read from {n} of {total} Part Studios ({why}). The other parts get a mass from their volume and material."));
                         return Ok(notes);
                     }
@@ -576,7 +586,9 @@ impl Client {
             body["advancedParams"] = json!({ "configuration": c });
         }
         let path = format!("{}/export/step", link.path("assemblies"));
-        self.post(&path, &body, cancel).map_err(|e| match status(&e) {
+        let answer = self.post(&path, &body, cancel);
+        stop(cancel)?;
+        answer.map_err(|e| match status(&e) {
             Some(403) => e.context("E_ONSHAPE_ACCESS Onshape would not export the STEP file. The document may not allow exports. If it is someone else's, make your own copy in Onshape and import that"),
             _ => e,
         })
@@ -590,7 +602,7 @@ impl Client {
         cancel: &AtomicBool,
     ) -> Result<Translation> {
         let start = Instant::now();
-        let mut gap = self.pace;
+        let (mut gap, mut misses) = (self.pace, 0);
         loop {
             match t.request_state.as_str() {
                 "DONE" => return Ok(t),
@@ -599,7 +611,7 @@ impl Client {
                     "E_ONSHAPE_CONVERT Onshape could not {what}{}",
                     t.failure_reason
                         .as_deref()
-                        .map(|r| format!(": {}", short(r)))
+                        .map(|r| format!(": {}", short(&self.clean(r))))
                         .unwrap_or_default()
                 ),
             }
@@ -615,7 +627,13 @@ impl Client {
             pause(gap, cancel)?;
             gap = gap.mul_f32(1.5).min(CONVERT_GAP);
             // getTranslation
-            t = self.get(&format!("/translations/{}", encode(&t.id)), &[], cancel)?;
+            let path = format!("/translations/{}", encode(&t.id));
+            match self.get(&path, &[], cancel) {
+                Ok(now) => (t, misses) = (now, 0),
+                // Onshape goes on converting through a hiccup, so minutes of it are not thrown away.
+                Err(e) if misses < 3 && matches!(status(&e), Some(0 | 500..=599)) => misses += 1,
+                Err(e) => return Err(e),
+            }
         }
     }
     fn save_step(
@@ -699,8 +717,11 @@ impl Client {
                 cancel,
             )
             .map_err(|e| match status(&e) {
-                // The document may exist although no answer came back.
-                Some(0) => e.context(format!("E_ONSHAPE_NETWORK the connection broke while making a document. If your Onshape account now has one called \"{TEMPORARY}\", delete it")),
+                // The document may exist although no answer that names it came back.
+                Some(0 | 200..=299 | 500..=599) => {
+                    let text = format!("{e}. If your Onshape account now has a document called \"{TEMPORARY}\", delete it");
+                    e.context(text)
+                }
                 _ => e,
             })
         };
@@ -785,8 +806,11 @@ impl Client {
         if let Some(t) = tabs.iter().find(same) {
             return Ok(link(&t.id));
         }
+        // Unless it is the empty one.
         if let [only] = &tabs[..] {
-            return Ok(link(&only.id));
+            if made.contains(&only.id) {
+                return Ok(link(&only.id));
+            }
         }
         // The top assembly holds every part of the ones inside it, so it has the most.
         progress("Finding the main assembly");
@@ -825,6 +849,10 @@ impl Client {
     }
 }
 
+/// Whether asking again cannot help: the account, or the connection, is used up.
+fn spent(e: &anyhow::Error) -> bool {
+    matches!(status(e), Some(0 | 401 | 402 | 429 | 503))
+}
 /// Lets an import go on without an optional answer, unless the user cancelled. Returns the
 /// reason as text for a note.
 fn optional(e: anyhow::Error, cancel: &AtomicBool) -> Result<String> {
@@ -845,13 +873,11 @@ fn access<'a>(
     version: Option<&str>,
     microversion: &str,
 ) -> (String, Option<(&'static str, &'a str)>) {
-    match version.filter(|v| !v.is_empty()) {
-        Some(v) => (
-            format!("v/{}", encode(v)),
-            (document != root).then_some(("linkDocumentId", root)),
-        ),
-        None => (format!("m/{}", encode(microversion)), None),
-    }
+    let at = match version.filter(|v| !v.is_empty()) {
+        Some(v) => format!("v/{}", encode(v)),
+        None => format!("m/{}", encode(microversion)),
+    };
+    (at, (document != root).then_some(("linkDocumentId", root)))
 }
 fn short(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();

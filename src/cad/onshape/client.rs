@@ -166,7 +166,12 @@ impl Client {
             agent: config.build().new_agent(),
             base,
             auth,
-            private: vec![pair, access.into(), secret.into()],
+            // Without its padding, which an echo may have dropped or encoded.
+            private: vec![
+                pair.trim_end_matches('=').into(),
+                access.into(),
+                secret.into(),
+            ],
             calls: Cell::new(0),
             pace,
         })
@@ -195,7 +200,9 @@ impl Client {
     ) -> Result<T> {
         let mut body = Send::Json(body.to_string());
         let answer = self.call("POST", path, &[], &mut body, cancel)?;
-        self.json(answer, cancel)
+        // Something was made, and only this answer says what: read it even after a cancel. The
+        // next call stops.
+        self.json(answer, &AtomicBool::new(false))
     }
     pub(super) fn delete(
         &self,
@@ -261,7 +268,7 @@ impl Client {
         self.copy(answer.into_body(), &mut bytes, JSON_LIMIT, cancel)?;
         // The parser's message can quote the answer, so it is left out.
         serde_json::from_slice(&bytes).map_err(|_| {
-            anyhow::anyhow!("E_ONSHAPE_REPLY Onshape sent an answer this version cannot read. Onshape may have changed; look for an update")
+            self.fail(200, "E_ONSHAPE_REPLY", "Onshape sent an answer this version cannot read. Onshape may have changed; look for an update")
         })
     }
     fn copy(
@@ -333,10 +340,10 @@ impl Client {
             let start = Instant::now();
             let answer = match self.once(method, &url, send, cancel) {
                 Ok(a) => a,
-                // A read can be repeated safely; a write may already have happened. One that ran
-                // into the long timeout would only do so again.
+                // A read or a delete can be repeated safely; another write may already have
+                // happened. One that ran into the long timeout would only do so again.
                 Err(e)
-                    if method == "GET"
+                    if matches!(method, "GET" | "DELETE")
                         && retries < 2
                         && status(&e) == Some(0)
                         && start.elapsed() < Duration::from_secs(60) =>
@@ -350,6 +357,10 @@ impl Client {
             let code = answer.status().as_u16();
             if (200..400).contains(&code) {
                 self.calls.set(self.calls.get() + 1);
+            }
+            // After a write the caller has to know what came of it, cancelled or not.
+            if code >= 400 && !matches!(send, Send::Json(_)) {
+                stop(cancel)?;
             }
             match code {
                 200..=299 => return Ok(answer),
@@ -373,11 +384,11 @@ impl Client {
                 // The upload body is spent, so it cannot be sent twice.
                 429 | 503 if !matches!(send, Send::Form { .. }) => {
                     let after = retry_after(&answer);
-                    let wait = after.unwrap_or(5 << busy);
-                    if waited + wait > BUSY_LIMIT {
+                    let wait = after.unwrap_or(5 << busy.min(8)).max(1);
+                    if wait.saturating_add(waited) > BUSY_LIMIT {
                         return Err(self.refused(code, after, answer, cancel));
                     }
-                    waited += wait.max(1);
+                    waited += wait;
                     busy += 1;
                     pause(Duration::from_secs(wait), cancel)?;
                 }
@@ -442,8 +453,11 @@ impl Client {
                 .send(SendBody::from_reader(body)),
         };
         result.map_err(|e| {
-            if let Err(e) = stop(cancel) {
-                return e;
+            // After a write the caller has to know that it may have happened.
+            if !matches!(send, Send::Json(_)) {
+                if let Err(e) = stop(cancel) {
+                    return e;
+                }
             }
             // Only the kind of failure: a transport message can quote addresses and proxies.
             self.fail(
@@ -476,9 +490,6 @@ impl Client {
         answer: Response<Body>,
         cancel: &AtomicBool,
     ) -> anyhow::Error {
-        if let Err(e) = stop(cancel) {
-            return e;
-        }
         let (name, mut text) = match code {
             401 => ("E_ONSHAPE_KEYS", "Onshape did not accept the keys. Check both keys, and that they were made on this Onshape address: keys from cad.onshape.com do not work on an enterprise address, or the other way round".into()),
             402 => ("E_ONSHAPE_QUOTA", "this Onshape account has used all its API calls for the year. Onshape shows the count under My Account, Developer. Until then, export a STEP file from Onshape and import that".into()),
@@ -519,7 +530,7 @@ impl Client {
             .collect();
         (!line.is_empty()).then_some(line)
     }
-    fn clean(&self, text: &str) -> String {
+    pub(super) fn clean(&self, text: &str) -> String {
         self.private
             .iter()
             .fold(text.to_owned(), |t, key| t.replace(key.as_str(), "(key)"))

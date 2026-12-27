@@ -325,8 +325,9 @@ pub struct Studio {
 enum Node {
     Part(usize),
     Asm(usize),
-    /// A layout sketch: no geometry of its own. True when it is fixed in place.
-    Sketch(bool),
+    /// A layout sketch: no geometry of its own. Holds the assembly whose origin it is held to,
+    /// when it is fixed there or fastened to it.
+    Sketch(Option<usize>),
 }
 /// One occurrence of an assembly, the root first.
 struct Place<'a> {
@@ -365,6 +366,7 @@ struct Dropped {
     ends: usize,
     relations: usize,
     limits: usize,
+    copies: usize,
 }
 
 pub struct Model<'a> {
@@ -465,6 +467,7 @@ impl<'a> Model<'a> {
             !m.components.is_empty(),
             "E_ONSHAPE_EMPTY this assembly has no parts to import. Check that the link opens the full robot assembly and that its parts are not suppressed"
         );
+        m.hold_sketches();
         m.find_bases();
         for place in 0..m.places.len() {
             m.read_mates(place);
@@ -548,8 +551,8 @@ impl<'a> Model<'a> {
                     None => self.dropped.parts += 1,
                 },
                 "Feature" => {
-                    self.nodes
-                        .insert(at, (Node::Sketch(occurrence.fixed), frame));
+                    let held = occurrence.fixed.then_some(index);
+                    self.nodes.insert(at, (Node::Sketch(held), frame));
                 }
                 _ => self.dropped.parts += 1,
             }
@@ -575,8 +578,8 @@ impl<'a> Model<'a> {
         match self.nodes.get(path) {
             Some(&(Node::Part(i), f)) => (Side::Part(i), Some(f)),
             Some(&(Node::Asm(i), f)) => (self.stand_in(i).map_or(Side::Lost, Side::Part), Some(f)),
-            Some(&(Node::Sketch(fixed), f)) => {
-                (if fixed { Side::Ground } else { Side::Lost }, Some(f))
+            Some(&(Node::Sketch(held), f)) => {
+                (held.map_or(Side::Lost, |p| self.anchor(p)), Some(f))
             }
             None => (Side::Lost, None),
         }
@@ -587,17 +590,67 @@ impl<'a> Model<'a> {
             .or_else(|| (!p.parts.is_empty()).then_some(p.parts.start))
     }
 
-    /// A part fastened to its subassembly's origin stands for that subassembly.
+    /// What an assembly's own origin moves with: the ground for the root, otherwise whatever is
+    /// fastened to it.
+    fn anchor(&self, place: usize) -> Side {
+        match place {
+            0 => Side::Ground,
+            _ => self.places[place].base.map_or(Side::Lost, Side::Part),
+        }
+    }
+    /// Whether an end of a mate in `place` is that assembly's origin, or a sketch held to it.
+    fn at_origin(&self, place: usize, rest: &[String]) -> bool {
+        rest.is_empty()
+            || matches!(self.nodes.get(self.full(place, rest).as_slice()),
+                Some((Node::Sketch(Some(p)), _)) if *p == place)
+    }
+    /// A layout sketch fastened to its assembly's origin is held there, as if it were fixed.
+    fn hold_sketches(&mut self) {
+        for place in 0..self.places.len() {
+            let fastened: Vec<MateData> = active(self.asms[self.places[place].asm], "mate")
+                .filter_map(|f| MateData::deserialize(&f.feature_data).ok())
+                .filter(|d| d.mate_type == "FASTENED" && d.mated_entities.len() == 2)
+                .collect();
+            // Again after each find, because a sketch can be fastened to another one.
+            while let Some(path) = fastened.iter().find_map(|d| {
+                let [a, b] = [0, 1].map(|i| &d.mated_entities[i].mated_occurrence);
+                [(a, b), (b, a)].into_iter().find_map(|(sketch, to)| {
+                    let path = self.full(place, sketch);
+                    let node = &self.nodes.get(path.as_slice())?.0;
+                    (matches!(node, Node::Sketch(None)) && self.at_origin(place, to))
+                        .then_some(path)
+                })
+            }) {
+                for (_, (node, _)) in self.nodes.iter_mut().filter(|(at, _)| **at == path) {
+                    *node = Node::Sketch(Some(place));
+                }
+            }
+        }
+    }
+
+    /// A part fastened to its subassembly's origin, or fixed in it, stands for that subassembly.
     fn find_bases(&mut self) {
         // Deepest first, so a subassembly fastened to an origin already knows its own base.
         for place in (1..self.places.len()).rev() {
+            let own = &self.places[place].path;
+            let fixed = self.fixed.iter().find_map(|path| {
+                (path.len() == own.len() + 1 && path.starts_with(own)).then_some(())?;
+                match self.end(path).0 {
+                    Side::Part(i) => Some(i),
+                    _ => None,
+                }
+            });
+            if fixed.is_some() {
+                self.places[place].base = fixed;
+                continue;
+            }
             let base = active(self.asms[self.places[place].asm], "mate").find_map(|f| {
                 let d = MateData::deserialize(&f.feature_data).ok()?;
                 (d.mate_type == "FASTENED").then_some(())?;
                 let named: Vec<_> = d
                     .mated_entities
                     .iter()
-                    .filter(|e| !e.mated_occurrence.is_empty())
+                    .filter(|e| !self.at_origin(place, &e.mated_occurrence))
                     .collect();
                 let [only] = named[..] else { return None };
                 match self.end(&self.full(place, &only.mated_occurrence)).0 {
@@ -634,7 +687,8 @@ impl<'a> Model<'a> {
             self.dropped.kinds += 1;
             return;
         };
-        let mut sides = [Side::Ground; 2];
+        // A side that is not named is the origin of the assembly the mate is in.
+        let mut sides = [self.anchor(place); 2];
         let mut frames = [None; 2];
         if data.mated_entities.is_empty() || data.mated_entities.len() > 2 {
             self.dropped.ends += 1;
@@ -663,8 +717,7 @@ impl<'a> Model<'a> {
     fn entity(&self, place: usize, rest: &[String]) -> (Side, Option<Frame>) {
         let p = &self.places[place];
         if rest.is_empty() && place != 0 {
-            // The subassembly's own origin moves with whatever is fastened to it.
-            return (p.base.map_or(Side::Lost, Side::Part), Some(p.frame));
+            return (self.anchor(place), Some(p.frame));
         }
         self.end(&self.full(place, rest))
     }
@@ -759,10 +812,32 @@ impl<'a> Model<'a> {
     fn repeat_patterns(&mut self) {
         for place in 0..self.places.len() {
             let asm = self.asms[self.places[place].asm];
+            if asm.patterns.is_empty() {
+                continue;
+            }
+            // Read once: a pattern can have hundreds of copies.
+            let grouped: BTreeSet<String> = active(asm, "mateGroup")
+                .filter_map(|f| GroupData::deserialize(&f.feature_data).ok())
+                .flat_map(|d| d.occurrences)
+                .filter_map(|m| m.occurrence.into_iter().next())
+                .collect();
+            let mated: Vec<(&Feature, MateData)> = active(asm, "mate")
+                .filter_map(|f| Some((f, MateData::deserialize(&f.feature_data).ok()?)))
+                .collect();
             for pattern in asm.patterns.iter().filter(|p| !p.suppressed) {
                 for (seed, copies) in &pattern.seed_to_pattern_instances {
+                    // A copy of a copy: its seed has no mates of its own to repeat.
+                    let mut others = asm.patterns.iter().filter(|p| !p.suppressed);
+                    if others.any(|p| {
+                        p.seed_to_pattern_instances
+                            .values()
+                            .flatten()
+                            .any(|c| c == seed)
+                    }) {
+                        self.dropped.copies += copies.len();
+                    }
                     for (n, copy) in copies.iter().enumerate() {
-                        self.repeat(place, asm, pattern, seed, copy, n);
+                        self.repeat(place, &grouped, &mated, pattern, (seed, copy, n));
                     }
                 }
             }
@@ -771,11 +846,10 @@ impl<'a> Model<'a> {
     fn repeat(
         &mut self,
         place: usize,
-        asm: &'a Asm,
+        grouped: &BTreeSet<String>,
+        mated: &[(&'a Feature, MateData)],
         pattern: &'a Pattern,
-        seed: &'a String,
-        copy: &'a String,
-        n: usize,
+        (seed, copy, n): (&'a String, &'a String, usize),
     ) {
         let at = |m: &Self, id: &'a String| {
             let path = m.full(place, std::slice::from_ref(id));
@@ -785,14 +859,7 @@ impl<'a> Model<'a> {
             return;
         };
         // Grouped or fixed with the seed: the copy holds still against it.
-        let grouped = active(asm, "mateGroup")
-            .filter_map(|f| GroupData::deserialize(&f.feature_data).ok())
-            .any(|d| {
-                d.occurrences
-                    .iter()
-                    .any(|m| m.occurrence.first() == Some(seed))
-            });
-        if grouped
+        if grouped.contains(seed)
             || self
                 .fixed
                 .contains(&self.full(place, std::slice::from_ref(seed)))
@@ -803,9 +870,6 @@ impl<'a> Model<'a> {
             }
         }
         let shift = to.then(&from.back());
-        let mated: Vec<(&'a Feature, MateData)> = active(asm, "mate")
-            .filter_map(|f| Some((f, MateData::deserialize(&f.feature_data).ok()?)))
-            .collect();
         let own = |d: &MateData| {
             let mut ends = d.mated_entities.iter();
             ends.any(|e| e.mated_occurrence.first() == Some(copy))
@@ -813,7 +877,7 @@ impl<'a> Model<'a> {
         if mated.iter().any(|(_, d)| own(d)) {
             return;
         }
-        for (f, data) in &mated {
+        for (f, data) in mated {
             let ends: Vec<_> = data
                 .mated_entities
                 .iter()
@@ -834,7 +898,7 @@ impl<'a> Model<'a> {
             else {
                 continue;
             };
-            let mut sides = [Side::Ground; 2];
+            let mut sides = [self.anchor(place); 2];
             for (i, end) in ends.iter().enumerate().take(2) {
                 let mut path = (*end).clone();
                 if let Some(id) = path.first_mut() {
@@ -873,8 +937,19 @@ impl<'a> Model<'a> {
     }
 
     /// A fixed subassembly grounds the part that stands for it, or all of it when it is rigid.
+    /// Only the root's own instances can be fixed to the ground: one fixed inside a subassembly
+    /// is held to that subassembly, which itself may move.
     fn ground(&mut self) {
-        for path in &self.fixed {
+        let inner: Vec<_> = self.fixed.iter().filter(|p| p.len() > 1).cloned().collect();
+        for path in inner {
+            let Some(&(Node::Asm(p), _)) = self.nodes.get(&path[..path.len() - 1]) else {
+                continue;
+            };
+            if let (Side::Part(i), Side::Part(base)) = (self.end(&path).0, self.anchor(p)) {
+                self.fasten(p, "fixed in subassembly", i, base);
+            }
+        }
+        for path in self.fixed.iter().filter(|p| p.len() == 1) {
             let parts = match self.nodes.get(path) {
                 Some(&(Node::Part(i), _)) => i..i + 1,
                 Some(&(Node::Asm(p), _)) if self.asms[self.places[p].asm].is_rigid => {
@@ -889,8 +964,9 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// A rigid subassembly moves as one. Parts of it that no mate inside it names are fastened
-    /// to the part that stands for it; mates inside it stay, so a roller can still be driven.
+    /// A rigid subassembly moves as one. Parts of it that no mate inside it connects to the part
+    /// that stands for it are fastened to that part, one for each set that is connected among
+    /// itself; mates inside it stay, so a roller can still be driven.
     fn tie_rigid(&mut self) {
         let (mut covered, mut kept) = (0, 0);
         for p in 1..self.places.len() {
@@ -899,15 +975,23 @@ impl<'a> Model<'a> {
                 continue;
             }
             covered = parts.end;
-            let mut named = vec![false; parts.len()];
+            // Which set of connected parts each one is in, by the lowest part of the set.
+            let mut set: Vec<usize> = parts.clone().collect();
+            let join = |set: &mut Vec<usize>, a: usize, b: usize| {
+                let (a, b) = (set[a - parts.start], set[b - parts.start]);
+                let (low, high) = (a.min(b), a.max(b));
+                set.iter_mut()
+                    .filter(|s| **s == high)
+                    .for_each(|s| *s = low);
+            };
             for (mate, origin) in self.mates.iter().zip(&self.origins) {
                 if self.places[origin.place]
                     .path
                     .starts_with(&self.places[p].path)
                 {
                     kept += usize::from(moves(mate.kind));
-                    for i in [Some(mate.a), mate.b].into_iter().flatten() {
-                        named[i - parts.start] = true;
+                    if let Some(b) = mate.b {
+                        join(&mut set, mate.a, b);
                     }
                 }
             }
@@ -915,8 +999,9 @@ impl<'a> Model<'a> {
                 continue;
             };
             for i in parts.clone() {
-                if !named[i - parts.start] && i != base {
+                if set[i - parts.start] != set[base - parts.start] {
                     self.fasten(p, "rigid subassembly", i, base);
+                    join(&mut set, i, base);
                 }
             }
         }
@@ -1144,26 +1229,28 @@ impl<'a> Model<'a> {
         let (material, number) = (column("material"), column("partNumber"));
         type Part<'b> = (&'b str, &'b str, &'b str);
         let mut exact: BTreeMap<(Part, &str), &Row> = BTreeMap::new();
-        let mut any: BTreeMap<Part, &Row> = BTreeMap::new();
+        // For a part whose configuration is written differently in the table: used only when
+        // every configuration of it says the same.
+        let mut any: BTreeMap<Part, Option<&Row>> = BTreeMap::new();
+        let cells = |r: &'_ Row| [material, number].map(|id| text(r.header_id_to_value.get(id?)?));
         for row in &bom.rows {
             let s = &row.item_source;
             let part = (&*s.document_id, &*s.element_id, &*s.part_id);
             if !s.part_id.is_empty() {
                 exact.entry((part, &s.configuration)).or_insert(row);
-                any.entry(part).or_insert(row);
+                let first = any.entry(part).or_insert(Some(row));
+                *first = first.filter(|r| cells(r) == cells(row));
             }
         }
         for (c, p) in self.components.iter_mut().zip(&self.instances) {
             let part = (&*p.document_id, &*p.element_id, &*p.part_id);
-            let Some(row) = exact
-                .get(&(part, &p.configuration))
-                .or_else(|| any.get(&part))
-            else {
+            let row = exact.get(&(part, &p.configuration)).copied();
+            let Some(row) = row.or_else(|| *any.get(&part)?) else {
                 continue;
             };
-            let cell = |id: Option<&str>| text(row.header_id_to_value.get(id?)?);
-            c.material = cell(material);
-            c.part_number = c.part_number.take().or_else(|| cell(number));
+            let [material, number] = cells(row);
+            c.material = material;
+            c.part_number = c.part_number.take().or(number);
         }
     }
 
@@ -1175,6 +1262,7 @@ impl<'a> Model<'a> {
             (d.broken, "mate was", "mates were", "left out because Onshape shows them with an error"),
             (d.kinds, "mate was", "mates were", "left out: tangent, width and similar kinds have no match here"),
             (d.ends, "mate was", "mates were", "left out because one side is not a part in this assembly"),
+            (d.copies, "pattern copy was", "pattern copies were", "left without mates because what it copies is itself a copy. Give it its own mates in Onshape"),
             (d.relations, "relation was", "relations were", "left out: the mates named in it did not all come across, or its kind is unknown"),
             (d.limits, "mate has limits", "mates have limits", "that could not be read (a variable, one side only, or drawn outside them). Set them by hand"),
         ] {
