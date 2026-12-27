@@ -1,4 +1,6 @@
 import type { XYZ } from "./geometry";
+import type { RobotCad } from "./cad";
+import type { SoftPiece } from "./bench";
 export type Waypoint = {
   x: number;
   y: number;
@@ -118,6 +120,8 @@ export type Robot = {
     lanes?: number;
     [key: string]: number | string | XYZ | undefined;
   };
+  /** A robot imported from CAD: what it collides with and how to draw it. Omitted when unset. */
+  cad?: RobotCad;
   route: Waypoint[];
   start: XYZ;
   preload: number;
@@ -132,6 +136,8 @@ export type Piece = {
   tube?: { length: number; bore: number };
   /** Instead of a sphere; `radius` is then what intakes and goals see. */
   shape?: PieceShape;
+  /** How it deforms. Used when the season turns soft_pieces on. */
+  soft?: SoftPiece;
   /** Display color, #RRGGBB. */
   color?: string;
   id: string;
@@ -235,6 +241,8 @@ export type Season = {
   }[];
   piece: Piece;
   extra_pieces?: Piece[] | null;
+  /** Squeezed pieces deform. Absent means they stay rigid. */
+  soft_pieces?: boolean;
   coverage: { source: string; status: string; impact: string }[];
 };
 export type Project = {
@@ -382,6 +390,9 @@ export type Frame = {
     removable?: number[];
     ready_stations?: number[];
     piece_rotations?: ([number, number, number, number] | null)[];
+    /** Squeezed pieces only: index and a 3x3 matrix (row by row, world axes) that takes the resting
+     * shape to the squashed one, turn included. It replaces the piece's rotation. */
+    deformed?: [number, [number, number, number, number, number, number, number, number, number]][];
     piece_types?: number[] | null;
     /** Pose of each block on a moving (hinged or sliding) body; fixed blocks stand where the season says. */
     blocks?: { index: number; position: XYZ; rotation: [number, number, number, number] }[];

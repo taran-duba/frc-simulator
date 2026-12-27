@@ -129,24 +129,30 @@ counts by no more than the seed-to-seed spread.
 With `soft_pieces: true`, a piece that has a `soft` block is replaced by a soft body while it is
 squeezed between two things, and becomes rigid again once it relaxes. At most 24 are soft at once;
 the rest stay rigid. The rigid body stays the piece's identity, so scoring, possession and events
-do not change meaning. `Snapshot.deformed` lists `[piece, 3x3 matrix]` for drawing.
+do not change meaning. `Snapshot.deformed` lists `[piece, matrix]` for drawing: a
+3x3 matrix, row by row in world axes, that takes the resting shape to the squashed one with its turn
+included. It is omitted when nothing deforms. `Info.soft` says whether any piece of the open season
+has a `soft` block; `soft` with `enabled: true` fills missing blocks from the closest piece preset
+and labels them estimates.
 
 ## 7. Desktop operations
 
-`command(op, data)`; errors are strings. Long imports use `robot_ingest`, share BUSY/CANCEL with
+`command(op, data)`; errors are strings. The exact shapes are in web/cad.ts and web/bench.ts. Long imports use `robot_ingest`, share BUSY/CANCEL with
 `ingest`, and report progress through `robot_progress`.
 
 | Op or command | Data | Returns |
 |---|---|---|
 | `cad_list` | null | `[{id,name,kind,parts,mass,imported}]` |
 | `cad_open` | `{id}` | `{assembly, setup, derived}` (`derived` null with `error` when setup is invalid) |
-| `cad_setup` | `{id, setup}` | saves, returns `{derived}` or an error |
+| `cad_setup` | `{id, setup}` | saves, returns `{derived, error?}` |
 | `cad_suggest` | `{id}` | a fresh `Setup` |
 | `cad_apply` | `{id, slot, skip:[field]}` | applies to the robot and resets, returns `info` |
+| `cad_clear` | `{slot}` | takes the CAD off the robot, keeps its settings, resets, returns `info` |
+| `cad_parts` | `{query, kind?, limit?}` | matching catalog parts, best first, 50 at most by default |
 | `cad_remove` | `{id}` | deletes the installed CAD |
 | `cad_bench` | `{id, parts:[u32], piece}` | `{bench, notes}` |
 | `onshape_status` / `onshape_keys` / `onshape_forget` | null / `{access,secret,host}` / null | `{saved:bool, host}`; keys are never returned |
-| `robot_ingest` (command) | `{source:"step"\|"solidworks"\|"onshape"\|"pack", paths?, link?, keep?}` | id |
+| `robot_ingest` (command) | `{source:"step"\|"solidworks"\|"onshape"\|"pack", paths?, link?, keep?, public?}` | id; without `paths` it opens the file picker. `public` is the user's yes to a public Onshape document; without it a free account ends in `E_ONSHAPE_PUBLIC` before anything is uploaded |
 | `robot_progress` (command) | none | string |
 | `robot_mesh` (command) | `{id, indices}` | bytes |
 | `bench_presets` | null | `{examples, treads, pieces, motors}` |
@@ -155,8 +161,9 @@ do not change meaning. `Snapshot.deformed` lists `[piece, 3x3 matrix]` for drawi
 | `bench_frames` | `{max}` | `{frames, done, trial}` in step order, empty when none are ready |
 | `bench_stop` | null | null |
 | `bench_report` | `{bench, seeds}` | starts; `bench_report_status` returns `{done,total,report?,error?}` |
+| `bench_findings` | `{bench, report, slot, stage}` | the findings `bench_apply` would write |
 | `bench_apply` | `{bench, report, slot, stage, skip}` | applies findings and resets, returns `info` |
-| `bench_list` / `bench_save` / `bench_delete` | null / `{name,bench,replace}` / `{name}` | `[{name}]` with bodies, in `~/.fieldlab-frc/benches` |
+| `bench_list` / `bench_save` / `bench_delete` | null / `{name,bench,replace}` / `{name}` | `[{name, bench}]`, in `~/.fieldlab-frc/benches` |
 | `soft` | `{enabled}` | sets `season.soft_pieces`, returns `info` |
 
 ## 8. CLI

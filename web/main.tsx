@@ -27,6 +27,8 @@ import {
 } from "./controls";
 import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
+import { CadWorkspace } from "./CadWorkspace";
+import { Prototype } from "./Prototype";
 import { merge } from "./robots";
 import { Home } from "./Home";
 import { Results } from "./Results";
@@ -43,12 +45,15 @@ import "./ui.css";
 import "./sheets.css";
 const call = <T,>(op: string, data: unknown = null) =>
   invoke<T>("command", { op, data });
-// Three jobs in the top bar; each owns the inspector pages listed with it. `tabs` are the pages
+// Four jobs in the top bar; each owns the inspector pages listed with it. `tabs` are the pages
 // shown as sub-tabs when that differs (Home is reached from the wordmark, not a tab).
-const building = (page: string) => page === "Robots" || page === "Autos";
+const building = (page: string) => page === "Robots" || page === "Autos" || page === "Cad";
+// These bring their own view and inspector in place of the field.
+const standalone = (page: string) => page === "Cad" || page === "Prototype";
 const jobs: { id: string; label: string; icon: IconName; pages: string[]; tabs?: string[] }[] = [
   { id: "drive", label: "Drive", icon: "drive", pages: ["Home", "Simulator", "Results"], tabs: ["Simulator", "Results"] },
-  { id: "build", label: "Build", icon: "build", pages: ["Robots", "Autos"] },
+  { id: "build", label: "Build", icon: "build", pages: ["Robots", "Cad", "Autos"] },
+  { id: "prototype", label: "Prototype", icon: "tools", pages: ["Prototype"] },
   { id: "compare", label: "Compare", icon: "compare", pages: ["Test"] },
   { id: "project", label: "Library", icon: "file", pages: ["Overview", "Season"] },
 ];
@@ -57,6 +62,8 @@ const labels: Record<string, string> = {
   Simulator: "Setup",
   Results: "Results",
   Robots: "Robot",
+  Cad: "From CAD",
+  Prototype: "Prototype",
   Autos: "Auto path",
   Test: "Compare",
   Overview: "Games & saves",
@@ -243,6 +250,10 @@ function App() {
     } catch (e) {
       report(e);
     }
+  }
+  /** An operation from a page with its own view: that page shows the error, so this one throws. */
+  async function load(name: string, data: unknown) {
+    init(await call<Info>(name, data), slot);
   }
   // Files dropped on the window feed the same ingest command as the pickers.
   useEffect(() => {
@@ -694,6 +705,19 @@ function App() {
     if (has.dump) all.push([[hold("dump")], named.dump]);
     return all;
   })();
+  const subtabs =
+    tabs.length > 1 && page !== "Home" ? (
+      <nav className="subtabs" aria-label={job.label}>
+        {tabs.map((t) => (
+          <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
+            {labels[t]}
+            {t === "Robots" && robotDraft && (
+              <i className="tab-dot" title="Unapplied robot changes" aria-label="(unapplied changes)" />
+            )}
+          </button>
+        ))}
+      </nav>
+    ) : null;
   const tools = {
     open: toolsOpen,
     set: showTools,
@@ -705,7 +729,7 @@ function App() {
           Fieldlab
         </button>
         <nav className="jobs" aria-label="Jobs">
-          {jobs.slice(0, 3).map((j) => (
+          {jobs.slice(0, -1).map((j) => (
             <button
               key={j.id}
               data-testid={"nav-" + j.id}
@@ -739,7 +763,7 @@ function App() {
           className="project"
           data-testid="nav-project"
           title="Games and saves"
-          aria-current={jobs[3].pages.includes(page) ? "page" : undefined}
+          aria-current={jobs[jobs.length - 1].pages.includes(page) ? "page" : undefined}
           onClick={() => navigate("Overview")}
         >
           <Icon name="flag" size={14} />
@@ -764,7 +788,7 @@ function App() {
           }
         }}
       />
-      <section className="work">
+      <section className="work" hidden={standalone(page)}>
         <div className="status">
           <span className={"state" + (frame.running ? " live" : f.done ? " done" : "")}>
             <i aria-hidden="true" />
@@ -950,20 +974,9 @@ function App() {
           )}
         </div>
       </section>
-      {/* One panel per page, except the two Build tabs share one so the robot draft survives a switch. */}
-      <aside key={building(page) ? "build" : page} ref={panel} className={page === "Test" ? "wide" : ""}>
-        {tabs.length > 1 && page !== "Home" ? (
-          <nav className="subtabs" aria-label={job.label}>
-            {tabs.map((t) => (
-              <button key={t} data-testid={"nav-" + t} aria-current={page === t ? "page" : undefined} onClick={() => navigate(t)}>
-                {labels[t]}
-                {t === "Robots" && robotDraft && (
-                  <i className="tab-dot" title="Unapplied robot changes" aria-label="(unapplied changes)" />
-                )}
-              </button>
-            ))}
-          </nav>
-        ) : null}
+      {/* One panel per page, except the Build tabs share one so the robot draft survives a switch. */}
+      <aside key={building(page) ? "build" : page} hidden={standalone(page)} ref={panel} className={page === "Test" ? "wide" : ""}>
+        {subtabs}
         {info.lesson && (
           <Lesson
             step={progress}
@@ -1599,6 +1612,21 @@ function App() {
         )}
         {page === "Results" && <Results p={p} f={f} events={events} counters={levels.length > 0 || !!s.stations?.some((t) => t.socket)} exportJson={() => void op("export")} />}
       </aside>
+      {page === "Cad" && (
+        <CadWorkspace
+          info={info}
+          slot={slot}
+          locked={locked}
+          units={units}
+          tabs={subtabs}
+          command={call}
+          load={load}
+          leave={() => (dirty.current ? discardRobotEdits("Applying the CAD") : Promise.resolve(true))}
+        />
+      )}
+      {page === "Prototype" && (
+        <Prototype info={info} slot={slot} locked={locked} units={units} command={call} load={load} />
+      )}
     </main>
   );
 }
