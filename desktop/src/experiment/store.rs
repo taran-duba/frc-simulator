@@ -230,7 +230,12 @@ fn civil(now: Duration) -> (i64, u64, u64, u64, u64, u64, u32) {
 /// UTC time as RFC 3339 text, recorded as a record's `created` (taken when the job starts
 /// running, because the core receives it in `Options` before the trials run).
 pub(crate) fn timestamp() -> String {
-    let (y, mo, d, h, mi, s, _) = civil_now();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    stamp(now.unwrap_or_default())
+}
+/// A time since 1970 as RFC 3339 text.
+pub(crate) fn stamp(at: Duration) -> String {
+    let (y, mo, d, h, mi, s, _) = civil(at);
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
 static COUNTER: AtomicU64 = AtomicU64::new(0);

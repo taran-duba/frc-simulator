@@ -1,5 +1,7 @@
-//! Portable directories contain a working project and its unchanged base season.
+//! Portable directories contain a working project, its unchanged base season and the CAD its robots
+//! were made from.
 use super::*;
+use frc_sim::cad::import as cad;
 use std::path::Path;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -8,13 +10,66 @@ struct Manifest {
     version: u32,
     project_sha256: String,
     season_manifest_sha256: Option<String>,
+    /// Absent in bundles without robot CAD, which older versions of the app can open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    robots: Vec<RobotFolder>,
 }
+/// One imported robot, in `robots/<id>`.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RobotFolder {
+    id: String,
+    manifest_sha256: String,
+}
+/// Everything a robot folder may hold. The last one is there once the user saved it.
+const ROBOT_FILES: [&str; 5] = [
+    "manifest.json",
+    "assembly.json",
+    "positions.bin",
+    "indices.bin",
+    "setup.json",
+];
+/// Far over any real robot's mesh.
+const ROBOT_FILE: u64 = 1 << 30;
 
 fn digest(path: &Path) -> Result<String> {
     Ok(hash(&read(path, LIMIT)?))
 }
 
-pub(super) fn write(p: &Project, out: &Path) -> Result<()> {
+/// Copies an imported robot file by file and checks the copy against its own hashes.
+fn copy_robot(from: &Path, to: &Path, id: &str) -> Result<()> {
+    ensure!(
+        from.symlink_metadata()?.is_dir(),
+        "Expected a robot CAD folder"
+    );
+    fs::create_dir(to)?;
+    for name in ROBOT_FILES {
+        let file = from.join(name);
+        match file.symlink_metadata() {
+            Err(_) if name == "setup.json" => continue,
+            m => ensure!(
+                m?.is_file() && file.metadata()?.len() <= ROBOT_FILE,
+                "{name} is not a regular file of a robot's size"
+            ),
+        }
+        let mut source = std::io::Read::take(fs::File::open(&file)?, ROBOT_FILE);
+        std::io::copy(&mut source, &mut fs::File::create_new(to.join(name))?)?;
+    }
+    ensure!(
+        cad::open(to)?.0.id == id,
+        "The robot CAD has another robot's id"
+    );
+    Ok(())
+}
+/// Ids of the CAD the robots carry, each once.
+fn robot_ids(season: &Season) -> std::collections::BTreeSet<&str> {
+    (season.robots.iter())
+        .filter_map(|r| Some(&*r.cad.as_ref()?.id))
+        .collect()
+}
+
+/// Returns a sentence for each robot whose CAD could not come along.
+pub(super) fn write(p: &Project, out: &Path) -> Result<Vec<String>> {
     ensure!(
         out.symlink_metadata().is_err(),
         "Choose a new project folder"
@@ -41,17 +96,45 @@ pub(super) fn write(p: &Project, out: &Path) -> Result<()> {
     } else {
         None
     };
+    let (mut robots, mut notes) = (vec![], vec![]);
+    for id in robot_ids(&p.season) {
+        let to = root.join("robots").join(id);
+        let copied = robot_cad::folder(id).and_then(|from| {
+            fs::create_dir_all(root.join("robots"))?;
+            copy_robot(&from, &to, id)?;
+            digest(&to.join("manifest.json"))
+        });
+        match copied {
+            Ok(manifest_sha256) => robots.push(RobotFolder {
+                id: id.into(),
+                manifest_sha256,
+            }),
+            Err(e) => {
+                eprintln!("Robot CAD {id} left out of the bundle: {e:#}");
+                if robot_cad::valid(id) && to.exists() {
+                    fs::remove_dir_all(&to)?;
+                }
+                let name = (p.season.robots.iter())
+                    .find(|r| r.cad.as_ref().is_some_and(|c| c.id == id))
+                    .map_or("A robot", |r| &r.id);
+                notes.push(format!(
+                    "The imported CAD of {name} is not on this computer or is damaged, so it was left out. On another computer the robot drives the same but is drawn from its simple solids."
+                ));
+            }
+        }
+    }
     save(
         &root.join("manifest.json"),
         &Manifest {
             version: 1,
             project_sha256: digest(&file)?,
             season_manifest_sha256,
+            robots,
         },
     )?;
     ensure!(out.symlink_metadata().is_err(), "Destination exists");
     fs::rename(root, out)?;
-    Ok(())
+    Ok(notes)
 }
 
 pub(super) fn restore(root: &Path) -> Result<Project> {
@@ -68,6 +151,30 @@ pub(super) fn restore(root: &Path) -> Result<Project> {
     let mut check = Game::new(project.season.clone(), project.seed, project.human)?;
     if project.sandbox {
         check.practice(project.practice_phase.as_deref())?;
+    }
+    // Robots are copied and checked first, and only put in the library when everything else is fine.
+    let used = robot_ids(&project.season);
+    let place = if m.robots.is_empty() {
+        None
+    } else {
+        let library = robot_cad::library()?;
+        Some((tempfile::tempdir_in(&library)?, library))
+    };
+    let mut robots = vec![];
+    for (r, (staging, _)) in m.robots.iter().zip(place.iter().cycle()) {
+        ensure!(
+            robot_cad::valid(&r.id) && used.contains(&*r.id) && !robots.contains(&&r.id),
+            "This project folder lists a robot its project does not use"
+        );
+        let from = root.join("robots").join(&r.id);
+        ensure!(
+            root.join("robots").symlink_metadata()?.is_dir()
+                && digest(&from.join("manifest.json"))? == r.manifest_sha256,
+            "Damaged robot CAD in the project folder"
+        );
+        copy_robot(&from, &staging.path().join(&r.id), &r.id)
+            .context("Damaged robot CAD in the project folder")?;
+        robots.push(&r.id);
     }
     ensure!(
         project.package.is_some() == m.season_manifest_sha256.is_some(),
@@ -97,6 +204,17 @@ pub(super) fn restore(root: &Path) -> Result<Project> {
         } else {
             install(&base)?;
         }
+    }
+    for (id, (staging, library)) in robots.into_iter().zip(place.iter().cycle()) {
+        let to = library.join(id);
+        // A copy that works stays, with the setup the user gave it here.
+        if cad::open(&to).is_ok() {
+            continue;
+        }
+        if to.symlink_metadata().is_ok() {
+            fs::rename(&to, staging.path().join(format!("old-{id}")))?;
+        }
+        fs::rename(staging.path().join(id), to)?;
     }
     Ok(project)
 }

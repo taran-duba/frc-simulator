@@ -15,6 +15,15 @@ serde= {version="1",features= ["derive"] }
 tauri-plugin-updater = "2"
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 
+# Onshape keys go in the system's own store. Each platform builds only its own backend; Linux
+# talks to the secret service over the D-Bus library the window toolkit already links.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
 [features]
 walkthrough = []
 reference = ["frc-sim/reference"]

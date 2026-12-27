@@ -94,11 +94,30 @@ jobs:
           if ($installer.Count -ne 1) { throw "expected one NSIS installer, found $($installer.Count)" }
           Copy-Item $installer[0].FullName "fieldlab-v${{ needs.check.outputs.version }}-windows-x64-setup.exe"
           Copy-Item "$($installer[0].FullName).sig" "fieldlab-v${{ needs.check.outputs.version }}-windows-x64-setup.exe.sig"
+      # The SolidWorks exporter is a download of its own: teams run it on the computer that has
+      # SolidWorks, which may have no Fieldlab. .github/workflows/solidworks.yml checks it on
+      # pull requests.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: SolidWorks exporter
+        run: |
+          dotnet test tools/solidworks/Tests -c Release
+          if ($LASTEXITCODE -ne 0) { throw "exporter tests" }
+          dotnet build tools/solidworks/App -c Release
+          if ($LASTEXITCODE -ne 0) { throw "exporter build" }
+          $exe = "tools/solidworks/App/bin/Release/net48/fieldlab-solidworks.exe"
+          & $exe --help
+          if ($LASTEXITCODE -ne 0) { throw "--help gave $LASTEXITCODE" }
+          # Beside the installer, so that the artifact holds both without folders.
+          Copy-Item $exe fieldlab-solidworks.exe
       - uses: actions/upload-artifact@v4
         with:
           name: fieldlab-windows-release
           if-no-files-found: error
-          path: fieldlab-v*-windows-x64-setup.exe*
+          path: |
+            fieldlab-v*-windows-x64-setup.exe*
+            fieldlab-solidworks.exe
   publish:
     needs: [check, mac, windows]
     runs-on: ubuntu-latest

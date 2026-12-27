@@ -3,6 +3,7 @@ mod jobs;
 mod ops;
 mod request;
 mod store;
+pub(crate) use store::stamp;
 #[cfg(test)]
 mod tests;
 
