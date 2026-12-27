@@ -1,0 +1,905 @@
+/* The Prototype page: a drawing on a sheet, its tools and playback, and the inspector beside it. */
+.bench-work {
+  gap: 10px;
+}
+.bench-view {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+}
+.bench-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--sheet);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  /* The part drawing's own names, so light and dark only differ here. */
+  --rubber: #4a4d54;
+  --metal: #e9e9e4;
+  --plate: #5c5d58;
+}
+:root[data-theme="dark"] .bench-stage {
+  --rubber: #6a6e77;
+  --metal: #26262b;
+  --plate: #a4a49d;
+}
+.bench-stage[data-tool]:not([data-tool="select"], [data-tool="run"]) {
+  cursor: crosshair;
+}
+.bench-stage[data-tool="run"] {
+  cursor: grab;
+}
+.bench-stage:focus-visible {
+  outline-offset: -3px;
+}
+.bench-stage svg {
+  display: block;
+}
+.bench-stage svg text {
+  font: 11px var(--sans);
+  fill: var(--muted);
+}
+.b-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.45;
+  shape-rendering: crispEdges;
+}
+.b-grid line.bold {
+  opacity: 1;
+}
+.bench-stage .b-grid text {
+  font: 10px var(--mono);
+  font-stretch: 87.5%;
+}
+.b-floor rect {
+  fill: var(--paper);
+}
+.b-floor line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.b-goal path {
+  stroke: var(--ok);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  fill: none;
+}
+.bench-stage .b-goal text {
+  fill: var(--ok);
+  font-weight: 650;
+}
+.b-wall {
+  fill: none;
+  stroke: var(--plate);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.b-wall.closed {
+  fill: color-mix(in srgb, var(--plate) 14%, transparent);
+}
+.b-roller .rubber,
+.b-belt .rubber {
+  fill: var(--rubber);
+}
+.b-roller .inside,
+.b-belt .inside {
+  fill: var(--metal);
+}
+.b-roller .hub,
+.b-belt .hub {
+  fill: var(--muted);
+}
+.b-roller .spoke {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.b-roller .spoke.first {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+}
+.b-belt .marks {
+  fill: none;
+  stroke: var(--sheet);
+  stroke-width: 5;
+}
+.b-turn path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.b-turn.light path {
+  stroke: #ffffff;
+}
+.b-pivot circle {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.b-pivot path {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  fill: none;
+}
+.b-pivot .arm {
+  stroke: var(--edge);
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.b-pivot .travel {
+  stroke: var(--blue);
+  stroke-dasharray: 3 3;
+  fill: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.b-start path,
+.b-start .bore {
+  stroke: var(--on-hl);
+  stroke-width: 1.5;
+}
+.b-start > path {
+  fill: var(--hl);
+  fill-opacity: 0.85;
+}
+:root[data-theme="dark"] .b-start > path {
+  fill-opacity: 0.75;
+}
+.b-start .bore {
+  fill: var(--sheet);
+}
+.b-start .dot {
+  fill: var(--on-hl);
+}
+.b-start .arrow path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.b-piece {
+  stroke: #3d2a08;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.b-piece.over {
+  stroke: var(--err);
+  stroke-width: 3;
+}
+/* Names keep a halo of the sheet, so a line behind them never makes them hard to read. */
+.bench-stage svg .b-name {
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--sheet);
+  stroke-width: 3px;
+}
+.b-roller.on .rubber,
+.b-belt.on .rubber,
+.b-start.on > path {
+  stroke: var(--blue);
+  stroke-width: 3;
+}
+.b-wall.on,
+.b-goal.on path {
+  stroke: var(--blue);
+}
+.b-pivot.on circle {
+  stroke: var(--blue);
+  stroke-width: 3;
+}
+.b-roller.wrong .rubber,
+.b-belt.wrong .rubber,
+.b-start.wrong > path {
+  stroke: var(--err);
+  stroke-width: 3;
+}
+.b-wall.wrong,
+.b-goal.wrong path,
+.b-pivot.wrong circle {
+  stroke: var(--err);
+}
+.b-guide {
+  stroke: var(--blue);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.b-gap {
+  stroke: var(--blue);
+  stroke-width: 1.5;
+  fill: none;
+}
+.b-gap.touch {
+  stroke: var(--err);
+}
+.b-draft path {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+.b-draft circle,
+.b-cursor {
+  fill: var(--sheet);
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+.b-handle {
+  fill: var(--sheet);
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+.b-handle.mid {
+  stroke-width: 1.5;
+}
+
+/* Numbers over the drawing */
+.bench-chip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bench-chip b {
+  font-weight: 700;
+}
+.bench-chip.size {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--sheet);
+}
+.bench-chip.squash {
+  border-color: var(--blue);
+}
+.bench-chip.warn {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.bench-chip.problem {
+  border-color: var(--err);
+  background: var(--err-bg);
+  color: var(--err);
+  font: 600 12px/1.4 var(--sans);
+  max-width: 260px;
+  width: max-content;
+  white-space: normal;
+  transform: translate(-50%, -100%);
+}
+.bench-help {
+  position: absolute;
+  left: 34px;
+  top: 8px;
+  max-width: calc(100% - 220px);
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sheet) 85%, transparent);
+  font-size: 12px;
+  pointer-events: none;
+}
+.bench-wait {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--ink);
+}
+.bench-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 11px;
+  pointer-events: none;
+}
+.bench-legend i {
+  display: flex;
+}
+.bench-legend i b {
+  width: 16px;
+  height: 10px;
+}
+.bench-corner {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  gap: 4px;
+}
+.bench-corner button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-color: var(--edge);
+  font-size: 12px;
+}
+.bench-corner button .icon,
+.bench-corner button svg {
+  display: block;
+  margin: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.bench-corner button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.bench-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+.bench-empty p {
+  max-width: 34ch;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* Tools above, playback below */
+.bench-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.bench-tools .tools,
+.bench-tools .edits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.bench-tools .tools button,
+.bench-tools .edits > button:not(.switch) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-color: transparent;
+  background: none;
+  font-size: 13px;
+}
+.bench-tools .tools button:hover:not(:disabled, .on),
+.bench-tools .edits > button:not(.switch):hover:not(:disabled) {
+  background: var(--hover);
+}
+.bench-tools .tools button.on {
+  background: var(--ink);
+}
+.bench-tools svg:not(.icon) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bench-tools .switch {
+  margin-left: 6px;
+}
+.bench-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bench-transport .try {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.bench-transport .try input {
+  width: 64px;
+  font-size: 13px;
+  text-align: right;
+}
+.bench-transport > input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 120px;
+}
+.bench-transport .time {
+  min-width: 12ch;
+  font-size: 12px;
+  color: var(--ink);
+}
+.bench-reason {
+  font-size: 13px;
+  color: var(--muted);
+}
+.bench-problem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bench-problem button,
+.review > button.quiet {
+  color: inherit;
+}
+.bench-problem button {
+  padding: 0;
+}
+.bench-ends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0 20px;
+  min-height: 52px;
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.bench-ends li {
+  padding: 7px 0;
+  border-top: 2px solid var(--ink);
+}
+.bench-ends li[data-outcome="Fed"] {
+  border-top-color: var(--ok);
+}
+.bench-ends li:not([data-outcome="Fed"]) {
+  border-top-color: var(--err);
+}
+.bench-ends span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bench-ends b {
+  font-size: 14px;
+  color: var(--ink);
+}
+.bench-ends small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bench-ends p {
+  font-size: 12px;
+}
+.bench-ends p.m {
+  font-size: 11px;
+}
+/* As tall as a row of results, so the drawing does not jump when they arrive. */
+.bench-ended {
+  min-height: 52px;
+  padding: 4px 0;
+}
+
+/* Inspector */
+.bench-sheet h3 {
+  margin-top: 20px;
+}
+.bench-sheet > h3:first-child,
+.bench-sheet .card-head h3 {
+  margin-top: 0;
+}
+.bench-sheet .spec,
+.bench-sheet .bench-honest {
+  margin: 0;
+}
+.bench-sheet .spec {
+  padding: 8px 0;
+}
+.bench-sheet .numbox input {
+  font-size: 14px;
+}
+.bench-sheet .numbox span {
+  min-width: 0;
+}
+.bench-sheet details {
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.bench-sheet details .spec:last-child {
+  border-bottom: 0;
+}
+.bench-notes {
+  margin-bottom: 12px;
+}
+.bench-notes ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.bench-notes button {
+  padding: 4px 0;
+}
+aside .bench-name {
+  justify-content: flex-start;
+  gap: 16px;
+  margin: 0;
+  font-weight: 650;
+}
+.bench-name input {
+  flex: 1;
+}
+.bench-pair {
+  display: flex;
+  gap: 8px;
+}
+.bench-pair > span,
+.bench-points li > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bench-pair small,
+.bench-points small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bench-sheet .bench-pair .numbox input,
+.bench-sheet .bench-points .numbox input {
+  width: 66px;
+  text-align: right;
+}
+.bench-motor {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.spec .v > .bench-motor {
+  justify-self: stretch;
+}
+.bench-motor .numbox {
+  flex-shrink: 0;
+}
+.bench-sheet .bench-motor .numbox input {
+  width: 32px;
+}
+.bench-motor .select {
+  flex: 1;
+  min-width: 0;
+}
+.bench-read {
+  padding: 7px 0;
+  color: var(--ink);
+  text-align: right;
+}
+.bench-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bench-list button {
+  padding: 4px 9px;
+  border-color: var(--edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+.bench-list small {
+  color: var(--muted);
+}
+.bench-source {
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: var(--paper);
+}
+.bench-source p {
+  font-size: 12px;
+}
+.bench-source p + p {
+  margin-top: 4px;
+}
+.bench-source b {
+  color: var(--ink);
+}
+.bench-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bench-head .card-head button {
+  margin: -4px 0;
+}
+.bench-checks {
+  display: grid;
+  gap: 2px;
+}
+aside .bench-checks label {
+  margin: 4px 0;
+}
+.bench-points {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: corner;
+}
+.bench-points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  counter-increment: corner;
+}
+.bench-points li::before {
+  content: counter(corner);
+  min-width: 2ch;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bench-honest {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+/* Something to open */
+.bench-start-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bench-start-panel > .quiet {
+  align-self: flex-start;
+}
+.bench-shelf {
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-shelf li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.bench-shelf .open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 9px 4px;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+.bench-shelf .open:hover {
+  background: var(--hover);
+}
+.bench-shelf small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.bench-thumb {
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.bench-thumb .roller {
+  fill: var(--edge);
+}
+.bench-thumb .belt {
+  stroke: var(--edge);
+}
+.bench-thumb .piece {
+  fill: var(--hl);
+}
+
+/* Test results */
+.bench-job {
+  display: grid;
+  gap: 6px;
+}
+.bench-report .headline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 6px;
+}
+.bench-report .headline strong {
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.bench-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bench-report .bar-row {
+  grid-template-columns: 104px 1fr 32px;
+}
+.bench-range {
+  position: relative;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.range-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--edge);
+}
+.range-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--ink);
+}
+.bench-range.blue .range-band {
+  background: var(--blue);
+}
+.bench-range.red .range-band {
+  background: var(--red);
+}
+.bench-report .scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bench-report .scale > :nth-child(2) {
+  color: var(--ink);
+}
+.bench-sheet td {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.bench-sheet td.low {
+  color: var(--warn);
+  font-weight: 700;
+}
+.bench-sheet thead th {
+  vertical-align: bottom;
+  font-size: 12px;
+}
+.bench-sheet .stale {
+  display: block;
+}
+.bench-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bench-compare .answer {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+}
+.bench-compare .answer strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.bench-compare .bars > div {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+}
+.bench-compare .bars b {
+  color: var(--ink);
+}
+.bench-compare td {
+  vertical-align: top;
+}
+.bench-compare th small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bench-compare td.won {
+  font-weight: 700;
+}
+.bench-compare > button {
+  align-self: flex-start;
+}
+
+/* Send to robot */
+.bench-findings {
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-findings li {
+  border-bottom: 1px solid var(--line);
+}
+aside .bench-findings label {
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0;
+}
+.bench-findings label > input {
+  margin-top: 2px;
+}
+.bench-findings label > span {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+}
+.bench-findings small {
+  grid-column: 1 / -1;
+}
+.bench-findings .m {
+  font-size: 12px;
+}
+.alert.static {
+  cursor: default;
+}
+
+/* From robot CAD */
+.modal-body .bench-cad-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.bench-tree {
+  max-height: 300px;
+  overflow: auto;
+}
+.bench-tree details {
+  padding: 6px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.bench-tree summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench-tree summary small {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--muted);
+}
+.bench-tree details > label {
+  padding-left: 24px;
+}
+
+@media (max-width: 900px) {
+  .bench-view {
+    flex: none;
+    height: 60vh;
+  }
+}
