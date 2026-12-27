@@ -540,6 +540,9 @@ record!(Robot {
     #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
     /// Bumper and battery figures for the season's robot limits. Absent means typical ones.
     #[serde(default, skip_serializing_if="Option::is_none")] build:Option<crate::limits::Build>,
+    /// The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by
+    /// the app's CAD import, never by hand. Absent means a plain box.
+    #[serde(default, skip_serializing_if="Option::is_none")] cad:Option<crate::cad::RobotCad>,
     equipment:Option<Equipment>,
     allowed_pieces: Option<Vec<String>>,
     preload_type: Option<String>,
@@ -622,6 +625,9 @@ record!(Piece {
     #[serde(default, skip_serializing_if="Option::is_none")] angular_damping:Option<f32>,
     /// Lumped air drag and rolling loss. Absent means none.
     #[serde(default, skip_serializing_if="Option::is_none")] linear_damping:Option<f32>,
+    /// How the piece squashes. Absent means rigid. Used by the test bench, and in matches when
+    /// the season sets `soft_pieces`.
+    #[serde(default, skip_serializing_if="Option::is_none")] soft:Option<crate::bench::SoftPiece>,
     id: String,
     radius: f32,
     mass: f32,
@@ -655,6 +661,9 @@ record!(StartZone {
     max: V
 });
 record!(Season {
+    /// Pieces with a `soft` block deform while they are squeezed. Absent or false keeps every
+    /// piece rigid, as all games made before this setting play.
+    #[serde(default, skip_serializing_if="Option::is_none")] soft_pieces:Option<bool>,
     /// Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance
     /// with none may start anywhere.
     #[serde(skip_serializing_if="Option::is_none")] start_zones:Option<Vec<StartZone>>,

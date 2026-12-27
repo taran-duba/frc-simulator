@@ -291,6 +291,83 @@
       ],
       "type": "object"
     },
+    "CadJoint": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/JointKind"
+        },
+        "limits": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Robot frame.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent": {
+          "description": "Joint this one rides on. Always an earlier entry.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "parts": {
+          "description": "Part ids that move with it, as inclusive ranges. Drawing only.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "role": {
+          "$ref": "#/$defs/JointRole"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "role",
+        "origin",
+        "axis",
+        "parts"
+      ],
+      "type": "object"
+    },
     "CalibrationRef": {
       "additionalProperties": false,
       "properties": {
@@ -1709,6 +1786,29 @@
       ],
       "type": "object"
     },
+    "JointKind": {
+      "enum": [
+        "Revolute",
+        "Slider"
+      ],
+      "type": "string"
+    },
+    "JointRole": {
+      "enum": [
+        "DriveWheel",
+        "IntakeRoller",
+        "IntakeDeploy",
+        "Feeder",
+        "ShooterWheel",
+        "Hood",
+        "Turret",
+        "Elevator",
+        "Arm",
+        "Climber",
+        "Other"
+      ],
+      "type": "string"
+    },
     "Landmark": {
       "additionalProperties": false,
       "properties": {
@@ -1907,6 +2007,17 @@
           ],
           "description": "A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the\nsize intakes, goals and stations see (about half the piece's width); for a Frustum it is\nalso the base radius."
         },
+        "soft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoftPiece"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the piece squashes. Absent means rigid. Used by the test bench, and in matches when\nthe season sets `soft_pieces`."
+        },
         "spawns": {
           "items": {
             "items": {
@@ -2081,6 +2192,35 @@
       "required": [
         "ticks",
         "distance"
+      ],
+      "type": "object"
+    },
+    "Placement": {
+      "additionalProperties": false,
+      "description": "A rigid transform: rotation as a quaternion x, y, z, w, then translation in metres.",
+      "properties": {
+        "position": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rotation": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "rotation"
       ],
       "type": "object"
     },
@@ -2426,6 +2566,17 @@
           ],
           "description": "Bumper and battery figures for the season's robot limits. Absent means typical ones."
         },
+        "cad": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RobotCad"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by\nthe app's CAD import, never by hand. Absent means a plain box."
+        },
         "calibration": {
           "anyOf": [
             {
@@ -2521,6 +2672,85 @@
         "profile",
         "preload",
         "route"
+      ],
+      "type": "object"
+    },
+    "RobotCad": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "Height above the floor up to which the robot fills its whole footprint, m: bumpers and\ndrive base. The rest of its height is only `solids`.",
+          "format": "float",
+          "type": "number"
+        },
+        "hidden": {
+          "description": "Part ids that are not drawn, as inclusive ranges.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "`Assembly.id`. The app draws this robot from its installed CAD when it has it, and from\n`solids` when it does not.",
+          "type": "string"
+        },
+        "inertia": {
+          "description": "Principal-axis-aligned inertia about the centre of mass, kg m²: about X, Y and Z.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "joints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CadJoint"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement",
+          "description": "Assembly frame to robot frame, for drawing."
+        },
+        "solids": {
+          "description": "Convex solids above the base, robot frame, m: 4 to 32 points each, at most 48. They\ncollide, so what fits under a bar in the CAD fits under it here. Stowed configuration.",
+          "items": {
+            "items": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "placement",
+        "base",
+        "solids"
       ],
       "type": "object"
     },
@@ -2768,6 +2998,34 @@
         "yaw",
         "tilt",
         "peg_radius"
+      ],
+      "type": "object"
+    },
+    "SoftPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "damping": {
+          "description": "Fraction of critical damping, 0 to 1.",
+          "format": "float",
+          "type": "number"
+        },
+        "max_squash": {
+          "description": "Squash beyond which the piece is taken to be damaged, as a fraction of its diameter.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "squash": {
+          "description": "Force to squash the piece between two flat plates by 10 % of its diameter, N.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "squash",
+        "damping"
       ],
       "type": "object"
     },
@@ -3634,6 +3892,13 @@
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "soft_pieces": {
+      "description": "Pieces with a `soft` block deform while they are squeezed. Absent or false keeps every\npiece rigid, as all games made before this setting play.",
+      "type": [
+        "boolean",
         "null"
       ]
     },
