@@ -34,6 +34,8 @@ pub const STOPPED: f64 = 0.1;
 /// A piece is held when it stays within `HELD` metres for `WAIT` steps.
 pub const HELD: f64 = 0.008;
 pub const WAIT: usize = 50;
+/// A pivot is still when it stays within this angle for `WAIT` steps, rad.
+const SWUNG: f64 = 0.02;
 /// Contact this recent, in steps, still counts as touching.
 const RECENT: u32 = 10;
 /// How far outside the mechanism a piece must get to be lost, m, beyond its own size.
@@ -59,8 +61,8 @@ struct Shaft {
     trail: VecDeque<f64>,
 }
 impl Shaft {
-    /// Driven, but hardly turning that way, or pushed back, over the last while. A stalled roller can still shiver, so the
-    /// speed at one instant says little.
+    /// Driven, but hardly turning that way, or pushed back, over the last while. A stalled roller
+    /// can still shiver, so the speed at one instant says little.
     fn stopped(&self) -> bool {
         // Not the first half of the wait: the roller may have been free until the piece got there.
         let then = self.trail.front().unwrap_or(&self.turned);
@@ -81,6 +83,8 @@ struct Arm {
     rate: f64,
     /// `rate` before this substep's contacts.
     before: f64,
+    /// Angles at the end of the last `WAIT` steps.
+    trail: VecDeque<f64>,
 }
 struct Plate {
     from: V2,
@@ -99,6 +103,9 @@ struct Tip {
 #[derive(Clone, Copy, PartialEq)]
 enum Target {
     Ring(usize),
+    /// A roller, or one pulley of a belt (true: `to`), and a triangle of the piece: a flat face
+    /// meets a round thing between its surface points.
+    Band(usize, bool),
     Plate(usize),
     /// A tip and a triangle of the piece.
     Tip(usize),
@@ -128,6 +135,8 @@ struct Item {
     centre: V3,
     /// Centres of the last `WAIT` steps.
     trail: VecDeque<V3>,
+    /// When it crossed the goal line, s from the start.
+    crossed: Option<f64>,
     seconds: Option<f32>,
     exit: Option<P>,
     squash: f64,
@@ -140,8 +149,8 @@ struct Row {
     key: (usize, Option<Target>, u32, u32),
     at: [(u32, f64); 3],
     count: usize,
-    /// Another piece's surface point, pushed the other way.
-    other: Option<(usize, u32)>,
+    /// The spot on another piece's surface, pushed the other way.
+    other: Option<(usize, [(u32, f64); 3])>,
     ring: Option<usize>,
     shaft: Option<usize>,
     pivot: Option<usize>,
@@ -173,6 +182,10 @@ pub struct Run {
     count: usize,
     items: Vec<Item>,
     pairs: Vec<(usize, u32, usize, u32)>,
+    /// Triangles around each surface point of the piece.
+    fans: Vec<Vec<u32>>,
+    /// Longest edge of its skin, m.
+    coarse: f64,
     rings: Vec<Ring>,
     shafts: Vec<Shaft>,
     arms: Vec<Arm>,
@@ -294,6 +307,7 @@ impl Run {
                 angle: 0.,
                 rate: 0.,
                 before: 0.,
+                trail: VecDeque::new(),
             })
             .collect();
         let count = b.feed.count as usize;
@@ -315,6 +329,7 @@ impl Run {
                     wall: None,
                     centre: V3::zeros(),
                     trail: Default::default(),
+                    crossed: None,
                     seconds: None,
                     exit: None,
                     squash: 0.,
@@ -322,6 +337,17 @@ impl Run {
                 })
                 .collect(),
             pairs: vec![],
+            fans: {
+                let mut fans = vec![vec![]; body.mesh.skin.len()];
+                for (k, t) in body.mesh.triangles.iter().enumerate() {
+                    t.iter().for_each(|i| fans[*i as usize].push(k as u32));
+                }
+                fans
+            },
+            coarse: (body.mesh.triangles.iter())
+                .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+                .map(|(a, b)| (body.mesh.skin[a as usize] - body.mesh.skin[b as usize]).norm())
+                .fold(0., f64::max),
             rings,
             shafts,
             arms,
@@ -380,7 +406,8 @@ impl Run {
             let tilt = f64::from(b.feed.tilt);
             let width = f64::from(b.width) / 2.;
             // A big tilt can put a corner through something that was clear when upright. Then it
-            // is tilted less.
+            // is tilted less. If something on a pivot has swung into the way, it waits.
+            let now = self.posed();
             let mut pose = None;
             for part in [1., 0.6, 0.3, 0.] {
                 let turn = Turn::from_axis_angle(&V3::y_axis(), -draw(TILT) * tilt * part)
@@ -396,12 +423,16 @@ impl Run {
                     origin.z = origin.z.max(-low);
                 }
                 let world: Vec<V3> = shape.iter().map(|p| p + origin).collect();
-                pose = Some((origin + turn * mesh.centre, turn));
-                if wide <= width + 1e-6 && check::blocked(b, &world, 0.001).is_none() {
+                if wide <= width + 1e-6
+                    && check::blocked(now.as_ref().unwrap_or(b), &world, check::TOUCHING).is_none()
+                {
+                    pose = Some((origin + turn * mesh.centre, turn));
                     break;
                 }
             }
-            let (centre, turn) = pose.unwrap();
+            let Some((centre, turn)) = pose else {
+                return;
+            };
             // Wait for the piece before to move on.
             let reach = mesh.reach;
             let taken = self.items.iter().any(|i| {
@@ -419,6 +450,34 @@ impl Run {
             item.centre = centre;
             item.life = Life::Live;
         }
+    }
+
+    /// The bench with everything on a pivot where it stands now. None without pivots.
+    fn posed(&self) -> Option<Bench> {
+        if self.arms.is_empty() {
+            return None;
+        }
+        let mut b = self.bench.clone();
+        let arms: Vec<(String, V2, f64)> = (b.pivots.iter().zip(&self.arms))
+            .map(|(p, a)| (p.id.clone(), a.at, a.angle))
+            .collect();
+        let swing = |on: &Option<String>, p: &mut P| {
+            if let Some((_, at, angle)) = arms.iter().find(|a| Some(&a.0) == on.as_ref()) {
+                let q = swung(v2(*p), *at, *angle);
+                *p = [q.x as f32, q.y as f32];
+            }
+        };
+        b.rollers
+            .iter_mut()
+            .for_each(|r| swing(&r.on, &mut r.center));
+        for r in &mut b.belts {
+            swing(&r.on, &mut r.from);
+            swing(&r.on, &mut r.to);
+        }
+        for w in &mut b.walls {
+            w.points.iter_mut().for_each(|p| swing(&w.on, p));
+        }
+        Some(b)
     }
 
     /// Lists every surface point that could touch something before the next search.
@@ -460,8 +519,24 @@ impl Run {
                 let (a, va) = swing(r.pivot, r.from);
                 let (b, vb) = swing(r.pivot, r.to);
                 let r_all = r.radius + margin + span * va.max(vb);
-                if clear(a, b, r_all) {
+                if clear(a, b, r_all) || low.y > r.span[1] || high.y < r.span[0] {
                     continue;
+                }
+                for (end, a) in [(false, a), (true, b)] {
+                    if end && r.from == r.to {
+                        continue;
+                    }
+                    for (i, t) in mesh.triangles.iter().enumerate() {
+                        let [q, s, t] = t.map(|i| &p[i as usize]);
+                        if reaches(&a, r_all, [flat(q), flat(s), flat(t)])
+                            && q.y.min(s.y).min(t.y) < r.span[1]
+                            && q.y.max(s.y).max(t.y) > r.span[0]
+                            // Clearly facing away: `Line` would refuse it.
+                            && flat(&(s - q).cross(&(t - q))).dot(&(a - flat(q))) > -1e-9
+                        {
+                            near.push((Target::Band(k, end), i as u32));
+                        }
+                    }
                 }
                 for (i, q) in p.iter().enumerate() {
                     if q.y >= r.span[0]
@@ -493,11 +568,7 @@ impl Run {
                 }
                 for (i, t) in mesh.triangles.iter().enumerate() {
                     let [q, r, s] = t.map(|i| flat(&p[i as usize]));
-                    if a.x + r_all > q.x.min(r.x).min(s.x)
-                        && a.x - r_all < q.x.max(r.x).max(s.x)
-                        && a.y + r_all > q.y.min(r.y).min(s.y)
-                        && a.y - r_all < q.y.max(r.y).max(s.y)
-                    {
+                    if reaches(&a, r_all, [q, r, s]) {
                         near.push((Target::Tip(k), i as u32));
                     }
                 }
@@ -529,14 +600,22 @@ impl Run {
                         .collect()
                 };
                 let (mine, theirs) = (close(&points[a], &ib.centre), close(&points[b], &ia.centre));
-                let reach = 0.35 * ia.body.mesh.thickness;
+                let fast = |b: &Body| b.v.iter().map(|v| v.norm()).fold(0., f64::max);
+                let soon = 0.004 + span * (fast(&ia.body) + fast(&ib.body));
+                // A point on a face can be this far from every surface point around it.
+                let reach = self.coarse + THROUGH * ia.body.mesh.thickness;
                 for i in mine {
                     let p = points[a][i as usize];
                     let nearest = theirs
                         .iter()
                         .map(|j| (*j, (points[b][*j as usize] - p).norm()))
                         .fold((0, f64::INFINITY), |x, y| if y.1 < x.1 { y } else { x });
-                    if nearest.1 < reach {
+                    if nearest.1 >= reach {
+                        continue;
+                    }
+                    // Too far outside to arrive before the next search.
+                    let foot = Foot::new(&ib.body, &self.fans[nearest.0 as usize], &p);
+                    if foot.away < soon || (p - foot.spot).dot(&foot.face) < 0. {
                         self.pairs.push((a, i, b, nearest.0));
                     }
                 }
@@ -610,8 +689,8 @@ impl Run {
                 torque += t;
                 s.amps = s.amps.max(amps);
             }
-            // The slope jumps at the current limit and where the losses change sign, so the step
-            // is also kept from crossing the free speed.
+            // The slope jumps at the current limit and where the losses change sign, so it is
+            // bounded.
             let change = h * torque / (s.inertia + h * slope.min(1e3));
             s.speed += change;
         }
@@ -646,6 +725,8 @@ impl Run {
         let mix = |other: f64| (own * other).sqrt();
         let side = mix(self.bench.side_friction.into());
         let floor = self.bench.floor.as_ref();
+        // Area of each surface point that the bands of the ring at hand have taken over.
+        let mut taken: Vec<f64> = vec![];
         for (k, item) in self.items.iter().enumerate() {
             if item.free || !matches!(item.life, Life::Live | Life::Leaving(_)) {
                 continue;
@@ -653,23 +734,87 @@ impl Run {
             let body = &item.body;
             let mesh = &body.mesh;
             let through = THROUGH * mesh.thickness;
+            taken.resize(mesh.skin.len(), 0.);
+            let mut ring_of = usize::MAX;
             for (target, i) in &item.near {
                 let i = *i as usize;
                 let mut row = Row::new(k, Some(*target), i as u32);
                 let mut pivot = None;
                 let p = match target {
-                    Target::Tip(_) => V3::zeros(),
+                    Target::Tip(_) | Target::Band(..) => V3::zeros(),
                     _ => body.point(i),
                 };
                 let q = flat(&p);
                 match *target {
+                    Target::Band(r, end) => {
+                        if ring_of != r {
+                            ring_of = r;
+                            taken.fill(0.);
+                        }
+                        let ring = &self.rings[r];
+                        let axis = rings[r][usize::from(end)];
+                        let toward = axis - flat(&item.centre);
+                        let Some(line) = Line::new(body, axis, toward, ring.span, i) else {
+                            continue;
+                        };
+                        (row.at, row.count) = (line.at, 3);
+                        let p = row.spot(body);
+                        let Near {
+                            gap,
+                            out,
+                            arm,
+                            along,
+                            ..
+                        } = ring.near(flat(&p), rings[r][0], rings[r][1]);
+                        if gap > ROW {
+                            continue;
+                        }
+                        row.gap = gap;
+                        row.normal = v3(out);
+                        row.friction = mix(ring.friction);
+                        // Half the way to the triangle's ends on both sides belongs to this line
+                        // and the rest to its corners, unless the contact is narrower than that: a
+                        // round thing sunk by d into a flat one touches as far as sqrt(2 d r) to
+                        // either side, and the mean depth there is two thirds of d.
+                        let half = line.length * (line.sides[0] + line.sides[1]) / 2.;
+                        for (k, w) in &line.at {
+                            taken[*k as usize] += half * w;
+                        }
+                        let far = 2. / 3. * (2. * ring.radius * -gap.min(0.)).sqrt();
+                        // Where a belt runs on straight, the depth only falls off as the face leans
+                        // away from the belt.
+                        let run = rings[r][usize::from(!end)] - axis;
+                        let run = left(line.out).dot(&run) / run.norm().max(1e-9);
+                        let reach = |k: usize, sign: f64| {
+                            let lean = (1. - run * run).max(1e-12).sqrt();
+                            let on = if run * sign > 0.5 {
+                                -gap.min(0.) / (2. * lean)
+                            } else {
+                                0.
+                            };
+                            (line.sides[k] / 2.).min(far.max(on))
+                        };
+                        let wide = reach(0, -1.) + reach(1, 1.);
+                        let area = (line.length * wide).max(0.05 * half);
+                        row.layer = ring.layer.map(|(s, d)| (s * area, d));
+                        row.turning = v3(left(arm)) * ring.gear;
+                        row.ring = Some(r);
+                        row.shaft = Some(ring.shaft);
+                        (row.along, row.across) = (along, p.y);
+                        pivot = ring.pivot;
+                    }
                     Target::Ring(r) => {
+                        if ring_of != r {
+                            ring_of = r;
+                            taken.fill(0.);
+                        }
                         let ring = &self.rings[r];
                         let Near {
                             gap,
                             out,
                             arm,
                             along,
+                            straight,
                         } = ring.near(q, rings[r][0], rings[r][1]);
                         if gap > ROW {
                             continue;
@@ -678,9 +823,18 @@ impl Run {
                         row.normal = v3(out);
                         row.friction = mix(ring.friction);
                         // Finished in `weigh`, once the speed of the surface is known.
-                        row.layer = ring
-                            .layer
-                            .map(|(s, d)| (s * body.facing(i, &row.normal), d));
+                        row.layer = ring.layer.map(|(s, d)| {
+                            let all = body.facing(i, &row.normal);
+                            // The same for a surface point `aside` from where the contact is
+                            // deepest: half the way back there, and what is left beyond it.
+                            let aside = (ring.radius + gap)
+                                * out.perp(&flat(&(body.turn() * mesh.normals[i]))).abs();
+                            let edge = (aside * aside - 2. * ring.radius * gap.min(0.)).sqrt();
+                            let wide = aside / 2. + 2. / 3. * (edge - aside);
+                            let most = if straight { all } else { all.sqrt() * wide };
+                            let area = (all - taken[i]).min(most);
+                            (s * area.max(0.05 * all), d)
+                        });
                         row.turning = v3(left(arm)) * ring.gear;
                         row.ring = Some(r);
                         row.shaft = Some(ring.shaft);
@@ -727,7 +881,14 @@ impl Run {
                         let tip = &self.tips[t];
                         let at = place(tip.pivot, tip.at);
                         let toward = at - flat(&item.centre);
-                        if !row.poke(body, at, toward, tip.half, through, i) {
+                        let all = [f64::NEG_INFINITY, f64::INFINITY];
+                        let Some(line) = Line::new(body, at, toward, all, i) else {
+                            continue;
+                        };
+                        (row.at, row.count) = (line.at, 3);
+                        row.normal = v3(-line.out);
+                        row.gap = line.out.dot(&(at - flat(&row.spot(body)))) - tip.half;
+                        if row.gap < -through - tip.half {
                             continue;
                         }
                         row.friction = mix(tip.friction);
@@ -759,16 +920,26 @@ impl Run {
         }
         for (a, i, b, j) in &self.pairs {
             let (ba, bb) = (&self.items[*a].body, &self.items[*b].body);
-            let na = ba.turn() * ba.mesh.normals[*i as usize];
-            let nb = bb.turn() * bb.mesh.normals[*j as usize];
-            let Some(normal) = (nb - na).try_normalize(0.5) else {
-                continue;
-            };
             let mut row = Row::new(*a, None, *i);
             row.key.3 = *j;
-            row.other = Some((*b, *j));
-            row.gap = (ba.point(*i as usize) - bb.point(*j as usize)).dot(&normal);
-            if row.gap > ROW {
+            // Pushed along the face at the nearest spot on it: pushing on the nearest point would
+            // make the two pushes a couple and turn both pieces out of nothing.
+            let p = ba.point(*i as usize);
+            let Foot { at, spot, face, .. } = Foot::new(bb, &self.fans[*j as usize], &p);
+            // Round where the piece is round, flat where it is flat.
+            let round = at.map(|(k, w)| (bb.turn() * bb.mesh.normals[k as usize], w));
+            let normal = if round.iter().all(|(n, _)| n.dot(&face) > 0.9) {
+                round.iter().map(|(n, w)| n * *w).sum::<V3>().normalize()
+            } else {
+                face
+            };
+            // Only a surface that faces the other one meets it.
+            if (ba.turn() * ba.mesh.normals[*i as usize]).dot(&normal) > -0.2 {
+                continue;
+            }
+            row.other = Some((*b, at));
+            row.gap = (p - spot).dot(&normal);
+            if row.gap > ROW || row.gap < -bb.mesh.thickness / 2. {
                 continue;
             }
             row.normal = normal;
@@ -808,7 +979,9 @@ impl Run {
             moved += body.moved(*i as usize) * *w;
         }
         if let Some((b, j)) = row.other {
-            moved -= self.items[b].body.moved(j as usize);
+            for (i, w) in &j {
+                moved -= self.items[b].body.moved(*i as usize) * *w;
+            }
         }
         if let Some(a) = row.pivot {
             moved -= row.swinging * (self.arms[a].rate - self.arms[a].before);
@@ -842,7 +1015,9 @@ impl Run {
         }
         speed -= row.moving;
         if let Some((b, j)) = row.other {
-            speed -= self.items[b].body.speed(j as usize);
+            for (i, w) in &j {
+                speed -= self.items[b].body.speed(*i as usize) * *w;
+            }
         }
         if let Some(s) = row.shaft {
             speed -= row.turning * self.shafts[s].speed;
@@ -922,7 +1097,8 @@ impl Run {
             if item.life == Life::Live && crosses(was, now, from, to) {
                 item.outcome = Some(Outcome::Fed);
                 item.life = Life::Leaving(self.tick + LINGER);
-                item.seconds = Some(item.first.map_or(0., |t| (time - t).max(0.)) as f32);
+                item.crossed = Some(time);
+                item.seconds = item.first.map(|t| (time - t).max(0.) as f32);
                 item.exit = Some([velocity.x as f32, velocity.z as f32]);
             }
         }
@@ -935,7 +1111,15 @@ impl Run {
                 s.trail.pop_front();
             }
         }
+        // Something still swinging may yet reach a piece that lies still.
         let mut moving = false;
+        for a in &mut self.arms {
+            a.trail.push_back(a.angle);
+            if a.trail.len() > WAIT {
+                a.trail.pop_front();
+            }
+            moving |= a.trail.iter().any(|t| (t - a.angle).abs() > SWUNG);
+        }
         for item in &mut self.items {
             match item.life {
                 Life::Live => {}
@@ -1017,9 +1201,7 @@ impl Run {
 
     /// When each piece that got through crossed the goal line, s from the start, in order.
     pub fn passed(&self) -> Vec<f64> {
-        let mut out: Vec<f64> = (self.items.iter())
-            .filter_map(|i| Some(i.first.unwrap_or(0.) + f64::from(i.seconds?)))
-            .collect();
+        let mut out: Vec<f64> = self.items.iter().filter_map(|i| i.crossed).collect();
         out.sort_by(f64::total_cmp);
         out
     }
@@ -1194,49 +1376,6 @@ impl Row {
             .map(|(i, w)| body.point(*i as usize) * *w)
             .sum()
     }
-    /// A wall edge (a line across the width, rounded by `half`) against one triangle: they meet
-    /// at the middle of the line where the triangle faces it. False when they do not.
-    fn poke(
-        &mut self,
-        body: &Body,
-        at: V2,
-        toward: V2,
-        half: f64,
-        through: f64,
-        triangle: usize,
-    ) -> bool {
-        let t = body.mesh.triangles[triangle];
-        let [a, b, c] = t.map(|i| body.point(i as usize));
-        let out = flat(&(b - a).cross(&(c - a)).normalize());
-        let facing = out.norm();
-        // Not the far side of the piece either.
-        if facing < 0.3 || out.dot(&toward) < 0. {
-            return false;
-        }
-        let out = out / facing;
-        let along = left(out);
-        let side = [a, b, c].map(|p| along.dot(&(flat(&p) - at)));
-        let mut weight = [0.; 3];
-        let mut cuts = 0;
-        for k in 0..3 {
-            let m = (k + 1) % 3;
-            if (side[k] < 0.) != (side[m] < 0.) {
-                let s = side[k] / (side[k] - side[m]);
-                weight[k] += (1. - s) / 2.;
-                weight[m] += s / 2.;
-                cuts += 1;
-            }
-        }
-        if cuts != 2 {
-            return false;
-        }
-        let spot: V3 = a * weight[0] + b * weight[1] + c * weight[2];
-        self.gap = out.dot(&(at - flat(&spot))) - half;
-        self.normal = v3(-out);
-        self.at = [0, 1, 2].map(|k| (t[k], weight[k]));
-        self.count = 3;
-        (-through - half..ROW).contains(&self.gap)
-    }
     /// Friction directions and inverse masses.
     fn weigh(&mut self, items: &[Item], shafts: &[Shaft], arms: &[Arm]) {
         let n = self.normal;
@@ -1253,10 +1392,13 @@ impl Row {
             body.mobility_of(&self.at)
         };
         if let Some((b, j)) = self.other {
-            own += items[b].body.mobility(j as usize);
+            own += items[b].body.mobility_of(&j);
         }
         if let Some((stiffness, _)) = &mut self.layer {
-            let mut parting = body.speed(self.at[0].0 as usize).dot(&n);
+            let mut parting: f64 = self.at[..self.count]
+                .iter()
+                .map(|(i, w)| body.speed(*i as usize).dot(&n) * w)
+                .sum();
             if let Some(a) = self.pivot {
                 parting -= self.swinging.dot(&n) * arms[a].rate;
             }
@@ -1269,14 +1411,176 @@ impl Row {
         });
     }
 }
+/// Where a line across the width meets one triangle of a piece head on: the stretch of the triangle
+/// straight below the line, seen along the triangle's own normal.
+struct Line {
+    /// Middle of the stretch, as weights of the triangle's corners.
+    at: [(u32, f64); 3],
+    /// Out of the piece, in the side view.
+    out: V2,
+    /// Of the stretch, m, and how far the triangle goes to either side of it.
+    length: f64,
+    sides: [f64; 2],
+}
+impl Line {
+    /// `span` is the part of the width the line covers. Where the line is narrower than the
+    /// triangle and passes beside it, so that no surface point would feel it, the nearest edge
+    /// counts.
+    fn new(body: &Body, at: V2, toward: V2, span: [f64; 2], triangle: usize) -> Option<Self> {
+        let t = body.mesh.triangles[triangle];
+        let p = t.map(|i| body.point(i as usize));
+        let [a, b, c] = p;
+        let cross = (b - a).cross(&(c - a));
+        let size = cross.norm();
+        let out = flat(&cross) / size;
+        let facing = out.norm();
+        // Not the far side of the piece either.
+        if !(facing >= 0.3 && out.dot(&toward) >= 0.) {
+            return None;
+        }
+        let out = out / facing;
+        let along = left(out);
+        let side = p.map(|p| along.dot(&(flat(&p) - at)));
+        // The two places where a cut through the triangle crosses its edges, as corner weights.
+        let cut = |side: [f64; 3]| {
+            let mut ends = [[0.; 3]; 2];
+            let mut n = 0;
+            for k in 0..3 {
+                let m = (k + 1) % 3;
+                if (side[k] < 0.) != (side[m] < 0.) {
+                    let s = side[k] / (side[k] - side[m]);
+                    (ends[n][k], ends[n][m]) = (1. - s, s);
+                    n += 1;
+                }
+            }
+            (n == 2).then_some(ends)
+        };
+        let spot = |w: &[f64; 3]| a * w[0] + b * w[1] + c * w[2];
+        let ends = match cut(side) {
+            Some([one, two]) => {
+                // Only the part inside the span.
+                let (y, z) = (spot(&one).y, spot(&two).y);
+                let part = |edge: f64| (edge - y) / (z - y);
+                let (mut s, mut e) = (0., 1.);
+                if y.min(z) < span[0] || y.max(z) > span[1] {
+                    if y.max(z) <= span[0] || y.min(z) >= span[1] {
+                        return None;
+                    }
+                    let (i, o) = (part(span[0]), part(span[1]));
+                    (s, e) = (i.min(o).max(0.), i.max(o).min(1.));
+                }
+                [s, e].map(|s| [0, 1, 2].map(|k| one[k] + (two[k] - one[k]) * s))
+            }
+            None => {
+                if p.iter().any(|p| (span[0]..=span[1]).contains(&p.y)) {
+                    return None;
+                }
+                let near = |level: f64| {
+                    let far = |w: &[f64; 3]| (flat(&spot(w)) - at).norm();
+                    cut(p.map(|p| p.y - level)).map(|[i, j]| if far(&i) < far(&j) { i } else { j })
+                };
+                [near(span[0])?, near(span[1])?]
+            }
+        };
+        Some(Self {
+            at: [0, 1, 2].map(|k| (t[k], (ends[0][k] + ends[1][k]) / 2.)),
+            out,
+            length: (spot(&ends[0]) - spot(&ends[1])).norm(),
+            sides: [
+                -side.iter().copied().fold(0., f64::min),
+                side.iter().copied().fold(0., f64::max),
+            ],
+        })
+    }
+}
+/// The spot nearest to a point on some of the triangles of a piece.
+struct Foot {
+    away: f64,
+    at: [(u32, f64); 3],
+    spot: V3,
+    /// Out of the piece there.
+    face: V3,
+}
+impl Foot {
+    fn new(body: &Body, triangles: &[u32], p: &V3) -> Self {
+        let mut best = Self {
+            away: f64::INFINITY,
+            at: [(0, 0.); 3],
+            spot: V3::zeros(),
+            face: V3::zeros(),
+        };
+        for k in triangles {
+            let t = body.mesh.triangles[*k as usize];
+            let [a, b, c] = t.map(|i| body.point(i as usize));
+            let (w, spot) = closest(p, [a, b, c]);
+            let away = (p - spot).norm();
+            if away > best.away + 1e-9 {
+                continue;
+            }
+            let face = (b - a).cross(&(c - a)).normalize();
+            // At a shared edge or corner, the face seen most squarely tells in from out.
+            let square = |spot: &V3, face: &V3| (p - spot).dot(face).abs();
+            if away > best.away - 1e-9 && square(&spot, &face) <= square(&best.spot, &best.face) {
+                continue;
+            }
+            best = Self {
+                away,
+                at: [0, 1, 2].map(|k| (t[k], w[k])),
+                spot,
+                face,
+            };
+        }
+        best
+    }
+}
+/// The point of a triangle nearest to `p`, as corner weights and in place.
+fn closest(p: &V3, [a, b, c]: [V3; 3]) -> ([f64; 3], V3) {
+    let (u, v, d) = (b - a, c - a, p - a);
+    let (uu, uv, vv) = (u.dot(&u), u.dot(&v), v.dot(&v));
+    let (du, dv) = (d.dot(&u), d.dot(&v));
+    let det = (uu * vv - uv * uv).max(1e-30);
+    let (s, t) = ((vv * du - uv * dv) / det, (uu * dv - uv * du) / det);
+    if s >= 0. && t >= 0. && s + t <= 1. {
+        return ([1. - s - t, s, t], a + u * s + v * t);
+    }
+    // Outside it: the nearest point of the nearest edge.
+    let edge = |from: V3, to: V3| {
+        let along = to - from;
+        let k = ((p - from).dot(&along) / along.norm_squared().max(1e-30)).clamp(0., 1.);
+        (k, from + along * k)
+    };
+    let (ab, bc, ca) = (edge(a, b), edge(b, c), edge(c, a));
+    [
+        ([1. - ab.0, ab.0, 0.], ab.1),
+        ([0., 1. - bc.0, bc.0], bc.1),
+        ([ca.0, 0., 1. - ca.0], ca.1),
+    ]
+    .into_iter()
+    .min_by(|x, y| {
+        (x.1 - p)
+            .norm_squared()
+            .total_cmp(&(y.1 - p).norm_squared())
+    })
+    .unwrap()
+}
+/// Whether a circle might touch this triangle, by the box around the triangle.
+fn reaches(at: &V2, radius: f64, [a, b, c]: [V2; 3]) -> bool {
+    let (low, high) = (a.inf(&b).inf(&c), a.sup(&b).sup(&c));
+    at.x + radius > low.x
+        && at.x - radius < high.x
+        && at.y + radius > low.y
+        && at.y - radius < high.y
+}
 /// Gives an impulse to the piece and its opposite to whatever it touches.
 fn apply(row: &Row, j: &V3, items: &mut [Item], shafts: &mut [Shaft], arms: &mut [Arm]) {
     let body = &mut items[row.piece].body;
     for (i, w) in &row.at[..row.count] {
         body.push(*i as usize, &(j * *w));
     }
-    if let Some((b, k)) = row.other {
-        items[b].body.push(k as usize, &-j);
+    if let Some((b, at)) = &row.other {
+        for (i, w) in at {
+            items[*b].body.push(*i as usize, &(j * -*w));
+        }
     }
     if let Some(s) = row.shaft {
         shafts[s].speed -= row.turning.dot(j) / shafts[s].inertia;

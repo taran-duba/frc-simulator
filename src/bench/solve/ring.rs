@@ -21,6 +21,8 @@ pub struct Near {
     pub arm: V2,
     /// Distance along the surface, in the frame that turns with it, m.
     pub along: f64,
+    /// On the straight run of a belt, not round a pulley.
+    pub straight: bool,
 }
 pub struct Ring {
     /// Pulley centres with every pivot at its starting angle. Both the same for a roller.
@@ -100,6 +102,7 @@ impl Ring {
                 out,
                 arm: out * self.radius,
                 along: turn.rem_euclid(TAU) * self.radius,
+                straight: false,
             };
         }
         let u = axis / length;
@@ -126,6 +129,7 @@ impl Ring {
             out,
             arm: out * self.radius,
             along: (place - self.angle * self.radius).rem_euclid(self.perimeter()),
+            straight: t > 0. && t < length,
         }
     }
     fn cell(&self, along: f64) -> usize {

@@ -11,7 +11,9 @@ work or clearly do not, then build the part.
 ## 1. The game piece
 
 A piece is a coarse mesh of tetrahedra carrying a finer skin of surface points. A ball has 125
-nodes and 362 skin points. All contact happens at the skin.
+nodes and 362 skin points. All contact happens at the skin: at its points, and for rollers, pulleys
+and the ends of walls also along the line where they meet a triangle between its points. The thinnest
+piece allowed is 5 mm.
 
 Each tetrahedron is a neo-Hookean solid stepped with extended position-based dynamics (Macklin,
 Müller and Chentanez, 2016; the stable neo-Hookean form after Macklin and Müller, 2021):
@@ -51,13 +53,15 @@ used, also an estimate.
 
 **Tread.** An elastic foundation: a surface point squashed into the tread by d feels
 `stiffness × d × area`, until the tread is flat against its hub. Piece and tread therefore share the
-squash by their stiffness. While surfaces part faster than 0.05 m/s the tread returns 25 % less
+squash by their stiffness. Area is shared out between points and lines so that a roller sunk by d
+into a flat face of length L feels close to `stiffness × L × 4/3 × d × √(2 d R)`.
+While surfaces part faster than 0.05 m/s the tread returns 25 % less
 force than it took (an estimate; wheel elastomers return 70 to 85 % of the energy). Dents are kept
 in 64 cells around the rim and 8 across, turn with the roller, and fade with a time constant of
 4 ms (an estimate). The surface moves at ω times the full radius however far it is squashed, like
 a belt or skin that does not stretch.
 
-**Friction.** Coulomb friction against the moving surface, at each skin point, so parts of one
+**Friction.** Coulomb friction against the moving surface, at each contact, so parts of one
 contact can stick while others slip. The coefficient between two materials is the square root of the
 product of theirs. There is no separate static coefficient.
 
@@ -67,10 +71,13 @@ damping and hard limits. They carry rollers, belts and walls.
 **Walls, side plates and floor** are rigid. The floor may move, which stands for driving.
 
 **Contact solve.** Three passes over all contacts per substep. Each contact starts from 95 % of its
-last impulse.
+last impulse. Two pieces push each other at a point of one and the nearest spot on the skin of the
+other, along that face.
 
 **Feed.** Each piece starts at the feed point with an offset across, an offset along and a tilt
-drawn from the seed and piece number. The same bench and seed always give the same trial.
+drawn from the seed and piece number. The same bench and seed always give the same trial. The start
+may overlap a part by at most 0.1 mm anywhere in the spread along the path. A later piece waits while
+another piece, or an arm that has swung there, is in the way.
 
 ## 3. How a trial is judged
 
@@ -80,13 +87,15 @@ drawn from the seed and piece number. The same bench and seed always give the sa
 | Stalled | It is held against a driven roller or belt that averaged under 10 % of its free speed over the last 0.25 s, or was pushed backward. |
 | Jammed | It is held, or time ran out, while it was still touching something in the mechanism. |
 | Lost | It touched a roller or belt and then left without crossing the goal, or lies free on the floor. |
-| Missed | It never touched a roller or belt, or could not enter because another piece blocked the way. |
+| Missed | It never touched a roller or belt, or could not enter before the time limit because its turn came too late or something blocked the way. |
 
 Held means it stayed within 8 mm for 0.5 s. A piece is out of the mechanism 0.3 m beyond its edge. A
-trial ends when every piece is settled or at the time limit. A piece that is still moving when time
+trial ends when every piece is settled and no arm is still swinging, or at the time limit.
+A piece that is still moving when time
 runs out counts as jammed, so give slow mechanisms enough time.
 
-Feed time runs from first roller or belt contact to the goal line.
+Feed time runs from first roller or belt contact to the goal line. A piece that gets there without
+touching either is fed, but has no feed time.
 
 ## 4. Reports
 
@@ -109,61 +118,69 @@ A robot can be set from 10 trials or more:
 
 ## 5. Accuracy
 
-Measured in release mode. `tests/bench.rs` checks each row with a tolerance.
+Measured in release mode. `tests/bench.rs` checks each row with a tolerance; for a roller on a flat
+face that is 35 %.
 
 | Check | Bench | Expected |
 |---|---|---|
 | Force at 10 % squash, 60 N ball | 59.4 N | 60 N |
-| Same: cone, ellipsoid, box | 96.4, 80.5, 149.8 N | 100, 80, 150 N |
+| Same: cone, ellipsoid, box | 96.4, 80.5, 149.9 N | 100, 80, 150 N |
 | Same: long tube, flat ring | 1984, 100.3 N | 2000, 100 N |
-| Tread sinking under a weight | 1.99 mm | 1.96 mm |
-| Sliding block after friction | 0.819 m/s | 0.823 m/s |
+| Tread sinking under a weight | 2.00 mm | 1.96 mm |
+| Roller pressed into a flat face, three treads | 1.05, 3.36, 0.175 mm | 1.35, 3.56, 0.189 mm |
+| Box sliding over rollers after friction | 0.320, 0.321 m/s | 0.323 m/s |
+| Sliding block after friction | 0.822 m/s | 0.823 m/s |
 | Sliding ball once it rolls | 2.063 m/s | 2.143 m/s (5/7 of the start) |
-| Current of a roller that cannot turn, 1 V | 8.77 A | 8.75 A |
+| Current of a roller that cannot turn, 1 V | 8.71 A | 8.75 A |
 | Same with a 6 A limit | 6.00 A | 6 A |
-| Geared roller holding a load, four gearings | 5.91 to 5.93 A | equal to each other |
-| Box on a belt | 1.486 m/s | 1.486 m/s |
+| Geared roller holding a load, four gearings | 5.70 to 5.71 A | equal to each other |
+| Box on a belt | 1.487 m/s | 1.486 m/s |
 | Ball rolling under a lid on that belt | 0.744 m/s | 0.743 m/s |
-| Ball squeezed 29 % between belt and roof | 0.503 to 0.505 of the belt | 0.5 |
-| Shot from two wheels at 7.43 m/s | 7.73 m/s | about 7.43 m/s |
+| Ball squeezed 29 % between belt and roof | 0.505 to 0.506 of the belt | 0.5 |
+| Shot from two wheels at 7.43 m/s | 7.81 m/s | about 7.43 m/s |
 | Shot from one wheel and a wall | 3.50 m/s | about 3.71 m/s |
 | Free spin at 67 rad/s for 1 s | angular momentum off by 0.02 % | unchanged |
-| Bouncing with no motor | energy never rises by more than 0.2 mJ | 0 (a ball carries 630 mJ) |
+| Bouncing with no motor | energy never rises by more than 0.5 mJ | 0 (a ball carries 630 mJ) |
 
 The two-wheel shot leaves faster than the wheels because the squashed ball springs forward as it is
-let go. Part of that is lost to the step: with steps half and a quarter as long it leaves at 7.98 and
-8.03 m/s, so the default is about 4 % low here.
+let go. Part of that is lost to the step, so the default is a few percent low here.
+
+**Crushed corners.** Where a hard corner or edge is squeezed into a roller, one element can be crushed
+for a few milliseconds, and `Run::energy` then reads high: for the largest boxes by up to 0.5 J of
+16 J, for a 0.3 kg box once as double. It goes back down and moves nothing faster: after 50 ms no test
+has kept any of it.
 
 **Direction.** A ball rated 60 N takes 53.6 to 60 N at 10 % squash depending on which way it is
 turned. A cone varies more, from 81 to 107 N for 100 N.
 
 **Step size.** Compared with steps half and a quarter as long:
 
-- Feed time and exit speed agree within 2 % for the indexer and shooter examples. The two-wheel shot
-  above is about 4 % slow.
+- Feed time and exit speed agree within 2 % for the indexer and shooter examples.
 - Feed times of the intakes move by less than their seed-to-seed spread. Their exit speeds are not
-  settled: 3.2 m/s against 3.4 for the two-roller intake and 2.9 against 2.5 for the sprung one, an
-  error of up to 16 %. No robot field uses intake exit speed.
+  settled: 3.4 m/s against 3.6 for the two-roller intake and 2.8 against 2.5 for the sprung one, an
+  error of up to 15 %. No robot field uses intake exit speed.
 - Drag on a ball in a tight gap is 0 to 12 % low for squashes of 29 to 48 %, and a fifth low at 58 %.
-- The current at which the low-roof indexer stops stalling, with the piece squashed over 40 %, is
-  about 10 % lower than with half the step.
+- The roof height at which a low-roof indexer stops stalling is about 0.7 mm lower than with half the
+  step. Seeds hardly differ there, so within that millimetre half the step turns nearly every fed
+  piece into a stalled one.
 
-So counts of fed and stuck pieces change by less than the seed-to-seed spread in the benches that
-are tested, one of them close to stalling, but not everywhere. Within about 10 % of the stall point,
+So counts of fed and stuck pieces change by less than the seed-to-seed spread where seeds differ, as
+in an intake cut off just as pieces arrive, but not close to stalling.
+Within about 10 % of the stall point,
 or with a time limit that falls just as pieces arrive, a finer step can change the result for many
 seeds. Read a bench that close to the edge as undecided, and give the design more margin.
 
 ## 6. Speed
 
-One thread of a shared cloud machine that was also doing other work:
+One core of a shared cloud machine:
 
 | Bench | Times faster than real time |
 |---|---|
-| Three balls, six rollers | 5.2 to 6.5 |
-| Two-roller intake example | 6.8 |
-| Indexer example, three balls on a belt | 4.0 |
-| Shooter example | 6.7 |
-| Sprung intake example | 10.0 |
+| Three balls, six rollers, always touching | 3.0 |
+| Two-roller intake example | 6.3 |
+| Indexer example, three balls on a belt | 3.7 |
+| Shooter example | 5.9 |
+| Sprung intake example | 11.5 |
 
 Building a ball takes 64 ms, once per report. Trials run in parallel, one per core.
 
@@ -174,6 +191,8 @@ Building a ball takes 64 ms, once per report. Trials run in parallel, one per co
 - Heating of motors and battery sag. Set the voltage you expect under load.
 - Wear, dust, damage and permanent set of pieces and treads.
 - Flaps, brushes, strings, and wheels whose webs fold over. A webbed wheel is a softer solid tread.
+- The pull of a roller on the arm that carries it, beyond the contact force: spinning it up does not
+  turn the arm.
 - Rollers with gaps between wheels: a roller grips over its whole `span`.
 - Motion of the robot apart from a floor that moves at a constant speed.
 

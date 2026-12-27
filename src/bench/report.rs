@@ -270,6 +270,12 @@ fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
             ));
         }
     }
+    if (b.feed.count - 1) as f32 * b.feed.interval >= b.seconds {
+        out.push(format!(
+            "The last of the {} pieces are due after the {} s time limit, and count as missed.",
+            b.feed.count, b.seconds
+        ));
+    }
     if (r.trials as usize) < FEWEST {
         out.push(format!(
             "Only {} trials were run. Use at least {FEWEST} before trusting the success rate.",
@@ -307,7 +313,12 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
     let through = |s: &Option<Spread>| {
         s.clone().ok_or_else(|| {
             anyhow::anyhow!(
-                "E_BENCH_NONE no piece got through this bench, so it says nothing about the robot's {}",
+                "E_BENCH_NONE no piece got through this bench{}, so it says nothing about the robot's {}",
+                if r.fed > 0 {
+                    " by way of a roller or belt"
+                } else {
+                    ""
+                },
                 match stage {
                     Stage::Intake => "intake time",
                     Stage::Feed => "feed time",

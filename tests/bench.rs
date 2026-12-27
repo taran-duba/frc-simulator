@@ -804,32 +804,44 @@ fn late() -> Bench {
     b
 }
 
+/// Share of 24 seeds that get through, at the normal substep times `finer`.
+fn through(b: &Bench, finer: usize) -> f64 {
+    let body = piece(b, SUBSTEPS * finer).unwrap();
+    let fed = (0..24)
+        .filter(|s| finish(b, &body, *s).trial().pieces[0].outcome == Outcome::Fed)
+        .count();
+    fed as f64 / 24.
+}
+
 #[test]
 fn halving_the_substep_changes_outcomes_less_than_the_seed_does() {
-    // Two benches where some pieces get through and some do not: an intake cut off just as the
-    // piece gets in, and a roof so low that the motor is close to stalling.
-    let mut low = example(4);
-    low.belts[0].drive = motor(-6., 4., Some(8.)).map(|m| Motor {
-        motor: "neo-550".into(),
-        ..m
-    });
-    low.walls[1].points[2] = [0.62, 0.1];
-    low.seconds = 1.5;
-    for b in [late(), low] {
-        let count = |substeps: usize| -> f64 {
-            let body = piece(&b, substeps).unwrap();
-            let fed = (0..24)
-                .filter(|s| finish(&b, &body, *s).trial().pieces[0].outcome == Outcome::Fed)
-                .count();
-            fed as f64 / 24.
-        };
-        let (normal, fine) = (count(SUBSTEPS), count(SUBSTEPS * 2));
-        // Two sample shares of 24 differ by less than this by seed alone, 95 % of the time.
-        let p = (normal + fine) / 2.;
-        let spread = 1.96 * (2. * p * (1. - p) / 24.).sqrt();
-        println!("fed {normal:.2} at the normal substep, {fine:.2} at half, spread {spread:.2}");
-        assert!(normal > 0. && normal < 1., "this bench is not marginal");
-        assert!((normal - fine).abs() <= spread);
+    let b = late();
+    let (normal, fine) = (through(&b, 1), through(&b, 2));
+    // Two sample shares of 24 differ by less than this by seed alone, 95 % of the time.
+    let p = (normal + fine) / 2.;
+    let spread = 1.96 * (2. * p * (1. - p) / 24.).sqrt();
+    println!("fed {normal:.2} at the normal substep, {fine:.2} at half, spread {spread:.2}");
+    assert!(normal > 0. && normal < 1., "this bench is not marginal");
+    assert!((normal - fine).abs() <= spread);
+}
+
+#[test]
+fn halving_the_substep_moves_the_height_a_belt_stalls_at_by_under_3_mm() {
+    // Every seed stalls at nearly the same roof height, so counts there say nothing: a hair either
+    // way flips them all. What can be promised is how far that height moves.
+    for (end, fed) in [(0.1, 0.), (0.103, 1.)] {
+        let mut b = example(4);
+        b.belts[0].drive = motor(-6., 4., Some(8.)).map(|m| Motor {
+            motor: "neo-550".into(),
+            ..m
+        });
+        b.walls[1].points[2] = [0.62, end];
+        b.seconds = 1.5;
+        for finer in [1, 2] {
+            let share = through(&b, finer);
+            println!("roof end at {end} m, substep / {finer}: fed {share:.2}");
+            assert!((share - fed).abs() < 0.1);
+        }
     }
 }
 
@@ -1003,4 +1015,336 @@ fn results_go_into_fields_the_robot_already_has() {
     assert!(refused(&example(1), &run(&example(1), 9)).starts_with("E_BENCH_TRIALS"));
     assert!(refused(&example(1), &r).starts_with("E_BENCH_REPORT"));
     assert!(refused(&example(4), &run(&example(4), 10)).starts_with("E_BENCH_NONE"));
+}
+
+/// Most energy gained and still there 50 ms later while pieces tumble about with no motor, J, and
+/// the most there ever was. An element crushed for a moment reads high without moving anything
+/// any faster, so a shorter rise does not count.
+fn gain(b: &Bench, seed: u32) -> (f64, f64) {
+    let mut r = Run::new(b, seed).unwrap();
+    let here = |r: &Run| {
+        (0..b.feed.count as usize)
+            .filter(|k| r.motion(*k).is_some())
+            .count()
+    };
+    let mut all = vec![(here(&r), r.energy())];
+    while !r.done() {
+        r.step();
+        all.push((here(&r), r.energy()));
+    }
+    let top = all.iter().map(|a| a.1).fold(0., f64::max);
+    let mut most = 0f64;
+    for same in all.chunk_by(|a, b| a.0 == b.0) {
+        let mut low = f64::INFINITY;
+        for next in same.windows(6) {
+            low = low.min(next[0].1);
+            most = most.max(next.iter().map(|a| a.1).fold(f64::INFINITY, f64::min) - low);
+        }
+    }
+    (most, top)
+}
+/// Two of a piece dropped onto free rollers between two walls.
+fn tumble(piece: BenchPiece, stiffness: f32, tilt: f32) -> Bench {
+    let pitch = 0.07 + 0.4 * piece.radius;
+    let mut b = empty(piece, [-0.3, 0.5], [1.5, 0.]);
+    b.width = 0.8;
+    (b.feed.count, b.feed.interval, b.feed.tilt) = (2, 0.3, tilt);
+    b.feed.across = 0.2;
+    b.seconds = 1.5;
+    b.rollers = (0..9)
+        .map(|k| {
+            let mut w = roller(&format!("r{k}"), [-0.4 + pitch * k as f32, 0.], 0.03, None);
+            (w.tread.depth, w.tread.stiffness) = (0.02, stiffness);
+            w
+        })
+        .collect();
+    b.walls = [-0.8, 0.8]
+        .map(|x| wall(&format!("end {x}"), vec![[x, -0.2], [x, 1.]], 0.4))
+        .to_vec();
+    b
+}
+
+#[test]
+fn boxes_cones_and_rings_gain_no_energy_from_free_rollers() {
+    // Two pieces that met edge on used to push each other along the wrong direction, and a ring
+    // kept 0.06 J of what that made.
+    let mut all = vec![
+        (block([0.24, 0.24, 0.24], 1.), 3e7),
+        (block([0.1, 0.1, 0.1], 0.3), 1e6),
+    ];
+    for id in ["2023-cone", "2024-note", "2018-power-cube"] {
+        let p = materials::pieces().iter().find(|p| p.id == id).unwrap();
+        all.push((p.piece.clone(), 3e7));
+    }
+    for (piece, stiffness) in all {
+        for seed in [1, 2] {
+            let (most, top) = gain(&tumble(piece.clone(), stiffness, 1.5), seed);
+            println!("keeps {most:.1e} J of {top:.2}");
+            assert!(most < 1e-3 * top, "{most} of {top}");
+        }
+    }
+}
+
+#[test]
+fn a_box_slides_over_rollers_without_catching() {
+    // Between two of its surface points a flat face used to sink onto a roller and catch.
+    // Close enough together that friction cannot tip it over the foremost one.
+    for (size, radius, pitch) in [(0.33, 0.05, 0.11), (0.24, 0.0125, 0.06)] {
+        let mut p = block([size, size, size], 1.);
+        p.friction = 0.09;
+        p.soft = soft(1000.);
+        let half = f64::from(size) / 2.;
+        let mut b = empty(p, [-0.2, size / 2. + 0.001], [1.5, 0.]);
+        b.rollers = (0..=(0.8 / pitch) as usize)
+            .map(|k| Roller {
+                inertia: 10.,
+                ..roller(
+                    &format!("r{k}"),
+                    [-0.4 + pitch * k as f32, -radius],
+                    radius,
+                    None,
+                )
+            })
+            .collect();
+        let mut r = Run::new(&b, 1).unwrap();
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+        for k in 0..40 {
+            r.step();
+            let z = r.motion(0).unwrap().0.z - half;
+            if k > 10 {
+                (low, high) = (low.min(z), high.max(z));
+            }
+        }
+        let v = r.motion(0).unwrap().1.x;
+        // Friction of the pair is the root of 0.09 times the rollers' 1.
+        let expected = 1.5 - 0.3 * 9.81 * 0.4;
+        println!("{size} m on {radius}: {v:.3} m/s, expected {expected:.3}, {low:.4} to {high:.4}");
+        assert!((v - expected).abs() < 0.05);
+        assert!(low > -0.002 && high < 0.002);
+    }
+}
+
+#[test]
+fn a_narrow_wheel_grips_a_box_between_its_surface_points() {
+    for side in [0.004, 0.05] {
+        let mut b = empty(block([0.24, 0.24, 0.24], 1.), [-0.3, 0.1235], [1.5, 0.]);
+        b.piece.soft = soft(300.);
+        b.walls = vec![wall("deck", vec![[-0.6, 0.], [0.6, 0.]], 0.02)];
+        b.rollers = vec![Roller {
+            span: Some([side, side + 0.025]),
+            ..roller("w", [0., 0.27], 0.05, motor(6., 5., Some(40.)))
+        }];
+        b.seconds = 1.;
+        b.goal = Goal {
+            from: [0.3, 0.],
+            to: [0.3, 1.],
+        };
+        let trial = run(&b, 1.).trial();
+        println!("{trial:?}");
+        assert!(trial.pieces[0].seconds.is_some() && trial.pieces[0].squash > 0.05);
+        assert!(trial.loads[0].amps > 20.);
+    }
+}
+
+#[test]
+fn a_roller_sinks_into_a_flat_face_like_a_round_thing_into_a_pad() {
+    // Force on a roller sunk by d, over its length: k (4/3) d sqrt(2 d R).
+    for (at, stiffness, radius) in [(0., 1e7, 0.05), (0.013, 3e6, 0.03), (0.02, 3e8, 0.02)] {
+        let mut b = empty(block([0.24, 0.24, 0.1], 2.), [at, 0.0535], [0., 0.]);
+        b.piece.soft = SoftPiece {
+            damping: 0.5,
+            ..soft(20000.)
+        };
+        b.seconds = 1.2;
+        b.walls = vec![wall("deck", vec![[-0.5, 0.], [0.5, 0.]], 1.)];
+        b.pivots = vec![Pivot {
+            id: "arm".into(),
+            at: [0.4, 0.104 + radius],
+            limits: [-0.1, 0.1],
+            inertia: 0.02,
+            gravity: 0.,
+            spring: 0.,
+            preload: 20.,
+            damping: 1.,
+        }];
+        let mut w = Roller {
+            on: Some("arm".into()),
+            ..roller("w", [0., 0.104 + radius], radius, None)
+        };
+        (w.tread.depth, w.tread.stiffness) = (0.015, stiffness);
+        b.rollers = vec![w];
+        let r = run(&b, 1.);
+        let least = r.frame().treads[0].iter().copied().fold(1., f32::min);
+        let sunk = f64::from(radius - least);
+        // 20 N m at 0.4 m.
+        let (k, radius) = (f64::from(stiffness), f64::from(radius));
+        let expected = (50. / (k * 0.24 * 4. / 3. * (2. * radius).sqrt())).powf(2. / 3.);
+        println!("sinks {:.3} mm, expected {:.3}", sunk * 1e3, expected * 1e3);
+        assert!((sunk / expected - 1.).abs() < 0.35);
+    }
+}
+
+#[test]
+fn a_piece_waits_until_an_arm_has_left_the_feed_point() {
+    // It used to enter inside the roller and leave at 21 m/s.
+    let mut b = empty(ball(), [0., 0.079], [1., 0.]);
+    b.walls = vec![wall("deck", vec![[-0.5, 0.], [3.5, 0.]], 0.5)];
+    (b.feed.count, b.feed.interval, b.seconds) = (2, 0.6, 2.);
+    b.pivots = vec![Pivot {
+        id: "arm".into(),
+        at: [0.3, 0.3],
+        limits: [0., 0.4],
+        inertia: 0.05,
+        gravity: 0.,
+        spring: 0.,
+        preload: 8.,
+        damping: 0.1,
+    }];
+    b.rollers = vec![Roller {
+        on: Some("arm".into()),
+        ..roller("w", [0., 0.24], 0.05, None)
+    }];
+    let mut r = Run::new(&b, 1).unwrap();
+    while !r.done() {
+        r.step();
+        assert!(r.motion(1).map_or(0., |m| m.1.norm()) < 1.5);
+    }
+    assert_eq!(r.trial().pieces[1].outcome, Outcome::Missed);
+}
+
+#[test]
+fn a_trial_waits_for_an_arm_that_is_still_coming() {
+    let mut b = empty(ball(), [0., 0.0785], [0., 0.]);
+    b.walls = vec![wall("deck", vec![[-0.5, 0.], [0.5, 0.]], 0.5)];
+    b.pivots = vec![Pivot {
+        id: "arm".into(),
+        at: [0.4, 0.3],
+        limits: [0., 1.4],
+        inertia: 5.,
+        gravity: 0.,
+        spring: 0.,
+        preload: 4.,
+        damping: 10.,
+    }];
+    b.rollers = vec![Roller {
+        on: Some("arm".into()),
+        ..roller("w", [0.05, 0.5], 0.05, motor(-12., 6., None))
+    }];
+    let trial = run(&b, 5.).trial();
+    println!("{trial:?}");
+    assert_ne!(trial.pieces[0].outcome, Outcome::Missed);
+}
+
+#[test]
+fn a_piece_that_touched_no_roller_has_no_feed_time() {
+    let mut b = empty(ball(), [0., 0.5], [3., 0.]);
+    b.goal = Goal {
+        from: [0.6, -1.],
+        to: [0.6, 2.],
+    };
+    (b.feed.count, b.feed.interval) = (3, 0.3);
+    b.rollers = vec![roller("r", [0.3, -1.], 0.03, None)];
+    let r = run(&b, 3.);
+    let passed = r.passed();
+    println!("{:?} {passed:?}", r.trial().pieces);
+    assert!(r.trial().pieces.iter().all(|p| p.outcome == Outcome::Fed));
+    assert!(r.trial().pieces.iter().all(|p| p.seconds.is_none()));
+    // 0.6 m at 3 m/s, and one every 0.3 s.
+    assert_eq!(passed.len(), 3);
+    for (k, t) in passed.iter().enumerate() {
+        assert!((t - 0.2 - 0.3 * k as f64).abs() < 0.03);
+    }
+}
+
+#[test]
+fn two_pieces_that_collide_keep_their_angular_momentum() {
+    let mut b = empty(ball(), [0., 3.], [-4., 0.2]);
+    (b.feed.count, b.feed.interval, b.feed.tilt) = (2, 0.1, 1.);
+    b.width = 2.;
+    b.piece.friction = 0.5;
+    b.walls = vec![wall("back", vec![[-0.6, 2.], [-0.6, 4.]], 0.)];
+    let mut r = Run::new(&b, 3).unwrap();
+    // About the point between them. The first is on its way back from the wall by 0.15 s and
+    // they have parted by 0.25 s.
+    let spin = |r: &Run| {
+        let (a, b) = (r.motion(0).unwrap(), r.motion(1).unwrap());
+        (a.0 - b.0).cross(&(a.1 - b.1)) * 0.1 + (a.2 + b.2) * (0.4 * 0.2 * 0.075 * 0.075)
+    };
+    let mut before = V3::zeros();
+    let mut nearest = f64::INFINITY;
+    for k in 1..=25 {
+        r.step();
+        if k == 15 {
+            before = spin(&r);
+        }
+        if k > 15 {
+            nearest = nearest.min((r.motion(0).unwrap().0 - r.motion(1).unwrap().0).norm());
+        }
+    }
+    let change = spin(&r) - before;
+    println!("{before} then {change}, nearest {nearest}");
+    assert!(nearest < 0.15, "they missed each other");
+    assert!(change.norm() < 0.02 * before.norm());
+}
+
+#[test]
+fn a_firm_tube_spins_forever() {
+    let tube = Tube {
+        length: 0.3,
+        bore: 0.05,
+    };
+    let h = 0.01 / SUBSTEPS as f64;
+    let mut b = Body::new(None, Some(&tube), 0.057, 0.65, &soft(4000.), h).unwrap();
+    b.place(
+        V3::zeros(),
+        Turn::identity(),
+        V3::zeros(),
+        V3::new(12., 10., -12.),
+    );
+    let (_, _, before) = b.momentum();
+    let energy = b.kinetic() + b.elastic();
+    for _ in 0..4000 {
+        b.advance(&V3::zeros());
+        b.settle();
+    }
+    assert!((b.momentum().2 - before).norm() < 1e-6 * before.norm());
+    assert!(b.kinetic() + b.elastic() < energy * 1.001);
+}
+
+#[test]
+fn a_piece_the_bench_cannot_run_is_refused_when_checked() {
+    let refuse = |b: &Bench, words: &str| {
+        let e = check(b).unwrap_err().to_string();
+        assert!(e.starts_with("E_BENCH ") && e.contains(words), "{e}");
+    };
+    let mut b = empty(ball(), [0., 0.5], [0., 0.]);
+    let corner =
+        |x: f32, high: f32| vec![[x, 0., 0.], [x + 0.1, 0., 0.], [x, 0.1, 0.], [x, 0., high]];
+    b.piece.shape = Some(PieceShape::Hull {
+        parts: vec![corner(-0.05, 0.1), corner(0.2, 0.1)],
+    });
+    refuse(&b, "do not touch");
+    b.piece.shape = Some(PieceShape::Hull {
+        parts: vec![corner(0., 0.004)],
+    });
+    refuse(&b, "at least 5 mm");
+    // A millimetre inside the deck would throw it.
+    b.piece = block([0.1, 0.1, 0.1], 1.);
+    b.walls = vec![wall("deck", vec![[-0.5, 0.], [0.5, 0.]], 0.5)];
+    b.feed.at = [0., 0.0525];
+    refuse(&b, "overlaps wall");
+    // Free at both ends of the spread and in the middle, but not in between.
+    let mut b = empty(ball(), [0., 0.5], [1., 0.]);
+    b.feed.along = 0.5;
+    b.rollers = vec![roller("post", [0.25, 0.5], 0.02, None)];
+    refuse(&b, "overlaps roller");
+}
+
+#[test]
+fn pieces_due_after_the_time_limit_are_pointed_out() {
+    let mut b = example(2);
+    (b.feed.count, b.feed.interval, b.seconds) = (3, 1., 1.5);
+    let r = report::run(&b, &[1, 2], &AtomicBool::new(false), &|_| {}).unwrap();
+    println!("{:?}", r.warnings);
+    assert!(r.warnings.iter().any(|w| w.contains("due after the 1.5 s")));
 }

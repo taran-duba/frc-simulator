@@ -7,8 +7,9 @@ use anyhow::{bail, ensure, Result};
 const LIMITS: [(&str, usize); 4] = [("rollers", 32), ("belts", 8), ("walls", 64), ("pivots", 8)];
 /// Most pieces one trial may feed.
 pub const MOST_PIECES: u32 = 12;
-/// How far the start may already overlap something and still count as touching, m.
-const TOUCHING: f64 = 0.001;
+/// How far the start may already overlap something and still count as touching, m. The first step
+/// pushes the piece clear, so any more would throw it.
+pub const TOUCHING: f64 = 1e-4;
 
 fn within(what: &str, v: f32, low: f32, high: f32) -> Result<()> {
     ensure!(
@@ -321,8 +322,24 @@ fn clear(b: &Bench) -> Result<()> {
             );
         }
     }
-    let (points, turn) = outline(b)?;
+    let (points, turn) = outline(b).map_err(own)?;
     let placed: Vec<V3> = points.iter().map(|p| turn * p).collect();
+    let extent = |k: usize| {
+        let along = placed.iter().map(|p| p[k]);
+        along.clone().fold(f64::NEG_INFINITY, f64::max) - along.fold(f64::INFINITY, f64::min)
+    };
+    let thin = (0..3).map(extent).fold(f64::INFINITY, f64::min);
+    ensure!(
+        thin >= 0.0049,
+        "E_BENCH the piece is {:.1} mm thick; the bench needs at least 5 mm",
+        thin * 1000.
+    );
+    crate::soft::whole(
+        b.piece.shape.as_ref(),
+        b.piece.tube.as_ref(),
+        b.piece.radius,
+    )
+    .map_err(own)?;
     let wide = placed.iter().map(|p| p.y.abs()).fold(0., f64::max);
     ensure!(
         wide <= f64::from(b.width) / 2. + 1e-4,
@@ -330,14 +347,21 @@ fn clear(b: &Bench) -> Result<()> {
         wide * 2000.,
         b.width * 1000.
     );
-    for share in [-1., 0., 1.] {
-        let at = stand(b, share);
+    // Close enough together that nothing the size of a roller fits between two of them.
+    let steps = ((2. * f64::from(b.feed.along) / (thin / 4.)).ceil() as usize).clamp(2, 400);
+    for k in 0..=steps {
+        let at = stand(b, 2. * k as f64 / steps as f64 - 1.);
         let world: Vec<V3> = placed.iter().map(|p| p + V3::new(at.x, 0., at.y)).collect();
         if let Some(what) = blocked(b, &world, TOUCHING) {
             bail!("E_BENCH the feed start overlaps {what}; move it or make the spread along its path smaller");
         }
     }
     Ok(())
+}
+/// A refusal from the piece's own mesh, as one of the bench's.
+fn own(e: anyhow::Error) -> anyhow::Error {
+    let text = e.to_string();
+    anyhow::anyhow!("E_BENCH {}", text.trim_start_matches("E_SOFT "))
 }
 /// The first thing these surface points are inside of by more than `allow`, by name.
 pub fn blocked(b: &Bench, world: &[V3], allow: f64) -> Option<String> {

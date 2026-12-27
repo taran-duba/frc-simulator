@@ -208,7 +208,7 @@ pub fn examples() -> Vec<Bench> {
             wall("lead-in", vec![[-0.3, 0.015], [-0.03, 0.015]], SHEET),
             wall(
                 "roof",
-                vec![[-0.12, 0.2], [0.02, 0.163], [0.62, 0.163]],
+                vec![[-0.06, 0.2], [0.08, 0.163], [0.62, 0.163]],
                 SHEET,
             ),
         ],
@@ -294,7 +294,7 @@ pub fn examples() -> Vec<Bench> {
         ..tunnel.clone()
     };
     tight.belts[0].drive = motor("neo-550", 2., -2.5, 40.);
-    tight.walls[1].points = vec![[-0.12, 0.2], [0.02, 0.163], [0.62, 0.085]];
+    tight.walls[1].points = vec![[-0.06, 0.2], [0.08, 0.163], [0.62, 0.085]];
     tight.walls[1].friction = CLOTH;
     tight.feed.count = 1;
     vec![over, tunnel, shooter, sprung, tight]

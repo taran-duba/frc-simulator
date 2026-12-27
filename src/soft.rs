@@ -155,6 +155,10 @@ pub struct Reaction {
 pub fn outline(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<Vec<V3>> {
     Ok(shape::skin(&Form::new(shape, tube, radius)?).points)
 }
+/// Whether this piece is one solid body a mesh can be made for, without building it.
+pub fn whole(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<()> {
+    shape::build(&Form::new(shape, tube, radius)?).map(|_| ())
+}
 
 impl Mesh {
     /// Rest volume of the cage, m³.
@@ -529,6 +533,15 @@ impl Body {
                 let add = extra.cross(&(*x - now));
                 *v += add + slip;
                 *x += add * h + drift;
+            }
+            // Turning the positions as well changes it once more, by a little that adds up when a
+            // firm piece loses much every step.
+            if mesh.firm > 0. {
+                let (now, _, left) = self.momentum();
+                let extra = self.inertia(&now).try_inverse().map(|i| i * (spin - left));
+                for (x, v) in self.x.iter().zip(&mut self.v) {
+                    *v += extra.map_or(V3::zeros(), |w| w.cross(&(x - now)));
+                }
             }
         }
         self.before.copy_from_slice(&self.v);

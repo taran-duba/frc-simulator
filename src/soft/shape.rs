@@ -205,10 +205,12 @@ pub fn build(form: &Form) -> Result<(Cage, Surface, Solid)> {
         Form::Ellipsoid { half } => ball(*half),
         Form::Box { size } => {
             let cell = (size.product() / 64.).cbrt();
-            let mut n = [0, 1, 2].map(|k| ((size[k] / cell).round() as usize).clamp(2, 7));
+            // Even counts: then all eight corners can be shared by four tetrahedra. One held by a
+            // single one is so light that a touch crumples it.
+            let mut n = [0, 1, 2].map(|k| ((size[k] / cell / 2.).round() as usize).clamp(1, 3) * 2);
             while n.iter().map(|k| k + 1).product::<usize>() > 150 {
                 let most = (0..3).max_by_key(|k| n[*k]).unwrap();
-                n[most] -= 1;
+                n[most] -= 2;
             }
             grid(n, false, &|s| (s - V3::repeat(0.5)).component_mul(size))
         }
@@ -302,7 +304,8 @@ fn ball(half: V3) -> Cage {
     }
 }
 /// Five tetrahedra per cell, mirrored in neighbouring cells so faces match and no diagonal
-/// direction is favoured. `wrap` closes the first axis into a ring (an even count).
+/// direction is favoured. `wrap` closes the first axis into a ring (an even count). Otherwise the
+/// mirroring starts so that, with even counts, four of them share each of the eight outer corners.
 fn grid(n: [usize; 3], wrap: bool, map: &dyn Fn(V3) -> V3) -> Cage {
     let mut w = Weld::default();
     let mut tets = vec![];
@@ -320,7 +323,7 @@ fn grid(n: [usize; 3], wrap: bool, map: &dyn Fn(V3) -> V3) -> Cage {
                 let c: Vec<usize> = (0..8)
                     .map(|c| w.add(at(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))))
                     .collect();
-                tets.extend(five(&c, (i + j + k) % 2 == 1));
+                tets.extend(five(&c, (i + j + k) % 2 == usize::from(wrap)));
             }
         }
     }
