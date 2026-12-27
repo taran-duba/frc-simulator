@@ -1563,3 +1563,7 @@ button.tool span {
   box-shadow: 0 0 0 1.5px var(--ink);
   vertical-align: 2px;
 }
+/* Panels set their own display, which would win over the attribute. */
+[hidden] {
+  display: none !important;
+}
