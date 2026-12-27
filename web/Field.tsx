@@ -2,7 +2,9 @@ import { pieces } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
-import { footprint, shapeGeometry } from "./pieceShape";
+import { cadRobot, models, type CadRobot } from "./cadRobot";
+import { keepMeshes } from "./cadMesh";
+import { footprint, pieceMatrix, shapeGeometry } from "./pieceShape";
 import { labelBox, overlaps } from "./labels";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
@@ -483,6 +485,8 @@ export function Plan({
     />
   );
 }
+/** Triangles all CAD robots on the field may use together. More than this drops their smallest parts. */
+const CAD_TRIANGLES = 3_000_000;
 export function Perspective(props: Props) {
   const refresh = useRef<() => void>(() => {});
   const host = useRef<HTMLDivElement>(null),
@@ -653,13 +657,25 @@ export function Perspective(props: Props) {
       sprite.position.z = 0.25;
       g.add(sprite);
     }
+    const cadRobots = s.robots.filter((r) => r.cad);
+    keepMeshes(cadRobots.map((r) => r.cad!.id));
+    const cadModel = models();
     const robots = s.robots.map((r) => {
       const g = new T.Group();
       root.add(g);
       const [a, b, c] = r.profile.size;
-      box([a, b, c], colors[r.side], [0, 0, 0], g);
-      box([a * 0.88, b * 0.88, 0.03], "#1B1C1B", [0, 0, c / 2], g);
-      box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
+      let drawn: CadRobot | undefined;
+      if (r.cad) {
+        drawn = cadRobot(r, r.cad, colors[r.side], CAD_TRIANGLES / cadRobots.length, cadModel, () => {
+          dirty = true;
+          refresh.current();
+        });
+        g.add(drawn.group);
+      } else {
+        box([a, b, c], colors[r.side], [0, 0, 0], g);
+        box([a * 0.88, b * 0.88, 0.03], "#1B1C1B", [0, 0, c / 2], g);
+        box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
+      }
       const ring = object(
         new T.TorusGeometry(a * 0.8, 0.015, 6, 40),
         "#FFFFFF",
@@ -677,7 +693,12 @@ export function Perspective(props: Props) {
       const placing = (s.stations ?? []).some((t) => t.kind === "Place");
       const arm = placing && r.arm && (r.equipment?.place ?? true) ? r.arm : null;
       let lift;
-      if (arm) {
+      if (arm && drawn) {
+        // The CAD's own elevator or arm moves; only the height to reach is tracked here.
+        const stow = Math.min(0, arm.height),
+          top = Math.max(stow + 0.01, arm.height);
+        lift = { x: 0, stow, top, inner: [], carriage: null, z: stow, speed: (top - stow) / Math.max(0.1, arm.ticks / 100) };
+      } else if (arm) {
         const x = a * 0.3,
           stow = c / 2 + 0.08,
           top = Math.max(stow, arm.height),
@@ -691,7 +712,7 @@ export function Perspective(props: Props) {
         lift = { x, stow, top, inner, carriage, z: stow, speed: (top - stow) / Math.max(0.1, arm.ticks / 100) };
         load.position.set(x + 0.14, 0, stow + 0.06);
       }
-      return { g, ring, load, original: load.geometry, lift };
+      return { g, ring, load, original: load.geometry, lift, drawn, turned: undefined as number | undefined };
     });
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
@@ -850,7 +871,8 @@ export function Perspective(props: Props) {
         dt = Math.min(0.1, (t - lastLift) / 1000);
       lastLift = t;
       lifting = false;
-      robots.forEach(({ g, ring, load, original, lift }, i) => {
+      robots.forEach((shown, i) => {
+        const { g, ring, load, original, lift, drawn } = shown;
         const slot = snap.robots[i];
         if (lift) {
           // Raise to the engaged station, or to the driver's chosen level while holding a piece.
@@ -865,13 +887,36 @@ export function Perspective(props: Props) {
           const step = lift.speed * dt;
           lift.z = Math.abs(want - lift.z) <= step ? want : lift.z + Math.sign(want - lift.z) * step;
           lifting ||= lift.z !== want;
-          lift.carriage.position.z = lift.z;
-          for (const m of lift.inner) {
-            const h = Math.max(0.01, lift.z - lift.stow + 0.1);
-            m.scale.z = h;
-            m.position.z = lift.stow - 0.1 + h / 2;
+          if (lift.carriage) {
+            lift.carriage.position.z = lift.z;
+            for (const m of lift.inner) {
+              const h = Math.max(0.01, lift.z - lift.stow + 0.1);
+              m.scale.z = h;
+              m.position.z = lift.stow - 0.1 + h / 2;
+            }
+            load.position.z = lift.z + 0.06;
           }
-          load.position.z = lift.z + 0.06;
+        }
+        if (drawn) {
+          const { heading, vel } = slot.pose;
+          const turn = shown.turned === undefined || dt <= 0 ? 0 : heading - shown.turned;
+          shown.turned = heading;
+          const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+          const climbing = !!slot.station && s.stations?.find((x) => x.id === slot.station)?.kind === "Climb";
+          const moving = drawn.step(
+            {
+              velocity: p.f.running ? [vel[0] * cos + vel[1] * sin, vel[1] * cos - vel[0] * sin] : [0, 0],
+              turning: p.f.running && dt > 0 ? Math.max(-12, Math.min(12, Math.atan2(Math.sin(turn), Math.cos(turn)) / dt)) : 0,
+              running: p.f.running,
+              intaking: p.f.running && slot.pickup_remaining > 0,
+              feeding: p.f.running && slot.transfer_remaining > 0,
+              shooting: p.f.running && slot.fire_remaining > 0,
+              lift: lift && !climbing ? (lift.z - lift.stow) / (lift.top - lift.stow) : 0,
+              climb: climbing ? 1 : 0,
+            },
+            dt,
+          );
+          lifting ||= moving;
         }
         load.visible = slot.inventory.length > 0;
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
@@ -912,24 +957,16 @@ export function Perspective(props: Props) {
       }
       let n = 0;
       for (const { mesh } of styles) if (mesh) mesh.count = 0;
+      const squashed = new Map(snap.deformed);
       snap.pieces.forEach((pos, i) => {
         if (!pos) return;
         const { radius, color, mesh } = styles[snap.piece_types?.[i] ?? 0];
         if (mesh) {
-          const rotation = snap.piece_rotations?.[i] ?? [0, 0, 0, 1];
-          mesh.setMatrixAt(
-            mesh.count++,
-            matrix
-              .makeRotationFromQuaternion(new T.Quaternion(...rotation))
-              .setPosition(...pos),
-          );
+          mesh.setMatrixAt(mesh.count++, pieceMatrix(pos, snap.piece_rotations?.[i], squashed.get(i), 1, matrix));
           return;
         }
         balls.setColorAt(n, color);
-        balls.setMatrixAt(
-          n++,
-          matrix.makeScale(radius, radius, radius).setPosition(...pos),
-        );
+        balls.setMatrixAt(n++, pieceMatrix(pos, null, squashed.get(i), radius, matrix));
       });
       for (const { mesh } of styles)
         if (mesh) mesh.instanceMatrix.needsUpdate = true;
@@ -962,6 +999,7 @@ export function Perspective(props: Props) {
       resize.disconnect();
       renderer.setAnimationLoop(null);
       ctl.dispose();
+      for (const { drawn } of robots) drawn?.drop();
       world.traverse((m) => {
         if (m instanceof T.Mesh || m instanceof T.Sprite) {
           m.geometry.dispose();

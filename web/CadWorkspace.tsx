@@ -1,9 +1,114 @@
 /** Import a robot from CAD, say what moves, and put it on a robot. */
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import type { MotorOption } from "./bench";
+import type { CadEntry, CadOpen, CadSaved, CatalogPart, Derived, JointRole, OnshapeStatus, Setup } from "./cad";
+import { ask } from "./confirm";
+import { changesOf, Done, Findings, type Applied } from "./CadApply";
+import { Facing, Weight } from "./CadCheck";
+import { GetRobot, Problem } from "./CadGet";
+import { dropped, importing, lastOpen } from "./cadImport";
+import { Joints } from "./CadJoints";
+import { Parts } from "./CadParts";
+import { addJoint, carried, groupOf, jointOf, override, toFrame, toJoint } from "./cadSetup";
+import { findingRows, roleOf, roles, sources, trouble, type Trouble } from "./cadText";
+import { CadView, type Layers, type Side } from "./CadView";
+import { Select } from "./Select";
 import type { Info } from "./types";
-import type { UnitSystem } from "./units";
+import { Icon } from "./ui";
+import { show, type UnitSystem } from "./units";
+import "./cad.css";
+
 export type Command = <T>(op: string, data?: unknown) => Promise<T>;
-export function CadWorkspace({ tabs }: {
+type Step = "get" | "check" | "put";
+const steps: { id: Step; label: string; says: string }[] = [
+  { id: "get", label: "1. Get the robot", says: "Import or open" },
+  { id: "check", label: "2. Check it", says: "Front, joints, mass" },
+  { id: "put", label: "3. Put it on", says: "Review and apply" },
+];
+const none: ReadonlySet<number> = new Set();
+const saveAfter = 500;
+
+/** What is selected in the model, and what can be done with it. It keeps its height, so the model never jumps. */
+export function Selection({ open, setup, selected, joint, units, edit, clear, focus }: {
+  open: CadOpen;
+  setup: Setup;
+  selected: ReadonlySet<number>;
+  joint: number | null;
+  units: UnitSystem;
+  edit: (s: Setup) => void;
+  clear: () => void;
+  focus: (joint: number | null) => void;
+}) {
+  const ids = [...selected],
+    parts = open.assembly.parts;
+  if (!ids.length) return <div className="cad-bar">{joint !== null && setup.joints[joint] ? `Showing ${setup.joints[joint].name}. Click more parts to add them to it.` : "Click a part to select it. Shift-click for more than one."}</div>;
+  const said = new Map(setup.parts.map((p) => [p.part, p]));
+  const mass = ids.reduce((n, i) => n + (said.get(i)?.ignored ? 0 : (said.get(i)?.mass ?? parts[i].mass)), 0);
+  const active = joint === null ? undefined : setup.joints[joint];
+  const owner = jointOf(setup, ids[0]);
+  const inActive = active ? ids.filter((i) => groupOf(setup, i) === active.group).length : 0;
+  const moving = ids.some((i) => groupOf(setup, i) >= 0);
+  return (
+    <div className="cad-bar">
+      <span className="cad-picked">
+        <b>{ids.length === 1 ? parts[ids[0]].name : `${ids.length} parts`}</b> {show(mass, "mass", units)}
+        {ids.length === 1 && owner >= 0 && owner !== joint && (
+          <>
+            , moves with{" "}
+            <button type="button" className="quiet" onClick={() => focus(owner)}>
+              {setup.joints[owner].name}
+            </button>
+          </>
+        )}
+      </span>
+      <span className="grow" />
+      {active && inActive < ids.length && (
+        <button type="button" onClick={() => edit(toJoint(setup, joint!, ids))}>
+          Add to {active.name}
+        </button>
+      )}
+      {!active && (
+        <Select
+          release
+          aria-label="Make the selected parts move"
+          value="make"
+          onValueChange={(v) => {
+            const role = v as JointRole;
+            edit(addJoint(open.assembly, setup, ids, role, ids.length === 1 ? parts[ids[0]].name.slice(0, 60) : roleOf(role).label));
+          }}
+        >
+          <option value="make" disabled>
+            Make it move
+          </option>
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
+      )}
+      {moving && (
+        <button type="button" onClick={() => edit(toFrame(setup, ids))}>
+          Fix to the frame
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          edit(override(setup, ids, { ignored: !ids.every((i) => said.get(i)?.ignored) }));
+          clear();
+        }}
+      >
+        {ids.every((i) => said.get(i)?.ignored) ? "Bring back" : "Leave out"}
+      </button>
+      <button type="button" className="icon-button" aria-label="Clear the selection" title="Clear the selection" onClick={clear}>
+        <Icon name="close" />
+      </button>
+    </div>
+  );
+}
+
+export function CadWorkspace({ info, slot, locked, units, tabs, command, load, leave, drive, tune, drop }: {
   info: Info;
   slot: number;
   locked: boolean;
@@ -15,6 +120,452 @@ export function CadWorkspace({ tabs }: {
   load: (op: string, data: unknown) => Promise<void>;
   /** Asks before unapplied robot edits are lost; false means stay. */
   leave: () => Promise<boolean>;
+  /** Starts practice with this robot, on the field in 3D. */
+  drive: (slot: number) => void;
+  /** Opens the Robot tab for this robot. */
+  tune: (slot: number) => void;
+  /** Set while this page is open, to receive files dropped on the window. */
+  drop: RefObject<((paths: string[]) => void) | null>;
 }) {
-  return <aside>{tabs}</aside>;
+  const season = info.project.season;
+  const [step, go] = useState<Step>("get");
+  const [entries, setEntries] = useState<CadEntry[] | null>(null);
+  const [keys, setKeys] = useState<OnshapeStatus | null>(null);
+  const [open, setOpen] = useState<CadOpen | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [derived, setDerived] = useState<Derived | null>(null);
+  const [refused, refuse] = useState<Trouble | null>(null);
+  const [problem, setProblem] = useState<Trouble | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [motors, setMotors] = useState<MotorOption[]>([]);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(none);
+  const [joint, setJoint] = useState<number | null>(null);
+  const [guesses, showGuesses] = useState(0);
+  const [side, setSide] = useState<Side>("corner");
+  const [fit, refit] = useState(0);
+  const [layers, setLayers] = useState<Layers>({ simple: false, footprint: true, joints: false, leftOut: false });
+  const [target, setTarget] = useState(slot);
+  const [skip, setSkip] = useState<ReadonlySet<string>>(new Set());
+  const [applied, setApplied] = useState<Applied | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [zip, setZip] = useState<string | null>(null);
+  const run = useSyncExternalStore(importing.subscribe, importing.get, importing.get);
+  const live = useRef(true);
+  const partsCard = useRef<HTMLDivElement>(null);
+
+  // --- Saving. Edits are written half a second after the last one; `flush` writes them now.
+  const pending = useRef<{ id: string; setup: Setup } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const turn = useRef(0);
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    const job = pending.current;
+    if (!job) return;
+    pending.current = null;
+    const mine = ++turn.current;
+    try {
+      const saved = await command<CadSaved>("cad_setup", job);
+      // A newer edit has its own answer coming.
+      if (!live.current || mine !== turn.current || pending.current) return;
+      setDerived(saved.derived);
+      refuse(saved.error ? trouble(saved.error) : null);
+    } catch (e) {
+      if (live.current && mine === turn.current) refuse(trouble(e));
+    } finally {
+      if (live.current && mine === turn.current && !pending.current) setSaving(false);
+    }
+  }, [command]);
+  const edit = useCallback(
+    (next: Setup) => {
+      if (!open) return;
+      setSetup(next);
+      setSaving(true);
+      setApplied(null);
+      pending.current = { id: open.assembly.id, setup: next };
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), saveAfter);
+      // Joints and parts can have changed places; drop a focus that no longer exists.
+      setJoint((j) => (j !== null && j < next.joints.length ? j : null));
+    },
+    [open, flush],
+  );
+  const refresh = useCallback(async () => {
+    try {
+      const list = await command<CadEntry[]>("cad_list");
+      if (live.current) setEntries(list);
+      return list;
+    } catch (e) {
+      if (live.current) {
+        setEntries([]);
+        setProblem(trouble(e));
+      }
+      return [];
+    }
+  }, [command]);
+  const openRobot = useCallback(
+    async (id: string, then: Step) => {
+      await flush();
+      setOpening(true);
+      setProblem(null);
+      try {
+        const v = await command<CadOpen>("cad_open", { id });
+        if (!live.current) return;
+        setOpen(v);
+        setSetup(v.setup);
+        setDerived(v.derived);
+        refuse(v.error ? trouble(v.error) : null);
+        setSaving(false);
+        setSelected(none);
+        setJoint(null);
+        setSkip(new Set());
+        setApplied(null);
+        lastOpen.set(id);
+        go(then);
+      } catch (e) {
+        if (live.current) {
+          setProblem(trouble(e));
+          lastOpen.set(null);
+        }
+      } finally {
+        if (live.current) setOpening(false);
+      }
+    },
+    [command, flush],
+  );
+  useEffect(() => {
+    live.current = true;
+    void command<OnshapeStatus>("onshape_status").then((k) => live.current && setKeys(k), () => {});
+    // Without the motor list a joint keeps the motor it has; nothing else depends on it.
+    void command<{ motors: MotorOption[] }>("bench_presets").then((p) => live.current && setMotors(p.motors), () => {});
+    void refresh().then((list) => {
+      if (!live.current || importing.get().busy || importing.get().done) return;
+      const wanted = lastOpen.get() ?? season.robots[slot]?.cad?.id;
+      if (!wanted) return;
+      if (list.some((e) => e.id === wanted)) void openRobot(wanted, "check");
+      else if (season.robots.some((r) => r.cad?.id === wanted)) setProblem({ code: "", text: `The CAD for ${season.robots.find((r) => r.cad?.id === wanted)!.cad!.name} is not on this computer.`, next: "Import the same file again to change it. The robot still works in matches with its simple shape." });
+    });
+    return () => {
+      live.current = false;
+      void flush();
+    };
+  }, []);
+  // An import that finished, here or while another page was open.
+  useEffect(() => {
+    if (!run.done) return;
+    const id = run.done;
+    importing.clear();
+    setZip(null);
+    void refresh().then(() => openRobot(id, "check"));
+  }, [run.done]);
+  useEffect(() => {
+    drop.current = (paths) => {
+      const f = dropped(paths);
+      go("get");
+      if (importing.get().busy) return setProblem({ code: "", text: "One robot is being imported already. Wait for it, or cancel it." });
+      if (typeof f === "string") return setProblem({ code: "", text: f });
+      setProblem(null);
+      importing.clear();
+      if (f.source === "pack") setZip(f.path);
+      else void importing.start({ source: f.source, paths: [f.path] });
+    };
+    return () => {
+      drop.current = null;
+    };
+  }, [drop]);
+
+  const find = useCallback((query: string) => command<CatalogPart[]>("cad_parts", { query, limit: 12 }), [command]);
+  const lit = useMemo(() => (selected.size ? selected : joint !== null && setup ? new Set(carried(setup, joint)) : none), [selected, joint, setup]);
+  const focus = (j: number | null) => {
+    setSelected(none);
+    setJoint(j);
+  };
+  const pick = (part: number | null, add: boolean) => {
+    if (part === null) return add ? undefined : setSelected(none);
+    setSelected((old) => {
+      const next = new Set(add ? old : []);
+      if (old.has(part) && (add || old.size === 1)) next.delete(part);
+      else next.add(part);
+      return next;
+    });
+  };
+  const name = open?.assembly.source.name ?? "";
+  const mass = derived?.findings.find((f) => f.field === "/profile/mass")?.value as number | undefined;
+  const robot = season.robots[target] ? target : 0;
+
+  async function remove(e: CadEntry) {
+    const used = season.robots.filter((r) => r.cad?.id === e.id).map((r) => r.id);
+    const yes = await ask(
+      `Delete ${e.name} and its joints from this computer?` + (used.length ? ` ${used.join(" and ")} will still work, but drawn as simple shapes.` : ""),
+      { title: "Remove this robot?", yes: "Remove", danger: true },
+    );
+    if (!yes) return;
+    try {
+      if (open?.assembly.id === e.id) {
+        clearTimeout(timer.current);
+        pending.current = null;
+        setOpen(null);
+        setSetup(null);
+        setDerived(null);
+        refuse(null);
+      }
+      await command("cad_remove", { id: e.id });
+      if (lastOpen.get() === e.id) lastOpen.set(null);
+    } catch (x) {
+      setProblem(trouble(x));
+    }
+    await refresh();
+  }
+  async function again() {
+    if (!open || !(await ask("This throws away your changes to the directions, joints and masses and works them out again from the CAD.", { title: "Start over?", yes: "Start over", danger: true }))) return;
+    try {
+      edit(await command<Setup>("cad_suggest", { id: open.assembly.id }));
+      focus(null);
+    } catch (e) {
+      setProblem(trouble(e));
+    }
+  }
+  async function apply() {
+    if (!open || !derived || !(await leave())) return;
+    setApplying(true);
+    setProblem(null);
+    try {
+      await flush();
+      const before = findingRows(derived.findings, season.robots[robot], units);
+      await load("cad_apply", { id: open.assembly.id, slot: robot, skip: [...skip] });
+      setApplied({ slot: robot, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
+    } catch (e) {
+      setProblem(trouble(e));
+    } finally {
+      setApplying(false);
+    }
+  }
+  const layer = (k: keyof Layers, label: string) => (
+    <label>
+      <input type="checkbox" checked={layers[k]} onChange={() => setLayers({ ...layers, [k]: !layers[k] })} />
+      {label}
+    </label>
+  );
+  const left = setup?.parts.filter((p) => p.ignored).length ?? 0;
+  return (
+    <>
+      <section className="work">
+        <div className="status">
+          <strong className="cad-title">{open ? name : "No robot open"}</strong>
+          {open && (
+            <>
+              <span className="pill">{sources[open.assembly.source.kind]}</span>
+              <span className="pill">{open.assembly.parts.length} parts</span>
+              {mass !== undefined && <span className="pill">{show(mass, "mass", units)}</span>}
+              <span className="grow" />
+              <span role="status">{saving ? "Saving" : refused ? "" : "Saved"}</span>
+            </>
+          )}
+        </div>
+        {open && setup && (
+          <div className="toolbar">
+            <span className="segmented" role="group" aria-label="What to draw">
+              <button type="button" className={layers.simple ? "" : "on"} aria-pressed={!layers.simple} onClick={() => setLayers({ ...layers, simple: false })}>
+                Model
+              </button>
+              <button type="button" className={layers.simple ? "on" : ""} aria-pressed={layers.simple} disabled={!derived} title="The shapes a match collides with" onClick={() => setLayers({ ...layers, simple: true })}>
+                What it hits with
+              </button>
+            </span>
+            <Select release aria-label="Look from" value={side} onValueChange={(v) => setSide(v as Side)}>
+              <option value="corner">From the corner</option>
+              <option value="front">From the front</option>
+              <option value="left">From the left</option>
+              <option value="top">From above</option>
+            </Select>
+            <button type="button" className="icon-button" aria-label="Fit the robot in view" title="Fit the robot in view" onClick={() => refit(fit + 1)}>
+              <Icon name="recenter" />
+            </button>
+            <div className="layers">
+              {layer("footprint", "Size and front")}
+              {layer("joints", "All joints")}
+              {left > 0 && layer("leftOut", `Left out (${left})`)}
+            </div>
+          </div>
+        )}
+        <div className="stage">
+          {open && setup ? (
+            <CadView assembly={open.assembly} setup={setup} derived={derived} selected={lit} joint={joint} layers={layers} side={side} fit={fit} pick={pick} />
+          ) : (
+            <div className="cad-cover">
+              {opening ? (
+                <>
+                  <b>Opening the robot</b>
+                  <progress aria-label="Opening the robot" />
+                </>
+              ) : (
+                <>
+                  <b>See your own robot here</b>
+                  <span>Bring it in from Onshape, SolidWorks or a STEP file, check it, then drive it.</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {open && setup && <Selection open={open} setup={setup} selected={selected} joint={joint} units={units} edit={edit} clear={() => setSelected(none)} focus={focus} />}
+      </section>
+      <aside>
+        {tabs}
+        <div
+          className="steps cad-steps"
+          role="tablist"
+          aria-label="Steps"
+          onKeyDown={(e) => {
+            const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!d || !open) return;
+            e.preventDefault();
+            const i = (steps.findIndex((s) => s.id === step) + d + steps.length) % steps.length;
+            go(steps[i].id);
+            (e.currentTarget.children[i] as HTMLElement).focus();
+          }}
+        >
+          {steps.map((s) => (
+            <button key={s.id} type="button" role="tab" className="lower" tabIndex={step === s.id ? 0 : -1} aria-selected={step === s.id} disabled={s.id !== "get" && !open} onClick={() => go(s.id)}>
+              <b>{s.label}</b>
+              <i>{s.says}</i>
+            </button>
+          ))}
+        </div>
+        {problem && <Problem t={problem} close={() => setProblem(null)} />}
+        {step !== "get" && refused && <Problem t={refused} />}
+        {run.busy && step !== "get" && (
+          <p className="note">
+            Importing another robot. {run.progress}{" "}
+            <button type="button" className="quiet" onClick={() => go("get")}>
+              Show it
+            </button>
+          </p>
+        )}
+        {step === "get" && (
+          <GetRobot
+            entries={entries}
+            open={open?.assembly.id ?? null}
+            keys={keys}
+            importing={run}
+            units={units}
+            zip={zip}
+            choose={(id) => (id === open?.assembly.id ? go("check") : void openRobot(id, "check"))}
+            remove={(e) => void remove(e)}
+            start={(s) => {
+              setProblem(null);
+              void importing.start(s);
+            }}
+            cancel={importing.cancel}
+            dismiss={importing.clear}
+            saveKeys={async (k) => {
+              try {
+                await command("onshape_keys", k);
+                setKeys(await command<OnshapeStatus>("onshape_status"));
+                setProblem(null);
+                return true;
+              } catch (e) {
+                setProblem(trouble(e));
+                return false;
+              }
+            }}
+            forgetKeys={() =>
+              void command("onshape_forget").then(
+                () => setKeys((k) => k && { ...k, saved: false }),
+                (e) => setProblem(trouble(e)),
+              )
+            }
+          />
+        )}
+        {step === "check" && open && setup && (
+          <>
+            <Facing
+              setup={setup}
+              edit={(s) => {
+                edit(s);
+                // Tipped over, the robot fills a different space.
+                if (s.up !== setup.up) refit(fit + 1);
+              }}
+            />
+            <Weight
+              a={open.assembly}
+              setup={setup}
+              units={units}
+              mass={mass ?? null}
+              edit={edit}
+              guesses={() => {
+                showGuesses((n) => n + 1);
+                partsCard.current?.scrollIntoView({ block: "start" });
+              }}
+            />
+            <Joints a={open.assembly} setup={setup} active={joint} selected={selected} motors={motors} units={units} focus={focus} edit={edit} />
+            <div ref={partsCard}>
+              <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={(p) => (setJoint(null), setSelected(new Set(p)))} edit={edit} />
+            </div>
+            {open.assembly.notes.length > 0 && (
+              <details className="cad-notes">
+                <summary>
+                  What the import left out <span className="count">({open.assembly.notes.length})</span>
+                </summary>
+                <ul>
+                  {open.assembly.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <div className="foot">
+              <button type="button" className="quiet" onClick={() => void again()}>
+                Start over
+              </button>
+              <span className="grow" />
+              <button type="button" className="primary" onClick={() => go("put")}>
+                Next: put it on a robot
+              </button>
+            </div>
+          </>
+        )}
+        {step === "put" && open && (
+          <>
+            {applied ? (
+              <Done applied={applied} busy={locked} drive={() => drive(applied.slot)} tune={() => tune(applied.slot)} again={() => setApplied(null)} />
+            ) : derived ? (
+              <>
+                <Findings
+                  derived={derived}
+                  season={season}
+                  slot={robot}
+                  skip={skip}
+                  units={units}
+                  choose={setTarget}
+                  toggle={(f) => {
+                    const next = new Set(skip);
+                    if (!next.delete(f)) next.add(f);
+                    setSkip(next);
+                  }}
+                />
+                <div className="foot">
+                  {locked ? (
+                    <>
+                      <span className="restart">A match is running. Pause it to change a robot.</span>
+                      <button type="button" className="with-icon" onClick={() => void command("pause").catch((e) => setProblem(trouble(e)))}>
+                        <Icon name="pause" />
+                        Pause
+                      </button>
+                    </>
+                  ) : (
+                    <span className="restart">This restarts the match.</span>
+                  )}
+                  <button type="button" className="primary" disabled={locked || applying || saving} onClick={() => void apply()}>
+                    {applying ? "Applying" : `Put it on ${season.robots[robot].id}`}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="review">{saving ? "Working it out" : "Fix what is named above first, in step 2."}</p>
+            )}
+          </>
+        )}
+      </aside>
+    </>
+  );
 }

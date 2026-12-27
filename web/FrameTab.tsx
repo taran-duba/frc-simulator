@@ -57,15 +57,19 @@ export function FrameTab({ season, robot, spec, base, fitted, built, ctx, locked
   const inches = (v: number) => Math.round(v / 0.0254);
   return (
     <fieldset className="sheet" disabled={locked} role="tabpanel">
-      <div className="part">
-        <div>
-          <p>Frame size</p>
-          <small>No robot yet? Get three sizes that suit the parts you picked.</small>
+      {robot.cad ? (
+        <p className="note">The size comes from the CAD, because the robot's shape is built inside it. Change it in your CAD program and import again, or use the plain box.</p>
+      ) : (
+        <div className="part">
+          <div>
+            <p>Frame size</p>
+            <small>No robot yet? Get three sizes that suit the parts you picked.</small>
+          </div>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Hide sizes" : "Suggest sizes"}
+          </button>
         </div>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Hide sizes" : "Suggest sizes"}
-        </button>
-      </div>
+      )}
       {open &&
         (options.length ? (
           <div className="frames" data-testid="frames">
@@ -98,14 +102,14 @@ export function FrameTab({ season, robot, spec, base, fitted, built, ctx, locked
           <p className="review">No frame size keeps these parts under the weight limit. Remove or swap a heavy part first; the weight list below shows which.</p>
         ))}
       {sizes.map(([key, title, hint]) => (
-        <div className={"spec" + (Math.abs(spec[key] - base[key]) > 1e-4 ? " changed" : "")} key={key}>
+        <div className={"spec" + (Math.abs(spec[key] - base[key]) > 1e-4 ? " changed" : "") + (robot.cad ? " cad-locked" : "")} key={key}>
           <span className="k">
             {title}
             <Tip label={"About " + title.toLowerCase()}>{hint}</Tip>
           </span>
           <div className="v">
             <div className="slide">
-              <NumberBox label={title} name={key} value={spec[key] * k} min={0.3 * k} max={1.8 * k} step={1} suffix={unit("length", u).label} onChange={(v) => set(resize(spec, { [key]: v / k }))} />
+              <NumberBox label={title} name={key} value={spec[key] * k} min={0.3 * k} max={1.8 * k} step={1} suffix={unit("length", u).label} disabled={!!robot.cad} onChange={(v) => set(resize(spec, { [key]: v / k }))} />
             </div>
           </div>
         </div>
@@ -115,15 +119,17 @@ export function FrameTab({ season, robot, spec, base, fitted, built, ctx, locked
           This frame has room for about {room} pieces, but the build claims {spec.capacity}. Make it bigger or lower Capacity on the Storage tab.
         </p>
       )}
-      <div className="spec">
-        <span className="k">
-          Estimate weight
-          <Tip label="About the weight estimate">Adds up typical weights for the frame and every fitted part, and follows your changes. Turn it off to type a weight.</Tip>
-        </span>
-        <div className="v">
-          <Switch icon="build" name="Estimate weight" label={spec.mass_auto ? "On" : "Off"} on={!!spec.mass_auto} set={(on) => set({ ...spec, mass_auto: on })} />
+      {!robot.cad && (
+        <div className="spec">
+          <span className="k">
+            Estimate weight
+            <Tip label="About the weight estimate">Adds up typical weights for the frame and every fitted part, and follows your changes. Turn it off to type a weight.</Tip>
+          </span>
+          <div className="v">
+            <Switch icon="build" name="Estimate weight" label={spec.mass_auto ? "On" : "Off"} on={!!spec.mass_auto} set={(on) => set({ ...spec, mass_auto: on })} />
+          </div>
         </div>
-      </div>
+      )}
       {spec.mass_auto ? (
         <>
           <p className="weight" data-testid="weight">
@@ -139,36 +145,38 @@ export function FrameTab({ season, robot, spec, base, fitted, built, ctx, locked
           )}
         </>
       ) : (
-        <SpecRow p={params.drive.find((x) => x.id === "mass")!} spec={spec} base={base} ctx={ctx} set={(s) => set({ ...s, mass_auto: false })} />
+        <SpecRow p={params.drive.find((x) => x.id === "mass")!} spec={spec} base={base} ctx={ctx} set={(s) => set({ ...s, mass_auto: robot.cad ? null : false })} />
       )}
-      <details className="limits">
-        <summary>What each part weighs</summary>
-        <table>
-          <tbody>
-            {e.items.map((x) => (
-              <tr key={x.label} title={x.basis}>
-                <th>{x.label}</th>
-                <td className="m">{show(x.kg[1], "mass", u)}</td>
-                <td className="m">
-                  {show(x.kg[0], "mass", u)} to {show(x.kg[2], "mass", u)}
-                </td>
+      {!robot.cad && (
+        <details className="limits">
+          <summary>What each part weighs</summary>
+          <table>
+            <tbody>
+              {e.items.map((x) => (
+                <tr key={x.label} title={x.basis}>
+                  <th>{x.label}</th>
+                  <td className="m">{show(x.kg[1], "mass", u)}</td>
+                  <td className="m">
+                    {show(x.kg[0], "mass", u)} to {show(x.kg[2], "mass", u)}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <th>Bumpers</th>
+                <td className="m">{show(e.bumpers, "mass", u)}</td>
+                <td />
               </tr>
-            ))}
-            <tr>
-              <th>Bumpers</th>
-              <td className="m">{show(e.bumpers, "mass", u)}</td>
-              <td />
-            </tr>
-            <tr>
-              <th>Battery</th>
-              <td className="m">{show(e.battery, "mass", u)}</td>
-              <td />
-            </tr>
-          </tbody>
-        </table>
-        <p className="note">{weightNote}</p>
-        <p className="note">Published weights used: {weightSources.map((s) => s.title).join("; ")}.</p>
-      </details>
+              <tr>
+                <th>Battery</th>
+                <td className="m">{show(e.battery, "mass", u)}</td>
+                <td />
+              </tr>
+            </tbody>
+          </table>
+          <p className="note">{weightNote}</p>
+          <p className="note">Published weights used: {weightSources.map((s) => s.title).join("; ")}.</p>
+        </details>
+      )}
       <Limits season={season} robot={built} ctx={ctx} />
     </fieldset>
   );

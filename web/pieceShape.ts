@@ -60,6 +60,21 @@ export function shapeGeometry(shape: PieceShape, radius: number): T.BufferGeomet
   return parts.length === 1 ? parts[0] : mergeGeometries(parts)!;
 }
 
+/**
+ * Where one drawn piece stands. A squeezed piece's matrix (snapshot `deformed`, row by row) stands
+ * in for its rotation. It is never blended between two snapshots: rotations are not either, so a
+ * piece that turns soft or rigid again changes in one step and cannot flicker in between.
+ */
+export function pieceMatrix(at: V, rotation: readonly number[] | null | undefined, squashed: readonly number[] | undefined, scale: number, out = new T.Matrix4()) {
+  if (squashed) {
+    const [a, b, c, d, e, f, g, h, i] = squashed;
+    out.set(a, b, c, 0, d, e, f, 0, g, h, i, 0, 0, 0, 0, 1);
+  } else if (rotation) out.makeRotationFromQuaternion(new T.Quaternion(...(rotation as [number, number, number, number])));
+  else out.identity();
+  if (scale !== 1) out.scale(new T.Vector3(scale, scale, scale));
+  return out.setPosition(...at);
+}
+
 /** Outlines seen from above at this rotation, one per convex part (a Hull's parts, otherwise
  * the whole shape): the convex hull of each part's projected points, CCW. */
 export function footprint(shape: PieceShape, radius: number, rotation: [number, number, number, number] = [0, 0, 0, 1]) {

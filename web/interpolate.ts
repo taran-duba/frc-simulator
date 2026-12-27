@@ -9,7 +9,8 @@ export function blend(a: XYZ, b: XYZ, t: number): XYZ {
     a[2] + (b[2] - a[2]) * t,
   ];
 }
-// Positions and rotations alone are blended. Discrete state always comes from Rust.
+// Positions and rotations alone are blended. Discrete state always comes from Rust, and so do piece
+// rotations and squashed shapes: those two come from one snapshot, so they always match.
 export class DisplayFrames {
   private previous?: Frame;
   private current?: Frame;

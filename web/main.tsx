@@ -28,6 +28,8 @@ import {
 import { Plan, Perspective } from "./Field";
 import { Builder } from "./Builder";
 import { CadWorkspace } from "./CadWorkspace";
+import { lastOpen } from "./cadImport";
+import { SoftPieces } from "./CadSoft";
 import { Prototype } from "./Prototype";
 import { merge } from "./robots";
 import { Home } from "./Home";
@@ -105,10 +107,14 @@ function App() {
   const [saveName, setSaveName] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   // Each page opens scrolled to the top, Build tabs included.
-  useEffect(() => panel.current?.scrollTo?.({ top: 0 }), [page]);
+  useEffect(() => {
+    // Newer browsers answer scrollTo with a promise, which React would take for a cleanup.
+    void panel.current?.scrollTo?.({ top: 0 });
+  }, [page]);
   // Mirrors `dirty` for rendering: the Robot tab shows a dot while its edits are pending.
   const [robotDraft, setRobotDraft] = useState(false);
   const dropTarget = useRef<(paths: string[]) => void>(() => {});
+  const cadDrop = useRef<((paths: string[]) => void) | null>(null);
   function advance(n: number) {
     step(n);
     localStorage.setItem(progressKey, String(n));
@@ -233,7 +239,7 @@ function App() {
       } else if (v?.project) {
         init(
           v,
-          ["apply", "read_route", "reset"].includes(name) ? slot : undefined,
+          ["apply", "read_route", "reset", "soft"].includes(name) ? slot : undefined,
         );
         // The top bar names the open save; loading anything else starts unnamed.
         if (name === "load_named") setSaveName(String(data));
@@ -254,7 +260,13 @@ function App() {
   }
   /** An operation from a page with its own view: that page shows the error, so this one throws. */
   async function load(name: string, data: unknown) {
-    init(await call<Info>(name, data), slot);
+    const v = await call<Info>(name, data);
+    // Take the new match's first frame along with it. Info without its frame shows the connecting
+    // screen, which would close the page that asked and lose what it was doing.
+    const input = { ...controls(new Set(), null, bindingRef.current), movement: movement.current, placement: null };
+    const first = await invoke<Frame>("frame", { epoch: v.epoch, input, sample: null }).catch(() => undefined);
+    if (first?.epoch === v.epoch) setFrame(first);
+    init(v, slot);
   }
   // Files dropped on the window feed the same ingest command as the pickers.
   useEffect(() => {
@@ -423,7 +435,9 @@ function App() {
     body = f.robots[slot],
     locked = frame.running || busy;
   dropTarget.current = (paths) =>
-    page !== "Overview"
+    page === "Cad"
+      ? cadDrop.current?.(paths)
+      : page !== "Overview"
       ? report("Open Library to drop game files.")
       : locked
         ? report("Pause the match before importing a game.")
@@ -1229,6 +1243,15 @@ function App() {
             dirty={markDirty}
             command={call}
             load={(project) => void op("apply", project)}
+            cad={{
+              change: () => {
+                if (r.cad) lastOpen.set(r.cad.id);
+                void navigate("Cad");
+              },
+              clear: async () => {
+                if (!dirty.current || (await discardRobotEdits("Taking the CAD off"))) await load("cad_clear", { slot }).catch(report);
+              },
+            }}
           />
           </div>
         )}
@@ -1425,6 +1448,7 @@ function App() {
                   </Select>
                 </label>
               )}
+              <SoftPieces on={!!s.soft_pieces} locked={locked} set={(enabled) => void op("soft", { enabled })} />
             </div>
             <div className="card">
               <div className="card-head">
@@ -1623,6 +1647,17 @@ function App() {
           command={call}
           load={load}
           leave={() => (dirty.current ? discardRobotEdits("Applying the CAD") : Promise.resolve(true))}
+          drop={cadDrop}
+          drive={(k) => {
+            setThree(true);
+            go("Simulator");
+            void op("drive", { slot: k, phase: p.practice_phase });
+          }}
+          tune={(k) => {
+            select(k);
+            path(s.robots[k].route);
+            go("Robots");
+          }}
         />
       )}
       {page === "Prototype" && (
