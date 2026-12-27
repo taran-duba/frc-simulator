@@ -153,11 +153,11 @@ pub struct Reaction {
 
 /// The skin of a piece in its own frame, without building a body.
 pub fn outline(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<Vec<V3>> {
-    Ok(shape::skin(&Form::new(shape, tube, radius)?).points)
+    Ok(shape::skin(&Form::new(shape, tube, radius)?, false).points)
 }
 /// Whether this piece is one solid body a mesh can be made for, without building it.
 pub fn whole(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> Result<()> {
-    shape::build(&Form::new(shape, tube, radius)?).map(|_| ())
+    shape::build(&Form::new(shape, tube, radius)?, false).map(|_| ())
 }
 
 impl Mesh {
@@ -177,6 +177,28 @@ impl Body {
         soft: &SoftPiece,
         h: f64,
     ) -> Result<Self> {
+        Self::made(shape, tube, radius, mass, soft, h, false)
+    }
+    /// The same piece on a mesh with about a quarter of the nodes, for matches.
+    pub fn light(
+        shape: Option<&PieceShape>,
+        tube: Option<&Tube>,
+        radius: f32,
+        mass: f32,
+        soft: &SoftPiece,
+        h: f64,
+    ) -> Result<Self> {
+        Self::made(shape, tube, radius, mass, soft, h, true)
+    }
+    fn made(
+        shape: Option<&PieceShape>,
+        tube: Option<&Tube>,
+        radius: f32,
+        mass: f32,
+        soft: &SoftPiece,
+        h: f64,
+        light: bool,
+    ) -> Result<Self> {
         ensure!(
             radius.is_finite() && radius > 0. && mass.is_finite() && mass > 0.,
             "E_SOFT a piece needs a positive size and mass"
@@ -186,13 +208,13 @@ impl Body {
             "E_SOFT a piece needs a positive squash force and damping from 0 to 1"
         );
         let form = Form::new(shape, tube, radius)?;
-        let mut body = Self::build(&form, mass.into(), h)?;
+        let mut body = Self::build(&form, mass.into(), h, light)?;
         body.calibrate(soft.squash.into())?;
         body.damping(soft.damping.into());
         Ok(body)
     }
-    fn build(form: &Form, total: f64, h: f64) -> Result<Self> {
-        let (cage, surface, solid) = shape::build(form)?;
+    fn build(form: &Form, total: f64, h: f64, light: bool) -> Result<Self> {
+        let (cage, surface, solid) = shape::build(form, light)?;
         let mut rest: Vec<V3> = cage.nodes.iter().map(|p| p - solid.centre).collect();
         let skin: Vec<V3> = surface.points.iter().map(|p| p - solid.centre).collect();
         let mut tets = vec![];
@@ -610,6 +632,30 @@ impl Body {
         for k in 0..4 {
             let n = t.n[k] as usize;
             self.v[n] += impulse * (t.w[k] * self.inverse[n]);
+        }
+    }
+
+    /// The middle of the material behind a surface point: halfway to the point across from it.
+    pub fn inside(&self, i: usize) -> V3 {
+        (self.point(i) + self.point(self.mesh.across[i].0 as usize)) / 2.
+    }
+    /// Stops the two ends of every line through the body from closing past this share of its rest
+    /// length, between `advance` and `settle`. The pushes are equal and opposite along the line.
+    pub fn keep_open(&mut self, share: f64) {
+        let mesh = self.mesh.clone();
+        for (i, (j, d)) in mesh.across.iter().enumerate() {
+            let j = *j as usize;
+            let apart = self.point(j) - self.point(i);
+            let long = apart.norm();
+            // Each line is worked out from where this substep has taken it so far.
+            let line = apart / long.max(1e-12);
+            let left = long + self.h * (self.moved(j) - self.moved(i)).dot(&line) - share * d;
+            if left < 0. {
+                let closing = (self.speed(i) - self.speed(j)).dot(&line).max(0.);
+                let j1 = line * (closing / (self.mobility(i) + self.mobility(j)));
+                self.push(i, &-j1);
+                self.push(j, &j1);
+            }
         }
     }
 

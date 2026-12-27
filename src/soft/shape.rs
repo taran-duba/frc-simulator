@@ -198,17 +198,25 @@ fn split(
 }
 /// Subdivision of a ball's skin: 10 n² + 2 points.
 const BALL_SKIN: usize = 6;
+const LIGHT_SKIN: usize = 4;
+/// How much farther apart a light skin's points are on the other shapes.
+const SPARSE: f64 = 1.7;
 
-pub fn build(form: &Form) -> Result<(Cage, Surface, Solid)> {
+/// `light` is the mesh a match uses: about a quarter of the nodes, so many pieces can deform at
+/// once, and bigger elements, so a longer substep still holds their stiffness.
+pub fn build(form: &Form, light: bool) -> Result<(Cage, Surface, Solid)> {
     let cage = match form {
+        Form::Ball { radius } if light => rough_ball(V3::repeat(*radius)),
+        Form::Ellipsoid { half } if light => rough_ball(*half),
         Form::Ball { radius } => ball(V3::repeat(*radius)),
         Form::Ellipsoid { half } => ball(*half),
         Form::Box { size } => {
             let cell = (size.product() / 64.).cbrt();
             // Even counts: then all eight corners can be shared by four tetrahedra. One held by a
             // single one is so light that a touch crumples it.
+            let (cell, most) = if light { (2. * cell, 45) } else { (cell, 150) };
             let mut n = [0, 1, 2].map(|k| ((size[k] / cell / 2.).round() as usize).clamp(1, 3) * 2);
-            while n.iter().map(|k| k + 1).product::<usize>() > 150 {
+            while n.iter().map(|k| k + 1).product::<usize>() > most {
                 let most = (0..3).max_by_key(|k| n[*k]).unwrap();
                 n[most] -= 2;
             }
@@ -222,8 +230,14 @@ pub fn build(form: &Form) -> Result<(Cage, Surface, Solid)> {
             // Thin walls are carried by a thicker cage filled to the same volume: elements as thin
             // as the wall would be too light to hold any stiffness.
             let inner = bore.min(0.68 * radius);
-            let along = (length / (TAU * radius / 12.)).round() as usize;
-            let mut cage = grid([12, 1, along.clamp(2, 5)], true, &|s| {
+            let around = if light { 8 } else { 12 };
+            let along = (length / (TAU * radius / around as f64)).round() as usize;
+            let along = if light {
+                along.clamp(1, 2)
+            } else {
+                along.clamp(2, 5)
+            };
+            let mut cage = grid([around, 1, along], true, &|s| {
                 let (sin, cos) = (s.x * TAU).sin_cos();
                 let r = inner + (radius - inner) * s.y;
                 V3::new(r * cos, r * sin, (s.z - 0.5) * length)
@@ -236,7 +250,8 @@ pub fn build(form: &Form) -> Result<(Cage, Surface, Solid)> {
             // The same for a point: the cage stays wide and is filled less and less toward it.
             let wide = top.max(0.5 * base);
             let up = (height / (0.6 * base)).round() as usize;
-            let mut cage = stack(*base, wide, *height, up.clamp(2, 5));
+            let up = if light { 2 } else { up.clamp(2, 5) };
+            let mut cage = stack(*base, wide, *height, up);
             for (t, fill) in cage.tets.iter().zip(&mut cage.fill) {
                 let z = t.iter().map(|i| cage.nodes[*i].z).sum::<f64>() / 4. / height + 0.5;
                 let (is, held) = (base + (top - base) * z, base + (wide - base) * z);
@@ -244,9 +259,9 @@ pub fn build(form: &Form) -> Result<(Cage, Surface, Solid)> {
             }
             cage
         }
-        Form::Hull { .. } => lattice(form)?,
+        Form::Hull { .. } => lattice(form, if light { 50 } else { 150 })?,
     };
-    let surface = skin(form);
+    let surface = skin(form, light);
     let solid = measure(form, &surface);
     ensure!(
         solid.volume > 0. && cage.tets.len() >= 4,
@@ -294,6 +309,27 @@ fn ball(half: V3) -> Cage {
             if deep < mirror {
                 tets.push([deep, mirror, near, next]);
             }
+        }
+    }
+    let fill = vec![1.; tets.len()];
+    Cage {
+        nodes: w.points,
+        tets,
+        fill,
+    }
+}
+/// A centre node and 32 on the surface, under the corners and faces of an icosahedron.
+fn rough_ball(half: V3) -> Cage {
+    let (corner, faces) = icosahedron();
+    let mut w = Weld::default();
+    let centre = w.add(V3::zeros());
+    let mut tets = vec![];
+    for f in &faces {
+        let p = f.map(|i| corner[i]);
+        let mut at = |v: V3| w.add(v.normalize().component_mul(&half));
+        let top = at(p[0] + p[1] + p[2]);
+        for k in 0..3 {
+            tets.push([centre, top, at(p[k]), at(p[(k + 1) % 3])]);
         }
     }
     let fill = vec![1.; tets.len()];
@@ -401,7 +437,7 @@ fn bounds(points: impl Iterator<Item = V3>) -> (V3, V3) {
         |(lo, hi), p| (lo.inf(&p), hi.sup(&p)),
     )
 }
-fn lattice(form: &Form) -> Result<Cage> {
+fn lattice(form: &Form, budget: usize) -> Result<Cage> {
     let Form::Hull { parts } = form else {
         unreachable!()
     };
@@ -450,7 +486,7 @@ fn lattice(form: &Form) -> Result<Cage> {
                 }
             }
         }
-        if w.points.len() > 150 {
+        if w.points.len() > budget && best.is_some() {
             break;
         }
         best = Some((
@@ -479,7 +515,8 @@ fn lattice(form: &Form) -> Result<Cage> {
     );
     Ok(cage)
 }
-pub fn skin(form: &Form) -> Surface {
+pub fn skin(form: &Form, light: bool) -> Surface {
+    let apart = if light { SPARSE } else { 1. };
     let mut w = Weld::default();
     let mut tris = vec![];
     let plain = |p: V3| p;
@@ -495,7 +532,7 @@ pub fn skin(form: &Form) -> Surface {
                 split(
                     &mut w,
                     f.map(|i| p[i]),
-                    BALL_SKIN,
+                    if light { LIGHT_SKIN } else { BALL_SKIN },
                     &|v| v.normalize().component_mul(&half),
                     &mut tris,
                 );
@@ -503,7 +540,7 @@ pub fn skin(form: &Form) -> Surface {
         }
         Form::Hull { parts } => {
             let (lo, hi) = bounds(parts.iter().flat_map(|c| c.points.iter().copied()));
-            let spacing = ((hi - lo).max() / 14.).max((hi - lo).min() / 8.);
+            let spacing = apart * ((hi - lo).max() / 14.).max((hi - lo).min() / 8.);
             for (i, part) in parts.iter().enumerate() {
                 for f in &part.faces {
                     let t = f.map(|i| part.points[i]);
@@ -525,7 +562,7 @@ pub fn skin(form: &Form) -> Surface {
             }
         }
         _ => {
-            for (map, n) in patches(form) {
+            for (map, n) in patches(form, apart) {
                 let at = |i: usize, j: usize| map(i as f64 / n[0] as f64, j as f64 / n[1] as f64);
                 for i in 0..n[0] {
                     for j in 0..n[1] {
@@ -589,11 +626,11 @@ pub fn skin(form: &Form) -> Surface {
 }
 type Patch<'a> = (Box<dyn Fn(f64, f64) -> V3 + 'a>, [usize; 2]);
 /// Rectangular patches covering a box, tube or frustum, each turning outward.
-fn patches(form: &Form) -> Vec<Patch<'_>> {
+fn patches(form: &Form, apart: f64) -> Vec<Patch<'_>> {
     let count = |length: f64, spacing: f64| ((length / spacing).round() as usize).clamp(2, 16);
     match form {
         Form::Box { size } => {
-            let spacing = (size.max() / 12.).max(size.min() / 6.);
+            let spacing = apart * (size.max() / 12.).max(size.min() / 6.);
             let mut out: Vec<Patch> = vec![];
             for axis in 0..3 {
                 let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -622,7 +659,7 @@ fn patches(form: &Form) -> Vec<Patch<'_>> {
             bore,
             length,
         } => {
-            let around = 32;
+            let around = (32. / apart / 2.).round() as i32 * 2;
             let spacing = TAU * radius / f64::from(around);
             let ring =
                 move |r: f64, s: f64, z: f64| V3::new(r * (s * TAU).cos(), r * (s * TAU).sin(), z);
@@ -651,7 +688,7 @@ fn patches(form: &Form) -> Vec<Patch<'_>> {
         }
         Form::Frustum { base, top, height } => {
             let (base, top, half) = (*base, *top, height / 2.);
-            let n = 28;
+            let n = (28. / apart / 2.).round() as usize * 2;
             let spacing = TAU * base / n as f64;
             let ring =
                 move |r: f64, s: f64, z: f64| V3::new(r * (s * TAU).cos(), r * (s * TAU).sin(), z);

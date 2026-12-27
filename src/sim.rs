@@ -114,6 +114,11 @@ pub struct Snapshot {
     pub ready_stations: Option<Vec<usize>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub piece_rotations: Option<Vec<Option<[f32; 4]>>>,
+    /// Pieces squashed right now, as an index into `pieces` and a 3x3 matrix by rows in world axes
+    /// that takes the resting shape, about the piece's position, to the shape it has. It includes
+    /// the piece's turn. Only with `soft_pieces`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deformed: Vec<(usize, [f32; 9])>,
     pub piece_types: Option<Vec<usize>>,
     pub sources: Vec<SourceState>,
     pub free: usize,
@@ -1105,6 +1110,14 @@ impl Game {
                         })
                         .collect()
                 }),
+            deformed: self
+                .world
+                .deformed()
+                .filter_map(|(h, m)| {
+                    let own = |b: &Ball| matches!(b.life, Life::Free(o) if o == h);
+                    Some((self.balls.iter().position(own)?, m))
+                })
+                .collect(),
             piece_types: self
                 .season
                 .extra_pieces
