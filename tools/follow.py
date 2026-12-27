@@ -5,11 +5,22 @@ import signal
 import sys
 import time
 
+# The process that watches, once there is one. It leads a process group of its own: whoever joins
+# that is stopped when this process ends, however it ends.
+watcher = None
+
+
+def join():
+    """Puts the calling process, a fork of the one that is watched, in the watcher's hands."""
+    if watcher:
+        os.setpgid(0, watcher)
+
 
 def follow():
     """A one-file build runs this as a child of its own loader. Cancelling an import kills only the
     loader, so stop when it goes. A process of its own watches: Open CASCADE holds the interpreter
     for as long as it reads, which on a damaged file can be forever, and no thread runs then."""
+    global watcher
     me, parent = os.getpid(), os.getppid()
     unpacked = getattr(sys, '_MEIPASS', '')
 
@@ -20,8 +31,14 @@ def follow():
     if parent == 1 and getattr(sys, 'frozen', False):  # the loader is gone already
         clean()
         os._exit(1)
-    if os.fork():
+    watcher = os.fork()
+    if watcher:
+        try:  # The watcher does the same. Whichever comes first, the group is there from now on.
+            os.setpgid(watcher, watcher)
+        except OSError:
+            pass
         return
+    os.setpgid(0, 0)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     for stream in range(3):  # whoever reads our output must not wait for the watcher
         os.close(stream)
@@ -34,4 +51,4 @@ def follow():
         except PermissionError:
             pass
         time.sleep(.5)
-    os._exit(0)
+    os.killpg(0, signal.SIGKILL)  # this process too

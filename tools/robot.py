@@ -25,6 +25,7 @@ if sys.platform != 'win32':
 else:
     import convert as field
 import numpy as np
+import follow
 from shapely import MultiPoint
 from OCP.BRep import BRep_Tool
 from OCP.BRepGProp import BRepGProp
@@ -419,6 +420,7 @@ class Crew:
             self.staff[ours] = pid
             return ours
         try:
+            follow.join()  # Closing the pipe does not stop one that Open CASCADE holds.
             # Were these left open here, nobody would notice when this process's parent goes.
             for other in (ours, *self.staff):
                 other.close()

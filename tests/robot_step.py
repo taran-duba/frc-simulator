@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -424,6 +425,37 @@ def orphan(folder):
     while unpacked.exists() and time.monotonic() - began < 5:
         time.sleep(.05)
     assert time.monotonic() - began < 5, 'the converter outlived its loader'
+    # The processes that share the work go with it, also when a damaged part never lets go of them.
+    w = Writer()
+    w.group('R', [(f'P{i}-1', w.part(f'P{i}', box(10 + i, 20, 30)), place((50 * i, 0, 0), 'Z', 0)) for i in range(4)])
+    w.write(folder / 'four.step')
+    (folder / 'four').mkdir()
+    child = f"""import os, sys; sys.path.insert(0, {tools!r}); from follow import follow; follow()
+import pathlib, robot
+def stuck(*_):
+    os.write(1, b'%d ' % os.getpid())
+    while True:
+        pass
+def staffed(self, *a, plain=robot.Crew.__init__):
+    plain(self, *a)
+    self.size, self.alone = 2, False
+robot.mesh, robot.Crew.__init__ = stuck, staffed
+robot.convert({str(folder / 'four.step')!r}, pathlib.Path({str(folder / 'four')!r}))"""
+    main = subprocess.Popen([sys.executable, '-c', child], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    pipe, stuck = main.stdout.fileno(), []
+    while len(stuck) < 2:
+        text = os.read(pipe, 64)
+        assert text, 'the converter ended by itself'
+        stuck += [int(n) for n in text.split()]
+    main.kill()
+    main.wait()
+    # The pipe ends with the last process that holds it.
+    gone = select.select([pipe], [], [], 10)[0]
+    if not gone:
+        for n in stuck:
+            os.kill(n, signal.SIGKILL)
+    assert gone and not os.read(pipe, 1), 'processes that share the work outlived the converter'
+    main.stdout.close()
     print('The converter stops with its loader')
 
 
