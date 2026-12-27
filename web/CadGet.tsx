@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { CadEntry, OnshapeStatus, RobotSource } from "./cad";
 import { sources, type Trouble } from "./cadText";
+import { inUnits } from "./engineText";
 import { stopping, type Importing } from "./cadImport";
 import { Icon, Switch, Tip } from "./ui";
 import { show, type UnitSystem } from "./units";
@@ -15,11 +16,11 @@ export const ways: { id: Way; title: string; keeps: string }[] = [
   { id: "step", title: "STEP file", keeps: "Shape and part names only. Every CAD program can save one." },
 ];
 
-export function Problem({ t, close }: { t: Trouble; close?: () => void }) {
+export function Problem({ t, units, close }: { t: Trouble; units?: UnitSystem; close?: () => void }) {
   return (
     <div className={t.cancelled ? "note cad-problem" : "alert cad-problem"} role={t.cancelled ? "status" : "alert"}>
       <p>
-        {t.text}
+        {units ? inUnits(t.text, units) : t.text}
         {t.next && <> {t.next}</>} {t.code && !t.cancelled && <small className="m">{t.code}</small>}
       </p>
       {close && (
@@ -104,7 +105,7 @@ export function Progress({ importing, cancel }: { importing: Importing; cancel: 
         <button type="button" onClick={cancel} disabled={importing.progress === stopping}>
           Cancel
         </button>
-        <span className="m count">
+        <span className="m count" aria-hidden="true">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </span>
       </div>
@@ -157,7 +158,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
           <Progress importing={importing} cancel={cancel} />
         ) : (
           <>
-            {importing.trouble && <Problem t={importing.trouble} close={dismiss} />}
+            {importing.trouble && <Problem t={importing.trouble} units={units} close={dismiss} />}
             <ul className="cad-ways">
               {ways.map((w) => {
                 const form = w.id === "onshape" || w.id === "pack";
@@ -242,7 +243,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
                 <button type="button" className="cad-robot" onClick={() => choose(e.id)}>
                   <b>{e.name}</b>
                   <span className="m">
-                    {sources[e.kind]} · {e.parts} parts · {show(e.mass, "mass", units)}
+                    {sources[e.kind]} · {e.parts} parts · {show(e.mass, "mass", units)} in the CAD
                   </span>
                 </button>
                 <span className="cad-open">{e.id === open ? "Open" : ""}</span>

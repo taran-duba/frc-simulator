@@ -16,9 +16,13 @@ export function TestPanel({ session, units, blocked, reason }: { session: Sessio
     stale = !!last && !sameDesign(last.bench, now);
   return (
     <div className="bench-sheet stacked">
+      {/* The bar and its count change many times a second, so only the start and the result are read out. */}
+      <span className="sr-only" role="status">
+        {s.job ? (s.job.stopping ? "Stopping" : `Running ${s.job.total} tries`) : last && !stale ? `${last.report.fed} of ${last.report.pieces} pieces got through in ${last.report.trials} tries` : ""}
+      </span>
       <p className="lead">Runs the same sketch many times with a different start each time, and counts how many pieces get through.</p>
       {s.job ? (
-        <section className="bench-job" aria-live="polite">
+        <section className="bench-job">
           <progress value={s.job.done} max={s.job.total} aria-label="Tries finished" />
           <div className="action-row">
             <span className="m">

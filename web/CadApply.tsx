@@ -1,6 +1,8 @@
 /** Step 3 of From CAD: what the CAD says about the robot, where each number came from, and which robot gets it. */
+import { Fragment } from "react";
 import type { Derived } from "./cad";
-import { basisWords, findingRows, unset, type FindingRow } from "./cadText";
+import { inUnits } from "./engineText";
+import { findingRows, unset, type FindingRow } from "./cadText";
 import type { Season } from "./types";
 import { Icon, Tip } from "./ui";
 import type { UnitSystem } from "./units";
@@ -9,17 +11,30 @@ export type Applied = { slot: number; name: string; changes: FindingRow[]; kept:
 /** The changes to name after applying: what was ticked and is really different. */
 export const changesOf = (rows: FindingRow[], skip: ReadonlySet<string>) => rows.filter((r) => !skip.has(r.field) && r.was !== null);
 
-export function Findings({ derived, season, slot, skip, units, toggle, choose }: {
+/** A value with several numbers breaks between them, never between a number and its unit. */
+const whole = (value: string) =>
+  value.split(", ").map((part, i, all) => (
+    <Fragment key={part}>
+      <span className="cad-whole">{part + (i < all.length - 1 ? "," : "")}</span>{" "}
+    </Fragment>
+  ));
+
+export function Findings({ derived, season, slot, skip, units, names, weighed, toggle, choose }: {
   derived: Derived;
   season: Season;
   slot: number;
   skip: ReadonlySet<string>;
   units: UnitSystem;
+  /** Part and joint names, which the engine's sentences quote and which stay as they are. */
+  names?: readonly string[];
+  /** The person entered the robot's mass. */
+  weighed?: boolean;
   toggle: (field: string) => void;
   choose: (slot: number) => void;
 }) {
   const robot = season.robots[slot];
-  const rows = findingRows(derived.findings, robot, units);
+  const rows = findingRows(derived.findings, robot, units, weighed),
+    said = (text: string) => inUnits(text, units, names);
   return (
     <>
       <div className="card">
@@ -37,7 +52,7 @@ export function Findings({ derived, season, slot, skip, units, toggle, choose }:
       <div className="card">
         <div className="card-head">
           <h3>What the CAD says</h3>
-          <Tip label="About this list">Untick anything you know better. The robot then keeps the value it has. Size always comes along, because the shape is built inside it.</Tip>
+          <Tip label="About this list">Untick anything you know better. The robot then keeps the value it has. Size always comes along, because the shape is built inside it. <b>From the CAD</b> was read from your file. <b>Parts catalog</b> is the maker's number for a part we recognized by name. <b>Guess</b> is a typical value, so check it first.</Tip>
         </div>
         <ul className="cad-findings">
           {rows.map((r) => {
@@ -47,15 +62,21 @@ export function Findings({ derived, season, slot, skip, units, toggle, choose }:
                 <label>
                   <input type="checkbox" checked={on} disabled={r.fixed} aria-label={"Use " + r.label.toLowerCase()} onChange={() => toggle(r.field)} />
                   <span className="cad-label">{r.label}</span>
-                  <b className="m">{r.value}</b>
-                  <span className={"cad-from" + (r.basis === "Assumed" ? " guess" : "")}>{basisWords[r.basis]}</span>
+                  <b className="m">{whole(r.value)}</b>
+                  <span className={"cad-from" + (r.basis === "Assumed" ? " guess" : "")}>{r.source}</span>
                 </label>
                 <p>
-                  {r.from}
+                  {said(r.from)}
                   {r.was !== null && (
-                    <span className="m">
+                    <span className="cad-was">
                       {" "}
-                      {r.was === unset ? `Not set on ${robot.id} yet.` : `${robot.id} has ${r.was}.`}
+                      {r.was === unset ? (
+                        `Not set on ${robot.id} yet.`
+                      ) : (
+                        <>
+                          {robot.id} has <span className="m">{r.was}</span>.
+                        </>
+                      )}
                     </span>
                   )}
                 </p>
@@ -71,7 +92,7 @@ export function Findings({ derived, season, slot, skip, units, toggle, choose }:
           </summary>
           <ul>
             {derived.notes.map((n) => (
-              <li key={n}>{n}</li>
+              <li key={n}>{said(n)}</li>
             ))}
           </ul>
         </details>

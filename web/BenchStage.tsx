@@ -185,7 +185,14 @@ export function BenchStage({ session, units }: { session: Session; units: UnitSy
   };
   const key = (e: React.KeyboardEvent) => {
     if (s.run) return;
-    if (s.tool === "wall" && e.key === "Enter") return finish(false);
+    if (s.tool === "wall" && points.length && e.key === "Enter") return finish(false);
+    if (s.tool !== "select" && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      const [next, ref] = K.placed(s.tool, bench, [Math.round(view.x / step) * step, Math.round(view.z / step) * step], s.presets!);
+      steady();
+      session.edit(next, null, ref);
+      return session.state.set({ tool: "select" });
+    }
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, P>)[e.key];
     if (!d || !s.selected) return;
     e.preventDefault();
@@ -242,7 +249,7 @@ export function BenchStage({ session, units }: { session: Session; units: UnitSy
       data-tool={s.run ? "run" : s.tool}
       tabIndex={0}
       role="application"
-      aria-label={"Side view of " + bench.name + ". Arrow keys move the selected part."}
+      aria-label={"Side view of " + bench.name + ". Arrow keys move the selected part, in bigger steps with Shift. With a tool chosen, Enter puts a part in the middle."}
       aria-describedby="bench-help"
       onPointerDown={down}
       onPointerMove={move}
@@ -308,12 +315,12 @@ function made(tool: Tool, b: Sketch, from: P, to: P, reach: number, session: Ses
 }
 function help(tool: Tool, drawn: number, running: boolean, selected: boolean): string {
   if (running) return "Drag to move the view, scroll to zoom.";
-  if (tool === "wall") return drawn ? "Click to add corners. Click the first one to close the shape. Enter or a double click ends it." : "Click where the plate starts.";
-  if (tool === "roller" || tool === "pivot") return "Click to place it.";
-  if (tool === "belt") return "Drag from one pulley to the other.";
-  if (tool === "goal") return "Drag a line where a piece counts as through.";
-  if (tool === "feed") return "Press where pieces start, then drag the way they move. Longer is faster.";
-  return selected ? "Drag to move, pull a square to resize. Hold Alt to turn snapping off." : "Click a part to change it. Drag the page to move the view, scroll to zoom.";
+  if (tool === "wall") return drawn ? "Click to add corners. Click the first one to close the shape. Enter or a double click ends it." : "Click where the plate starts, or press Enter to put one in the middle.";
+  if (tool === "roller" || tool === "pivot") return "Click to place it, or press Enter to put it in the middle.";
+  if (tool === "belt") return "Drag from one pulley to the other, or press Enter to put one in the middle.";
+  if (tool === "goal") return "Drag a line where a piece counts as through, or press Enter to put it in the middle.";
+  if (tool === "feed") return "Press where pieces start, then drag the way they move. Longer is faster. Enter puts the start in the middle.";
+  return selected ? "Drag or use the arrow keys to move, pull a square to resize. Hold Alt to turn snapping off." : "Click a part to change it. Drag the page to move the view, scroll to zoom.";
 }
 const span = (a: P, b: P, u: UnitSystem) => `${show(K.dist(a, b), "length", u)} at ${Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI)} deg`;
 /** Sizes worth reading while a part is dragged, and where to put them. */

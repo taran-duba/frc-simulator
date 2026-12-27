@@ -422,6 +422,11 @@ function agrees(spec: Spec, system: System, part: string | undefined) {
  */
 export const identify = (spec: Spec, known: Fitted = {}): Fitted =>
   Object.fromEntries(systems.map(({ id }) => [id, (agrees(spec, id, known[id]) ? known[id] : undefined) ?? guess(spec, id)?.id]));
+/**
+ * The fitted parts after a robot took its drivetrain from CAD. The CAD names swerve modules, so the
+ * builder must not go on calling it the mecanum or H-drive whose numbers happen to be closest.
+ */
+export const afterCad = (known: Fitted, drive: unknown): Fitted => (drive === "Swerve" && !known.drive?.startsWith("swerve-") ? { ...known, drive: "swerve-drive" } : known);
 /** A saved build runs the parts it lists: a mechanism listed as left out is switched off. */
 export function consistent(a: Archetype): Archetype {
   const spec = { ...a.spec };

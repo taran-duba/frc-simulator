@@ -29,7 +29,11 @@ export function Toolbar({ session, units }: { session: Session; units: UnitSyste
     <div className="bench-tools" role="toolbar" aria-label="Sketch tools">
       <div className="tools" role="group" aria-label="Add and select">
         {TOOLS.map((t) => (
-          <button key={t.id} title={t.tip} disabled={!!s.run} aria-pressed={!s.run && s.tool === t.id} className={!s.run && s.tool === t.id ? "on" : ""} onClick={() => session.state.set({ tool: t.id })}>
+          <button key={t.id} title={t.tip} disabled={!!s.run} aria-pressed={!s.run && s.tool === t.id} className={!s.run && s.tool === t.id ? "on" : ""} onClick={(e) => {
+              session.state.set({ tool: t.id });
+              // Chosen with the keyboard: go to the drawing, where Enter places it.
+              if (e.detail === 0 && t.id !== "select") document.querySelector<HTMLElement>(".bench-stage")?.focus();
+            }}>
             <svg width={16} height={16} viewBox="0 0 24 24" aria-hidden="true">
               <path d={t.icon} />
             </svg>

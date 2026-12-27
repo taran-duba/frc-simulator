@@ -314,6 +314,11 @@ input[type="range"]:disabled {
 .numbox:focus-within {
   border-color: var(--ink);
 }
+/* The box is what looks focused, so it carries the ring the bare input gives up. */
+.numbox:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 .numbox input {
   border: 0 !important;
   width: 88px;

@@ -256,6 +256,16 @@ export function addPivot(b: Sketch, p: P): [Sketch, Ref] {
   const made: Pivot = { id, at: at(p, [0, 0]), limits: [-0.5, 0.5], inertia: 0.05, gravity: 0, spring: 10, preload: 0, damping: 0.3 };
   return [{ ...b, pivots: [...b.pivots, made] }, { kind: "pivot", id }];
 }
+/** What a tool makes without a pointer: a part of a usual size with its middle at `p`. */
+export function placed(tool: "roller" | "belt" | "wall" | "pivot" | "feed" | "goal", b: Sketch, p: P, presets: BenchPresets): [Sketch, Ref] {
+  const off = (x: number, z: number): P => [p[0] + x, p[1] + z];
+  if (tool === "roller") return addRoller(b, p, presets);
+  if (tool === "belt") return addBelt(b, off(-0.15, 0), off(0.15, 0), presets);
+  if (tool === "wall") return addWall(b, [off(-0.15, 0), off(0.15, 0)], false);
+  if (tool === "pivot") return addPivot(b, p);
+  if (tool === "goal") return [{ ...b, goal: { from: off(0, -0.15), to: off(0, 0.15) } }, GOAL];
+  return [moved(b, FEED, sub(p, b.feed.at)), FEED];
+}
 /** Takes a part away. What rode on it is fixed to the frame, and what was geared to it turns freely. */
 export function removed(b: Sketch, r: Ref): Sketch {
   if (!listed(r.kind)) return b;

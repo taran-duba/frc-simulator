@@ -18,7 +18,7 @@ const robot = { id: "B1", reliability: {}, profile: { pickup_ticks: 15 } } as un
   info = { epoch: 1, project: { season: { robots: [robot] } } } as unknown as Info,
   command = (async (op: string) => (op === "bench_presets" ? engine.presets : op === "bench_list" ? [{ name: "Our intake", bench: intake }] : null)) as Command;
 let s: Session;
-const page = (locked = false) => renderToStaticMarkup(<Prototype info={info} slot={0} locked={locked} units="imperial" command={command} load={async () => {}} session={s} />);
+const page = (locked = false) => renderToStaticMarkup(<Prototype info={info} slot={0} locked={locked} units="imperial" command={command} load={async () => {}} toCad={() => {}} session={s} />);
 const run = (patch: Partial<Run> = {}): Run => ({ bench: roof, seed: 1, shape: engine.shape, edges: edgesOf(engine.shape), frames: engine.frames.map(keep), state: "done", trial: engine.trial, ...patch });
 beforeEach(async () => {
   s = new Session({ check: 0, frames: 0, report: 0 });
@@ -119,6 +119,15 @@ it("shows what a robot setting is now and what it would become", () => {
   expect(html).toContain("not set → 95%");
   expect(html).toContain("0.15 s → 0.31 s");
   expect(html.match(/checked=""/g)?.length).toBe(1);
+});
+it("says which robot numbers came from the test and which are guesses, in the person's units", () => {
+  const speed = { field: "/profile/launch", value: 8.25, basis: "Parts" as const, from: 'Pieces left at 8.25 m/s on average, from 20 pieces in 10 tries of the bench "Gap 40 mm".' },
+    jam = { field: "/reliability/jam_ticks", value: { Fixed: { value: 200 } }, basis: "Assumed" as const, from: "Clearing a jam is taken to need 2 s." };
+  const html = renderToStaticMarkup(<Findings found={[speed, jam]} robot={robot} units="imperial" skip={[]} set={() => {}} />);
+  expect(html).toContain("Pieces left at 27.1 ft/s on average");
+  expect(html).toContain("Gap 40 mm");
+  expect(html.match(/From your test/g)).toHaveLength(1);
+  expect(html).toContain('guess">Guess');
 });
 it("offers the CAD's groups, and what is in none of them as the frame", () => {
   const part = (id: number, name: string) => ({ id, name });

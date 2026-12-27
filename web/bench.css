@@ -853,13 +853,15 @@ aside .bench-findings label {
 .bench-findings label > span {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(96px, 1fr) minmax(0, max-content) max-content;
+  align-items: baseline;
   gap: 2px 12px;
 }
 .bench-findings small {
   grid-column: 1 / -1;
 }
 .bench-findings .m {
+  text-align: right;
   font-size: 12px;
 }
 .alert.static {
@@ -867,6 +869,10 @@ aside .bench-findings label {
 }
 
 /* From robot CAD */
+.modal-body label:has(> [aria-label="Robot CAD"]) {
+  /* A long robot name gives way before the word beside it does. */
+  white-space: nowrap;
+}
 .modal-body .bench-cad-head {
   display: flex;
   align-items: center;

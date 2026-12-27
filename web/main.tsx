@@ -442,7 +442,7 @@ function App() {
     page === "Cad"
       ? cadDrop.current?.(paths)
       : page !== "Overview"
-      ? report("Open Library to drop game files.")
+      ? report("Open Library to drop a game, or From CAD under Build to drop a robot.")
       : locked
         ? report("Pause the match before importing a game.")
         : void ingest(false, false, paths);
@@ -1452,7 +1452,7 @@ function App() {
                   </Select>
                 </label>
               )}
-              <SoftPieces on={!!s.soft_pieces} locked={locked} notes={soft} set={(enabled) => void op("soft", { enabled })} />
+              <SoftPieces on={!!s.soft_pieces} locked={locked} pieces={[s.piece, ...(s.extra_pieces ?? [])]} notes={soft} set={(enabled) => void op("soft", { enabled })} />
             </div>
             <div className="card">
               <div className="card-head">
@@ -1665,7 +1665,7 @@ function App() {
         />
       )}
       {page === "Prototype" && (
-        <Prototype info={info} slot={slot} locked={locked} units={units} command={call} load={load} />
+        <Prototype info={info} slot={slot} locked={locked} units={units} command={call} load={load} toCad={() => go("Cad")} />
       )}
     </main>
   );

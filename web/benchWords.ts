@@ -1,6 +1,7 @@
 // What the bench page says: outcomes, refusals, comparisons and robot settings in plain words.
 import type { Finding, Outcome, Report, Spread, Stage } from "./bench";
 import { FEED, GOAL, parts, type Ref, type Sketch } from "./benchSketch";
+import { inUnits } from "./engineText";
 import { num, show, type Kind, type UnitSystem } from "./parameters";
 import type { Robot } from "./types";
 
@@ -26,10 +27,12 @@ export const failures = (r: Report): { seed: number; outcome: Outcome; count: nu
 /** True for a refusal of the sketch itself, as opposed to something that went wrong in the app. */
 export const refusal = (error: string) => /^(Error: )?E_BENCH /.test(error);
 export const cancelled = (error: string) => error.includes("E_BENCH_CANCELLED");
-/** The engine's sentence without its code, as a sentence. It writes lengths in mm; `units` gives them in the person's own. */
+/** The engine's sentence without its code, as a sentence, with its measurements in `units`. */
 export function sentence(error: unknown, units?: UnitSystem): string {
-  const plain = String(error instanceof Error ? error.message : error).replace(/^(Error: )?(E_[A-Z_]+:? )?/, ""),
-    text = units ? plain.replace(/(-?\d+(?:\.\d+)?) mm\b/g, (_, mm) => show(Number(mm) / 1000, "length", units)) : plain;
+  const plain = String(error instanceof Error ? error.message : error)
+      .replace(/^(Error: )?(E_[A-Z_]+:? )?/, "")
+      .replace(/^a trial stopped early because of a fault$/, "one try stopped because of a fault in the app. Test it again, or change the sketch a little first"),
+    text = units ? inUnits(plain, units) : plain;
   return text ? text[0].toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".") : "Something went wrong.";
 }
 /** The parts a refusal names, so it can be shown next to them. */

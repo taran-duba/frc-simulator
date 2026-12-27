@@ -75,7 +75,7 @@ export function jointLine(j: SetupJoint, setup: Setup, motor: (id: string) => st
 
 export const massFrom: Record<CadPart["mass_from"], { label: string; says: string }> = {
   Cad: { label: "From the CAD", says: "The CAD file gave this mass." },
-  Catalog: { label: "Parts list", says: "The maker's weight for this part." },
+  Catalog: { label: "Parts catalog", says: "The maker's weight for this part, from the catalog in this app." },
   Material: { label: "Material", says: "Worked out from the part's shape and material." },
   Assumed: { label: "Guess", says: "No material in the CAD, so the density is a guess." },
 };
@@ -135,31 +135,44 @@ export function presentValue(r: Robot, field: string): unknown {
   const owner = { profile: r.profile, equipment: r.equipment, arm: r.arm }[block] as Record<string, unknown> | null | undefined;
   return owner?.[key];
 }
-export type FindingRow = { field: string; label: string; value: string; was: string | null; basis: Finding["basis"]; from: string; fixed: boolean };
-/** Rows for the review list. `was` is null when the robot already has that value. */
-export function findingRows(findings: Finding[], r: Robot, u: UnitSystem): FindingRow[] {
+export type FindingRow = { field: string; label: string; value: string; was: string | null; basis: Finding["basis"]; source: string; from: string; fixed: boolean };
+/** Rows for the review list. `was` is null when the robot already has that value. `weighed` is set when the person entered the mass. */
+export function findingRows(findings: Finding[], r: Robot, u: UnitSystem, weighed = false): FindingRow[] {
   const size = findings.find((f) => f.field === "/profile/size")?.value as number[] | undefined;
   return findings.map((f) => {
     const value = findingValue(f.field, f.value, u, size?.[2]),
       was = findingValue(f.field, presentValue(r, f.field), u, r.profile.size[2]);
-    return { field: f.field, label: findingLabel(f.field), value, was: was === value ? null : was, basis: f.basis, from: f.from, fixed: f.field === "/profile/size" };
+    return { field: f.field, label: findingLabel(f.field), value, was: was === value ? null : was, basis: f.basis, source: weighed && f.field === "/profile/mass" ? "You weighed it" : basisWords[f.basis], from: f.from, fixed: f.field === "/profile/size" };
   });
 }
-export const basisWords: Record<Finding["basis"], string> = { Cad: "From the CAD", Parts: "Parts list", Assumed: "Assumed" };
+/** Where a number came from. The same words as `massFrom`, so a guess is called one everywhere. */
+export const basisWords: Record<Finding["basis"], string> = { Cad: "From the CAD", Parts: "Parts catalog", Assumed: "Guess" };
 
 // --- Errors -------------------------------------------------------------------------------
 /** What to do next, for codes whose own sentence does not already say it. */
 const next: [RegExp, string][] = [
   [/^E_ONSHAPE_KEYS/, "Check both keys, or make a new one in Onshape."],
   [/^E_ONSHAPE_LINK/, "Open the assembly tab in Onshape and copy the whole address."],
-  [/^E_ONSHAPE_ACCESS/, "Open the link in your browser. If you can see it, make a copy of the document and use that link."],
+  [/^E_ONSHAPE_ACCESS(?!.*\bimport that\b)/, "Open the link in your browser. If you can see it, make a copy of the document and use that link."],
   [/^E_ONSHAPE_QUOTA/, "Export a STEP file from Onshape and import that instead."],
   [/^E_ONSHAPE_NETWORK/, "Check your internet connection, then try again."],
-  [/^E_ONSHAPE_(BUSY|SERVER|REPLY)/, "Wait a minute, then try again."],
+  [/^E_ONSHAPE_(BUSY|SERVER|REPLY)(?!.*\bimport (that|it)\b)/, "Wait a minute, then try again."],
   [/^E_ONSHAPE_CONVERT/, "Ask for a STEP file of the robot and import that instead."],
-  [/^E_(HASH|MESH|VERSION|STALE)/, "Import the robot again."],
-  [/^E_STEP/, "Export the STEP file again from your CAD program and try that one."],
+  [/^E_(MESH|CAD assembly\.json|CAD mates)/, "Import the robot again. If that does not help, export a new file from your CAD program."],
+  [/^E_(VERSION|STALE)/, "Import the robot again."],
+  [/^E_(CAD|FILE).*\b(more than|limit)\b/, "Leave out screws and other small parts in your CAD program, then export it again."],
+  [/^E_CAD (this is not|the STEP file|the assembly is nested)/, "Save the assembly as STEP again in your CAD program and try that file."],
+  [/^E_DEFINITION/, "Run the newest SolidWorks exporter again and pick the file it makes."],
+  [/^E_FILE expected/, "Choose the file again."],
+  [/^E_WRITE/, "Check that this computer has free disk space, then try again."],
+  [/^E_STEP (?!choose)/, "Export the STEP file again from your CAD program and try that one."],
   [/^E_BUNDLE/, "Run the SolidWorks exporter again and pick the file it makes."],
+];
+/** Sentences for what the engine says in its own shorthand. */
+const plain: [RegExp, string][] = [
+  [/^E_(MESH|CAD assembly\.json|CAD mates)/, "The files of this robot are damaged or not complete."],
+  [/^E_FILE expected/, "That is a folder or a shortcut, not a file."],
+  [/^E_DEFINITION/, "This SolidWorks file has something in it the app cannot read."],
 ];
 export type Trouble = { code: string; text: string; next?: string; cancelled?: boolean };
 /** An operation's error string as a stable code, its sentence and what to do about it. */
@@ -167,7 +180,8 @@ export function trouble(e: unknown): Trouble {
   const raw = String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, "");
   const [, code = "", rest = raw] = /^(E_[A-Z_]+)[:\s]*([\s\S]*)$/.exec(raw) ?? [];
   if (code === "E_STOP" || /cancelled/i.test(raw)) return { code: "E_STOP", text: "Import cancelled. Nothing was changed.", cancelled: true };
-  const line = rest.trim() || "Something went wrong.";
+  // A crashed reader's exit status means nothing to anyone but a developer.
+  const line = (plain.find(([k]) => k.test(raw))?.[1] ?? rest.replace(/^.*?: (?=the STEP reader)/, "").trim()) || "Something went wrong.";
   const text = line[0].toUpperCase() + line.slice(1);
-  return { code, text: /[.!?]$/.test(text) ? text : text + ".", next: next.find(([k]) => k.test(code))?.[1] };
+  return { code, text: /[.!?]$/.test(text) ? text : text + ".", next: next.find(([k]) => k.test(raw))?.[1] };
 }

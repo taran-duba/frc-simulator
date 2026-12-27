@@ -15,7 +15,7 @@ import { Parts } from "./CadParts";
 import { SoftPieces } from "./CadSoft";
 import { findingRows } from "./cadText";
 import { CadWorkspace, Selection } from "./CadWorkspace";
-import { fromSpec, keepCad, presetSpec, presets, toSpec } from "./robots";
+import { afterCad, fromSpec, keepCad, presetSpec, presets, toSpec } from "./robots";
 import type { Info, Robot, Season } from "./types";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -144,7 +144,7 @@ describe("putting it on a robot", () => {
     expect(mass).not.toContain("disabled");
     expect(mass).not.toContain("checked");
     expect(html).toContain("No shooter was found.");
-    expect(html).toContain("Assumed");
+    expect(html).toContain("Guess");
   });
   it("lists only what really changed", () => {
     const rows = findingRows(derived.findings, arena.robots[0], "metric");
@@ -190,12 +190,25 @@ describe("a robot drawn from CAD in the builder", () => {
 });
 
 it("explains the squishy pieces switch and locks it while a match runs", () => {
-  const html = renderToStaticMarkup(<SoftPieces on={false} locked set={nothing} />);
+  const html = renderToStaticMarkup(<SoftPieces on={false} locked pieces={[{ id: "fuel" }]} set={nothing} />);
   expect(html).toContain("disabled");
   expect(html).toContain("Squishy pieces");
   expect(html).toContain("estimate");
-  const guess = "fuel: it takes about 70 N to squash it by 10 %.";
-  const on = renderToStaticMarkup(<SoftPieces on locked={false} notes={[guess]} set={nothing} />);
+  const guess = "fuel: it takes about 70 N to squash it by 10%. This is an estimate, scaled from Fuel (2026), the most similar piece on file.";
+  const pieces = [{ id: "fuel", soft: { squash: 70, damping: 0.2 } }, { id: "gem" }];
+  const on = renderToStaticMarkup(<SoftPieces on locked={false} pieces={pieces} notes={[guess]} set={nothing} />);
   expect(on).toContain(guess);
-  expect(renderToStaticMarkup(<SoftPieces on={false} locked={false} notes={[guess]} set={nothing} />)).not.toContain(guess);
+  expect(renderToStaticMarkup(<SoftPieces on={false} locked={false} pieces={pieces} notes={[guess]} set={nothing} />)).not.toContain(guess);
+  // Opened again later, the engine's sentences are gone but the numbers are in the game.
+  const later = renderToStaticMarkup(<SoftPieces on locked={false} pieces={pieces} set={nothing} />);
+  expect(later).toContain("fuel: it takes about 70 N to squash it by 10%. Treat this as an estimate");
+  expect(later).toContain("gem: it stays rigid.");
+});
+
+it("a robot whose CAD has swerve modules is not called an H-drive in the builder", () => {
+  expect(afterCad({ drive: "h-drive-slide", intake: "over" }, "Swerve")).toEqual({ drive: "swerve-drive", intake: "over" });
+  expect(afterCad({}, "Swerve").drive).toBe("swerve-drive");
+  // A swerve someone already picked is more exact than the CAD, and a drivetrain left out changes nothing.
+  expect(afterCad({ drive: "swerve-wcp-x2" }, "Swerve").drive).toBe("swerve-wcp-x2");
+  expect(afterCad({ drive: "h-drive-slide" }, undefined).drive).toBe("h-drive-slide");
 });

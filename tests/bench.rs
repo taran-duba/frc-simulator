@@ -928,9 +928,9 @@ fn a_report_warns_in_plain_words() {
     let r = report::run(&b, &[1, 2], &AtomicBool::new(false), &|_| {}).unwrap();
     println!("{:#?}", r.warnings);
     let has = |text: &str| r.warnings.iter().any(|w| w.contains(text));
-    assert!(has("squash, above the 5 % this piece is rated for."));
+    assert!(has("squash, above the 5% this piece is rated for."));
     assert!(has("The motor on flywheel reaches its 10 A current limit."));
-    assert!(has("Only 2 trials were run."));
+    assert!(has("Only 2 tries were run."));
 }
 
 #[test]
@@ -980,7 +980,7 @@ fn results_go_into_fields_the_robot_already_has() {
         for f in &found {
             println!("{} = {} ({:?}) {}", f.field, f.value, f.basis, f.from);
             assert!(f.basis == Basis::Assumed || f.from.contains(&b.name));
-            assert!(f.basis == Basis::Assumed || f.from.contains("10 trials"));
+            assert!(f.basis == Basis::Assumed || f.from.contains("10 tries"));
         }
         (r, report::write(&robot, &found, &[]).unwrap())
     };
