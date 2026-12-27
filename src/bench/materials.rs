@@ -105,12 +105,21 @@ fn form(shape: Option<&PieceShape>, tube: Option<&Tube>, radius: f32) -> ([f32; 
 }
 /// Gives every piece without a `soft` block one from the preset closest to it in shape, size and
 /// mass. A bigger piece of the same material takes more force for the same share of squash, in
-/// proportion to its area, so the force is scaled by that. Returns a sentence about each guess.
+/// proportion to its area, so the force is scaled by that. Returns a sentence
+/// about each guess, and about each piece it leaves alone because it cannot deform.
 pub fn fill_soft(s: &mut Season) -> Vec<String> {
     let mut notes = vec![];
     let extra = s.extra_pieces.iter_mut().flatten();
     for p in std::iter::once(&mut s.piece).chain(extra) {
         if p.soft.is_some() {
+            continue;
+        }
+        // A season would be refused with a soft block on such a piece.
+        if crate::soft::whole(p.shape.as_ref(), p.tube.as_ref(), p.radius).is_err() {
+            notes.push(format!(
+                "{}: it stays rigid, because its shape cannot be made into one deformable body.",
+                p.id
+            ));
             continue;
         }
         let (mine, kind) = form(p.shape.as_ref(), p.tube.as_ref(), p.radius);
@@ -417,6 +426,29 @@ mod tests {
         s.soft_pieces = Some(true);
         s.validate().unwrap();
         assert!(fill_soft(&mut s).is_empty());
+    }
+    #[test]
+    fn a_piece_in_two_parts_is_left_rigid_and_the_season_still_loads() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/arena.json")).unwrap();
+        let cube = |at: f32| -> Vec<[f32; 3]> {
+            (0..8)
+                .map(|k| [0, 1, 2].map(|c| if k >> c & 1 == 1 { 0.03 } else { -0.03 }))
+                .map(|[x, y, z]| [x + at, y, z])
+                .collect()
+        };
+        let mut two = s.piece.clone();
+        (two.id, two.radius, two.soft) = ("two".into(), 0.1, None);
+        two.shape = Some(PieceShape::Hull {
+            parts: vec![cube(-0.1), cube(0.1)],
+        });
+        two.spawns.clear();
+        s.extra_pieces = Some(vec![two]);
+        let notes = fill_soft(&mut s);
+        assert!(s.piece_at(1).soft.is_none());
+        assert!(notes[1].contains("two: it stays rigid"), "{notes:?}");
+        assert!(notes.iter().all(|n| !n.contains("E_")), "{notes:?}");
+        s.soft_pieces = Some(true);
+        s.validate().unwrap();
     }
     #[test]
     fn every_preset_can_be_used_and_says_what_is_guessed() {

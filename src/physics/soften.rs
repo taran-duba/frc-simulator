@@ -15,6 +15,7 @@ use super::*;
 use crate::bench::solve::{Foot, THROUGH};
 use crate::soft::{cap, push_out, Body, Turn, M3, PASSES, V3};
 use rapier3d::na::{Point3, Quaternion, UnitQuaternion};
+use rapier3d::parry::bounding_volume::BoundingVolume;
 use std::sync::{Arc, Mutex};
 
 const H: f64 = DT as f64;
@@ -41,10 +42,20 @@ const LASTING: u8 = 2;
 const CALM: u8 = 5;
 /// Two pushes oppose each other when the cosine between them is below minus this.
 const OPPOSED: f64 = 0.5;
+/// Something closing on a piece through a row of others counts from this speed, m/s, and through at
+/// most this many. A row pushed slowly is noticed by its load soon enough.
+const CLOSING: f64 = 0.5;
+const ROW: usize = 6;
 /// Squash at which the piece is solid: whatever holds it stops closing.
 const SOLID: f64 = 0.55;
 /// Substeps the last of the way there is spread over.
 const EASE: f64 = 4.;
+/// Parts thinner than this could be passed through in a substep, m.
+const THIN: f64 = 0.12;
+/// How many contacts beyond the things next to a soft piece the substeps know about.
+const BEHIND: usize = 3;
+/// Most rounds over everything that is solid in a substep.
+const ROUNDS: usize = 8;
 /// Fastest an overlap left by the rigid solver is taken up, m/s. It becomes squash over the step
 /// instead of a jump.
 const TAKEN_UP: f64 = 4.;
@@ -69,6 +80,9 @@ struct Kind {
     /// all of them.
     fans: Vec<Vec<u32>>,
     coarse: f64,
+    /// Radius of the solid middle that no other soft piece gets into, m. 0 for a piece whose middle
+    /// may be empty.
+    core: f64,
 }
 /// One push on a piece: into it, unit.
 #[derive(Clone, Copy)]
@@ -79,6 +93,11 @@ struct Push {
     closing: f64,
     /// Of what pushes, 1/kg. None: another piece.
     inverse: Option<f64>,
+    /// The piece that pushes, by the index of its body, and the gap to it, m.
+    from: Option<usize>,
+    gap: f64,
+    /// What pushes does so through other pieces.
+    far: bool,
 }
 /// A piece that is soft now.
 struct Soft {
@@ -126,6 +145,23 @@ struct Mover {
     gained: Twist,
 }
 impl Mover {
+    /// Something that never moves.
+    fn still(handle: Option<RigidBodyHandle>) -> Self {
+        let none = (V3::zeros(), V3::zeros());
+        Self {
+            handle,
+            at: V3::zeros(),
+            origin: V3::zeros(),
+            turn: Turn::identity(),
+            velocity: V3::zeros(),
+            spin: V3::zeros(),
+            inverse: 0.,
+            inertia: M3::zeros(),
+            pull: none,
+            given: none,
+            gained: none,
+        }
+    }
     fn speed(&self, p: &V3) -> V3 {
         self.velocity + self.spin.cross(&(p - self.at))
     }
@@ -177,6 +213,28 @@ struct Close {
     at: [(u32, f64); 3],
     face: V3,
 }
+/// The skin of a soft piece as it is now: its points and the way out at each.
+struct Skin {
+    at: Vec<V3>,
+    speed: Vec<V3>,
+    out: Vec<V3>,
+}
+impl Skin {
+    fn new(b: &Body) -> Self {
+        let at: Vec<V3> = (0..b.mesh.ties.len()).map(|i| b.point(i)).collect();
+        let mut out = vec![V3::zeros(); at.len()];
+        for t in &b.mesh.triangles {
+            let [p, q, r] = t.map(|i| at[i as usize]);
+            let face = (q - p).cross(&(r - p));
+            t.iter().for_each(|i| out[*i as usize] += face);
+        }
+        for n in &mut out {
+            *n = n.try_normalize(1e-14).unwrap_or_else(V3::zeros);
+        }
+        let speed = (0..at.len()).map(|i| b.speed(i)).collect();
+        Self { at, speed, out }
+    }
+}
 /// Two soft pieces that could meet: points of `one` against the skin of `two`.
 struct Pair {
     one: usize,
@@ -185,6 +243,45 @@ struct Pair {
     points: Vec<Close>,
     into: V3,
     total: f64,
+    /// As in `Near`.
+    now: (f64, V3, V3),
+    overlap: f64,
+}
+/// Something pushing on a piece or a robot: a mover, or a soft piece counted on from those.
+#[derive(Clone, Copy)]
+struct Side {
+    who: usize,
+    at: V3,
+    into: V3,
+    /// Space left before they meet, for two things that are not soft.
+    gap: f64,
+}
+/// A contact between two movers, as Rapier left it. Rapier resolves it after the substeps, which is
+/// too late for a light piece with a wall behind it: a robot pushing on it through a soft one would
+/// have sent it through the wall by then.
+struct Rest {
+    ends: [usize; 2],
+    at: V3,
+    /// Into the second.
+    into: V3,
+    gap: f64,
+}
+/// How much of an overlap from before the step is still let be: it is taken up evenly over the
+/// step, or at the most allowed.
+fn kept(overlap: f64, left: f64) -> f64 {
+    (overlap * left).max(overlap - TAKEN_UP * H * (1. - left))
+}
+/// Whether two sides push against each other.
+fn faces(a: &Side, b: &Side) -> bool {
+    a.into.dot(&b.into) < -0.7
+}
+/// Two things that may only close at a certain speed, because what is between them is full.
+struct Hold {
+    ends: [usize; 2],
+    at: [V3; 2],
+    along: V3,
+    allowed: f64,
+    push: f64,
 }
 /// The other side of a contact.
 enum On {
@@ -256,6 +353,11 @@ fn lightness(b: &RigidBody) -> M3 {
     );
     half * half
 }
+/// The label of the first block of the season is the mark of a piece too, but a fixed block has no
+/// body.
+fn is_piece(c: &Collider) -> bool {
+    c.user_data == PIECE && c.parent().is_some()
+}
 fn slot(h: RigidBodyHandle) -> usize {
     h.into_raw_parts().0 as usize
 }
@@ -282,6 +384,11 @@ pub(crate) fn body(p: &Piece) -> Result<(usize, Arc<Body>), String> {
     let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, b)) = built.iter().find(|(k, _)| *k == key) {
         return b.clone();
+    }
+    if f64::from(soft.squash) < WEIGHTS * f64::from(p.mass) * 9.81 {
+        return Err(
+            "it stays rigid, because it is too soft to hold its shape under its own weight".into(),
+        );
     }
     let make = |n: usize| {
         let (shape, tube) = (p.shape.as_ref(), p.tube.as_ref());
@@ -331,6 +438,11 @@ impl Kind {
         Self {
             id: p.id.clone(),
             enter,
+            core: match (&p.shape, &p.tube) {
+                (Some(PieceShape::Hull { parts }), _) if parts.len() > 1 => 0.,
+                (_, Some(_)) => 0.,
+                _ => (1. - SOLID) / 2. * m.thickness,
+            },
             little: 0.4 * RELEASE * enter * rest * m.size,
             fans,
             coarse,
@@ -472,6 +584,110 @@ impl Form {
             _ => self.gap(p),
         }
     }
+    /// The same for a point of a convex piece whose middle is at `from`, when the straight line
+    /// between them goes into the part: out through the face where it does. A point that went right
+    /// through a thin plate still belongs on the side of its piece.
+    fn between(&self, p: &V3, from: &V3) -> Option<(f64, V3)> {
+        let line = p - from;
+        let (mut enter, mut leave, mut face) = (0f64, 1f64, None);
+        let mut cut = |n: V3, d: f64| {
+            let (out, along) = (n.dot(from) - d, n.dot(&line));
+            if along < 0. && out > 0. && -out / along > enter {
+                (enter, face) = (-out / along, Some((n, d)));
+            } else if along > 0. {
+                leave = leave.min(-out / along);
+            } else if along <= 0. && out > 0. && along == 0. {
+                leave = -1.;
+            }
+        };
+        match self {
+            Self::Ball(_) => return None,
+            Self::Box(half, round) => {
+                for k in 0..3 {
+                    for sign in [-1., 1.] {
+                        let mut n = V3::zeros();
+                        n[k] = sign;
+                        cut(n, half[k] + round);
+                    }
+                }
+            }
+            Self::Planes(planes) => planes.iter().for_each(|(n, d)| cut(*n, *d)),
+        }
+        let (n, d) = face.filter(|_| enter < leave)?;
+        Some((n.dot(p) - d, n))
+    }
+    /// Thin enough for a fast point to pass through in a substep.
+    fn thin(&self) -> bool {
+        match self {
+            Self::Ball(_) => false,
+            Self::Box(half, round) => half.min() + round < THIN / 2.,
+            Self::Planes(planes) => planes.iter().any(|p| p.1 < THIN / 2.),
+        }
+    }
+}
+/// Adds what closes on a piece through the pieces next to it. `out` is in order of piece.
+fn through(out: &mut Vec<(usize, Push)>) {
+    if !out
+        .iter()
+        .any(|(_, p)| p.inverse.is_some() && p.closing > CLOSING)
+    {
+        return;
+    }
+    let of = |k: usize| {
+        let from = out.partition_point(|p| p.0 < k);
+        from..from + out[from..].partition_point(|p| p.0 == k)
+    };
+    // For each push: how fast something fixed and something free closes along it, and its weight.
+    let mut best: Vec<[Option<(f64, f64)>; 2]> = (out.iter())
+        .map(|(_, p)| {
+            let own = p.inverse.map(|w| (p.closing, w));
+            [own.filter(|w| w.1 == 0.), own.filter(|w| w.1 > 0.)]
+        })
+        .collect();
+    for _ in 0..ROW {
+        let mut changed = false;
+        for (i, (me, p)) in out.iter().enumerate() {
+            let Some(from) = p.from else {
+                continue;
+            };
+            for q in of(from) {
+                let behind = &out[q].1;
+                if behind.from == Some(*me) || behind.into.dot(&p.into) < 0.7 {
+                    continue;
+                }
+                for free in 0..2 {
+                    let Some((closing, w)) = best[q][free] else {
+                        continue;
+                    };
+                    let closing = closing - p.gap / H;
+                    if best[i][free].is_none_or(|b| b.0 < closing) {
+                        best[i][free] = Some((closing, w));
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let far: Vec<_> = (out.iter().zip(&best))
+        .filter(|((_, p), _)| p.from.is_some())
+        .flat_map(|((me, p), best)| {
+            best.iter().flatten().map(|(closing, w)| {
+                let p = Push {
+                    load: 0.,
+                    closing: *closing,
+                    inverse: Some(*w),
+                    far: true,
+                    ..*p
+                };
+                (*me, p)
+            })
+        })
+        .collect();
+    out.extend(far);
+    out.sort_by_key(|p| p.0);
 }
 /// The largest load that two sides of a piece push against each other with, N: as measured, and as
 /// it would be if this step stopped everything that is closing on the piece.
@@ -490,7 +706,8 @@ fn pinch(pushes: &[Push]) -> (f64, f64) {
                 continue;
             };
             let closing = a.closing + b.closing;
-            if a.into.dot(&b.into) < -OPPOSED && closing > 0. && wa + wb > 0. {
+            let clear = if a.far || b.far { CLOSING } else { 0. };
+            if a.into.dot(&b.into) < -OPPOSED && closing > clear && wa + wb > 0. {
                 coming = coming.max(closing / (wa + wb) / H);
             }
         }
@@ -566,13 +783,10 @@ impl Soften {
         self.soft.iter().any(|s| s.handle == id)
     }
 
-    /// Every push on every piece that can deform, by piece, from the contacts Rapier holds.
+    /// Every push on every piece that is rigid now, by piece, from the contacts Rapier holds. Pieces
+    /// that cannot deform are in it too: they pass on what pushes them.
     fn pushes(&self, w: &Physics) -> Vec<(usize, Push)> {
         let mut out = self.felt.clone();
-        let known = |b: Option<RigidBodyHandle>| {
-            b.and_then(|b| self.pieces.get(slot(b))?.filter(|p| p.0 == b))
-                .is_some_and(|p| !self.is_soft(p.0))
-        };
         for pair in w
             .narrow
             .contact_pairs()
@@ -588,17 +802,26 @@ impl Soften {
             let ends = [one, two];
             let bodies = ends.map(|c| c.parent());
             for (me, other, sign) in [(0, 1, -1.), (1, 0, 1.)] {
-                if !known(bodies[me]) {
+                if !is_piece(ends[me]) || bodies[me].is_some_and(|b| self.is_soft(b)) {
                     continue;
                 }
                 let body = bodies[other].map(|b| &w.bodies[b]);
-                let inverse = (ends[other].user_data != PIECE).then(|| {
+                let from = is_piece(ends[other]).then(|| slot(bodies[other].unwrap()));
+                // What a soft piece pushes with is in `felt`. Rapier still shows the last push from
+                // before it turned soft.
+                if bodies[other].is_some_and(|b| self.is_soft(b)) {
+                    continue;
+                }
+                let inverse = (!is_piece(ends[other])).then(|| {
                     body.filter(|b| b.is_dynamic())
                         .map_or(0., |b| 1. / f64::from(b.mass()))
                 });
                 for m in &pair.manifolds {
                     let into = v(&m.data.normal) * sign;
                     let load: f32 = m.points.iter().map(|p| p.data.impulse).sum();
+                    let gap = (m.data.solver_contacts.iter())
+                        .map(|c| f64::from(c.dist.max(0.)))
+                        .fold(f64::INFINITY, f64::min);
                     let closing = m
                         .data
                         .solver_contacts
@@ -617,14 +840,122 @@ impl Soften {
                                 load: f64::from(load) / H,
                                 closing,
                                 inverse,
+                                from,
+                                gap,
+                                far: false,
                             },
                         ));
                     }
                 }
             }
         }
+        self.ahead(w, &mut out);
         out.sort_by_key(|p| p.0);
+        through(&mut out);
         out
+    }
+    /// Adds what a fast robot is about to do in this step: the pieces it reaches, and what those have
+    /// next to them. Rapier only lists what already touches, and by the time it does both sides are
+    /// centimetres into the piece.
+    fn ahead(&self, w: &Physics, out: &mut Vec<(usize, Push)>) {
+        let size = |c: &Collider| c.shape().compute_local_bounding_sphere();
+        let mut queue: Vec<(RigidBodyHandle, f64)> = vec![];
+        let pieces: Vec<_> = (w.colliders.iter())
+            .filter(|(_, c)| is_piece(c))
+            .filter_map(|(_, c)| Some((c.parent()?, size(c).transform_by(c.position()))))
+            .filter(|(b, _)| !self.is_soft(*b))
+            .collect();
+        for (id, c) in w.colliders.iter() {
+            let Some(body) = c.parent().filter(|_| !is_piece(c)) else {
+                continue;
+            };
+            let speed = f64::from(w.bodies[body].linvel().norm());
+            if speed < CLOSING {
+                continue;
+            }
+            let ball = size(c).transform_by(c.position());
+            for (piece, around) in &pieces {
+                let far = (around.center - ball.center).norm();
+                if far < ball.radius + around.radius + (speed * H) as f32
+                    && self.meets(w, *piece, id, speed * H, out)
+                {
+                    match queue.iter_mut().find(|q| q.0 == *piece) {
+                        Some(q) => q.1 = q.1.max(speed * H),
+                        None => queue.push((*piece, speed * H)),
+                    }
+                }
+            }
+        }
+        let mut next = 0;
+        let first = queue.len();
+        while next < queue.len().min(first + MOST) {
+            let (piece, reach) = queue[next];
+            next += 1;
+            let own = w.bodies[piece].colliders()[0];
+            let bounds = w.colliders[own].compute_aabb().loosened(reach as f32);
+            for (id, c) in w.colliders.iter() {
+                let robot = c.user_data == 0 && c.parent().is_some();
+                if id == own || robot || !bounds.intersects(&c.compute_aabb()) {
+                    continue;
+                }
+                let beside = c.parent().filter(|_| is_piece(c));
+                if self.meets(w, piece, id, reach, out) {
+                    if let Some(other) = beside.filter(|b| !self.is_soft(*b)) {
+                        if !queue.iter().any(|q| q.0 == other) {
+                            queue.push((other, reach));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    /// Whether a piece and a collider are within `reach`, and if they do not touch yet, a push on the
+    /// piece for that.
+    fn meets(
+        &self,
+        w: &Physics,
+        piece: RigidBodyHandle,
+        other: ColliderHandle,
+        reach: f64,
+        out: &mut Vec<(usize, Push)>,
+    ) -> bool {
+        let (own, c) = (
+            &w.colliders[w.bodies[piece].colliders()[0]],
+            &w.colliders[other],
+        );
+        let near = rapier3d::parry::query::contact(
+            own.position(),
+            own.shape(),
+            c.position(),
+            c.shape(),
+            reach as f32,
+        );
+        let Ok(Some(near)) = near else {
+            return false;
+        };
+        if near.dist > 0. {
+            let body = c.parent().map(|b| &w.bodies[b]);
+            let into = v(&near.normal2);
+            let speed = body.map_or(V3::zeros(), |b| v(&b.velocity_at_point(&near.point2)));
+            let gap = f64::from(near.dist);
+            let from = c.parent().filter(|_| is_piece(c)).map(slot);
+            out.push((
+                slot(piece),
+                Push {
+                    into,
+                    load: 0.,
+                    closing: speed.dot(&into) - gap / H,
+                    inverse: from.is_none().then(|| {
+                        body.filter(|b| b.is_dynamic())
+                            .map_or(0., |b| 1. / f64::from(b.mass()))
+                    }),
+                    from,
+                    gap,
+                    far: false,
+                },
+            ));
+        }
+        true
     }
     /// Turns the hardest squeezed pieces soft, as many as there is room for.
     fn choose(&mut self, w: &mut Physics) {
@@ -685,20 +1016,7 @@ impl Soften {
         pulls: &[(RigidBodyHandle, Twist)],
         id: Option<RigidBodyHandle>,
     ) -> Mover {
-        let still = (V3::zeros(), V3::zeros());
-        let mut m = Mover {
-            handle: id,
-            at: V3::zeros(),
-            origin: V3::zeros(),
-            turn: Turn::identity(),
-            velocity: V3::zeros(),
-            spin: V3::zeros(),
-            inverse: 0.,
-            inertia: M3::zeros(),
-            pull: still,
-            given: still,
-            gained: still,
-        };
+        let mut m = Mover::still(id);
         let Some(b) = id.map(|id| &w.bodies[id]) else {
             return m;
         };
@@ -713,7 +1031,7 @@ impl Soften {
             m.pull = pulls
                 .iter()
                 .find(|p| Some(p.0) == id)
-                .map_or(still, |p| p.1);
+                .map_or(m.pull, |p| p.1);
         } else if b.is_kinematic() {
             // Its destination is already set for this step.
             let next = b.next_position();
@@ -831,7 +1149,7 @@ impl Soften {
                             total: 0.,
                             into: V3::zeros(),
                             now: (0., V3::zeros(), V3::zeros()),
-                            piece: (around[i].1.user_data == PIECE)
+                            piece: is_piece(around[i].1)
                                 .then(|| slot(around[i].1.parent().unwrap())),
                         });
                     }
@@ -839,6 +1157,100 @@ impl Soften {
             }
         }
         (movers, near)
+    }
+    /// What the movers touch besides soft pieces, and what that touches, a few contacts deep.
+    fn rests(&self, w: &Physics, movers: &mut Vec<Mover>) -> Vec<Rest> {
+        let mut out = vec![];
+        let fast = movers.iter().map(|m| m.velocity.norm()).fold(0., f64::max);
+        let reach = (MARGIN + H * fast) as f32;
+        let boxes: Vec<_> = (w.colliders.iter())
+            .map(|(id, c)| (id, c, c.compute_aabb()))
+            .collect();
+        let mut depth = vec![0; movers.len()];
+        let mut me = 1;
+        while me < movers.len() {
+            let body = movers[me].handle.filter(|_| movers[me].inverse > 0.);
+            for own in body.iter().flat_map(|b| w.bodies[*b].colliders()) {
+                let mut place = |c: &Collider| -> Option<usize> {
+                    let Some(b) = c.parent() else {
+                        return Some(0);
+                    };
+                    let it = match movers.iter().position(|m| m.handle == Some(b)) {
+                        Some(k) => k,
+                        None if self.is_soft(b) || depth[me] == BEHIND => return None,
+                        None => {
+                            movers.push(Self::mover(w, &self.pulls, Some(b)));
+                            depth.push(depth[me] + 1);
+                            movers.len() - 1
+                        }
+                    };
+                    // Listed already, from the other end.
+                    (it > me || movers[it].inverse == 0.).then_some(it)
+                };
+                let mut seen = vec![];
+                for pair in w.narrow.contact_pairs_with(*own) {
+                    let first = pair.collider1 == *own;
+                    let other = if first {
+                        pair.collider2
+                    } else {
+                        pair.collider1
+                    };
+                    let Some(c) = (w.colliders.get(other)).filter(|_| pair.has_any_active_contact)
+                    else {
+                        continue;
+                    };
+                    seen.push(other);
+                    let Some(it) = place(c) else {
+                        continue;
+                    };
+                    for m in &pair.manifolds {
+                        let points = &m.data.solver_contacts;
+                        if points.is_empty() {
+                            continue;
+                        }
+                        let at: V3 = points.iter().map(|p| v(&p.point.coords)).sum();
+                        let gap = points.iter().map(|p| p.dist).fold(f32::INFINITY, f32::min);
+                        out.push(Rest {
+                            ends: [it, me],
+                            at: at / points.len() as f64,
+                            into: v(&m.data.normal) * if first { -1. } else { 1. },
+                            gap: gap.max(0.).into(),
+                        });
+                    }
+                }
+                // A light piece can also be driven into something it does not touch yet.
+                let c = &w.colliders[*own];
+                if !is_piece(c) {
+                    continue;
+                }
+                let bounds = c.compute_aabb().loosened(reach);
+                for (id, other, around) in &boxes {
+                    if id == own || seen.contains(id) || !bounds.intersects(around) {
+                        continue;
+                    }
+                    let near = rapier3d::parry::query::contact(
+                        c.position(),
+                        c.shape(),
+                        other.position(),
+                        other.shape(),
+                        reach,
+                    );
+                    let Some(near) = near.ok().flatten() else {
+                        continue;
+                    };
+                    if let Some(it) = place(other) {
+                        out.push(Rest {
+                            ends: [it, me],
+                            at: v(&near.point2.coords),
+                            into: v(&near.normal2),
+                            gap: near.dist.max(0.).into(),
+                        });
+                    }
+                }
+            }
+            me += 1;
+        }
+        out
     }
     /// Soft pieces close enough to touch each other this step, both ways round.
     fn pairs(&self, w: &Physics) -> Vec<Pair> {
@@ -862,6 +1274,8 @@ impl Soften {
                         points: vec![],
                         into: V3::zeros(),
                         total: 0.,
+                        now: (0., V3::zeros(), V3::zeros()),
+                        overlap: 0.,
                     }));
                 }
             }
@@ -869,33 +1283,47 @@ impl Soften {
         out
     }
     /// Lists the points of one soft piece that could touch another over the next `span` seconds,
-    /// each with the nearest surface point of that one.
-    fn search(&self, pair: &mut Pair, span: f64) {
+    /// each with the nearest surface point of that one. Returns how far the deepest is inside.
+    fn search(&self, skins: &[Skin], pair: &mut Pair, span: f64) -> f64 {
         let (one, two) = (&self.soft[pair.one].body, &self.soft[pair.two].body);
         let kind = &self.kinds[self.soft[pair.two].kind];
         let (ca, cb) = (self.centre(pair.one), self.centre(pair.two));
         // Speeds count from the motion they share, or a pile on the move would match everything.
         let share = (one.momentum().1 + two.momentum().1) / (one.mesh.total + two.mesh.total);
         let fast = |b: &Body| b.v.iter().map(|v| (v - share).norm()).fold(0., f64::max);
-        let soon = MARGIN + span * (fast(one) + fast(two));
-        let near = |body: &Body, to: &V3, reach: f64| -> Vec<(u32, V3)> {
-            (0..body.mesh.ties.len())
-                .map(|i| (i as u32, body.point(i)))
-                .filter(|(_, p)| (p - to).norm_squared() < reach * reach)
+        let most = fast(one) + fast(two);
+        let soon = MARGIN + span * most;
+        let near = |skin: &Skin, to: &V3, reach: f64| -> Vec<(u32, V3)> {
+            (skin.at.iter().enumerate())
+                .filter(|(_, p)| (**p - to).norm_squared() < reach * reach)
+                .map(|(i, p)| (i as u32, *p))
                 .collect()
         };
-        let theirs = near(two, &ca, BULGE * one.mesh.reach + soon + kind.coarse);
+        let theirs = &skins[pair.two];
+        let around = near(theirs, &ca, BULGE * one.mesh.reach + soon + kind.coarse);
         let reach = kind.coarse + THROUGH * two.mesh.thickness;
         pair.points.clear();
-        for (i, p) in near(one, &cb, BULGE * two.mesh.reach + soon) {
-            let (j, away) = theirs
+        let mut deep = 0f64;
+        for (i, p) in near(&skins[pair.one], &cb, BULGE * two.mesh.reach + soon) {
+            let (j, away) = around
                 .iter()
                 .map(|(j, q)| (*j, (q - p).norm_squared()))
                 .fold((0, f64::INFINITY), |x, y| if y.1 < x.1 { y } else { x });
             // A point on a face can be `coarse` from every surface point around it.
             if away < reach * reach {
+                // What closes now counts in full, and any other motion might turn this way.
+                let (own, out) = (&skins[pair.one].speed[i as usize], &theirs.out[j as usize]);
+                let closing = (theirs.speed[j as usize] - own).dot(out).max(0.);
+                let soon = MARGIN + span * (closing + 0.25 * most);
+                // A convex piece is all behind the plane at each point of its skin.
+                let ahead = (p - theirs.at[j as usize]).dot(out);
+                if kind.core > 0. && ahead > 1.3 * soon + 1e-3 {
+                    continue;
+                }
                 let foot = Foot::new(two, &kind.fans[j as usize], &p);
-                if (p - foot.spot).dot(&foot.face) < soon {
+                let gap = (p - foot.spot).dot(&foot.face);
+                if gap < soon {
+                    deep = deep.max(-gap);
                     pair.points.push(Close {
                         point: i,
                         near: j,
@@ -905,11 +1333,13 @@ impl Soften {
                 }
             }
         }
+        deep.min(THROUGH * two.mesh.thickness)
     }
     /// Contacts between the points of one soft piece and the skin of another.
-    fn meet(&self, pair: &Pair, k: usize, h: f64, rows: &mut Vec<Row>) {
+    fn meet(&self, pair: &Pair, k: usize, h: f64, left: f64, rows: &mut Vec<Row>) {
         let (one, two) = (&self.soft[pair.one].body, &self.soft[pair.two].body);
         let kind = &self.kinds[self.soft[pair.two].kind];
+        let kept = kept(pair.overlap, left);
         for c in &pair.points {
             let i = c.point as usize;
             let p = one.point(i);
@@ -928,7 +1358,7 @@ impl Soften {
                     .iter()
                     .map(|(k, w)| two.speed(*k as usize) * *w)
                     .sum::<V3>();
-            if gap > 2. * h * speed.norm() + 1e-4 || gap < -THROUGH * two.mesh.thickness {
+            if gap + kept > 2. * h * speed.norm() + 1e-4 || gap < -THROUGH * two.mesh.thickness {
                 continue;
             }
             let weight = one.mobility(i) + two.mobility_of(&foot.at);
@@ -938,8 +1368,8 @@ impl Soften {
                 on: On::Soft(k, foot.at),
                 at: p,
                 normal: foot.face,
-                gap,
-                kept: 0.,
+                gap: gap + kept,
+                kept,
                 friction: pair.friction,
                 slip_weight: 1. / weight,
                 weight,
@@ -978,29 +1408,46 @@ impl Soften {
             }
         }
         let (mut movers, mut near) = self.look(w);
+        let close = movers.len();
+        let mut rests = self.rests(w, &mut movers);
         let mut pairs = self.pairs(w);
         let h = H / self.substeps as f64;
         let mut rows = vec![];
         for k in 0..self.substeps {
             let left = 1. - (k + 1) as f64 / self.substeps as f64;
             if k % SEARCH == 0 {
+                let skins: Vec<Skin> = match pairs.is_empty() {
+                    true => vec![],
+                    false => self.soft.iter().map(|s| Skin::new(&s.body)).collect(),
+                };
                 for p in &mut pairs {
-                    self.search(p, h * SEARCH as f64);
+                    let deep = self.search(&skins, p, h * SEARCH as f64);
+                    if k == 0 {
+                        p.overlap = deep;
+                    }
                 }
             }
-            self.substep(h, left, &mut movers, &mut near, &mut pairs, &mut rows);
+            self.substep(
+                left,
+                &mut movers,
+                &mut near,
+                &mut pairs,
+                &mut rests,
+                &mut rows,
+            );
         }
-        self.settle(w, &movers, &near, &pairs);
+        self.settle(w, &movers, close, &near, &pairs);
     }
     fn substep(
         &mut self,
-        h: f64,
         left: f64,
-        movers: &mut [Mover],
+        movers: &mut Vec<Mover>,
         near: &mut [Near],
         pairs: &mut [Pair],
+        rests: &mut [Rest],
         rows: &mut Vec<Row>,
     ) {
+        let h = H / self.substeps as f64;
         for m in movers.iter_mut() {
             m.velocity += m.pull.0 * h;
             m.spin += m.pull.1 * h;
@@ -1019,19 +1466,31 @@ impl Soften {
             let turn = base * part.turn;
             let at = m.at + base * (m.origin + part.at);
             let body = &self.soft[n.soft].body;
-            // The overlap at the start is taken up evenly over the step, or at the most allowed.
-            let kept = (n.overlap * left).max(n.overlap - TAKEN_UP * H * (1. - left));
+            let kept = kept(n.overlap, left);
+            // Only a convex piece is sure to have its middle inside.
+            let middle = (self.kinds[self.soft[n.soft].kind].core > 0.).then(|| body.momentum().0);
+            let thin = part.form.thin();
             for &i in &n.points {
                 let p = body.point(i as usize);
                 let local = turn.tr_mul(&(p - at));
                 let (mut gap, mut normal) = part.form.gap(&local);
                 let speed = body.speed(i as usize) - m.speed(&p);
-                if gap + kept > 2. * h * speed.norm() + 1e-4 {
-                    continue;
-                }
+                let from = match middle {
+                    Some(m) if gap < 0. || thin => Some(m),
+                    None if gap >= 0. && thin => Some(body.inside(i as usize)),
+                    _ => None,
+                };
+                let passed = from.and_then(|m| part.form.between(&local, &turn.tr_mul(&(m - at))));
                 if gap < 0. {
                     let before = local - turn.tr_mul(&speed) * h;
-                    (gap, normal) = part.form.back(&local, &before);
+                    (gap, normal) = match passed {
+                        Some(way) if part.form.gap(&before).0 < 0. => way,
+                        _ => part.form.back(&local, &before),
+                    };
+                } else if let Some(way) = passed {
+                    (gap, normal) = way;
+                } else if gap + kept > 2. * h * speed.norm() + 1e-4 {
+                    continue;
                 }
                 let normal = turn * normal;
                 let own = body.mobility(i as usize);
@@ -1052,14 +1511,22 @@ impl Soften {
                 });
             }
         }
-        for (k, p) in pairs.iter().enumerate() {
-            self.meet(p, k, h, rows);
+        for (k, p) in pairs.iter_mut().enumerate() {
+            p.now = (0., V3::zeros(), V3::zeros());
+            self.meet(p, k, h, left, rows);
         }
         let count = rows.len();
         for pass in 0..PASSES {
             for k in 0..count {
                 let k = if pass % 2 == 0 { k } else { count - 1 - k };
                 self.solve(&mut rows[k], h, movers, pairs);
+            }
+            // A tube, or a piece of several parts, may be hollow in the middle, so its own skin
+            // says when it is solid.
+            for s in &mut self.soft {
+                if self.kinds[s.kind].core == 0. {
+                    s.body.keep_open(1. - SOLID);
+                }
             }
         }
         for r in rows.iter().filter(|r| r.push > 0.) {
@@ -1074,18 +1541,26 @@ impl Soften {
                     n.now.2 += r.normal * r.push;
                 }
                 On::Soft(k, _) => {
-                    pairs[k].into += r.normal * r.push;
-                    pairs[k].total += r.push;
+                    let p = &mut pairs[k];
+                    p.total += r.push;
+                    p.into += r.normal * r.push;
+                    p.now.0 += r.push;
+                    p.now.1 += r.at * r.push;
+                    p.now.2 += r.normal * r.push;
                 }
             }
         }
-        self.stop(h, movers, near);
+        self.stop(h, movers, near, pairs, rests);
         for s in &mut self.soft {
             s.body.settle();
         }
         for m in movers.iter_mut() {
             m.at += m.gained.0 * h;
             m.turn = Turn::from_scaled_axis(m.gained.1 * h) * m.turn;
+        }
+        for r in rests {
+            let [a, b] = r.ends.map(|k| movers[k].speed(&r.at));
+            r.gap = (r.gap - h * (a - b).dot(&r.into)).max(0.);
         }
     }
     /// One contact: the push that keeps the point outside, then friction within its limit.
@@ -1138,55 +1613,224 @@ impl Soften {
         give(&mut self.soft, movers, want - r.slip);
         r.slip = want;
     }
+    /// What pushes on each mover and soft piece in this substep. Soft pieces count on from the
+    /// movers.
+    fn sides(
+        &self,
+        movers: usize,
+        near: &[Near],
+        pairs: &[Pair],
+        rests: &[Rest],
+    ) -> Vec<Vec<Side>> {
+        let mut out: Vec<Vec<Side>> = vec![vec![]; movers + self.soft.len()];
+        // `into` counts for the second.
+        let mut add = |[a, b]: [usize; 2], at: V3, into: V3, gap: f64| {
+            for (on, who, into) in [(b, a, into), (a, b, -into)] {
+                out[on].push(Side { who, at, into, gap });
+            }
+        };
+        for n in near.iter().filter(|n| n.now.0 > 0.) {
+            if let Some(into) = n.now.2.try_normalize(1e-12) {
+                add([n.mover, movers + n.soft], n.now.1 / n.now.0, into, 0.);
+            }
+        }
+        // The two halves of a contact, the points of each piece on the other, are one side.
+        for p in pairs.chunks(2) {
+            let ((a, at, into), (b, other, back)) = (p[0].now, p[1].now);
+            if let Some(into) = (into - back).try_normalize(1e-12) {
+                let ends = [p[0].two, p[0].one].map(|k| movers + k);
+                add(ends, (at + other) / (a + b), into, 0.);
+            }
+        }
+        for r in rests {
+            add(r.ends, r.at, r.into, r.gap);
+        }
+        out
+    }
+    /// How much closer the two sides may still come before the piece between them is solid.
+    fn room(&self, k: usize, a: &Side, b: &Side) -> f64 {
+        let along = (a.into - b.into).normalize();
+        let body = &self.soft[k].body;
+        let flat = body.turn().inverse() * along;
+        let (low, high) = (body.mesh.skin.iter())
+            .map(|p| p.dot(&flat))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), d| {
+                (l.min(d), h.max(d))
+            });
+        (b.at - a.at).dot(&along) - (1. - SOLID) * (high - low)
+    }
     /// A piece squashed to `SOLID` is a hard puck: the things on either side of it stop closing.
     /// The stop acts between those two directly, since a few hundred grams of soft body cannot
-    /// carry the blow of a whole robot in one substep.
-    fn stop(&self, h: f64, movers: &mut [Mover], near: &[Near]) {
-        for group in near.chunk_by(|a, b| a.soft == b.soft) {
-            for (i, a) in group.iter().enumerate().filter(|(_, n)| n.now.0 > 0.) {
-                for b in group[i + 1..].iter().filter(|n| n.now.0 > 0.) {
-                    if a.mover == b.mover {
-                        continue;
+    /// carry the blow of a whole robot in one substep. For the same reason a row of soft pieces
+    /// also stops the two things at its ends.
+    fn stop(
+        &mut self,
+        h: f64,
+        movers: &mut Vec<Mover>,
+        near: &[Near],
+        pairs: &[Pair],
+        rests: &[Rest],
+    ) {
+        let count = movers.len();
+        let sides = self.sides(count, near, pairs, rests);
+        let mut holds: Vec<Hold> = (rests.iter())
+            .map(|r| Hold {
+                ends: r.ends,
+                at: [r.at; 2],
+                along: r.into,
+                allowed: r.gap / h,
+                push: 0.,
+            })
+            .collect();
+        let mut hold = |a: &Side, b: &Side, room: f64| {
+            let along = a.into - b.into;
+            if a.who != b.who && along.norm() > 0. {
+                holds.push(Hold {
+                    ends: [a.who, b.who],
+                    at: [a.at, b.at],
+                    along: along.normalize(),
+                    allowed: (room / (EASE * h)).max(0.),
+                    push: 0.,
+                });
+            }
+        };
+        for (k, own) in sides[count..].iter().enumerate() {
+            for (i, a) in own.iter().enumerate() {
+                for b in own[i + 1..].iter().filter(|b| faces(a, b)) {
+                    hold(a, b, self.room(k, a, b));
+                }
+                if a.who >= count {
+                    continue;
+                }
+                // Straight on through the pieces behind this one to whatever backs them.
+                let (mut at, mut from, mut room) = (count + k, *a, 0.);
+                for step in 0..2 * ROW {
+                    let Some(next) = (sides[at].iter())
+                        .filter(|b| b.who != from.who && faces(&from, b))
+                        .min_by(|x, y| {
+                            let square = |s: &Side| s.into.dot(&from.into);
+                            square(x).total_cmp(&square(y))
+                        })
+                    else {
+                        break;
+                    };
+                    room += match at.checked_sub(count) {
+                        Some(k) => self.room(k, &from, next).max(0.),
+                        None => next.gap,
+                    };
+                    if next.who < count {
+                        if step > 0 && faces(a, next) {
+                            hold(a, next, room);
+                        }
+                        if movers[next.who].inverse == 0. {
+                            break;
+                        }
                     }
-                    let (na, nb) = (a.now.2.normalize(), b.now.2.normalize());
-                    if na.dot(&nb) > -0.7 {
-                        continue;
-                    }
-                    let along = (na - nb).normalize();
-                    let (pa, pb) = (a.now.1 / a.now.0, b.now.1 / b.now.0);
-                    let body = &self.soft[a.soft].body;
-                    let flat = body.turn().inverse() * along;
-                    let (low, high) = body
-                        .mesh
-                        .skin
-                        .iter()
-                        .map(|p| p.dot(&flat))
-                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), d| {
-                            (l.min(d), h.max(d))
-                        });
-                    let room = (pb - pa).dot(&along) - (1. - SOLID) * (high - low);
-                    let (one, two) = (&movers[a.mover], &movers[b.mover]);
-                    let closing = (one.speed(&pa) - two.speed(&pb)).dot(&along);
-                    let weight = one.mobility(&pa, &along) + two.mobility(&pb, &along);
-                    // Past the limit it is let back out gently.
-                    let allowed = (room / (EASE * h)).max(-0.5);
-                    if closing > allowed && weight > 0. {
-                        let j = along * ((closing - allowed) / weight);
-                        movers[a.mover].push(&pa, &-j);
-                        movers[b.mover].push(&pb, &j);
-                    }
+                    // Seen from the next one, this one pushes the other way.
+                    from = Side {
+                        who: at,
+                        into: -next.into,
+                        ..*next
+                    };
+                    at = next.who;
+                }
+            }
+        }
+        // Nor does anything get past the solid middle of a piece from one side.
+        for (k, own) in sides[count..].iter().enumerate() {
+            let (core, at) = (self.kinds[self.soft[k].kind].core, self.centre(k));
+            for a in own.iter().filter(|a| core > 0. && a.who < count) {
+                let room = (at - a.at).dot(&a.into) - core;
+                holds.push(Hold {
+                    ends: [a.who, count + k],
+                    at: [a.at, at],
+                    along: a.into,
+                    allowed: (room / (EASE * h)).max(-0.5),
+                    push: 0.,
+                });
+            }
+        }
+        // Contacts between two skins lose their sense once one is deep inside the other, so the
+        // middles of two pieces are kept apart as well.
+        for p in pairs.chunks(2) {
+            let [a, b] = [p[0].one, p[0].two];
+            let cores = [a, b].map(|k| self.kinds[self.soft[k].kind].core);
+            let at = [a, b].map(|k| self.centre(k));
+            let apart = at[1] - at[0];
+            let room = apart.norm() - cores[0] - cores[1];
+            if cores[0] * cores[1] > 0. && room < cores[0] {
+                holds.push(Hold {
+                    ends: [count + a, count + b],
+                    at,
+                    along: apart.try_normalize(1e-9).unwrap_or_else(V3::z),
+                    // Out again gently.
+                    allowed: (room / (EASE * h)).max(-0.5),
+                    push: 0.,
+                });
+            }
+        }
+        if holds.is_empty() {
+            return;
+        }
+        // For this a soft piece is one lump.
+        for s in &self.soft {
+            let (at, velocity, spin) = s.body.motion();
+            movers.push(Mover {
+                velocity,
+                spin,
+                at,
+                inverse: 1. / s.body.mesh.total,
+                inertia: (s.body.inertia(&at).try_inverse()).unwrap_or_else(M3::zeros),
+                ..Mover::still(None)
+            });
+        }
+        for _ in 0..ROUNDS {
+            let mut changed = false;
+            for k in &mut holds {
+                let [a, b] = k.ends;
+                let [pa, pb] = k.at;
+                let closing = (movers[a].speed(&pa) - movers[b].speed(&pb)).dot(&k.along);
+                let weight = movers[a].mobility(&pa, &k.along) + movers[b].mobility(&pb, &k.along);
+                if weight == 0. {
+                    continue;
+                }
+                let next = (k.push + (closing - k.allowed) / weight).max(0.);
+                let j = k.along * (next - k.push);
+                changed |= next != k.push && (closing - k.allowed).abs() > 1e-3;
+                k.push = next;
+                movers[a].push(&pa, &-j);
+                movers[b].push(&pb, &j);
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (s, lump) in self.soft.iter_mut().zip(movers.drain(count..)) {
+            let (dv, dw) = lump.gained;
+            if dv != V3::zeros() || dw != V3::zeros() {
+                for (x, v) in s.body.x.iter().zip(&mut s.body.v) {
+                    *v += dv + dw.cross(&(x - lump.at));
                 }
             }
         }
     }
     /// Hands the results to the rigid bodies: a force for the step on whatever was pushed, and a
     /// speed that carries each stand-in to where its soft body is.
-    fn settle(&mut self, w: &mut Physics, movers: &[Mover], near: &[Near], pairs: &[Pair]) {
-        for m in movers.iter().filter(|m| m.inverse > 0.) {
+    fn settle(
+        &mut self,
+        w: &mut Physics,
+        movers: &[Mover],
+        close: usize,
+        near: &[Near],
+        pairs: &[Pair],
+    ) {
+        for (k, m) in movers.iter().enumerate().filter(|(_, m)| m.inverse > 0.) {
             let id = m.handle.unwrap();
             if m.given.0 == V3::zeros() && m.given.1 == V3::zeros() {
                 // A piece beside a soft one may have just lost what it was lying on.
-                w.bodies[id].wake_up(false);
+                if k < close {
+                    w.bodies[id].wake_up(false);
+                }
                 continue;
             }
             let b = &mut w.bodies[id];
@@ -1203,6 +1847,9 @@ impl Soften {
             load: load / H,
             closing: f64::NEG_INFINITY,
             inverse: None,
+            from: None,
+            gap: 0.,
+            far: false,
         };
         for n in near.iter().filter(|n| n.total > 0.) {
             let Some(into) = n.into.try_normalize(1e-12) else {

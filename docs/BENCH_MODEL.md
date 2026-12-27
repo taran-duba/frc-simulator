@@ -223,7 +223,9 @@ matches are the same to the bit as before it existed.
 **When a piece turns soft.** Two sides have to push against each other through it. The load that
 counts is the one that would squash it by 3 %, going by its own force curve, and at least four times
 its weight. It has to last two steps, or be clearly on its way: something that would be stopped by
-the piece in this step, at twice that load. A bounce, a rolling piece and a small heap stay rigid.
+the piece in this step, at twice that load. That looks one step ahead, before a fast robot touches the
+piece, and through a row of up to six others, whether those can deform or not. A bounce, a rolling
+piece and a small heap stay rigid.
 The piece turns rigid again after five steps with less than 40 % of that load and hardly any squash
 or wobble left. At most 24 are soft at once, the hardest squeezed first, then by order of creation.
 Counts decide, never the clock, so a seed gives the same match on any number of threads.
@@ -237,18 +239,27 @@ reports them, and its rigid body follows the soft one, so sensors, scoring and p
 notice. The mesh is lighter than the bench's: 33 nodes for a ball.
 
 **The hard limit.** At 55 % squash the piece counts as a solid puck, and the two things on either side
-stop closing on each other. Without this, a 52 kg robot at 5 m/s would push the mesh inside out.
+stop closing on each other. Without this, a 52 kg robot at 5 m/s would push the mesh inside out. The
+same limit holds along a row of soft pieces, for whatever stands at its two ends, and around the solid
+middle of each piece, so two pieces cannot be pressed into one. A tube has no solid middle: there the
+limit is on the thickness of its wall. A corner or a hard ball can dent a piece somewhat further in one
+place. The substeps also know what the robots and pieces around a soft one rest against, up to three
+contacts further on, or a light piece would be pushed through the wall behind it. Parts thinner than
+12 cm, such as a 1 cm plate, get an extra check that a fast piece stays on its own side.
 
 Measured in release mode; the tests beside the code check each with a tolerance:
 
 | Check | Match | Expected |
 |---|---|---|
 | Fuel ball under a 70 N plate | 8.5 % squash | 10 % |
-| Same, 150 N, 300 N, 600 N | 15.6, 27.9, 42.9 % | 16.6, 26.4, 41.9 % (`squash^1.5`) |
+| Same, 150 N, 300 N, 600 N | 15.6, 27.9, 43.3 % | 16.6, 26.4, 41.9 % (`squash^1.5`) |
 | Push of the ball back on the plate | within 3 % | the plate's weight |
 | Two robots crushing a ball in the air | momentum off by under 0.0001 m/s of the whole | 0 |
 | Their energy while they do | never above 100.1 % of the start | at most 100 % |
-| 52 kg robot into a ball on the wall at 1, 3, 5 m/s | squash 51, 59, 58 %, back at 0.79, 0.77, 0.41 m/s | no more than it came with |
+| 52 kg robot into a ball on the wall at 1, 3, 5 m/s | squash 51, 59, 58 %, back at 0.80, 0.72, 0.37 m/s | no more than it came with |
+| Same into rows of 1 to 4 pieces, five kinds, at 3 and 5.3 m/s | squash at most 63 %, none through the wall, no energy gained | the same |
+| Same into 72 balls stacked against the wall, at 3 to 5 m/s | none through the wall, squash at most 52 % | the same |
+| Same into a ball, cube or algae on a 1 cm plate, at 1 to 5 m/s | none through the plate | the same |
 | Robot standing on four balls | 126 mm up | 128 mm |
 | Cube and note kept soft for a whole drop | rest within 20 mm and 1 mm of the rigid one | same place |
 
@@ -259,11 +270,23 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
 
 - The light ball takes 61 to 88 N at 10 % for a declared 70 N, depending on which way it is turned.
 - A piece too hard for its weight stays rigid. Of the pieces on file that is the 2025 coral.
+- A piece that would squash 10 % under less than four times its own weight stays rigid: it could not
+  hold its shape on the floor.
 - Beyond 55 % squash nothing gives. A real piece might be damaged there; `max_squash` is ignored.
 - Robots, bumpers, field and mechanisms stay rigid. Bumper foam does not add its own give.
 - A robot's intake takes a piece as it did before. Rollers do not grip or squash it here; that is what
   the bench is for.
 - Other forces on a pushed body, such as wheel grip, are taken from the last step during the substeps.
+- A sliding field block that leaves a piece less room than it has when solid, about half its size,
+  wins: the piece is pushed out through something, as a rigid one is.
+- Energy can still grow in rare crashes of several pieces, for example when two rings thread each other
+  and spring apart. In a random search of about 2,600 crashes with invented masses, stiffnesses and
+  damping, 8 gave a robot and its pieces more than 2 % extra energy, up to 43 %, and 2 lost a piece
+  through the wall or floor while it was soft. None of those 10 was a real piece as listed.
+- The rigid engine now and then lets a flying piece fall through the floor, with the switch on or off.
+  Soft pieces that have turned rigid again can be lost that way too, and are not in the count above.
+- Energy is judged by what moves. The solver's own figure for the energy stored in a piece reads up to
+  four times the work done on it at a hard squash, so it is not used for that.
 - The picture shows one stretch and turn for the whole piece, so flattened ends look less flat than
   they are.
 
@@ -274,12 +297,14 @@ under 10 ms for real time. The 400-piece season is synthetic: the arena with its
 | Match of 153 s | Pieces | Whole match | Mean step | 99 % of steps under | Worst step | Steps over 10 ms | Soft pieces, mean and most |
 |---|---|---|---|---|---|---|---|
 | Arena, rigid | 72 and those in reserve | 2.0 s | 0.13 ms | 0.24 ms | 0.46 ms | 0 | 0 |
-| Arena, soft | same | 2.6 s | 0.17 ms | 0.73 ms | 3.1 ms | 0 | 0.10, 10 |
-| Synthetic, rigid | 400 and those in reserve | 6.9 s | 0.45 ms | 0.82 ms | 2.0 ms | 0 | 0 |
-| Synthetic, soft | same | 12.1 s | 0.79 ms | 6.4 ms | 10.8 ms | 11 of 15,300 | 1.0, 24 |
+| Arena, soft | same | 2.5 s | 0.16 ms | 0.65 ms | 1.9 ms | 0 | 0.06, 4 |
+| Synthetic, rigid | 400 and those in reserve | 6.8 s | 0.45 ms | 0.81 ms | 1.9 ms | 0 | 0 |
+| Synthetic, soft | same | 13.1 s | 0.86 ms | 3.7 ms | 6.6 ms | 0 | 0.56, 17 |
 
-Six robots with an ordinary number of pieces run far faster than real time. With 400 pieces the match
-as a whole does too, but the worst moments, with robots ploughing through and 24 pieces soft, come
-right up to 10 ms a step and a few go just past it. What limits it is the number of pieces that are
-soft at once and touching each other: about 0.2 to 0.3 ms each. Run it again with
+Both run faster than real time throughout. They are not the worst case. A robot ramming a stack of 72
+or 96 balls against the wall at up to 5 m/s, which was timed apart from these matches, makes 24 pieces
+soft that all touch each other. Then a step takes up to 28 ms, and 5 to 10 % of the steps with
+something soft go over 10 ms, so such a moment runs slower than real time. Four cubes crushed together
+have reached 15 ms. What limits it is the number of soft pieces touching each other. Run the matches
+again with
 `cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`.

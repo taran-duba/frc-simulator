@@ -82,6 +82,45 @@ fn a_match_with_soft_pieces_plays_and_repeats() {
     });
 }
 #[test]
+fn every_season_plays_with_soft_pieces_and_keeps_all_of_them() {
+    for (name, _) in SEASONS {
+        let mut total = [0, 0];
+        for on in [false, true] {
+            let s = with_soft(season(name), Some(on));
+            for seed in 1..=4 {
+                let mut g = Game::new(s.clone(), seed, None).unwrap();
+                while !g.done() {
+                    g.step(Input::default());
+                    assert!(g.conserved(), "{name} {seed}");
+                    let now = g.snapshot();
+                    assert!(now.fault.is_none(), "{name} {seed}: {:?}", now.fault);
+                    let mut seen: Vec<usize> = now.deformed.iter().map(|d| d.0).collect();
+                    let count = seen.len();
+                    seen.sort_unstable();
+                    seen.dedup();
+                    assert_eq!(seen.len(), count, "{name}: each piece once");
+                    // The entry belongs to a piece that is on the field, inside it or above it.
+                    for k in seen {
+                        let at = now.pieces[k].unwrap();
+                        assert!(at[2] > 0. && at[0] > -0.3, "{name} {seed} {k}: {at:?}");
+                    }
+                }
+                total[usize::from(on)] += g.snapshot().score.iter().map(|v| *v as i64).sum::<i64>();
+            }
+        }
+        println!(
+            "{name}: {} points rigid, {} soft, in 4 matches",
+            total[0], total[1]
+        );
+        // Squashing a few pieces may change who gets one, not how the game is scored.
+        let [rigid, soft] = total.map(|v| v as f64);
+        assert!(
+            (soft - rigid).abs() <= 0.25 * rigid + 10.,
+            "{name}: {total:?}"
+        );
+    }
+}
+#[test]
 fn a_snapshot_says_which_pieces_are_squashed() {
     let mut g = Game::new(with_soft(season("arena"), Some(true)), 1, None).unwrap();
     while g.snapshot().deformed.is_empty() {

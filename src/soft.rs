@@ -635,6 +635,30 @@ impl Body {
         }
     }
 
+    /// The middle of the material behind a surface point: halfway to the point across from it.
+    pub fn inside(&self, i: usize) -> V3 {
+        (self.point(i) + self.point(self.mesh.across[i].0 as usize)) / 2.
+    }
+    /// Stops the two ends of every line through the body from closing past this share of its rest
+    /// length, between `advance` and `settle`. The pushes are equal and opposite along the line.
+    pub fn keep_open(&mut self, share: f64) {
+        let mesh = self.mesh.clone();
+        for (i, (j, d)) in mesh.across.iter().enumerate() {
+            let j = *j as usize;
+            let apart = self.point(j) - self.point(i);
+            let long = apart.norm();
+            // Each line is worked out from where this substep has taken it so far.
+            let line = apart / long.max(1e-12);
+            let left = long + self.h * (self.moved(j) - self.moved(i)).dot(&line) - share * d;
+            if left < 0. {
+                let closing = (self.speed(i) - self.speed(j)).dot(&line).max(0.);
+                let j1 = line * (closing / (self.mobility(i) + self.mobility(j)));
+                self.push(i, &-j1);
+                self.push(j, &j1);
+            }
+        }
+    }
+
     /// Contact with one moving surface for this substep, between `advance` and `settle`. `meet` is
     /// given a surface point and its outward normal and says what is there. The surface is not
     /// moved: apply the returned impulse and torque (about `about`) to whatever carries it.

@@ -466,3 +466,140 @@ fn no_more_than_the_limit_are_soft_and_every_run_is_the_same() {
         }
     });
 }
+
+/// Energy of everything that moves, J: speed and height. What a squashed piece holds is left out,
+/// because `Body::elastic` reads several times the work done on it at a hard squash. It shows here
+/// as soon as the piece gives it back.
+fn total(w: &Physics) -> f64 {
+    (w.bodies.iter())
+        .filter(|(_, b)| b.is_dynamic())
+        .map(|(_, b)| {
+            let inertia = lightness(b).try_inverse().unwrap_or_else(M3::zeros);
+            let spin = v(b.angvel());
+            f64::from(b.mass()) * (v(b.linvel()).norm_squared() / 2. + 9.81 * middle(b).z)
+                + spin.dot(&(inertia * spin)) / 2.
+        })
+        .sum()
+}
+/// What went wrong while a robot hit pieces: squash, energy gained as a share, and pieces that
+/// went through the wall or the floor within `x` and below `z`.
+fn hit(w: &mut Physics, balls: &[RigidBodyHandle], x: f32, z: f32) -> (f64, f64, usize) {
+    let start = total(w);
+    let (mut squash, mut gain, mut gone) = (0f64, 0f64, vec![false; balls.len()]);
+    for _ in 0..80 {
+        w.step();
+        gain = gain.max(total(w) / start - 1.);
+        squash = soft(w)
+            .iter()
+            .map(|s| s.body.squash())
+            .fold(squash, f64::max);
+        for (gone, b) in gone.iter_mut().zip(balls) {
+            let at = w.bodies[*b].translation();
+            assert!(at.iter().all(|v| v.is_finite()));
+            // Steps over the top are fair.
+            *gone |= at.x < x && at.z < z;
+        }
+    }
+    (squash, gain, gone.iter().filter(|g| **g).count())
+}
+#[test]
+fn a_row_crushed_at_speed_never_merges_or_gives_energy() {
+    let mut s = season();
+    for (id, count) in [
+        ("2026-fuel", 2),
+        ("2026-fuel", 4),
+        ("2019-cargo", 3),
+        ("2022-cargo", 3),
+        ("2024-note", 1),
+        ("2024-note", 3),
+        ("2023-cone", 2),
+    ] {
+        s.piece = piece(&s, id);
+        let r = s.piece.radius.max(half(&s.piece));
+        for speed in [3., 5.3] {
+            let mut w = Physics::field(&s);
+            let at = |k: usize| [r * 1.01 + 2.03 * r * k as f32, 4., half(&s.piece) + 0.001];
+            let balls: Vec<_> = (0..count)
+                .map(|k| w.ball(&s.piece, at(k), [0.; 3]))
+                .collect();
+            charge(&mut w, &s.robots[0], 2.03 * r * count as f32 + 0.03, speed);
+            let (squash, gain, gone) = hit(&mut w, &balls, 0., 0.45);
+            println!("{id} x{count} at {speed} m/s: squash {squash:.2}, energy {gain:+.3}");
+            assert!(squash < 0.8, "{id} x{count} {speed}: {squash}");
+            assert!(gain < 0.02, "{id} x{count} {speed}: {gain}");
+            assert_eq!(gone, 0, "{id} x{count} {speed}");
+        }
+    }
+}
+#[test]
+fn a_heap_against_the_wall_stays_on_the_field() {
+    let s = season();
+    for k in [3, 16, 17] {
+        let mut w = Physics::field(&s);
+        let mut balls = vec![];
+        for n in 0..72 {
+            let [x, z, y] = [n / 24, n / 6 % 4, n % 6].map(|v| 0.077 + 0.154 * v as f32);
+            balls.push(w.ball(&s.piece, [x, 3.538 + y, z], [0.; 3]));
+        }
+        charge(
+            &mut w,
+            &s.robots[0],
+            0.5 + 0.01 * k as f32,
+            2.5 + 0.15 * k as f32,
+        );
+        let (squash, gain, gone) = hit(&mut w, &balls, 0., 0.45);
+        println!("heap {k}: squash {squash:.2}, energy {gain:+.3}, {gone} gone");
+        assert_eq!(gone, 0, "{k}");
+        assert!(squash < 0.8 && gain < 0.02, "{k}: {squash} {gain}");
+    }
+}
+#[test]
+fn a_soft_piece_does_not_pass_a_thin_plate() {
+    let mut s = season();
+    for id in ["2026-fuel", "2023-cube", "2025-algae"] {
+        s.piece = piece(&s, id);
+        let plate = r#"{"id":"plate","center":[2,4,0.5],"size":[0.01,3,1],"yaw":0,"pitch":0}"#;
+        s.blocks = vec![serde_json::from_str(plate).unwrap()];
+        let r = s.piece.radius.max(half(&s.piece));
+        for k in 0..6 {
+            let mut w = Physics::field(&s);
+            let b = w.ball(
+                &s.piece,
+                [2.015 + r, 4. + 0.06 * k as f32, r + 0.002],
+                [0.; 3],
+            );
+            charge(&mut w, &s.robots[0], 2.05 + 2. * r, 1. + 0.8 * k as f32);
+            assert_eq!(hit(&mut w, &[b], 2., 0.95).2, 0, "{id} {k}");
+        }
+    }
+}
+#[test]
+fn a_hard_piece_between_soft_ones_stays_on_the_field() {
+    let mut s = season();
+    let mut hard = s.piece.clone();
+    (hard.id, hard.soft, hard.mass) = ("hard".into(), None, 0.6);
+    s.extra_pieces = Some(vec![hard.clone()]);
+    for k in 0..12 {
+        let mut w = Physics::field(&s);
+        let row = [&s.piece, &hard, &s.piece];
+        let balls: Vec<_> = (0..3)
+            .map(|i| w.ball(row[i], [0.077 + 0.154 * i as f32, 4., 0.077], [0.; 3]))
+            .collect();
+        charge(&mut w, &s.robots[0], 0.5, 1. + 0.4 * k as f32);
+        let (squash, gain, gone) = hit(&mut w, &balls, 0., 0.45);
+        // The hard one dents a soft one further than flat sides do.
+        assert!(
+            gone == 0 && squash < 0.9 && gain < 0.02,
+            "{k}: {squash} {gain} {gone}"
+        );
+    }
+}
+#[test]
+fn a_piece_too_soft_for_its_weight_stays_rigid() {
+    let mut p = season().piece;
+    p.mass = 2.;
+    p.soft.as_mut().unwrap().squash = 20.;
+    assert!(body(&p).err().unwrap().contains("under its own weight"));
+    p.mass = 0.2;
+    assert!(body(&p).is_ok());
+}
