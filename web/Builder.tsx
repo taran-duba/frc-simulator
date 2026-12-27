@@ -10,7 +10,7 @@ import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./Fide
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
+import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, keepCad, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
 import type { Project, Robot, Season } from "./types";
@@ -19,6 +19,7 @@ import { illegal, TYPICAL_BUILD } from "./limits";
 import { weigh } from "./weights";
 import { Icon, Modal, Switch, Tip } from "./ui";
 import "./builder.css";
+import "./cad.css";
 
 const alliance = (r: Robot) => (r.side ? "red" : "blue");
 const equal = (a: Spec, b: Spec) =>
@@ -46,6 +47,7 @@ export function Builder({
   dirty,
   command,
   load,
+  cad,
 }: {
   season: Season;
   slot: number;
@@ -59,6 +61,8 @@ export function Builder({
   command?: Command;
   /** Loads a whole project through the existing `apply` op; used to accept a calibration preview. */
   load?: (project: Project) => void;
+  /** Opens the robot's CAD, and takes it off again. */
+  cad?: { change: () => void; clear: () => void };
 }) {
   const r = season.robots[slot];
   const stored = useMemo(() => fitting(season.id, r.id), [season.id, r.id]);
@@ -127,7 +131,7 @@ export function Builder({
     const made = fitPart(spec, id, season.robot_limits, (r.build ?? TYPICAL_BUILD).bumper, units);
     setFitted((f) => ({ ...f, [system]: id }));
     // The game file's weight described other parts, so the estimate takes over; a typed one stays.
-    setSpec({ ...made.spec, mass_auto: made.spec.mass_auto ?? (season.robot_limits ? true : null) });
+    setSpec(keepCad(r, { ...made.spec, mass_auto: made.spec.mass_auto ?? (season.robot_limits ? true : null) }, spec));
     setTrimmed(made.notes);
     browse(null);
   }
@@ -232,15 +236,28 @@ export function Builder({
           </button>
         )}
       </div>
+      {r.cad && cad && !browsing && (
+        <div className="cad-block" data-testid="from-cad">
+          <p>
+            Drawn from CAD: <b>{r.cad.name}</b>
+          </p>
+          <button className="quiet" onClick={cad.change}>
+            Change
+          </button>
+          <button className="quiet" disabled={locked} onClick={cad.clear}>
+            Use the plain box instead
+          </button>
+        </div>
+      )}
       {browsing === "builds" ? (
         <BuildPicker
           units={units}
-          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, presetSpec(r, spec, p, season, units).spec, true, draft, season.field)), units)}
+          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, keepCad(r, presetSpec(r, spec, p, season, units).spec, spec), true, draft, season.field)), units)}
           close={() => browse(null)}
           pick={(parts, n, saved, preset) => {
             const made = preset ? presetSpec(r, spec, preset, season, units) : savedSpec(r, saved!, season.robot_limits, units);
             setFitted({ ...fitted, ...parts });
-            setSpec(made.spec);
+            setSpec(keepCad(r, made.spec, spec));
             setTrimmed(made.notes);
             setName(n);
             if (preset) {

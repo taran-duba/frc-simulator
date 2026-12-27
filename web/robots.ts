@@ -39,7 +39,8 @@ export function toSpec(r: Robot, w: Wheel = defaultWheel): Spec {
     length: r.profile.size[0] - 2 * bumper,
     width: r.profile.size[1] - 2 * bumper,
     height: r.profile.size[2],
-    mass_auto: r.build?.estimated ?? null,
+    // The parts estimate is for robots without CAD: one drawn from CAD is weighed by its own parts.
+    mass_auto: r.cad ? null : (r.build?.estimated ?? null),
     // speed, accel, yaw_rate, grip, mass, capacity, the shot and intake timings and handoff time.
     ...values(r),
     drive: p.drive,
@@ -92,6 +93,12 @@ export function resize(s: Spec, to: Partial<Pick<Spec, "length" | "width" | "hei
   return { ...next, arm_reach: Math.max(0.05, s.arm_reach + (next.length - s.length) / 2), arm_height: Math.max(0.05, s.arm_height - (next.height - s.height) / 2) };
 }
 /**
+ * A library part, preset or saved build on a robot drawn from CAD: the size and weight stay the
+ * CAD's, since its shape is built inside that box.
+ */
+export const keepCad = (r: Robot, next: Spec, now: Spec): Spec =>
+  r.cad ? { ...next, length: now.length, width: now.width, height: now.height, mass: now.mass, mass_auto: null } : next;
+/**
  * The robot fields a spec rewrites. Everything else on the robot, including equipment and
  * fidelity fields the builder does not edit, is kept. Auto aim follows the shooter.
  */
@@ -111,10 +118,12 @@ export function fromSpec(r: Robot, s: Spec, field?: readonly number[]): Partial<
             // An estimated weight is parts + these bumpers + this battery, so the limits must take the same two off again.
             ...(resized || !r.build || q.mass_auto ? { bumper_mass: +bumperMass(q.length, q.width).toFixed(3) } : {}),
             ...(q.mass_auto ? { battery_mass: batteryMass } : {}),
-            estimated: q.mass_auto ?? undefined,
+            estimated: r.cad && q.mass === r.profile.mass ? r.build?.estimated : (q.mass_auto ?? undefined),
           },
         }
       : {}),
+    // How hard it is to turn goes with the weight; the CAD's figure was for the old one.
+    ...(r.cad?.inertia && q.mass !== r.profile.mass ? { cad: { ...r.cad, inertia: r.cad.inertia.map((v) => (v * q.mass) / (r.profile.mass as number)) as XYZ } } : {}),
     // A bigger frame can push a start near a wall off the field: take the nearest start the engine accepts.
     ...(resized ? { start: field ? onField(flush(r.start, old, size), field, size) : flush(r.start, old, size) } : {}),
     profile: {

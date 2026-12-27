@@ -1,0 +1,90 @@
+/** The first things to check about an imported robot: which way it faces, and what it weighs. */
+import type { Assembly, Axis, Setup } from "./cad";
+import { totals, turnUp } from "./cadSetup";
+import { axisName, fronts, sideOf, tops } from "./cadText";
+import { MaybeNumber } from "./CadBoxes";
+import { Tip } from "./ui";
+import { NumberBox } from "./Fields";
+import { show, unit, type UnitSystem } from "./units";
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+export function Facing({ setup, edit }: { setup: Setup; edit: (s: Setup) => void }) {
+  const button = (a: Axis, now: string, pressed: boolean, press: () => void) => (
+    <button key={a} type="button" className={pressed ? "on" : ""} aria-pressed={pressed} title={`${axisName(a)} in the CAD`} onClick={press}>
+      {now}
+    </button>
+  );
+  const side = (a: Axis) => cap(sideOf(a, setup.up, setup.front));
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Which way round</h3>
+        <Tip label="About the directions">The intake is usually on the front. The names say where each side of the robot is now, so press the one that should be the front or the top.</Tip>
+      </div>
+      <div className="cad-turn">
+        <span id="cad-front">The front is its</span>
+        <div className="cad-sides" role="group" aria-labelledby="cad-front">
+          {fronts(setup.up, setup.front).map((a) => button(a, side(a), a === setup.front, () => edit({ ...setup, front: a })))}
+        </div>
+      </div>
+      <div className="cad-turn">
+        <span id="cad-up">The top is its</span>
+        <div className="cad-sides" role="group" aria-labelledby="cad-up">
+          {tops(setup.up, setup.front).map((a) =>
+            button(a, side(a), a === setup.up, () => edit(turnUp(setup, a))),
+          )}
+        </div>
+      </div>
+      <p className="note">The white arrow on the floor points where the robot drives forward.</p>
+    </div>
+  );
+}
+
+export function Weight({ a, setup, units, mass, edit, guesses }: {
+  a: Assembly;
+  setup: Setup;
+  units: UnitSystem;
+  /** What the match will use, once worked out. */
+  mass: number | null;
+  edit: (s: Setup) => void;
+  /** Goes to the guessed parts. */
+  guesses: () => void;
+}) {
+  const t = totals(a, setup),
+    m = unit("mass", units),
+    l = unit("length", units);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Weight and bumpers</h3>
+        <Tip label="About the weight">The match uses the robot ready to play, with bumpers and battery on.</Tip>
+      </div>
+      <p className="cad-weight">
+        <b className="m">{show(mass ?? t.mass, "mass", units)}</b>
+        <span>
+          {setup.weighed !== undefined ? "as you weighed it." : mass === null ? "adding up the parts." : "ready to play, adding up the parts."}{" "}
+          {t.guesses > 0 && setup.weighed === undefined && (
+            <>
+              {show(t.guess, "mass", units)} of it is a guess for {t.guesses} {t.guesses === 1 ? "part" : "parts"}.{" "}
+              <button type="button" className="quiet" onClick={guesses}>
+                See them
+              </button>
+            </>
+          )}
+        </span>
+      </p>
+      <div className="cad-line">
+        <span>
+          Weighed on a scale <Tip label="About weighing">Weigh it with bumpers and battery on. The guessed parts are then scaled so the total matches. Leave it empty if you have not.</Tip>
+        </span>
+        <MaybeNumber label="Weighed mass" value={setup.weighed === undefined ? undefined : setup.weighed * m.k} min={1 * m.k} max={200 * m.k} digits={1} suffix={m.label} placeholder="not yet" set={(v) => edit({ ...setup, weighed: v === undefined ? undefined : v / m.k })} />
+      </div>
+      <div className="cad-line">
+        <span>
+          Add bumpers this thick <Tip label="About bumpers">Added on every side of the frame. Set it to 0 if your CAD already has bumpers.</Tip>
+        </span>
+        <NumberBox label="Bumper thickness" value={setup.bumper * l.k} min={0} max={0.3 * l.k} step={0.1} suffix={l.label} onChange={(v) => edit({ ...setup, bumper: v / l.k })} />
+      </div>
+    </div>
+  );
+}
