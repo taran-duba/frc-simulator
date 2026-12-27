@@ -410,6 +410,13 @@ pub fn derive(dir: &Path, a: &Assembly, s: &Setup) -> Result<Derived> {
     links::check(a, s)?;
     let v = View::new(dir, a, s)?;
     let mut notes = facing_notes(a, s);
+    left_out(&v, &mut notes);
+    if let Some(by) = links::turned(a, s.up).filter(|by| by.abs() > 3.) {
+        notes.push(format!(
+            "The robot stands turned by {:.0} degrees in the CAD, so its length and width come out too large. Turn it square to the axes and import it again.",
+            by.abs()
+        ));
+    }
     let mut findings = vec![];
 
     // Size. The footprint is the outline plus any bumpers still to be added; the height is
@@ -534,6 +541,27 @@ fn facing_notes(a: &Assembly, s: &Setup) -> Vec<String> {
         ));
     }
     out
+}
+/// Names what the suggested setup left out, because nothing else in the numbers shows it.
+fn left_out(v: &View, notes: &mut Vec<String>) {
+    let mut names: Vec<&str> = (links::apart(v.a).iter())
+        .filter(|i| !v.kept[**i])
+        .map(|i| v.a.parts[*i].name.as_str())
+        .collect();
+    let n = names.len();
+    names.dedup();
+    if n > 0 {
+        let more = names.len().saturating_sub(4);
+        names.truncate(4);
+        notes.push(format!(
+            "{} apart from the robot, such as a game piece drawn next to it, and {} left out: {}{}. Count {} again under Parts if that is wrong.",
+            if n == 1 { "1 part stands".into() } else { format!("{n} parts stand") },
+            if n == 1 { "is" } else { "are" },
+            names.join(", "),
+            if more > 0 { format!(" and {more} more") } else { String::new() },
+            if n == 1 { "it" } else { "them" }
+        ));
+    }
 }
 /// What reaches past the footprint, so the user can see it was seen and left out.
 fn overhang(v: &View, o: &Outline, middle: P, half: P, notes: &mut Vec<String>) {
@@ -680,6 +708,8 @@ fn weigh(
             usual.bumper_mass
         }
     };
+    let bumper_guess = (o.bumpers.iter())
+        .any(|i| v.a.parts[*i].mass_from == MassFrom::Assumed && !own.contains_key(&(*i as u32)));
     let battery: Vec<usize> = v
         .parts()
         .filter(|i| v.kind[*i] == Some(Kind::Battery) || links::is_battery(&v.a.parts[*i]))
@@ -749,17 +779,21 @@ fn weigh(
         findings.push(finding(
             "/build",
             json!({"bumper": num(bumper), "bumper_mass": num(bumper_mass * scale), "battery_mass": num(battery_mass * scale), "estimated": v.s.weighed.is_none()}),
-            if o.bumpers.is_empty() || battery.is_empty() || o.depth.is_none() {
+            if o.bumpers.is_empty() || battery.is_empty() || o.depth.is_none() || bumper_guess {
                 Basis::Assumed
             } else {
                 Basis::Cad
             },
-            match (o.bumpers.is_empty(), battery.is_empty()) {
-                (true, true) => "Typical bumper and battery weights, because the CAD has neither.",
-                (true, false) => "The battery in the CAD and typical bumpers, because the CAD has none.",
-                (false, true) => "The bumpers in the CAD and a typical battery, because the CAD has none.",
-                (false, false) => "The bumpers and battery in the CAD.",
-            },
+            format!(
+                "{}{}",
+                match (o.bumpers.is_empty(), battery.is_empty()) {
+                    (true, true) => "Typical bumper and battery weights, because the CAD has neither.",
+                    (true, false) => "The battery in the CAD and typical bumpers, because the CAD has none.",
+                    (false, true) => "The bumpers in the CAD and a typical battery, because the CAD has none.",
+                    (false, false) => "The bumpers and battery in the CAD.",
+                },
+                if bumper_guess { " The bumpers' weight is a guess." } else { "" }
+            ),
         ));
     } else {
         notes.push(format!(
@@ -791,17 +825,8 @@ fn weigh(
     Some(inertia)
 }
 fn drive(v: &View, findings: &mut Vec<Finding>, notes: &mut Vec<String>) {
-    // A module drawn as several parts carries its name on each: one stands for those around it.
-    let mut modules: Vec<usize> = vec![];
-    for i in v.parts().filter(|i| v.kind[*i] == Some(Kind::Swerve)) {
-        let at = vec(center(&v.a.parts[i]));
-        if modules
-            .iter()
-            .all(|m| (vec(center(&v.a.parts[*m])) - at).norm() > 0.25)
-        {
-            modules.push(i);
-        }
-    }
+    let mut modules = links::modules(v.a, Some(v.s));
+    modules.retain(|m| m.parts.iter().any(|i| v.kept[*i]));
     let up = vec(v.s.up.vector());
     let movers = links::movers(v.s);
     let wheels: Vec<&Joint> =
@@ -865,7 +890,11 @@ fn drive(v: &View, findings: &mut Vec<Finding>, notes: &mut Vec<String>) {
     }
 }
 /// Free speed at the floor, m/s, and what it was worked out from; or what is missing.
-fn top_speed(v: &View, modules: &[usize], wheels: &[&Joint]) -> Result<(f32, String), String> {
+fn top_speed(
+    v: &View,
+    modules: &[links::Module],
+    wheels: &[&Joint],
+) -> Result<(f32, String), String> {
     let known = wheels
         .iter()
         .find_map(|j| Some((*j, parts::motor(j.motor.as_deref()?)?, j.ratio?)));
@@ -882,16 +911,18 @@ fn top_speed(v: &View, modules: &[usize], wheels: &[&Joint]) -> Result<(f32, Str
             ));
         }
     }
-    let Some(&first) = modules.first() else {
+    let Some(first) = modules.first() else {
         return Err("Top speed needs the drive motor and its gear ratio. Set them on a drive wheel joint, or set the speed by hand.".into());
     };
-    let e = entry(v.a, Some(v.s), first).expect("a module is a catalog part");
-    let part = &v.a.parts[first];
+    let e = first.entry;
     let named = |ratio: &str| {
-        std::iter::once(&part.name).chain(&part.path).any(|t| {
-            t.split(|c: char| !c.is_alphanumeric())
-                .any(|w| w.eq_ignore_ascii_case(ratio))
-        })
+        let parts = first.parts.iter().map(|i| &v.a.parts[*i]);
+        parts
+            .flat_map(|p| std::iter::once(&p.name).chain(&p.path))
+            .any(|t| {
+                t.split(|c: char| !c.is_alphanumeric())
+                    .any(|w| w.eq_ignore_ascii_case(ratio))
+            })
     };
     let ratios = links::gearings(e);
     let ratio = match ratios.as_slice() {
@@ -900,9 +931,13 @@ fn top_speed(v: &View, modules: &[usize], wheels: &[&Joint]) -> Result<(f32, Str
             Some(r) => r,
             None => {
                 return Err(format!(
-                    "The CAD does not say which gearing the {} modules have, so the top speed was left alone.",
-                    e.label
-                ))
+                "The CAD does not say which gearing the {} have, so the top speed was left alone.",
+                if e.vendor == "generic" {
+                    "swerve modules".into()
+                } else {
+                    format!("{} modules", e.label)
+                }
+            ))
             }
         },
     };
@@ -913,7 +948,7 @@ fn top_speed(v: &View, modules: &[usize], wheels: &[&Joint]) -> Result<(f32, Str
         .filter(|i| {
             modules
                 .iter()
-                .any(|m| (vec(center(&v.a.parts[*i])) - vec(center(&v.a.parts[*m]))).norm() < 0.2)
+                .any(|m| (vec(center(&v.a.parts[*i])) - vec(m.at)).norm() < 0.2)
         })
         .filter_map(|i| entry(v.a, Some(v.s), i).map(|e| e.id.as_str()))
         .collect();
@@ -1179,8 +1214,12 @@ pub fn apply(r: &Robot, d: &Derived, skip: &[String]) -> Result<Robot> {
     s.validate()?;
     Ok(out)
 }
+/// Farthest a robot's starting place is moved to make room for its real size, m.
+const NUDGE: f32 = 0.5;
 /// `apply` for one robot of a game: shots clear the robot by the game's own piece size, and the
-/// whole game must still pass its checks.
+/// whole game must still pass its checks. A real robot is often larger than the one it replaces.
+/// When it no longer fits where that one started, it starts at the nearest place where it does,
+/// facing the same way; `moved` says so.
 pub fn apply_in(s: &Season, slot: usize, d: &Derived, skip: &[String]) -> Result<Season> {
     let r = s
         .robots
@@ -1194,8 +1233,58 @@ pub fn apply_in(s: &Season, slot: usize, d: &Derived, skip: &[String]) -> Result
         .fold(0., f32::max);
     let mut out = s.clone();
     out.robots[slot] = write(r, d, skip, clear)?;
-    out.validate()?;
-    Ok(out)
+    let Err(e) = out.validate() else {
+        return Ok(out);
+    };
+    // Only a place that is taken, off the starting line or too near the wall is worth moving for.
+    let place = |e: &anyhow::Error| {
+        ["E_OVERLAP", "E_START", "E_PROFILE"]
+            .iter()
+            .any(|code| e.to_string().starts_with(code))
+    };
+    let [x, y, heading] = r.start;
+    let fits = |out: &mut Season| {
+        // Straight back first: a robot starts with its front at a line or against something.
+        for step in 1..=(NUDGE / 0.02) as i32 {
+            for turn in [0., 45., -45., 90., -90., 135., -135., 180.] {
+                let (sin, cos) = (heading + std::f32::consts::PI + f32::to_radians(turn)).sin_cos();
+                let by = 0.02 * step as f32;
+                let at = [x + cos * by, y + sin * by].map(|v| (v * 1e3).round() / 1e3);
+                out.robots[slot].start = [at[0], at[1], heading];
+                match out.validate() {
+                    Ok(()) => return true,
+                    Err(e) if place(&e) => {}
+                    Err(_) => return false,
+                }
+            }
+        }
+        false
+    };
+    if !place(&e) {
+        return Err(e);
+    }
+    if fits(&mut out) {
+        return Ok(out);
+    }
+    let [l, w, _] = out.robots[slot].profile.size;
+    Err(e.context(format!(
+        "E_PLACE with this CAD {} is {l:.2} m long and {w:.2} m wide, and it does not fit where it starts or within {NUDGE} m of there. Move its starting place or the robots next to it, then try again",
+        r.id
+    )))
+}
+/// Says that `apply_in` had to move a robot's starting place, and where to.
+pub fn moved(before: &Season, after: &Season, slot: usize) -> Option<String> {
+    let (a, b) = (before.robots.get(slot)?, after.robots.get(slot)?);
+    let by = (a.start[0] - b.start[0]).hypot(a.start[1] - b.start[1]);
+    (by > 0.).then(|| {
+        format!(
+            "{} is too large for the place it started from, so it now starts {:.0} cm away, at x {:.2} m and y {:.2} m.",
+            b.id,
+            by * 100.,
+            b.start[0],
+            b.start[1]
+        )
+    })
 }
 /// An empty field with a tiny piece: every check on it is about the robot.
 const ALONE: &str = r#"{"version":1,"id":"check","revision":"v1","manual":"-","variant":"-","field":[10,10],

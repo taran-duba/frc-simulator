@@ -125,12 +125,17 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                     "E_CLI the CAD does not set {field}. `robot derive` lists what it sets"
                 );
             }
-            let season = derive::apply_in(&season, slot, &d, &skip)?;
+            let before = season;
+            let season = derive::apply_in(&before, slot, &d, &skip)?;
             place(&out)?;
             save(&out, &season)?;
             let set = d.findings.iter().filter(|f| !skip.contains(&f.field));
+            let notes: Vec<_> = derive::moved(&before, &season, slot)
+                .into_iter()
+                .chain(d.notes.iter().cloned())
+                .collect();
             json!({"out": out, "slot": slot, "cad": d.cad.id,
-                "set": set.collect::<Vec<_>>(), "skipped": skip, "notes": d.notes})
+                "set": set.collect::<Vec<_>>(), "skipped": skip, "notes": notes})
         }
     })
 }
@@ -214,7 +219,8 @@ fn import_robot(args: ImportArgs) -> Result<Value> {
 /// `import::import` into a folder that may still have to be made.
 fn written(step: &Path, def: Option<Definition>, out: &Path) -> Result<Assembly> {
     place(out)?;
-    import::import(step, def, out, &false.into())
+    let say = |text: &str| eprintln!("{text}");
+    import::import_saying(step, def, out, &say, &false.into())
 }
 /// A failed import has used up calls too.
 fn used(client: &onshape::Client) {

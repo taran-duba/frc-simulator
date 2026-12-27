@@ -46,10 +46,13 @@ fn says(text: &str, stems: &[&str], whole: &[&str]) -> bool {
 /// How many path levels every part shares: the robot's own assembly, whose name says nothing
 /// about one part ("Shooterbot").
 pub(crate) fn root(a: &Assembly) -> usize {
-    let Some(first) = a.parts.first().map(|p| &p.path) else {
+    root_of(&a.parts)
+}
+pub(crate) fn root_of(parts: &[Part]) -> usize {
+    let Some(first) = parts.first().map(|p| &p.path) else {
         return 0;
     };
-    a.parts.iter().fold(first.len(), |n, p| {
+    parts.iter().fold(first.len(), |n, p| {
         let own = p.path.len().saturating_sub(1);
         first[..n.min(first.len())]
             .iter()
@@ -64,7 +67,11 @@ fn named(p: &Part, root: usize, test: impl Fn(&str) -> bool) -> bool {
 }
 pub(crate) fn is_bumper(p: &Part, root: usize) -> bool {
     // A bumper is a long bar: mounts, brackets and latches share its name.
-    named(p, root, |t| says(t, &["bumper"], &[])) && dims(p).iter().any(|d| *d >= 0.25)
+    of_bumper(p, root) && dims(p).iter().any(|d| *d >= 0.25)
+}
+/// Named as a bumper or as something in one, whatever its size.
+pub(crate) fn of_bumper(p: &Part, root: usize) -> bool {
+    named(p, root, |t| says(t, &["bumper", "noodle"], &[]))
 }
 fn is_intake(p: &Part, root: usize) -> bool {
     named(p, root, |t| says(t, &["intake"], &[]))
@@ -127,6 +134,10 @@ fn wheel_like(a: &Assembly, i: usize) -> bool {
     let p = &a.parts[i];
     match entry(a, None, i).map(|e| e.kind) {
         Some(Kind::Wheel | Kind::Swerve) => true,
+        // A tread drawn as a ring of its own is what a wheel stands on. Sheets of it are not.
+        Some(Kind::Structure) => {
+            says(&p.name, &[], &["tread"]) && round(p).is_some_and(|k| dims(p)[(k + 1) % 3] >= 0.05)
+        }
         Some(_) => false,
         None => {
             says(&p.name, &["wheel"], &["caster"])
@@ -135,22 +146,114 @@ fn wheel_like(a: &Assembly, i: usize) -> bool {
         }
     }
 }
+/// One swerve module: the catalog entry its names point to and the parts it is made of.
+pub(crate) struct Module {
+    pub entry: &'static parts::Entry,
+    pub parts: Vec<usize>,
+    /// Middle of the module, assembly frame.
+    pub at: V,
+    /// Its own subassembly, or a part with a module's name standing for those around it.
+    whole: bool,
+}
+pub(crate) fn hull(all: &[Part], parts: &[usize]) -> [V; 2] {
+    parts
+        .iter()
+        .fold([[f32::MAX; 3], [f32::MIN; 3]], |[lo, hi], &i| {
+            let [a, b] = all[i].r#box;
+            [
+                std::array::from_fn(|k| lo[k].min(a[k])),
+                std::array::from_fn(|k| hi[k].max(b[k])),
+            ]
+        })
+}
+fn middle([lo, hi]: [V; 2]) -> V {
+    std::array::from_fn(|k| (lo[k] + hi[k]) / 2.)
+}
+/// The robot's swerve modules. Most CAD names the module's subassembly, not the parts in it, so
+/// the path is read first: the outermost level that names a module and is the size of one.
+pub(crate) fn modules(a: &Assembly, s: Option<&Setup>) -> Vec<Module> {
+    let swerve =
+        |t: &str| parts::recognize(t, None, [0.; 3], 0.).filter(|e| e.kind == Kind::Swerve);
+    let mut known: BTreeMap<&str, Option<&'static parts::Entry>> = BTreeMap::new();
+    let mut under: BTreeMap<&[String], Vec<usize>> = BTreeMap::new();
+    let top = root(a);
+    for (i, p) in a.parts.iter().enumerate() {
+        for depth in top + 1..p.path.len() {
+            let name = p.path[depth - 1].as_str();
+            if known.entry(name).or_insert_with(|| swerve(name)).is_some() {
+                under.entry(&p.path[..depth]).or_default().push(i);
+            }
+        }
+    }
+    let mut out: Vec<Module> = vec![];
+    let mut taken = vec![false; a.parts.len()];
+    // In path order, so an outer subassembly comes before those in it.
+    for (path, list) in under {
+        let b = hull(&a.parts, &list);
+        let sides: V = std::array::from_fn(|k| b[1][k] - b[0][k]);
+        if list.iter().any(|i| taken[*i])
+            || list.len() < 3
+            || !sides.iter().all(|d| (0.09..=0.45).contains(d))
+        {
+            continue;
+        }
+        // "Back left swerve" says less than the "MK4i Body" inside it.
+        let inner = list
+            .iter()
+            .flat_map(|&i| &a.parts[i].path[path.len() - 1..]);
+        let entry = inner
+            .filter_map(|t| known.get(t.as_str()).copied().flatten())
+            .reduce(|x, y| if x.vendor == "generic" { y } else { x })
+            .expect("the subassembly is named after a module");
+        list.iter().for_each(|&i| taken[i] = true);
+        out.push(Module {
+            entry,
+            at: middle(b),
+            parts: list,
+            whole: true,
+        });
+    }
+    // A module drawn as one part, or as several that each carry its name.
+    for (i, p) in a.parts.iter().enumerate() {
+        let Some(e) = entry(a, s, i).filter(|e| e.kind == Kind::Swerve) else {
+            continue;
+        };
+        let at = center(p);
+        if (out.iter()).all(|m| (vec(m.at) - vec(at)).norm() > 0.25) {
+            out.push(Module {
+                entry: e,
+                parts: vec![i],
+                at,
+                whole: false,
+            });
+        }
+    }
+    out
+}
 /// The wheels standing on the floor when `up` is up, or none when they do not carry the robot:
 /// at least three, spread out both ways, with next to nothing below them.
 pub(crate) fn floor_wheels(a: &Assembly, up: Axis) -> Vec<usize> {
     standing(a, &rollers(a), up)
 }
-/// Every wheel or module, wherever it is.
-fn rollers(a: &Assembly) -> Vec<usize> {
-    (0..a.parts.len()).filter(|&i| wheel_like(a, i)).collect()
+/// Every wheel or module, wherever it is, and the swerve modules by themselves.
+fn rollers(a: &Assembly) -> (Vec<usize>, Vec<Module>) {
+    (
+        (0..a.parts.len()).filter(|&i| wheel_like(a, i)).collect(),
+        modules(a, None),
+    )
 }
-fn standing(a: &Assembly, wheels: &[usize], up: Axis) -> Vec<usize> {
+fn standing(a: &Assembly, (wheels, modules): &(Vec<usize>, Vec<Module>), up: Axis) -> Vec<usize> {
     let (k, _) = split(up);
+    // A module stands on its wheel, whatever the CAD calls it and whichever way it is steered.
+    let feet = modules.iter().filter(|m| m.whole).filter_map(|m| {
+        let low = |i: &usize| along(&a.parts[*i], up)[0];
+        let i = *m.parts.iter().min_by(|x, y| low(x).total_cmp(&low(y)))?;
+        (0.05..=0.2).contains(&dims(&a.parts[i])[k]).then_some(i)
+    });
     // A disc lying flat is not rolling on this floor.
-    let wheels: Vec<usize> = wheels
-        .iter()
-        .copied()
+    let wheels: BTreeSet<usize> = (wheels.iter().copied())
         .filter(|&i| round(&a.parts[i]) != Some(k))
+        .chain(feet)
         .collect();
     let Some(low) = wheels
         .iter()
@@ -193,18 +296,174 @@ const AXES: [Axis; 6] = [
     Axis::YMinus,
     Axis::XMinus,
 ];
-pub(crate) fn facing(a: &Assembly) -> Facing {
-    let usual = if a.source.kind == SourceKind::SolidWorks {
-        Axis::YPlus
-    } else {
-        Axis::ZPlus
+/// Parts drawn in the file but standing clear of the robot: a game piece to try the intake with,
+/// a loose spare. Only a small remainder counts, because half a robot apart is an exploded view.
+pub(crate) fn apart(a: &Assembly) -> Vec<usize> {
+    /// Closer than this is touching, m.
+    const NEAR: f32 = 0.03;
+    let top = root(a);
+    let mut units: BTreeMap<&[String], Vec<usize>> = BTreeMap::new();
+    for (i, p) in a.parts.iter().enumerate() {
+        let to = (top + 1).min(p.path.len());
+        units.entry(&p.path[..to]).or_default().push(i);
+    }
+    let mated: BTreeSet<usize> = (a.mates.iter())
+        .flat_map(|m| [Some(m.a), m.b])
+        .flatten()
+        .collect();
+    let mut units: Vec<Vec<usize>> = units.into_values().collect();
+    let weight = |l: &[usize]| l.iter().map(|&i| a.parts[i].mass).sum::<f32>();
+    // The unit of the most parts, not the heaviest: a solid ball outweighs an intake.
+    units.sort_by(|x, y| {
+        (y.len().cmp(&x.len()))
+            .then(weight(y).total_cmp(&weight(x)))
+            .then(x[0].cmp(&y[0]))
+    });
+    let Some(first) = units.first() else {
+        return vec![];
     };
+    let mut main = hull(&a.parts, first);
+    let mut rest = units.split_off(1);
+    loop {
+        let before = rest.len();
+        rest.retain(|u| {
+            let b = hull(&a.parts, u);
+            let touching =
+                (0..3).all(|k| b[0][k] < main[1][k] + NEAR && b[1][k] > main[0][k] - NEAR);
+            let robot = touching || u.iter().any(|i| mated.contains(i));
+            if robot {
+                main = [
+                    std::array::from_fn(|k| main[0][k].min(b[0][k])),
+                    std::array::from_fn(|k| main[1][k].max(b[1][k])),
+                ];
+            }
+            !robot
+        });
+        if rest.len() == before {
+            break;
+        }
+    }
+    let mut out: Vec<usize> = rest.into_iter().flatten().collect();
+    out.sort_unstable();
+    if out.len() * 10 > a.parts.len() {
+        out.clear();
+    }
+    out
+}
+/// Bounds of the robot without what stands apart from it.
+fn bounds(a: &Assembly) -> [V; 2] {
+    let off = apart(a);
+    if off.is_empty() {
+        return a.bounds;
+    }
+    let on: Vec<usize> = (0..a.parts.len())
+        .filter(|i| off.binary_search(i).is_err())
+        .collect();
+    hull(&a.parts, &on)
+}
+/// How far the robot is turned about `up` from square to the CAD's axes, degrees from -45 to 45,
+/// when four wheels or modules at the corners of a rectangle show it. Everything measured along
+/// the axes is too large for a turned robot.
+pub(crate) fn turned(a: &Assembly, up: Axis) -> Option<f32> {
+    let (k, _) = split(up);
+    let modules = modules(a, None);
+    let at: Vec<V> = if modules.len() == 4 {
+        modules.iter().map(|m| m.at).collect()
+    } else {
+        floor_wheels(a, up)
+            .iter()
+            .map(|&i| center(&a.parts[i]))
+            .collect()
+    };
+    let at: Vec<[f32; 2]> = at
+        .iter()
+        .map(|p| [p[(k + 1) % 3], p[(k + 2) % 3]])
+        .collect();
+    let [first, rest @ ..] = at.as_slice() else {
+        return None;
+    };
+    if rest.len() != 3 {
+        return None;
+    }
+    // From one corner the farthest is opposite, and the other two are along the sides.
+    let to = |p: &[f32; 2]| [p[0] - first[0], p[1] - first[1]];
+    let mut sides: Vec<[f32; 2]> = rest.iter().map(to).collect();
+    sides.sort_by(|x, y| x[0].hypot(x[1]).total_cmp(&y[0].hypot(y[1])));
+    let [x, y, far] = sides[..] else {
+        return None;
+    };
+    let (lx, ly) = (x[0].hypot(x[1]), y[0].hypot(y[1]));
+    let off = (x[0] + y[0] - far[0]).hypot(x[1] + y[1] - far[1]);
+    let square = (x[0] * y[0] + x[1] * y[1]).abs() < 0.05 * lx * ly && off < 0.05 * ly;
+    let angle = y[1].atan2(y[0]).to_degrees();
+    (lx > 0.2 && square).then(|| angle - 90. * (angle / 90.).round())
+}
+/// Up as the direction a flat thing at the bottom of the robot lies in: the axis it is thin
+/// along, on the side with more robot. None when it is not flat or not alone in that.
+fn upright(a: &Assembly, b: [V; 2], thin: f32, wide: f32) -> Option<Axis> {
+    let side = |k: usize| b[1][k] - b[0][k];
+    let k = (0..3)
+        .find(|&k| side(k) <= thin && side((k + 1) % 3) >= wide && side((k + 2) % 3) >= wide)?;
+    let above = middle(bounds(a))[k] - middle(b)[k];
+    // Dead level tells nothing, and drawing upside down is rare.
+    Some(AXES[if above < -0.02 { 5 - k } else { 2 - k }])
+}
+/// Up from what lies flat at the bottom of a robot, and what that was.
+fn level(a: &Assembly, modules: &[Module]) -> Option<(Axis, String)> {
+    let top = root(a);
+    let bumpers: Vec<usize> = (0..a.parts.len())
+        .filter(|&i| is_bumper(&a.parts[i], top))
+        .collect();
+    let flat = || {
+        Some((
+            upright(a, hull(&a.parts, &bumpers), 0.25, 0.4)?,
+            "the bumpers lie flat that way".into(),
+        ))
+    };
+    if let Some(found) = (!bumpers.is_empty()).then(flat).flatten() {
+        return Some(found);
+    }
+    let at = modules.iter().map(|m| vec(m.at));
+    let b = at.fold(
+        [Vector3::repeat(f32::MAX), Vector3::repeat(f32::MIN)],
+        |[a, b], p| [a.inf(&p), b.sup(&p)],
+    );
+    (modules.len() >= 3)
+        .then(|| upright(a, b.map(Into::into), 0.05, 0.25))
+        .flatten()
+        .map(|up| {
+            (
+                up,
+                format!("the {} swerve modules lie flat that way", modules.len()),
+            )
+        })
+}
+/// What the CAD system draws upright when nothing in the file says. A STEP file names the system
+/// that wrote it in its first lines.
+fn usual(a: &Assembly) -> (Axis, &'static str) {
+    let by = a.source.exporter.as_deref().unwrap_or("").to_lowercase();
+    match a.source.kind {
+        SourceKind::SolidWorks => (Axis::YPlus, "SolidWorks (Y)"),
+        SourceKind::Onshape => (Axis::ZPlus, "Onshape (Z)"),
+        SourceKind::Step if by.contains("solidworks") => {
+            (Axis::YPlus, "a STEP file from SolidWorks (Y)")
+        }
+        SourceKind::Step => (Axis::ZPlus, "a STEP file (Z)"),
+    }
+}
+pub(crate) fn facing(a: &Assembly) -> Facing {
+    let (usual, called) = usual(a);
     let wheels = rollers(a);
+    let level = level(a, &wheels.1);
+    // Bumpers and modules know the line; the wheels then have to stand along it.
+    let line = level.as_ref().map(|l| split(l.0).0);
+    let first = level.as_ref().map_or(usual, |l| l.0);
     // The usual axis first, so it wins a tie.
-    let best = std::iter::once(usual)
+    let best = std::iter::once(first)
         .chain(AXES)
+        .filter(|u| line.is_none_or(|k| split(*u).0 == k))
         .map(|u| (u, standing(a, &wheels, u).len()))
-        .fold((usual, 0), |best, x| if x.1 > best.1 { x } else { best });
+        .fold((first, 0), |best, x| if x.1 > best.1 { x } else { best });
     let (up, up_from) = if best.1 > 0 {
         (
             best.0,
@@ -213,16 +472,13 @@ pub(crate) fn facing(a: &Assembly) -> Facing {
                 best.1
             ),
         )
+    } else if let Some(found) = level {
+        found
     } else {
         (
             usual,
             format!(
-                "no set of wheels shows which way is down, so this is the usual up axis for {}",
-                match a.source.kind {
-                    SourceKind::SolidWorks => "SolidWorks (Y)",
-                    SourceKind::Onshape => "Onshape (Z)",
-                    SourceKind::Step => "a STEP file (Z)",
-                }
+                "no set of wheels shows which way is down, so this is the usual up axis for {called}"
             ),
         )
     };
@@ -246,8 +502,9 @@ fn front(a: &Assembly, up: Axis, wheels: &[usize]) -> (Axis, String) {
     // robot's half size that way.
     let top = root(a);
     let intake: Vec<&Part> = a.parts.iter().filter(|p| is_intake(p, top)).collect();
-    let middle: V = std::array::from_fn(|j| (a.bounds[0][j] + a.bounds[1][j]) / 2.);
-    let half: V = std::array::from_fn(|j| ((a.bounds[1][j] - a.bounds[0][j]) / 2.).max(0.01));
+    let whole = bounds(a);
+    let middle = middle(whole);
+    let half: V = std::array::from_fn(|j| ((whole[1][j] - whole[0][j]) / 2.).max(0.01));
     if !intake.is_empty() {
         let out = |u: Axis| {
             let (j, sign) = split(u);
@@ -396,7 +653,14 @@ pub fn suggest(a: &Assembly) -> Setup {
             crate::limits::Build::default().bumper
         },
         weighed: None,
-        parts: vec![],
+        parts: (apart(a).into_iter())
+            .map(|i| PartSetup {
+                part: i as u32,
+                mass: None,
+                catalog: None,
+                ignored: true,
+            })
+            .collect(),
         groups: vec![],
         joints: vec![],
     };

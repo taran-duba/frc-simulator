@@ -5,7 +5,7 @@ import type { Season } from "./types";
 import { Icon, Tip } from "./ui";
 import type { UnitSystem } from "./units";
 
-export type Applied = { slot: number; name: string; changes: FindingRow[]; kept: number };
+export type Applied = { slot: number; name: string; changes: FindingRow[]; kept: number; /** Said when the engine had to move its starting place. */ moved?: string | null };
 /** The changes to name after applying: what was ticked and is really different. */
 export const changesOf = (rows: FindingRow[], skip: ReadonlySet<string>) => rows.filter((r) => !skip.has(r.field) && r.was !== null);
 
@@ -107,6 +107,7 @@ export function Done({ applied, drive, tune, again, busy }: { applied: Applied; 
       ) : (
         <p>Its numbers already matched. Only the shape changed.</p>
       )}
+      {applied.moved && <p className="note">{applied.moved}</p>}
       {applied.kept > 0 && (
         <p className="note">
           You kept the robot's own value for {applied.kept} {applied.kept === 1 ? "other thing" : "other things"}.

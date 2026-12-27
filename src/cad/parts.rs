@@ -778,6 +778,13 @@ impl Shape {
         let diagonal = sides.iter().map(|x| x * x).sum::<f32>().sqrt();
         !self.known || (longest * less..=diagonal * more).contains(&self.side[0])
     }
+    /// Whether the box is these sides, give or take a tenth, with room for a longer shaft. Too
+    /// close to be a cover or a mount for the thing.
+    fn matches(&self, mut sides: [f32; 3]) -> bool {
+        sides.sort_by(|a, b| b.total_cmp(a));
+        let near = |k: usize, more: f32| (sides[k] * 0.9..=sides[k] * more).contains(&self.side[k]);
+        self.known && near(0, 1.25) && near(1, 1.1) && near(2, 1.1)
+    }
     /// Diameter of a round part that is square to the assembly: two of its sides are equal.
     fn round(&self) -> Option<f32> {
         let [a, b, c] = self.side;
@@ -816,7 +823,14 @@ impl Catalog {
         (low..=high).contains(&s.side[0])
             && dense < 9500.
             && (e.kind != Kind::Motor || dense > 60.)
-            && e.size.is_none_or(|x| s.fits(x, 0.6, 1.4))
+            && e.size.is_none_or(|x| {
+                let thinnest = x.iter().fold(f32::MAX, |a, b| a.min(*b));
+                // However a part is turned, its box is never thinner than the part.
+                s.fits(x, 0.6, 1.4) && s.side[2] > thinnest * 0.5
+            })
+            // A whole swerve module is a hand wide every way. A thin part named after one is a
+            // plate of it, and must not weigh as much as the module.
+            && (e.kind != Kind::Swerve || e.mass.is_none() || s.side[2] >= 0.06)
             && e.wheel.as_ref().is_none_or(|w| {
                 let d = w.diameter;
                 s.fits([d, d, w.width.unwrap_or(d * 0.6)], 0.85, 1.1)
@@ -1050,8 +1064,12 @@ pub fn recognize(
         .filter(fits)
         .or_else(|| {
             // Inside a name a number can be what the part goes on, so the other words count.
-            c.numbered(&n)
-                .filter(|&i| fits(&i) && !c.excluded(c.entries[i].kind, &n))
+            // A box that is the product's own says it is the product, whatever the CAD file is
+            // called: "WCP-0940_Terminal Cover" is a motor drawn with its terminal cover.
+            c.numbered(&n).filter(|&i| {
+                let e = &c.entries[i];
+                fits(&i) && (e.size.is_some_and(|x| shape.matches(x)) || !c.excluded(e.kind, &n))
+            })
         });
     let found = match sku {
         // Vendors sell whole families under one number; the name and the box pick the member.
@@ -1071,6 +1089,19 @@ pub fn recognize(
     found.map(|i| &c.entries[i])
 }
 
+impl Entry {
+    /// Whether a box is this product's own size, give or take a tenth. False when the catalog has
+    /// no size for it.
+    pub fn is_size(&self, size: [f32; 3]) -> bool {
+        let mut side = size;
+        side.sort_by(|a, b| b.total_cmp(a));
+        let shape = Shape {
+            side,
+            known: side[2] > 0.,
+        };
+        self.size.is_some_and(|x| shape.matches(x))
+    }
+}
 /// Density of a CAD material, kg/m³. Names from Onshape, SolidWorks and people are understood;
 /// an unknown one gives `None`.
 pub fn density(material: &str) -> Option<f32> {

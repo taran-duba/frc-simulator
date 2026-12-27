@@ -189,7 +189,7 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     eprintln!("Converting {source}");
     let mut command = converter_command("convert.py")?;
     command.arg(step).arg(tmp.path());
-    run_converter(command, 600, cancel)?;
+    run_converter(command, 600, cancel, &|_| ())?;
     ensure!(
         source == hash(&read(step, 512 << 20)?),
         "E_STALE source changed while reading"
@@ -250,14 +250,42 @@ pub(crate) fn converter_command(script: &str) -> Result<Command> {
         dev
     })
 }
-/// Runs a converter to its end, killing it when cancelled or after `seconds`.
-pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicBool) -> Result<()> {
+/// Runs a converter to its end, killing it when cancelled or after `seconds`. What it writes
+/// after the word PROGRESS goes to `say`, the rest to our own error output.
+pub(crate) fn run_converter(
+    mut command: Command,
+    seconds: u64,
+    cancel: &AtomicBool,
+    say: &dyn Fn(&str),
+) -> Result<()> {
     let mut child = command
         .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .context("Run npm run cad first")?;
+    let (send, lines) = std::sync::mpsc::channel();
+    if let Some(text) = child.stderr.take() {
+        // Ends with the pipe. Nobody waits for it: a process the converter started can hold the
+        // pipe for a while after the converter was killed.
+        thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(text)
+                .split(b'\n')
+                .map_while(Result::ok)
+            {
+                let line = String::from_utf8_lossy(&line);
+                match line.trim_end().strip_prefix("PROGRESS ") {
+                    Some(text) => drop(send.send(text.to_owned())),
+                    None => eprintln!("{}", line.trim_end()),
+                }
+            }
+        });
+    }
     let start = Instant::now();
     loop {
+        for text in lines.try_iter() {
+            say(&text);
+        }
         if let Some(status) = child.try_wait()? {
             ensure!(status.success(), "E_CAD {status}");
             return Ok(());
@@ -265,7 +293,12 @@ pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicB
         if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > seconds {
             let _ = child.kill();
             child.wait()?;
-            bail!("E_STOP cancelled or timed out")
+            ensure!(
+                cancel.load(Ordering::Relaxed),
+                "E_STOP reading the CAD took longer than {} minutes, so it was stopped",
+                seconds / 60
+            );
+            bail!("E_STOP cancelled")
         }
         thread::sleep(Duration::from_millis(100));
     }

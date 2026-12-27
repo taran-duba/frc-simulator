@@ -360,6 +360,35 @@ fn the_box_picks_between_sizes_and_rejects_the_absurd() {
     assert!(tiny.is_none());
 }
 
+/// Names and boxes as real robots spell them. A match carries a vendor weight, so a wrong one is
+/// kilograms that are not there.
+#[test]
+fn a_piece_of_a_product_is_not_the_product() {
+    let at = |name: &str, size: [f32; 3], volume: f32| {
+        recognize(name, None, size, volume).map(|e| (e.id.as_str(), e.mass))
+    };
+    let mass = |name: &str, size: [f32; 3], volume: f32| at(name, size, volume).and_then(|m| m.1);
+    // A plate of a swerve module, in the configuration for Falcon motors.
+    let plate = "MK4i Master Part_Default Falcon 500 Config";
+    assert_eq!(mass(plate, [0.17, 0.17, 0.008], 33e-6), None);
+    assert_eq!(mass(plate, [0.164, 0.164, 0.009], 40e-6), None);
+    assert_eq!(mass("SDS MK4i Module", [0.17, 0.17, 0.02], 100e-6), None);
+    // What holds a cable into a motor controller.
+    assert_eq!(
+        mass("SPARKMAX_CABLE_LOCK", [0.083, 0.03, 0.029], 9e-6),
+        None
+    );
+    // The whole motor, saved with its terminal cover on: the box says so. The cover alone is not.
+    let cover = "WCP-0940_Terminal Cover";
+    let motor = at(cover, [0.112, 0.066, 0.06], 200e-6);
+    assert_eq!(motor.map(|m| m.0), Some("kraken-x60"));
+    assert_eq!(mass(cover, [0.06, 0.03, 0.012], 5e-6), None);
+    assert_eq!(
+        mass("WCP-0940 Mounting Plate", [0.11, 0.0635, 0.006], 30e-6),
+        None
+    );
+}
+
 #[test]
 fn a_large_robot_is_named_quickly_and_the_same_every_time() {
     let names = [
