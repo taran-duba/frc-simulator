@@ -6,6 +6,7 @@
 - **The next question is kept with its whole setup.** The app opens the default setup at launch, so **Set it up** applies the saved project (robots and game) before opening the Compare wizard. It asks first when the current setup has unsaved changes. A value typed in other units is asked for again.
 - **Usage counts stay on the laptop.** The PRD rules out telemetry, so nothing is sent: Home → Usage shows days and counts, and a person copies a summary or a spreadsheet row to share them. No names, questions or results are included.
 - All of it is one localStorage record, `fieldlab-start-v1`. No engine, IPC or season change.
+- src/sim.rs has one `map_or_else` written as `map_or`, for a lint new in Rust 1.101 that failed CI. Behaviour is the same.
 - Checked in the real app on Linux with tests/getting_started.py (two launches with the same HOME; the saved day is moved back one day by the script). Not checked: macOS, clipboard in the desktop window, or whether new teams do come back.
 
 ## December 22: the copied agent prompt works on its own
