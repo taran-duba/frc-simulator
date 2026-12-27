@@ -42,7 +42,7 @@ The app tries the most recently installed season at startup and falls back to th
 
 1. Choose Simulate and **Drive B1 now** at tick zero for immediate sandbox control. Choose **Run bots** for a timed match. Use the robot picker to inspect or configure any slot. The separate Driver selector controls who drives in timed play.
 2. Both human players start in **Auto shoot**. They attempt a throw when an active phase starts and every four seconds during active play, including AUTO, transition and endgame. **Hold** saves stock. **V** switches your alliance to **Dump**, feeding the remaining stock down the chute at four per second. With all bots, V follows the inspected slot. Choose Hold or Auto shoot to interrupt. Each alliance shares 24 pieces across both methods. Reset restores the initial stock and mode.
-3. To practice climbing, pause, choose Sandbox and select **endgame** as the practice phase. Choose a single robot for less traffic. Drive toward the alliance-colored frame with Colliders enabled, face the center of the rungs within 0.78 m and hold C for at least 2.5 seconds. The plate, wall, rails, uprights, feet and rungs are simplified physical boxes visible without STEP. Goals toggles the human-player markers and station indicators.
+3. To practice climbing, pause, choose Sandbox and select **endgame** as the practice phase. Choose a single robot for less traffic. Drive toward the alliance-colored frame with Colliders enabled, face the center of the rungs within 0.64 m and hold C for at least 2.5 seconds. The plate, wall, rails, uprights, feet and rungs are simplified physical boxes visible without STEP. Goals toggles the human-player markers and station indicators.
 
 | Action | Keyboard | Gamepad (Xbox / PlayStation) |
 |---|---|---|

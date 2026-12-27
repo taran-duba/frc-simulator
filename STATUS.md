@@ -1,5 +1,30 @@
 # Implementation handoff · December 16, 2026
 
+## December 27: pre-launch audit of v1.1.0
+
+App, engine, experiments, REBUILT data and the shipped downloads were audited before a wide release. Do not promote the v1.1.0 downloads: the fixes below are only in this branch and need a new version.
+
+- **The REBUILT sample could not be imported by following the app.** The Onshape button gives a file with a new timestamp, and the sample is bound to FIRST's own file, so every export was refused after a minute of conversion. The button now opens FIRST's file, and another STEP is refused before converting. Browsers show that file as text (FIRST serves it as text/plain), so the button says to save the page and a .txt name is accepted.
+- **Registration no longer compares `geometry_sha256`** (src/registration.rs). The same STEP converts to other mesh bytes on each platform, so the sample, made on arm64 macOS, was refused on x86-64 Linux with all 32 tags within 0.27 mm. Windows should behave the same but was not run. The STEP hash, landmark names, residuals and the package's own mesh hash still bind it.
+- **App:** page changes no longer blank the window on Chromium 150+ (WebView2); Reset, Apply and Save ask before dropping unapplied edits; negative numbers can be typed; updates ask before restarting and report failures; cancelling an import ends the converter; no console window on Windows; an error screen instead of an empty window; 2D when WebGL is missing.
+- **macOS bundle:** signed ad hoc, with an icon. The `mac package` CI job builds it and checks the signature. Not notarized: that needs an Apple Developer ID.
+- **Engine:** return, feed and dislodge spots on the floor work; a station that closed mid-placement takes nothing; no panic on fields barely wider than a robot; time running out on a ladder scores the rung held (src/sim/climb.rs `hang`). Tests: tests/release_audit.rs.
+- **Calibration:** model validation no longer measures nothing on games with a start line or buttons.
+- **Ledgers, v1.1.0 against this branch:** 148 matches (arena seeds 1-40, 1-12 of the other bundled seasons and four stress fixtures). One differs: Rapid React probe seed 12, where blue now keeps its 10-point climb.
+- **Measured against closed form or an independent recount:** trajectories, top speed, acceleration, stopping distance, scores, phase times, piece counts and repeat determinism all agree. The REBUILT sample's timings, points and thresholds match the manual.
+
+Owner decisions, each reproduced and not changed because it moves ledgers or season data:
+1. An unfinished climb or placement is cut at a phase boundary even when the next phase allows it (src/sim.rs, the `hang` call and task filter). About 1.5 restarted placements per arena match.
+2. Bots count piles with `floor()` cells (src/sim/bot.rs), so mirrored robots choose differently: the odd-mechanics probe favours red by 18.1 ± 3.4 over 240 seeds.
+3. REBUILT bots that fill up close to the hub wait about 20 s of an inactive shift; only one bot per alliance climbs; one climb in 50 wedged on the tower post; fuel knocked out of the field is not returned. The coverage text mentions none of these.
+4. A sandbox climber cannot come down without Reset. A shooter outlet past the chassis edge fires through a wall it touches. One rule event above 10,000 points fails every experiment trial (`MAX_DELTA`).
+
+Tests that still fail, before and after this work: `source_match_and_boundaries` in tests/reference.rs pins a triangle count that differs on Linux, and `protected_off_ground_robot_receives_one_top_level_credit` expects a collision the bot's route no longer has (the G420 rule itself works when the climber is pushed). tests/reference.rs did not compile before. tests/reefscape.rs needs work/reef, which is only on the owner's Mac.
+
+Checks (Linux): fmt, clippy 1.101 with all features, 611 web tests, npm run build, tests/cli.sh, tests/registration.py and tests/cube.py pass; every Rust test passes except the two above and the REEFSCAPE ones. The Mac bundle signature and icon were verified on a macOS runner, and the Windows build has no console subsystem.
+
+Not run: opening the downloaded app through Gatekeeper, the Windows installer and window, a full update, the macOS arena pins. kit/MECHANICS.md changed: refreeze the kit.
+
 ## December 22: the copied agent prompt works on its own
 
 - The prompt from Add a game → Make a new game with a coding agent (web/agentPrompt.ts) told the agent to ask for missing team updates and a missing tag layout, which would stop it on kickoff day before either exists. It now carries on without updates, uses the kit's provisional layout when there is no tag file, defaults to district event values when no level is named, looks for its files in the current folder and does not search the computer for a finished version of the game.

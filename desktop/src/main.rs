@@ -852,7 +852,8 @@ fn build_package(
         // The REBUILT definition and tag layout ship with the app; the FIRST field CAD does not.
         let dir = resources()?.join("samples/rebuilt");
         (
-            select("Field STEP", &["step", "stp"])?,
+            // Browsers show FIRST's file as text, and some save it with .txt added.
+            select("Field STEP", &["step", "stp", "txt"])?,
             dir.join("season.json"),
             dir.join("apriltags.json"),
         )
@@ -877,11 +878,22 @@ fn build_package(
     let name = format!("{}@{}", s.id, s.revision);
     let out = installed(&name)?;
     ensure!(!out.exists(), "Already installed");
-    let cache = home()?.join(format!(
-        "{}-{}",
-        hash(&read(&step, 512 << 20)?),
-        converter()
-    ));
+    let source = hash(&read(&step, 512 << 20)?);
+    // Said now rather than after a minute of conversion.
+    ensure!(
+        s.evidence
+            .as_ref()
+            .and_then(|e| e.registration.as_ref())
+            .is_none_or(|r| r.step_sha256 == source),
+        "E_REGISTRATION {}{}",
+        frc_sim::registration::OTHER_STEP,
+        if sample {
+            " Add a game → Get the field CAD from FIRST opens it."
+        } else {
+            ""
+        }
+    );
+    let cache = home()?.join(format!("{source}-{}", converter()));
     prepare(&step, &cache, &CANCEL)?;
     ensure!(!CANCEL.load(Ordering::Relaxed), "Cancelled");
     // Commit point: a cancel after this line is ignored and the result reports the
@@ -1301,6 +1313,34 @@ mod tests {
         season.validate()?;
         season.check_tags(&load(&dir.join("apriltags.json"))?)?;
         assert_eq!(season.id, "rebuilt-fuel-study");
+        // FIRST's CAD, converted on this machine, must be accepted.
+        let tags = dir.join("apriltags.json");
+        let report = frc_sim::package::registration(
+            &season,
+            &load(&tags)?,
+            &dir.join("../../work/prepared"),
+            &hash(&fs::read(&tags)?),
+        )?;
+        assert_eq!(report["state"], "aligned", "{}", report["issues"]);
+        Ok(())
+    }
+    #[test]
+    fn another_field_step_is_refused_before_conversion() -> Result<()> {
+        let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/rebuilt");
+        let dir = tempfile::tempdir()?;
+        let files = ["field.step", "season.json", "tags.json"].map(|f| dir.path().join(f));
+        fs::write(&files[0], "ISO-10303-21; an export with another timestamp")?;
+        let mut season: Value = load(&sample.join("season.json"))?;
+        season["revision"] = "never-installed".into();
+        fs::write(&files[1], serde_json::to_vec(&season)?)?;
+        fs::copy(sample.join("apriltags.json"), &files[2])?;
+        let refused = build_package(false, false, false, Some(files.to_vec()), false).unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains(frc_sim::registration::OTHER_STEP),
+            "{refused:#}"
+        );
         Ok(())
     }
     #[cfg(feature = "reference")]

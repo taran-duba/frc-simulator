@@ -121,3 +121,53 @@ fn a_bot_on_a_narrow_field_does_not_panic() {
     });
     assert_eq!(play(s, None, Input::default(), 1000).tick, 1000);
 }
+
+/// A robot part way up a staggered ladder when time runs out scores the rung it holds, at every
+/// tick from its first full pull to the top. Rungs and robot are the Rapid React probe's.
+#[test]
+fn time_running_out_on_a_ladder_scores_the_rung_held() {
+    let probe: Value =
+        serde_json::from_str(include_str!("fixtures/stress/rapid-react-probe.json")).unwrap();
+    let mut last = 0;
+    for ticks in (175..=640).step_by(15) {
+        let s = season(RANGE, |v| {
+            v["robots"][0] = probe["robots"][1].clone();
+            let robot = v["robots"][0].as_object_mut().unwrap();
+            for key in ["bot", "allowed_pieces", "preload_type"] {
+                robot.remove(key);
+            }
+            robot["preload"] = json!(0);
+            robot["start"] = json!([1.0, 2.5, 0.]);
+            let phase = |id: &str, ticks: u32, control: &str| {
+                json!({"id": id, "ticks": ticks, "control": control, "active": "Both",
+                    "count_entries": false})
+            };
+            v["phases"] = json!([
+                phase("endgame", ticks, "Drive"),
+                phase("settle", 300, "Coast")
+            ]);
+            let mut rungs = probe["stations"].as_array().unwrap().clone();
+            rungs.retain(|r| r["side"] == 0);
+            for r in &mut rungs {
+                r["center"][1] = json!(2.5);
+            }
+            v["stations"] = rungs.into();
+            v["blocks"] = json!([]);
+            v["targets"][0]["center"] = json!([9., 4.4, 3.]);
+        });
+        let mut g = Game::new(s, 1, Some(0)).unwrap();
+        while !g.done() {
+            g.step(Input {
+                climb: true,
+                ..Default::default()
+            });
+        }
+        let score = g.snapshot().score[0];
+        assert!(
+            score >= 10 && score >= last,
+            "time up at tick {ticks}: {score} after {last}"
+        );
+        last = score;
+    }
+    assert_eq!(last, 15, "the full climb");
+}

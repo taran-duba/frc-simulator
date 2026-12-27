@@ -202,7 +202,8 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
                 .unwrap_or("")
                 .to_lowercase()
                 .as_str(),
-            "step" | "stp"
+            // txt: browsers can add it when they save FIRST's file, which is served as text.
+            "step" | "stp" | "txt"
         ),
         "E_STEP extension"
     );
