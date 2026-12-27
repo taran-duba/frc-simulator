@@ -1,0 +1,1100 @@
+//! CAD to robot: links, derivation, and how the engine runs the result. Every assembly here is
+//! built in code from boxes and drums, so the right answers are known. None is a real robot.
+use frc_sim::{
+    cad::{self, derive, links, *},
+    model::*,
+    sim::*,
+};
+use std::path::Path;
+
+/// Builds an assembly in robot axes (X forward, Y left, Z up, floor at 0, middle at x = y = 0)
+/// and writes it out in the axes of a CAD system.
+struct Cad {
+    parts: Vec<Part>,
+    mates: Vec<Mate>,
+    relations: Vec<Relation>,
+    positions: Vec<f32>,
+    indices: Vec<u32>,
+    kind: SourceKind,
+    /// Robot axes to assembly axes.
+    to: fn(V) -> V,
+}
+fn same(v: V) -> V {
+    v
+}
+/// Up is Y and forward is X, with an offset origin.
+fn y_up([x, y, z]: V) -> V {
+    [x + 3., z - 1., -y + 0.5]
+}
+impl Cad {
+    fn new(kind: SourceKind, to: fn(V) -> V) -> Self {
+        Self {
+            parts: vec![],
+            mates: vec![],
+            relations: vec![],
+            positions: vec![],
+            indices: vec![],
+            kind,
+            to,
+        }
+    }
+    fn dir(&self, v: V) -> V {
+        let (o, p) = ((self.to)([0.; 3]), (self.to)(v));
+        std::array::from_fn(|k| p[k] - o[k])
+    }
+    fn part(&mut self, path: &str, points: &[V], faces: &[[u32; 3]], mass: f32) -> usize {
+        let base = (self.positions.len() / 3) as u32;
+        let first = (self.indices.len() / 3) as u64;
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        let (mut a, mut b) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for p in points {
+            let q = (self.to)(*p);
+            for k in 0..3 {
+                (lo[k], hi[k]) = (lo[k].min(q[k]), hi[k].max(q[k]));
+                (a[k], b[k]) = (a[k].min(p[k]), b[k].max(p[k]));
+            }
+            self.positions.extend(q);
+        }
+        self.indices
+            .extend(faces.iter().flatten().map(|i| i + base));
+        let d: V = std::array::from_fn(|k| b[k] - a[k]);
+        // A solid box about its centre. The turns used here only swap axes.
+        let own = [
+            d[1] * d[1] + d[2] * d[2],
+            d[0] * d[0] + d[2] * d[2],
+            d[0] * d[0] + d[1] * d[1],
+        ]
+        .map(|v| v * mass / 12.);
+        let mut turned = [0.; 3];
+        for (k, i) in own.into_iter().enumerate() {
+            let mut unit = [0.; 3];
+            unit[k] = 1.;
+            let at = self.dir(unit).iter().position(|x| x.abs() > 0.5).unwrap();
+            turned[at] = i;
+        }
+        let path: Vec<String> = path.split('/').map(String::from).collect();
+        let id = self.parts.len();
+        self.parts.push(Part {
+            id: id as u32,
+            name: path.last().unwrap().clone(),
+            path,
+            part_number: None,
+            material: None,
+            component: Some(id),
+            r#box: [lo, hi],
+            first,
+            count: faces.len() as u64,
+            color: None,
+            volume: d.iter().product(),
+            mass,
+            mass_from: MassFrom::Cad,
+            com: (self.to)(std::array::from_fn(|k| (a[k] + b[k]) / 2.)),
+            inertia: [turned[0], turned[1], turned[2], 0., 0., 0.],
+            catalog: None,
+        });
+        id
+    }
+    fn brick(&mut self, path: &str, at: V, size: V, mass: f32) -> usize {
+        self.beam(path, at, size, 0., mass)
+    }
+    /// A box leaning about Y, sheared so its ends stay level.
+    fn beam(&mut self, path: &str, at: V, size: V, lean: f32, mass: f32) -> usize {
+        let points: Vec<V> = (0..8)
+            .map(|k| {
+                let s = |bit: usize, v: f32| if k & bit == 0 { -v / 2. } else { v / 2. };
+                let z = s(4, size[2]);
+                [
+                    at[0] + s(1, size[0]) + lean * z,
+                    at[1] + s(2, size[1]),
+                    at[2] + z,
+                ]
+            })
+            .collect();
+        let faces = [
+            [0, 2, 1],
+            [1, 2, 3],
+            [4, 5, 6],
+            [5, 7, 6],
+            [0, 1, 4],
+            [1, 5, 4],
+            [2, 6, 3],
+            [3, 6, 7],
+            [0, 4, 2],
+            [2, 4, 6],
+            [1, 3, 5],
+            [3, 7, 5],
+        ];
+        self.part(path, &points, &faces, mass)
+    }
+    /// A drum along Y.
+    fn drum(&mut self, path: &str, at: V, radius: f32, width: f32, mass: f32) -> usize {
+        let n = 24u32;
+        let mut points = vec![];
+        for y in [-width / 2., width / 2.] {
+            for k in 0..n {
+                let (sin, cos) = (k as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+                points.push([at[0] + radius * cos, at[1] + y, at[2] + radius * sin]);
+            }
+        }
+        let mut faces = vec![];
+        for k in 0..n {
+            let j = (k + 1) % n;
+            faces.extend([[k, j, n + k], [j, n + j, n + k]]);
+            if k > 0 && j > 0 {
+                faces.extend([[0, k, j], [n, n + j, n + k]]);
+            }
+        }
+        self.part(path, &points, &faces, mass)
+    }
+    fn mate(&mut self, name: &str, kind: MateKind, a: usize, b: usize, at: V, axis: V) -> usize {
+        self.mates.push(Mate {
+            name: name.into(),
+            kind,
+            a,
+            b: Some(b),
+            origin: (self.to)(at),
+            axis: self.dir(axis),
+            limits: None,
+        });
+        self.mates.len() - 1
+    }
+    fn fasten(&mut self, a: usize, b: usize) {
+        self.mate("Fastened", MateKind::Fastened, a, b, [0.; 3], [0., 0., 1.]);
+    }
+    fn write(self, dir: &Path) -> Assembly {
+        let bytes: Vec<u8> = self
+            .positions
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        std::fs::write(dir.join("positions.bin"), bytes).unwrap();
+        let bytes: Vec<u8> = self.indices.iter().flat_map(|v| v.to_le_bytes()).collect();
+        std::fs::write(dir.join("indices.bin"), bytes).unwrap();
+        let bounds = self
+            .parts
+            .iter()
+            .fold([[f32::MAX; 3], [f32::MIN; 3]], |[lo, hi], p| {
+                [
+                    std::array::from_fn(|k| lo[k].min(p.r#box[0][k])),
+                    std::array::from_fn(|k| hi[k].max(p.r#box[1][k])),
+                ]
+            });
+        Assembly {
+            version: 1,
+            id: "0123456789abcdef".into(),
+            source: cad::Source {
+                kind: self.kind,
+                name: "Test robot".into(),
+                document: None,
+                exporter: None,
+            },
+            triangles: (self.indices.len() / 3) as u64,
+            parts: self.parts,
+            mates: self.mates,
+            relations: self.relations,
+            bounds,
+            notes: vec![],
+        }
+    }
+}
+const Y: V = [0., 1., 0.];
+const Z: V = [0., 0., 1.];
+/// A tank-drive robot: 0.70 by 0.66 m frame inside 0.86 by 0.82 m bumpers, an open frame of two
+/// masts and a beam, an intake deployed 0.25 m past the front, a shooter and an elevator.
+fn robot(kind: SourceKind, to: fn(V) -> V) -> Cad {
+    let mut c = Cad::new(kind, to);
+    let left = c.brick(
+        "Bot/Frame/Rail left",
+        [0., 0.3175, 0.075],
+        [0.7, 0.025, 0.05],
+        2.,
+    );
+    for (name, at, size) in [
+        (
+            "Bot/Frame/Rail right",
+            [0., -0.3175, 0.075],
+            [0.7, 0.025, 0.05],
+        ),
+        (
+            "Bot/Frame/Rail front",
+            [0.3375, 0., 0.075],
+            [0.025, 0.61, 0.05],
+        ),
+        (
+            "Bot/Frame/Rail back",
+            [-0.3375, 0., 0.075],
+            [0.025, 0.61, 0.05],
+        ),
+        (
+            "Bot/Bumpers/Bumper left",
+            [0., 0.37, 0.125],
+            [0.86, 0.08, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper right",
+            [0., -0.37, 0.125],
+            [0.86, 0.08, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper front",
+            [0.39, 0., 0.125],
+            [0.08, 0.66, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper back",
+            [-0.39, 0., 0.125],
+            [0.08, 0.66, 0.13],
+        ),
+        ("Bot/Battery", [-0.1, 0., 0.12], [0.18, 0.08, 0.17]),
+        ("Bot/Frame/Belly pan", [0., 0., 0.052], [0.65, 0.61, 0.003]),
+    ] {
+        let mass = if name.ends_with("Battery") { 6. } else { 2. };
+        let i = c.brick(name, at, size, mass);
+        c.fasten(i, left);
+    }
+    for y in [-0.3, 0.3] {
+        let i = c.beam(
+            "Bot/Tower/Mast",
+            [-0.1, y, 0.5],
+            [0.05, 0.05, 0.8],
+            0.15,
+            1.5,
+        );
+        c.fasten(left, i);
+    }
+    let beam = c.brick("Bot/Tower/Beam", [-0.04, 0., 0.875], [0.05, 0.65, 0.05], 1.);
+    c.fasten(beam, left);
+    for x in [-0.25, 0.25] {
+        for y in [-0.27, 0.27] {
+            let at = [x, y, 0.0508];
+            let w = c.drum("Bot/Drive/Wheel", at, 0.0508, 0.03, 0.2);
+            c.mate("Revolute 1", MateKind::Revolute, w, left, at, Y);
+        }
+    }
+    let arm = c.brick(
+        "Bot/Intake/Intake plate",
+        [0.45, 0., 0.25],
+        [0.3, 0.55, 0.01],
+        2.,
+    );
+    let pivot = c.mate(
+        "Revolute 5",
+        MateKind::Revolute,
+        arm,
+        left,
+        [0.3, 0., 0.25],
+        Y,
+    );
+    c.mates[pivot].limits = Some([-1.5, 0.]);
+    let at = [0.65, 0., 0.15];
+    let roller = c.drum("Bot/Intake/Roller", at, 0.03, 0.55, 0.8);
+    c.mate("Revolute 6", MateKind::Revolute, roller, arm, at, Y);
+    let at = [0.1, 0., 0.6];
+    let fly = c.drum("Bot/Shooter/Flywheel", at, 0.05, 0.4, 1.);
+    c.mate("Revolute 7", MateKind::Revolute, left, fly, at, Y);
+    let stage = c.brick(
+        "Bot/Elevator/Carriage",
+        [-0.2, 0., 0.4],
+        [0.05, 0.3, 0.2],
+        2.,
+    );
+    let slide = c.mate(
+        "Slider 1",
+        MateKind::Slider,
+        stage,
+        left,
+        [-0.2, 0., 0.4],
+        Z,
+    );
+    c.mates[slide].limits = Some([0., 0.7]);
+    // Not mated, but in the elevator's own subassembly: it rides along.
+    c.brick(
+        "Bot/Elevator/Hook",
+        [-0.2, 0., 0.52],
+        [0.02, 0.1, 0.04],
+        0.1,
+    );
+    c
+}
+fn range() -> Season {
+    serde_json::from_str(include_str!("../seasons/range.json")).unwrap()
+}
+fn value(d: &Derived, field: &str) -> serde_json::Value {
+    d.findings
+        .iter()
+        .find(|f| f.field == field)
+        .unwrap_or_else(|| panic!("no finding for {field}: {:?}", d.findings))
+        .value
+        .clone()
+}
+fn number(d: &Derived, field: &str) -> f32 {
+    value(d, field).as_f64().unwrap() as f32
+}
+fn numbers(d: &Derived, field: &str) -> V {
+    serde_json::from_value(value(d, field)).unwrap()
+}
+fn close(a: V, b: V, by: f32) {
+    assert!(
+        (0..3).all(|k| (a[k] - b[k]).abs() <= by),
+        "{a:?} is not {b:?}"
+    );
+}
+fn joint(s: &Setup, role: JointRole) -> &Joint {
+    s.joints.iter().find(|j| j.role == role).unwrap()
+}
+
+#[test]
+fn links_find_the_chassis_the_mechanisms_and_which_way_is_up() {
+    for (kind, to, up) in [
+        (SourceKind::Onshape, same as fn(V) -> V, Axis::ZPlus),
+        (SourceKind::SolidWorks, y_up, Axis::YPlus),
+        // Wheels beat the usual axis of the CAD system.
+        (SourceKind::SolidWorks, same, Axis::ZPlus),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = robot(kind, to).write(dir.path());
+        let s = links::suggest(&a);
+        links::check(&a, &s).unwrap();
+        assert_eq!((s.up, s.front, s.bumper), (up, Axis::XPlus, 0.));
+        let count = |r| s.joints.iter().filter(|j| j.role == r).count();
+        assert_eq!(count(JointRole::DriveWheel), 4, "{:?}", s.joints);
+        for role in [
+            JointRole::IntakeRoller,
+            JointRole::IntakeDeploy,
+            JointRole::ShooterWheel,
+            JointRole::Elevator,
+        ] {
+            assert_eq!(count(role), 1, "{role:?} {:?}", s.joints);
+        }
+        assert_eq!(s.joints.len(), 8);
+        let roller = joint(&s, JointRole::IntakeRoller);
+        assert_eq!(
+            roller.parent,
+            Some(joint(&s, JointRole::IntakeDeploy).group)
+        );
+        assert_eq!(joint(&s, JointRole::Elevator).parent, None);
+        // The unmated hook went with its subassembly.
+        let lift = &s.groups[joint(&s, JointRole::Elevator).group];
+        assert_eq!(lift.name, "Elevator");
+        assert_eq!(lift.parts.len(), 2);
+        // The flywheel is the mate's second side, so its axis is turned round.
+        assert_eq!(
+            joint(&s, JointRole::ShooterWheel).axis,
+            Cad::new(kind, to).dir([0., -1., 0.])
+        );
+    }
+}
+#[test]
+fn gear_relations_become_motor_ratios() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(motor) = parts::catalog()
+        .entries
+        .iter()
+        .find(|e| e.kind == parts::Kind::Motor)
+    else {
+        panic!("the catalog has no motor");
+    };
+    let mut c = robot(SourceKind::Onshape, same);
+    let fly = c.mates.iter().position(|m| m.name == "Revolute 7").unwrap();
+    let body = c.brick(
+        "Bot/Shooter/Motor",
+        [0.1, 0.25, 0.7],
+        [0.06, 0.1, 0.06],
+        0.5,
+    );
+    c.parts[body].catalog = Some(motor.id.clone());
+    c.fasten(body, 0);
+    let pinion = c.drum("Bot/Shooter/Pinion", [0.1, 0.19, 0.7], 0.02, 0.01, 0.05);
+    let shaft = c.mate(
+        "Motor shaft",
+        MateKind::Revolute,
+        pinion,
+        body,
+        [0.1, 0.19, 0.7],
+        Y,
+    );
+    let idler = c.drum("Bot/Shooter/Idler", [0.1, 0.19, 0.65], 0.02, 0.01, 0.05);
+    let middle = c.mate("Idler", MateKind::Revolute, idler, 0, [0.1, 0.19, 0.65], Y);
+    for (a, b, ratio) in [(shaft, middle, -0.5), (fly, middle, 1.5)] {
+        c.relations.push(Relation {
+            name: "Gear".into(),
+            kind: RelationKind::Gear,
+            a,
+            b,
+            ratio,
+        });
+    }
+    let a = c.write(dir.path());
+    let s = links::suggest(&a);
+    links::check(&a, &s).unwrap();
+    let fly = joint(&s, JointRole::ShooterWheel);
+    // The flywheel turns once while the idler turns 1.5 times and the motor three times.
+    assert!((fly.ratio.unwrap() - 3.).abs() < 1e-4, "{fly:?}");
+    assert_eq!(
+        (fly.motor.as_deref(), fly.motors),
+        (Some(motor.id.as_str()), Some(1))
+    );
+}
+#[test]
+fn the_derived_robot_matches_the_drawing() {
+    for (kind, to) in [
+        (SourceKind::Onshape, same as fn(V) -> V),
+        (SourceKind::SolidWorks, y_up),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = robot(kind, to).write(dir.path());
+        let s = links::suggest(&a);
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        // The bumpers are the footprint, although the intake reaches 0.25 m past them.
+        close(numbers(&d, "/profile/size"), [0.86, 0.82, 0.9], 0.001);
+        assert!(
+            (number(&d, "/profile/mass") - a.parts.iter().map(|p| p.mass).sum::<f32>()).abs()
+                < 0.001
+        );
+        let total: f32 = a.parts.iter().map(|p| p.mass).sum();
+        // By hand, in the assembly's own axes, then through the placement.
+        let com: V =
+            std::array::from_fn(|k| a.parts.iter().map(|p| p.com[k] * p.mass).sum::<f32>() / total);
+        close(
+            place(&d.cad.placement, com),
+            numbers(&d, "/profile/com"),
+            0.001,
+        );
+        close(place(&d.cad.placement, to([0.; 3])), [0., 0., -0.45], 0.001);
+        close(
+            place(&d.cad.placement, to([0.43, 0.41, 0.9])),
+            [0.43, 0.41, 0.45],
+            0.001,
+        );
+        assert_eq!(value(&d, "/profile/drive"), "Differential");
+        assert_eq!(value(&d, "/equipment/intake_edge"), "Front");
+        assert!((number(&d, "/equipment/intake_width") - 0.55).abs() < 0.001);
+        assert!((number(&d, "/profile/intake") - 0.25).abs() < 0.002);
+        close(numbers(&d, "/profile/outlet"), [0.1, 0., 0.15], 0.001);
+        // The hook ends at 0.54 m and rises 0.7 m: 1.24 m up, 0.79 m above the middle.
+        assert!((number(&d, "/arm/height") - 0.79).abs() < 0.002);
+        assert!((d.cad.base - 0.19).abs() < 0.001);
+        assert!((1..=48).contains(&d.cad.solids.len()));
+        let build = value(&d, "/build");
+        assert!((build["bumper"].as_f64().unwrap() - 0.08).abs() < 0.001);
+        assert_eq!(
+            (&build["bumper_mass"], &build["battery_mass"]),
+            (&serde_json::json!(8.0), &serde_json::json!(6.0))
+        );
+        assert!(
+            d.notes.iter().any(|n| n.contains("past the front")),
+            "{:?}",
+            d.notes
+        );
+        assert!(!d.findings.iter().any(|f| f.from.contains('\u{2014}')));
+
+        // Inertia by hand about the centre of mass, in robot axes.
+        let mut want = [0f32; 3];
+        for p in &a.parts {
+            let at = place(&d.cad.placement, p.com);
+            let com = place(&d.cad.placement, com);
+            let o: V = std::array::from_fn(|k| at[k] - com[k]);
+            for k in 0..3 {
+                let mut unit = [0.; 3];
+                unit[k] = 1.;
+                let own = Cad::new(kind, to).dir(unit);
+                let j = own.iter().position(|x| x.abs() > 0.5).unwrap();
+                let far: f32 = (0..3).filter(|n| *n != k).map(|n| o[n] * o[n]).sum();
+                want[k] += p.inertia[j] + p.mass * far;
+            }
+        }
+        close(d.cad.inertia.unwrap(), want, 0.01);
+
+        // Joints arrive in the robot frame, each after its parent.
+        let roller = d
+            .cad
+            .joints
+            .iter()
+            .find(|j| j.role == JointRole::IntakeRoller)
+            .unwrap();
+        close(roller.origin, [0.65, 0., 0.15 - 0.45], 0.001);
+        assert_eq!(
+            d.cad.joints[roller.parent.unwrap()].role,
+            JointRole::IntakeDeploy
+        );
+
+        let season = range();
+        let r = derive::apply(&season.robots[0], &d, &[]).unwrap();
+        assert_eq!(r.id, season.robots[0].id);
+        assert_eq!(r.profile.capacity, season.robots[0].profile.capacity);
+        assert!(r.profile.outlet[2] >= 0.45 + season.piece.radius);
+        let out = derive::apply_in(
+            &season,
+            0,
+            &d,
+            &["/profile/mass".into(), "/arm/reach".into()],
+        )
+        .unwrap();
+        assert_eq!(out.robots[0].profile.mass, season.robots[0].profile.mass);
+        assert!((out.robots[0].profile.outlet[2] - (0.45 + 0.09)).abs() < 0.002);
+        let text = serde_json::to_string(&out).unwrap();
+        serde_json::from_str::<Season>(&text)
+            .unwrap()
+            .validate()
+            .unwrap();
+        let all = derive::apply(&season.robots[0], &d, &["/profile/size".into()]);
+        assert!(all.unwrap_err().to_string().starts_with("E_CAD"));
+    }
+}
+fn place(p: &Placement, v: V) -> V {
+    let [x, y, z, w] = p.rotation;
+    // v + 2 q × (q × v + w v)
+    let cross = |a: V, b: V| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let q = [x, y, z];
+    let inner = cross(q, v);
+    let outer = cross(q, std::array::from_fn(|k| inner[k] + w * v[k]));
+    std::array::from_fn(|k| v[k] + 2. * outer[k] + p.position[k])
+}
+#[test]
+fn recognized_swerve_modules_give_the_drive_and_its_speed() {
+    let catalog = parts::catalog();
+    let module = catalog
+        .entries
+        .iter()
+        .find(|e| {
+            e.kind == parts::Kind::Swerve
+                && e.wheel_diameter.is_some()
+                && e.ratios.iter().filter(|r| r.label != "steer").count() > 1
+        })
+        .unwrap();
+    let gear = module
+        .ratios
+        .iter()
+        .filter(|r| r.label != "steer")
+        .nth(1)
+        .unwrap();
+    let motor = &catalog.motors[0];
+    let build = |named: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = robot(SourceKind::Step, same);
+        c.mates.clear();
+        for x in [-0.28, 0.28] {
+            for y in [-0.25, 0.25] {
+                let name = if named {
+                    format!("Bot/Module {}", gear.label)
+                } else {
+                    "Bot/Module".into()
+                };
+                for (name, at, size, id) in [
+                    (name, [x, y, 0.1], [0.12, 0.12, 0.2], &module.id),
+                    (
+                        "Bot/Drive motor".into(),
+                        [x, y, 0.25],
+                        [0.06, 0.06, 0.1],
+                        &motor.id,
+                    ),
+                ] {
+                    let i = c.brick(&name, at, size, 1.);
+                    c.parts[i].catalog = Some(id.clone());
+                }
+            }
+        }
+        let a = c.write(dir.path());
+        derive::derive(dir.path(), &a, &links::suggest(&a)).unwrap()
+    };
+    let d = build(true);
+    assert_eq!(value(&d, "/profile/drive"), "Swerve");
+    let free = motor.free_speed / gear.ratio * module.wheel_diameter.unwrap() / 2.;
+    let speed = number(&d, "/profile/speed");
+    assert!((speed - 0.8 * free).abs() < 0.001, "{speed} {free}");
+    // A module whose gearing is not named has no known speed, and the notes say so.
+    let d = build(false);
+    assert!(d.findings.iter().all(|f| f.field != "/profile/speed"));
+    assert!(
+        d.notes.iter().any(|n| n.contains("gearing")),
+        "{:?}",
+        d.notes
+    );
+}
+#[test]
+fn a_weighed_robot_and_left_out_parts_scale_the_masses() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = robot(SourceKind::Onshape, same).write(dir.path());
+    let mut s = links::suggest(&a);
+    let tall = a.parts.iter().position(|p| p.name == "Beam").unwrap() as u32;
+    s.parts.push(PartSetup {
+        part: tall,
+        mass: None,
+        catalog: None,
+        ignored: true,
+    });
+    s.weighed = Some(55.);
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    assert_eq!(number(&d, "/profile/mass"), 55.);
+    assert_eq!(d.cad.hidden, vec![[tall, tall]]);
+    assert_eq!(value(&d, "/build")["estimated"], false);
+    let r = derive::apply(&range().robots[0], &d, &[]).unwrap();
+    assert_eq!(r.profile.mass, 55.);
+}
+#[test]
+fn a_robot_without_bumpers_battery_or_joints_still_becomes_one() {
+    // STEP: names and geometry only, and the drawing has a deployed intake.
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = robot(SourceKind::Step, same);
+    c.mates.clear();
+    let gone = |n: &str| n.contains("Bumper") || n.contains("Battery");
+    c.parts.retain(|p| !gone(&p.name));
+    for (i, p) in c.parts.iter_mut().enumerate() {
+        p.id = i as u32;
+    }
+    let a = c.write(dir.path());
+    let s = links::suggest(&a);
+    links::check(&a, &s).unwrap();
+    // Named wheels are the only thing a file without mates gives away.
+    let roles: Vec<_> = s.joints.iter().map(|j| j.role).collect();
+    assert_eq!(
+        roles
+            .iter()
+            .filter(|r| **r == JointRole::DriveWheel)
+            .count(),
+        4
+    );
+    assert!(roles.contains(&JointRole::IntakeRoller) && roles.contains(&JointRole::ShooterWheel));
+    assert!(s.joints.iter().all(|j| j.parent.is_none()));
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    let b = s.bumper;
+    assert!(b > 0.05);
+    close(
+        numbers(&d, "/profile/size"),
+        [0.7 + 2. * b, 0.66 + 2. * b, 0.9],
+        0.001,
+    );
+    assert!(d.notes.iter().any(|n| n.contains("no battery")));
+    assert!(d.findings.iter().all(|f| f.field != "/profile/drive"));
+    let mass: f32 = a.parts.iter().map(|p| p.mass).sum();
+    assert!((number(&d, "/profile/mass") - mass - 6.8 - 5.85).abs() < 0.001);
+    derive::apply_in(&range(), 0, &d, &[]).unwrap();
+}
+#[test]
+fn one_solid_part_is_a_robot_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Cad::new(SourceKind::Step, same);
+    c.brick("robot", [0., 0., 0.3], [0.7, 0.6, 0.6], 40.);
+    let a = c.write(dir.path());
+    let s = links::suggest(&a);
+    assert!(s.groups.is_empty() && s.joints.is_empty());
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    derive::apply_in(&range(), 0, &d, &[]).unwrap();
+}
+#[test]
+fn odd_mate_graphs_never_break_the_guess() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = [
+        MateKind::Fastened,
+        MateKind::Revolute,
+        MateKind::Slider,
+        MateKind::Cylindrical,
+        MateKind::Planar,
+        MateKind::Ball,
+    ];
+    for seed in 0..60usize {
+        let mut c = robot(SourceKind::Onshape, same);
+        let n = c.parts.len();
+        let pick = |k: usize| (seed * 7919 + k * 104_729 + k * k * 31) % 9973;
+        for k in 0..seed * 3 {
+            // Loops, parts mated to themselves, to nothing and to parts that are not there.
+            let kind = all[pick(k) % all.len()];
+            let axis = [[1., 0., 0.], Y, Z, [0.; 3], [f32::NAN, 0., 0.]][pick(k + 5) % 5];
+            let m = c.mate(
+                "Mate",
+                kind,
+                pick(k + 1) % (n + 1),
+                pick(k + 2) % (n + 2),
+                [0.1; 3],
+                axis,
+            );
+            if pick(k + 3) % 5 == 0 {
+                c.mates[m].b = None;
+            }
+            c.mates[m].limits = Some([1., -1.]);
+            c.relations.push(Relation {
+                name: String::new(),
+                kind: RelationKind::Belt,
+                a: m,
+                b: pick(k + 4) % (c.mates.len() + 3),
+                ratio: [0., 2., f32::NAN][pick(k + 6) % 3],
+            });
+        }
+        let a = c.write(dir.path());
+        let s = links::suggest(&a);
+        links::check(&a, &s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+        assert_eq!(
+            serde_json::to_string(&s).unwrap(),
+            serde_json::to_string(&links::suggest(&a)).unwrap()
+        );
+        let d = derive::derive(dir.path(), &a, &s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+        derive::apply(&range().robots[0], &d, &[]).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+    }
+}
+#[test]
+fn five_thousand_parts_are_quick() {
+    let dir = tempfile::tempdir().unwrap();
+    for loose in [false, true] {
+        let mut c = robot(SourceKind::Onshape, same);
+        for k in 0..5000 {
+            let f = |m: usize| ((k * m) % 4999) as f32 / 4999. - 0.5;
+            let at = [f(31) * 0.6, f(57) * 0.6, 0.1 + (f(101) + 0.5) * 0.7];
+            // Every part has the same name, and either is bolted down or can turn.
+            let i = c.brick("Bot/Plate", at, [0.02, 0.02, 0.004], 0.002);
+            if loose {
+                c.mate("Revolute", MateKind::Revolute, i, i - 1, at, [1., 0., 0.]);
+            } else {
+                c.fasten(i, i - 1);
+            }
+        }
+        let a = c.write(dir.path());
+        let now = std::time::Instant::now();
+        let s = links::suggest(&a);
+        links::check(&a, &s).unwrap();
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        assert!(now.elapsed().as_secs_f32() < 10.);
+        assert!(
+            s.joints
+                .iter()
+                .filter(|j| j.role == JointRole::DriveWheel)
+                .count()
+                == 4
+        );
+        assert!(d.cad.solids.len() <= 48);
+        derive::apply(&range().robots[0], &d, &[]).unwrap();
+    }
+}
+#[test]
+fn a_setup_that_does_not_hold_together_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = robot(SourceKind::Onshape, same).write(dir.path());
+    let good = links::suggest(&a);
+    let part = |part, mass| PartSetup {
+        part,
+        mass,
+        catalog: None,
+        ignored: false,
+    };
+    type Break = Box<dyn Fn(&mut Setup)>;
+    let cases: Vec<(&str, Break)> = vec![
+        ("up and front", Box::new(|s| s.front = Axis::ZMinus)),
+        ("bumper", Box::new(|s| s.bumper = f32::NAN)),
+        ("weighed", Box::new(|s| s.weighed = Some(0.))),
+        (
+            "does not exist",
+            Box::new(move |s| s.parts.push(part(9999, None))),
+        ),
+        (
+            "listed twice",
+            Box::new(move |s| s.parts.extend([part(1, None), part(1, None)])),
+        ),
+        ("mass", Box::new(move |s| s.parts.push(part(1, Some(-1.))))),
+        (
+            "catalog",
+            Box::new(move |s| {
+                s.parts.push(PartSetup {
+                    catalog: Some("no such part".into()),
+                    ..part(1, None)
+                })
+            }),
+        ),
+        ("no parts", Box::new(|s| s.groups[0].parts.clear())),
+        (
+            "two groups",
+            Box::new(|s| {
+                let p = s.groups[0].parts[0];
+                s.groups[1].parts.push(p)
+            }),
+        ),
+        (
+            "two joints",
+            Box::new(|s| s.joints[1].group = s.joints[0].group),
+        ),
+        (
+            "on itself",
+            Box::new(|s| s.joints[0].parent = Some(s.joints[0].group)),
+        ),
+        (
+            "loop",
+            Box::new(|s| {
+                s.joints[0].parent = Some(s.joints[1].group);
+                s.joints[1].parent = Some(s.joints[0].group);
+            }),
+        ),
+        (
+            "group that does not exist",
+            Box::new(|s| s.joints[0].group = 500),
+        ),
+        ("axis", Box::new(|s| s.joints[0].axis = [0.; 3])),
+        (
+            "lower limit",
+            Box::new(|s| s.joints[0].limits = Some([1., 0.])),
+        ),
+        (
+            "motor",
+            Box::new(|s| s.joints[0].motor = Some("no such motor".into())),
+        ),
+        ("ratio", Box::new(|s| s.joints[0].ratio = Some(0.))),
+        (
+            "left out",
+            Box::new(|s| {
+                s.parts = (0..200)
+                    .map(|p| PartSetup {
+                        part: p,
+                        mass: None,
+                        catalog: None,
+                        ignored: true,
+                    })
+                    .collect()
+            }),
+        ),
+    ];
+    let n = a.parts.len();
+    for (what, change) in cases {
+        let mut s = good.clone();
+        change(&mut s);
+        if what == "left out" {
+            s.parts.truncate(n);
+        }
+        let e = links::check(&a, &s).unwrap_err().to_string();
+        assert!(e.starts_with("E_SETUP") && e.contains(what), "{what}: {e}");
+        assert!(derive::derive(dir.path(), &a, &s).is_err());
+    }
+}
+
+// ---- The engine. ----
+
+/// The range robot, 0.9 m tall, with these boxes above a 0.2 m base.
+fn topped(boxes: &[(V, V)]) -> Robot {
+    let mut r = range().robots[0].clone();
+    r.profile.size[2] = 0.9;
+    r.profile.outlet[2] = 0.6;
+    r.cad = Some(RobotCad {
+        id: "0123456789abcdef".into(),
+        name: "Boxes".into(),
+        placement: Placement::default(),
+        base: 0.2,
+        solids: boxes
+            .iter()
+            .map(|(lo, hi)| {
+                (0..8)
+                    .map(|k| std::array::from_fn(|i| if k >> i & 1 == 0 { lo[i] } else { hi[i] }))
+                    .collect()
+            })
+            .collect(),
+        inertia: None,
+        joints: vec![],
+        hidden: vec![],
+    });
+    r
+}
+fn two_masts() -> Robot {
+    topped(&[
+        ([-0.05, 0.28, -0.27], [0.05, 0.33, 0.45]),
+        ([-0.05, -0.33, -0.27], [0.05, -0.28, 0.45]),
+    ])
+}
+fn drive(s: &Season, seconds: f32) -> Game {
+    let mut g = Game::new(s.clone(), 1, Some(0)).unwrap();
+    g.sandbox().unwrap();
+    for _ in 0..(seconds / 0.01) as usize {
+        g.step(Input {
+            x: 1.,
+            ..Input::default()
+        });
+        assert!(g.conserved());
+    }
+    g
+}
+fn x_of(g: &Game) -> f32 {
+    g.snapshot().robots[0].pose.pos[0]
+}
+/// A bar hangs across the middle of the lane, 0.4 m up and 0.4 m wide.
+fn lane(r: Robot) -> Season {
+    let mut s = range();
+    s.blocks = vec![serde_json::from_value(serde_json::json!(
+        {"id":"bar","center":[4.,2.5,0.45],"size":[0.1,0.4,0.1],"pitch":0.}
+    ))
+    .unwrap()];
+    s.piece.spawns.clear();
+    s.robots[0] = r;
+    s.validate().unwrap();
+    s
+}
+#[test]
+fn an_open_top_passes_under_a_bar_that_stops_a_box_and_a_mast() {
+    assert!(x_of(&drive(&lane(two_masts()), 2.5)) > 5.);
+    let mut boxed = two_masts();
+    boxed.cad = None;
+    assert!(x_of(&drive(&lane(boxed), 2.5)) < 4.);
+    let mast = topped(&[([-0.03, -0.03, -0.27], [0.03, 0.03, 0.45])]);
+    let g = drive(&lane(mast), 2.5);
+    let x = x_of(&g);
+    // The mast met the bar's near face at x = 3.95.
+    assert!((3.5..=3.97).contains(&x), "{x}");
+}
+#[test]
+fn a_cad_robot_drives_exactly_like_a_box_of_the_same_size() {
+    // Same mass, centre of mass and inertia: only the shape above the bumpers differs, so on an
+    // open floor nothing may.
+    for force in [false, true] {
+        let run = |cad: bool| {
+            let mut r = two_masts();
+            if force {
+                r.drivetrain = Some(
+                    serde_json::from_value(serde_json::json!({"max_force":380.,"free_speed":4.5}))
+                        .unwrap(),
+                );
+            }
+            if !cad {
+                r.cad = None;
+            }
+            let mut s = lane(r);
+            s.blocks.clear();
+            let mut g = Game::new(s, 1, Some(0)).unwrap();
+            g.sandbox().unwrap();
+            let mut path = vec![];
+            for t in 0..250 {
+                g.step(Input {
+                    x: if t < 150 { 1. } else { 0. },
+                    turn: if t > 60 { 0.4 } else { 0. },
+                    ..Input::default()
+                });
+                let p = &g.snapshot().robots[0].pose;
+                path.push([p.pos[0], p.pos[1], p.pos[2], p.heading, p.vel[0]]);
+            }
+            path
+        };
+        let (cad, plain) = (run(true), run(false));
+        assert!(
+            plain[149][4] > 2.,
+            "it must have been driving: {:?}",
+            plain[149]
+        );
+        for (t, (a, b)) in cad.iter().zip(&plain).enumerate() {
+            for k in 0..5 {
+                assert!(
+                    (a[k] - b[k]).abs() < if k == 4 { 0.01 } else { 0.002 },
+                    "tick {t}: {a:?} {b:?}"
+                );
+            }
+        }
+    }
+}
+#[test]
+fn a_cad_robot_climbs_a_ramp_and_holds_on_it() {
+    for force in [false, true] {
+        let run = |cad: bool| {
+            let mut r = two_masts();
+            if force {
+                r.drivetrain = Some(
+                    serde_json::from_value(serde_json::json!({"max_force":380.,"free_speed":4.5}))
+                        .unwrap(),
+                );
+            }
+            if !cad {
+                r.cad = None;
+            }
+            let mut s = lane(r);
+            s.blocks = vec![serde_json::from_value(serde_json::json!(
+                {"id":"ramp","center":[4.5,2.5,0.19],"size":[4.,3.,0.02],"pitch":-0.1}
+            ))
+            .unwrap()];
+            let mut g = Game::new(s, 1, Some(0)).unwrap();
+            g.sandbox().unwrap();
+            for t in 0..250 {
+                g.step(Input {
+                    x: if t < 120 { 1. } else { 0. },
+                    ..Input::default()
+                });
+            }
+            g.snapshot().robots.remove(0).pose
+        };
+        let (cad, plain) = (run(true), run(false));
+        assert!(
+            plain.pos[2] > 0.5,
+            "it must be up the ramp: {:?}",
+            plain.pos
+        );
+        assert!(
+            (cad.pos[0] - plain.pos[0]).abs() < 0.03,
+            "{:?} {:?}",
+            cad.pos,
+            plain.pos
+        );
+        assert!((cad.vel[0] - plain.vel[0]).abs() < 0.02);
+    }
+}
+#[test]
+fn an_arena_match_with_cad_robots_repeats_and_loses_no_piece() {
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let a = robot(SourceKind::Onshape, same).write(dir.path());
+    let d = derive::derive(dir.path(), &a, &links::suggest(&a)).unwrap();
+    for slot in 0..s.robots.len() {
+        s = derive::apply_in(&s, slot, &d, &[]).unwrap_or_else(|e| panic!("slot {slot}: {e}"));
+    }
+    let play = || {
+        let mut g = Game::new(s.clone(), 7, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+            assert!(g.conserved());
+        }
+        let snap = g.snapshot();
+        assert!(snap.fault.is_none(), "{:?}", snap.fault);
+        for r in &snap.robots {
+            assert!(r.pose.pos.iter().all(|v| v.is_finite()) && r.pose.pos[2] < 1.2);
+        }
+        (snap.score, g.ledger.clone())
+    };
+    let (a, b) = (play(), play());
+    assert!(
+        a.0[0] > 0 && a.0[1] > 0,
+        "the robots must have played: {:?}",
+        a.0
+    );
+    assert_eq!(a, b);
+}
+#[test]
+fn a_cad_block_that_cannot_collide_is_refused() {
+    type Break = fn(&mut RobotCad);
+    let cases: [(&str, Break); 9] = [
+        ("base", |c| c.base = 0.02),
+        ("base", |c| c.base = 1.5),
+        ("solids/0 needs", |c| c.solids[0].truncate(3)),
+        ("solids/1 needs", |c| c.solids[1][0][2] = 0.6),
+        ("solids/1 needs", |c| c.solids[1][0][2] = f32::NAN),
+        ("solids/0 is flat", |c| {
+            c.solids[0].iter_mut().for_each(|v| v[0] = 0.)
+        }),
+        ("48", |c| c.solids = vec![c.solids[0].clone(); 49]),
+        ("inertia", |c| c.inertia = Some([1., 1., 30.])),
+        ("parent", |c| {
+            c.joints.push(CadJoint {
+                name: "j".into(),
+                kind: JointKind::Revolute,
+                role: JointRole::Other,
+                origin: [0.; 3],
+                axis: Z,
+                limits: None,
+                parent: Some(0),
+                parts: vec![],
+            })
+        }),
+    ];
+    for (what, change) in cases {
+        let mut s = lane(two_masts());
+        change(s.robots[0].cad.as_mut().unwrap());
+        let e = s.validate().unwrap_err().to_string();
+        assert!(
+            e.starts_with("E_CAD /robots/0/cad") && e.contains(what),
+            "{what}: {e}"
+        );
+    }
+}

@@ -820,6 +820,110 @@ impl Station {
             .unwrap_or(self.points)
     }
 }
+/// The convex hull of these points is a solid at least 5 mm thick: its volume over half its
+/// surface area, which is the thickness of a plate. Flat or nearly flat points would collide as
+/// a sheet of no thickness.
+pub(crate) fn encloses(q: &[V]) -> bool {
+    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
+    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(|hull| {
+        let (vertices, faces) = hull.to_trimesh();
+        let area: f32 = faces
+            .iter()
+            .map(|[i, j, k]| {
+                let (a, b, c) = (
+                    vertices[*i as usize],
+                    vertices[*j as usize],
+                    vertices[*k as usize],
+                );
+                (b - a).cross(&(c - a)).norm() / 2.
+            })
+            .sum();
+        let volume = rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
+        area > 0. && volume / (area / 2.) >= 0.005
+    })
+}
+/// Whether a body of this size and mass can have this inertia about X, Y and Z, kg m².
+pub(crate) fn inertia_ok(inertia: &V, size: V, mass: f32) -> bool {
+    let [a, b, h] = size.map(|v| v * v);
+    // Three times the inertia of a uniform box is all the mass at the corners. Far below it the
+    // solver would spin the robot at a touch.
+    let boxed = [b + h, a + h, a + b].map(|v| v * mass / 12.);
+    let largest = inertia.iter().fold(0f32, |a, b| a.max(*b));
+    inertia.iter().sum::<f32>() * 1.001 >= 2. * largest
+        && inertia
+            .iter()
+            .zip(boxed)
+            .all(|(i, b)| (0.02 * b..=3.01 * b).contains(i))
+}
+/// `Robot.cad` against the profile it was derived for. The text after the code is the reason.
+fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
+    let near = |v: &V| {
+        v.iter()
+            .zip(q.size)
+            .all(|(x, side)| x.is_finite() && x.abs() <= side / 2. + 0.02)
+    };
+    let finite = |v: &V| v.iter().all(|x| x.is_finite() && x.abs() <= 10.);
+    let fail = |what: String| Err(what);
+    if c.id.is_empty() || c.id.len() > 64 || c.name.len() > 256 {
+        return fail("id must be 1 to 64 characters and name at most 256".into());
+    }
+    // The base is a box with rounded 35 mm edges, so it cannot be flatter than that allows.
+    if !(c.base >= 0.08 && c.base <= q.size[2] + 0.001) {
+        return fail(format!(
+            "base must be between 0.08 m and the robot's height, {} m",
+            q.size[2]
+        ));
+    }
+    if c.solids.len() > 48 {
+        return fail("at most 48 solids".into());
+    }
+    for (k, s) in c.solids.iter().enumerate() {
+        if !(4..=32).contains(&s.len()) || !s.iter().all(near) {
+            return fail(format!(
+                "solids/{k} needs 4 to 32 points inside the robot's size ({:?} m); import the CAD again after changing the size",
+                q.size
+            ));
+        }
+        if !encloses(s) {
+            return fail(format!("solids/{k} is flat: it must enclose a volume"));
+        }
+    }
+    if c.inertia.is_some_and(|i| !inertia_ok(&i, q.size, q.mass)) {
+        return fail("inertia is not possible for this mass and size".into());
+    }
+    let unit = |v: &V| finite(v) && (v.iter().map(|x| x * x).sum::<f32>().sqrt() - 1.).abs() < 0.01;
+    let ranges = |r: &[[u32; 2]]| r.len() <= 8192 && r.iter().all(|[a, b]| a <= b);
+    if c.joints.len() > 64 {
+        return fail("at most 64 joints".into());
+    }
+    for (k, j) in c.joints.iter().enumerate() {
+        if j.parent.is_some_and(|p| p >= k) {
+            return fail(format!("joints/{k} parent must be an earlier joint"));
+        }
+        if !finite(&j.origin)
+            || !unit(&j.axis)
+            || j.name.len() > 256
+            || !ranges(&j.parts)
+            || !j
+                .limits
+                .is_none_or(|[a, b]| a <= b && a.abs() <= 1000. && b.abs() <= 1000.)
+        {
+            return fail(format!(
+                "joints/{k} needs a finite origin, a unit axis, limits in order and part ranges"
+            ));
+        }
+    }
+    let q = c.placement;
+    if !finite(&q.position)
+        || !((q.rotation.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.)
+            .abs()
+            .lt(&0.01)
+        || !ranges(&c.hidden)
+    {
+        return fail("placement needs a finite position and a unit rotation".into());
+    }
+    Ok(())
+}
 fn footprint(r: &Robot) -> (Isometry3<f32>, Cuboid) {
     let [x, y, h] = r.start;
     (
@@ -1340,31 +1444,6 @@ impl Season {
             );
             if let Some(shape) = &p.shape {
                 let fine = |v: &V| v.iter().all(|c| c.is_finite() && c.abs() <= 1.);
-                // A hull part must be a solid at least 5 mm thick: its volume over half its
-                // surface area, which is the thickness of a plate. Flat or nearly flat points
-                // would collide as a sheet of no thickness.
-                let solid = |q: &[V]| {
-                    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
-                    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(
-                        |hull| {
-                            let (vertices, faces) = hull.to_trimesh();
-                            let area: f32 = faces
-                                .iter()
-                                .map(|[i, j, k]| {
-                                    let (a, b, c) = (
-                                        vertices[*i as usize],
-                                        vertices[*j as usize],
-                                        vertices[*k as usize],
-                                    );
-                                    (b - a).cross(&(c - a)).norm() / 2.
-                                })
-                                .sum();
-                            let volume =
-                                rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
-                            area > 0. && volume / (area / 2.) >= 0.005
-                        },
-                    )
-                };
                 ensure!(
                     match shape {
                         PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
@@ -1376,7 +1455,7 @@ impl Season {
                             (1..=8).contains(&parts.len())
                                 && parts.iter().all(|q| (4..=64).contains(&q.len())
                                     && q.iter().all(fine)
-                                    && solid(q)),
+                                    && encloses(q)),
                     } && (0.005..=1.).contains(&p.height_radius())
                         && r <= p.extent() + 0.001,
                     "E_SHAPE /piece {}: box sides 0.01 to 1 m; ellipsoid axes 0.02 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
@@ -1633,6 +1712,9 @@ impl Season {
                 "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
                 a.id
             );
+            if let Some(cad) = &a.cad {
+                check_cad(cad, q).map_err(|e| anyhow::anyhow!("E_CAD /robots/{i}/cad {e}"))?;
+            }
             let (pos, shape) = footprint(a);
             for (other, object) in self.robots[..i]
                 .iter()
