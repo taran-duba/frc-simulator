@@ -71,8 +71,9 @@ damping and hard limits. They carry rollers, belts and walls.
 **Walls, side plates and floor** are rigid. The floor may move, which stands for driving.
 
 **Contact solve.** Three passes over all contacts per substep. Each contact starts from 95 % of its
-last impulse. Two pieces push each other at a point of one and the nearest spot on the skin of the
-other, along that face.
+last impulse. What is already inside something solid is moved out at 1 m/s at most, so a corner buried
+in a piece cannot throw it. Two pieces push each other at a point of one and the nearest spot on the
+skin of the other, along that face.
 
 **Feed.** Each piece starts at the feed point with an offset across, an offset along and a tilt
 drawn from the seed and piece number. The same bench and seed always give the same trial. The start
@@ -116,6 +117,21 @@ A robot can be set from 10 trials or more:
 | Shooter | `profile.launch`, `profile.elevation` | mean exit speed and angle |
 | | `reliability.shot_speed_sd` | spread of exit speed over its mean, at most 0.2 |
 
+**Does it change a match the right way?** A better and a worse mechanism of each kind were run on the
+bench, written into the first robot of the arena season, and compared over 32 paired seeds with
+`frc-sim experiment run`. Points are that robot's own.
+
+| Pair | What the bench found | Points, better to worse | Change, 95 % interval |
+|---|---|---|---|
+| Intake example, and one with little grip and little time | 95 and 40 % taken in | 227 to 197 | -40 to -20 |
+| Indexer example, and one at 15 % of the voltage | 0.8 and about 5 s to feed | 242 to 232 | -19 to -2 |
+| Shooter with a short hood, and one at 60 % of the voltage | 7.7 and 4.1 m/s | 211 to 0 | -218 to -204 |
+
+The slow indexer costs little because this robot mostly waits for pieces. The shooter example as it
+comes shoots at 30 degrees, which is too flat for the arena's goal, so a robot set from it never
+shoots there: a robot needs a shooter that fits its goal. The indexer that stalls feeds nothing and
+cannot be written into a robot; the bench refuses with `E_BENCH_NONE`.
+
 ## 5. Accuracy
 
 Measured in release mode. `tests/bench.rs` checks each row with a tolerance; for a roller on a flat
@@ -145,17 +161,51 @@ face that is 35 %.
 The two-wheel shot leaves faster than the wheels because the squashed ball springs forward as it is
 let go. Part of that is lost to the step, so the default is a few percent low here.
 
-**Crushed corners.** Where a hard corner or edge is squeezed into a roller, one element can be crushed
-for a few milliseconds, and `Run::energy` then reads high: for the largest boxes by up to 0.5 J of
-16 J, for a 0.3 kg box once as double. It goes back down and moves nothing faster: after 50 ms no test
-has kept any of it.
+More checks against results worked out by hand, also in `tests/bench.rs`:
+
+| Check | Bench | Expected |
+|---|---|---|
+| Belt under a load, 0.8 and 0.95 of the voltage that just carries it | 0.00, 0.28 rad/s | 0, it stalls |
+| Same at 1.25 and 2 times that voltage | 6.60, 26.7 rad/s | 6.73, 26.9 rad/s |
+| Boxes fed as fast as the way in clears, belt at 0.59, 1.19, 2.38 m/s | 4.35, 8.33, 16.7 a second | in proportion, and below 5.9, 11.9, 23.8 nose to tail |
+| 1 kg block gripped with 9.81 N, friction 0.25, 0.4, 0.47 | falls at 5.02, 2.11, 0.78 m/s² | 4.91, 1.96, 0.59 m/s² |
+| Same with friction 0.53 and 0.7 | creeps at 7.6 and 1.1 mm/s | 0, it holds from 0.5 up |
+| Shot from two wheels with 0.21, 0.45, 1.25 and 8.05 kg of inertia at the rim, no motor to speak of | 5.89, 7.38, 8.38, 8.80 m/s | 5.29, 6.07, 6.82, 7.32 m/s if the ball left at the speed of the rims; at most 7.57, 9.15, 10.6, 11.7 m/s by energy |
+| Each example and its mirror image, 16 seeds | same count of pieces fed within one; feed time and speed within their spread | the same |
+
+So friction is low by 1 to 2 % of the weight, and a grip that only just holds creeps. With a very
+grippy tread the ball springs off up to a quarter faster than the speed it would share with the rims,
+inside what energy allows. That has not
+been compared with a real shooter.
+
+**Odd sketches.** A test makes 300 random mechanisms of every kind of part and piece, over most of the
+allowed ranges, of which 246 are valid, and plays each. All end, every number stays finite, and what
+moves never has more energy than the motors, the floor and the pieces brought in. Another 1,472 valid
+ones were played once with the same result. Before the 1 m/s limit above, 3 of the first 246 broke the
+energy rule. The worst was a cone forced over the end of a wall, which left at 20 m/s with 131 J from
+nowhere.
+
+**Stored energy.** The solver's own figure for the energy in a squashed piece (`Body::elastic`) is too
+high. A substep lets a light, stiff element give more than the material law says, and the calibration
+makes up for that with a stiffer law. Compared with the work of two plates pressing, the figure is on
+the bench's mesh 1.0 to 1.3 times the work at 20 % squash and up to 1.8 times at half. On the light
+mesh of a match it is 1.1 to 2.3 times at 20 %, 7 times for a cone, and without meaning beyond that.
+Forces, squash, currents, times and speeds do not come from it. It was used in one place, to decide when
+a piece that touches nothing has settled and may fly on as a rigid one. That now goes by how strained the
+material is. All five examples gave the same report over 40 seeds after that change, except for the
+seventh digit of two figures. `Run::energy` still adds it up, but only tests read that. The check above
+uses the energy of what moves instead.
 
 **Direction.** A ball rated 60 N takes 53.6 to 60 N at 10 % squash depending on which way it is
 turned. A cone varies more, from 81 to 107 N for 100 N.
 
 **Step size.** Compared with steps half and a quarter as long:
 
-- Feed time and exit speed agree within 2 % for the indexer and shooter examples.
+- Every example keeps its verdict: with 8 seeds, the same number of pieces is fed, within one, at half
+  the step, at a quarter, and at a quarter with every element cut in eight. The indexer with the low
+  roof stalls every time in all of them.
+- Feed time agrees within 2 % for the indexer and shooter examples, exit speed within 1 % for the shooter
+  and 5 % for the indexer, finer mesh included.
 - Feed times of the intakes move by less than their seed-to-seed spread. Their exit speeds are not
   settled: 3.4 m/s against 3.6 for the two-roller intake and 2.8 against 2.5 for the sprung one, an
   error of up to 15 %. No robot field uses intake exit speed.
@@ -252,11 +302,11 @@ Measured in release mode; the tests beside the code check each with a tolerance:
 | Check | Match | Expected |
 |---|---|---|
 | Fuel ball under a 70 N plate | 8.5 % squash | 10 % |
-| Same, 150 N, 300 N, 600 N | 15.6, 27.9, 43.3 % | 16.6, 26.4, 41.9 % (`squash^1.5`) |
+| Same, 150 N, 300 N, 600 N | 15.6, 29.0, 42.1 % | 16.6, 26.4, 41.9 % (`squash^1.5`) |
 | Push of the ball back on the plate | within 3 % | the plate's weight |
 | Two robots crushing a ball in the air | momentum off by under 0.0001 m/s of the whole | 0 |
 | Their energy while they do | never above 100.1 % of the start | at most 100 % |
-| 52 kg robot into a ball on the wall at 1, 3, 5 m/s | squash 51, 59, 58 %, back at 0.80, 0.72, 0.37 m/s | no more than it came with |
+| 52 kg robot into a ball on the wall at 1, 3, 5 m/s | squash 51, 59, 58 %, back at 0.80, 0.72, 0.41 m/s | no more than it came with |
 | Same into rows of 1 to 4 pieces, five kinds, at 3 and 5.3 m/s | squash at most 63 %, none through the wall, no energy gained | the same |
 | Same into 72 balls stacked against the wall, at 3 to 5 m/s | none through the wall, squash at most 52 % | the same |
 | Same into a ball, cube or algae on a 1 cm plate, at 1 to 5 m/s | none through the plate | the same |
@@ -268,7 +318,8 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
 
 **What is not modelled, or only roughly:**
 
-- The light ball takes 61 to 88 N at 10 % for a declared 70 N, depending on which way it is turned.
+- The light ball takes 58 to 84 N at 10 % for a declared 70 N, depending on which way it is turned, and
+  67 N on average.
 - A piece too hard for its weight stays rigid. Of the pieces on file that is the 2025 coral.
 - A piece that would squash 10 % under less than four times its own weight stays rigid: it could not
   hold its shape on the floor.
@@ -282,29 +333,52 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
 - Energy can still grow in rare crashes of several pieces, for example when two rings thread each other
   and spring apart. In a random search of about 2,600 crashes with invented masses, stiffnesses and
   damping, 8 gave a robot and its pieces more than 2 % extra energy, up to 43 %, and 2 lost a piece
-  through the wall or floor while it was soft. None of those 10 was a real piece as listed.
+  through the wall or floor while it was soft. None of those 10 was a real piece as listed. That search
+  was made before the last change to the light ball's solver and has not been repeated.
 - The rigid engine now and then lets a flying piece fall through the floor, with the switch on or off.
   Soft pieces that have turned rigid again can be lost that way too, and are not in the count above.
-- Energy is judged by what moves. The solver's own figure for the energy stored in a piece reads up to
-  four times the work done on it at a hard squash, so it is not used for that.
+- Energy is judged by what moves. The solver's own figure for the energy stored in a piece is far too
+  high on this mesh (section 5), so nothing is decided by it.
 - The picture shows one stretch and turn for the whole piece, so flattened ends look less flat than
   they are.
 
-**Speed.** One core of a shared 2.1 GHz cloud machine, seed 1, with other work running on the other
-cores. Each match was played three times and each step counted at its fastest. A step has to take
-under 10 ms for real time. The 400-piece season is synthetic: the arena with its floor covered.
+**Speed.** In ordinary play on the official 2026 field, six robots with soft pieces run in real time on
+one core of the machine below. Ramming a big heap of balls into a wall does not.
 
-| Match of 153 s | Pieces | Whole match | Mean step | 99 % of steps under | Worst step | Steps over 10 ms | Soft pieces, mean and most |
+A step has to take under 10 ms for real time. These are times of the engine alone, without drawing, on
+one core of a shared 2.1 GHz cloud machine with other work on the other cores. A Mac has not been timed.
+Each match was played three times and each step counted at its fastest. The 2026 rows are three seeds
+of a 166 s match with six bot robots, so 49,800 steps. In the CAD rows each robot carries the collision
+boxes of an imported robot. The 400-piece season is synthetic: the arena with its floor covered, one
+seed of 153 s.
+
+| Season | Pieces | All matches | Mean step | 99 % of steps under | Worst step | Steps over 10 ms | Soft pieces, mean and most |
 |---|---|---|---|---|---|---|---|
-| Arena, rigid | 72 and those in reserve | 2.0 s | 0.13 ms | 0.24 ms | 0.46 ms | 0 | 0 |
-| Arena, soft | same | 2.5 s | 0.16 ms | 0.65 ms | 1.9 ms | 0 | 0.06, 4 |
-| Synthetic, rigid | 400 and those in reserve | 6.8 s | 0.45 ms | 0.81 ms | 1.9 ms | 0 | 0 |
-| Synthetic, soft | same | 13.1 s | 0.86 ms | 3.7 ms | 6.6 ms | 0 | 0.56, 17 |
+| Official 2026, rigid | 408 | 38.0 s | 0.76 ms | 1.4 ms | 2.6 ms | 0 | 0 |
+| Official 2026, soft | same | 59.8 s | 1.20 ms | 4.8 ms | 9.1 ms | 0 | 0.91, 24 |
+| Same with CAD robots, rigid | same | 37.8 s | 0.76 ms | 1.5 ms | 2.5 ms | 0 | 0 |
+| Same with CAD robots, soft | same | 57.7 s | 1.16 ms | 4.5 ms | 12.8 ms | 17 | 0.83, 24 |
+| Arena, rigid | 72 and those in reserve | 1.8 s | 0.12 ms | 0.21 ms | 0.38 ms | 0 | 0 |
+| Arena, soft | same | 2.2 s | 0.15 ms | 0.39 ms | 1.4 ms | 0 | 0.04, 5 |
+| Synthetic, rigid | 400 and those in reserve | 6.2 s | 0.41 ms | 0.73 ms | 1.8 ms | 0 | 0 |
+| Synthetic, soft | same | 10.3 s | 0.68 ms | 3.1 ms | 6.5 ms | 0 | 0.42, 24 |
 
-Both run faster than real time throughout. They are not the worst case. A robot ramming a stack of 72
-or 96 balls against the wall at up to 5 m/s, which was timed apart from these matches, makes 24 pieces
-soft that all touch each other. Then a step takes up to 28 ms, and 5 to 10 % of the steps with
-something soft go over 10 ms, so such a moment runs slower than real time. Four cubes crushed together
-have reached 15 ms. What limits it is the number of soft pieces touching each other. Run the matches
-again with
-`cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`.
+The 17 slow steps with CAD robots put the match 13 ms behind a steady clock at most, less than a frame
+of a 60 Hz screen. On the official field a step takes 0.9 ms on average with nothing soft, 1.3 ms with
+one soft piece, 2.4 ms with 4 to 6, 3.5 ms with 7 to 12 and 7.2 ms with 19 to 24.
+
+These matches are not the worst case. A robot ramming 72 or 96 balls stacked against the wall at 3 to
+5 m/s makes 24 pieces soft that all touch each other. About a fifth of the steps with something soft
+then go over 10 ms, the worst takes 28 ms with 72 balls and 50 ms with 96, and the match falls up to
+65 and 108 ms behind. So such a moment stutters. In a match without a clock, as in an experiment, it only
+takes longer. Four cubes crushed together have reached 15 ms. The time goes into finding and holding
+the contacts between soft pieces, so it grows with the number of soft pieces that touch each other.
+Tried on the same heaps, a limit of 12 soft pieces instead of 24 took that to 2 and 9 % of the steps, a
+worst step of 13 and 21 ms, and at most 5 and 17 ms behind. It was not adopted, because the other
+squeezed balls would then stay hard.
+
+Run the matches again with
+`cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`. To time
+another season, set `SOFT_SEASON` to the folder of an installed season, `SOFT_SEEDS` to the number of
+seeds and `SOFT_RUNS` to the number of times each is played. The heap is timed by
+`cargo test --release --locked -p frc-sim --lib -- --ignored --nocapture bench_a_heap`.
