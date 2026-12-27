@@ -1,0 +1,196 @@
+# How the mechanism bench works
+
+What the bench computes, what it leaves out, and how close it comes to results that can be worked
+out by hand. The code is `src/soft.rs` (one deformable piece), `src/bench/solve.rs` (the mechanism),
+`src/bench/report.rs` (many trials) and `data/materials.json` (treads and game pieces).
+
+The bench has not been compared with a real mechanism. Every accuracy figure below is against a
+formula or a finer run of the same model. Use it to compare designs and to find ones that clearly
+work or clearly do not, then build the part.
+
+## 1. The game piece
+
+A piece is a coarse mesh of tetrahedra carrying a finer skin of surface points. A ball has 125
+nodes and 362 skin points. All contact happens at the skin.
+
+Each tetrahedron is a neo-Hookean solid stepped with extended position-based dynamics (Macklin,
+Müller and Chentanez, 2016; the stable neo-Hookean form after Macklin and Müller, 2021):
+
+- Shape energy per volume: `G/2 (|F|² - 3)`, with F the deformation and G the shear modulus.
+- Volume energy per volume: `2 G (ln J + g/J)` up to a constant, with `J = det F` and `g = 1.5`.
+  It acts like a Poisson ratio of about 0.375 and stiffens as the material is crushed. Below 10 %
+  of the original volume it stops stiffening, so an absurd squeeze stays finite.
+- One pass per substep over all elements, taken in both orders and averaged.
+- Each step gives back the linear and angular momentum that the solve would otherwise lose.
+- `damping` is a fraction of critical damping for the main squash mode, applied along edges so
+  that it cannot change momentum. The step already damps a little by itself, and only the rest is
+  added. For a stiff, light piece that can be nothing, so such a piece may be damped slightly more
+  than declared.
+
+`squash` is the force between two frictionless flat plates at 10 % squash, across the smallest size
+of the piece. G is found by squashing the finished mesh when the piece is built. A piece too stiff
+for its weight cannot be followed at this step; it is run softer and the report says so.
+
+Hollow balls (kickballs, inflated cubes) are treated as solid ones of the same mass. They squash
+with the right force at 10 %, but roll with slightly too little inertia. Real foam also stiffens
+differently at large squash.
+
+## 2. The mechanism
+
+A step is 0.01 s, made of 40 substeps of 0.25 ms. X is along the mechanism, Z is up, Y is across.
+Turning counter-clockwise in the side view is positive.
+
+**Rollers and belts.** Each turning shaft is one body with one speed. A follower is locked to its
+parent by the gear ratio r, so its inertia J counts as `r² J` and a torque T on it as `r T`. A
+motor's rotor counts by its own ratio squared.
+
+**Motor.** The current is what the voltage and back-EMF allow, then clipped to the stator limit.
+Torque is proportional to current less friction loss. Efficiency (0.9 when not given, an estimate)
+always works against the direction power flows. If the catalog gives no rotor inertia, 6e-5 kg m² is
+used, also an estimate.
+
+**Tread.** An elastic foundation: a surface point squashed into the tread by d feels
+`stiffness × d × area`, until the tread is flat against its hub. Piece and tread therefore share the
+squash by their stiffness. While surfaces part faster than 0.05 m/s the tread returns 25 % less
+force than it took (an estimate; wheel elastomers return 70 to 85 % of the energy). Dents are kept
+in 64 cells around the rim and 8 across, turn with the roller, and fade with a time constant of
+4 ms (an estimate). The surface moves at ω times the full radius however far it is squashed, like
+a belt or skin that does not stretch.
+
+**Friction.** Coulomb friction against the moving surface, at each skin point, so parts of one
+contact can stick while others slip. The coefficient between two materials is the square root of the
+product of theirs. There is no separate static coefficient.
+
+**Pivots.** One angle each, with inertia, weight (`gravity × cos(angle)`), a spring, a preload,
+damping and hard limits. They carry rollers, belts and walls.
+
+**Walls, side plates and floor** are rigid. The floor may move, which stands for driving.
+
+**Contact solve.** Three passes over all contacts per substep. Each contact starts from 95 % of its
+last impulse.
+
+**Feed.** Each piece starts at the feed point with an offset across, an offset along and a tilt
+drawn from the seed and piece number. The same bench and seed always give the same trial.
+
+## 3. How a trial is judged
+
+| Outcome | Meaning |
+|---|---|
+| Fed | The centre of the piece crossed the goal line. |
+| Stalled | It is held against a driven roller or belt that averaged under 10 % of its free speed over the last 0.25 s, or was pushed backward. |
+| Jammed | It is held, or time ran out, while it was still touching something in the mechanism. |
+| Lost | It touched a roller or belt and then left without crossing the goal, or lies free on the floor. |
+| Missed | It never touched a roller or belt, or could not enter because another piece blocked the way. |
+
+Held means it stayed within 8 mm for 0.5 s. A piece is out of the mechanism 0.3 m beyond its edge. A
+trial ends when every piece is settled or at the time limit. A piece that is still moving when time
+runs out counts as jammed, so give slow mechanisms enough time.
+
+Feed time runs from first roller or belt contact to the goal line.
+
+## 4. Reports
+
+The success rate is per piece. Its 95 % interval is Wilson's, with Student's t, and counts trials
+instead of pieces, because pieces in one trial affect each other. Twenty perfect trials give 82 to
+100 %, not 100 to 100 %.
+
+A robot can be set from 10 trials or more:
+
+| Stage | Robot field | Taken from |
+|---|---|---|
+| Intake | `reliability.intake_success` | success rate |
+| | `profile.pickup_ticks` | median feed time |
+| Feed | `equipment.transfer_ticks` | fastest feed time, when the robot has equipment |
+| | `reliability.transfer_delay` | the rest: mean, spread, least and most |
+| | `reliability.jam_chance` | share not fed, at most 0.5 |
+| | `reliability.jam_ticks` | 1 s, marked as an assumption, only if the robot has none |
+| Shooter | `profile.launch`, `profile.elevation` | mean exit speed and angle |
+| | `reliability.shot_speed_sd` | spread of exit speed over its mean, at most 0.2 |
+
+## 5. Accuracy
+
+Measured in release mode. `tests/bench.rs` checks each row with a tolerance.
+
+| Check | Bench | Expected |
+|---|---|---|
+| Force at 10 % squash, 60 N ball | 59.4 N | 60 N |
+| Same: cone, ellipsoid, box | 96.4, 80.5, 149.8 N | 100, 80, 150 N |
+| Same: long tube, flat ring | 1984, 100.3 N | 2000, 100 N |
+| Tread sinking under a weight | 1.99 mm | 1.96 mm |
+| Sliding block after friction | 0.819 m/s | 0.823 m/s |
+| Sliding ball once it rolls | 2.063 m/s | 2.143 m/s (5/7 of the start) |
+| Current of a roller that cannot turn, 1 V | 8.77 A | 8.75 A |
+| Same with a 6 A limit | 6.00 A | 6 A |
+| Geared roller holding a load, four gearings | 5.91 to 5.93 A | equal to each other |
+| Box on a belt | 1.486 m/s | 1.486 m/s |
+| Ball rolling under a lid on that belt | 0.744 m/s | 0.743 m/s |
+| Ball squeezed 29 % between belt and roof | 0.503 to 0.505 of the belt | 0.5 |
+| Shot from two wheels at 7.43 m/s | 7.73 m/s | about 7.43 m/s |
+| Shot from one wheel and a wall | 3.50 m/s | about 3.71 m/s |
+| Free spin at 67 rad/s for 1 s | angular momentum off by 0.02 % | unchanged |
+| Bouncing with no motor | energy never rises by more than 0.2 mJ | 0 (a ball carries 630 mJ) |
+
+The two-wheel shot leaves faster than the wheels because the squashed ball springs forward as it is
+let go. Part of that is lost to the step: with steps half and a quarter as long it leaves at 7.98 and
+8.03 m/s, so the default is about 4 % low here.
+
+**Direction.** A ball rated 60 N takes 53.6 to 60 N at 10 % squash depending on which way it is
+turned. A cone varies more, from 81 to 107 N for 100 N.
+
+**Step size.** Compared with steps half and a quarter as long:
+
+- Feed time and exit speed agree within 2 % for the indexer and shooter examples. The two-wheel shot
+  above is about 4 % slow.
+- Feed times of the intakes move by less than their seed-to-seed spread. Their exit speeds are not
+  settled: 3.2 m/s against 3.4 for the two-roller intake and 2.9 against 2.5 for the sprung one, an
+  error of up to 16 %. No robot field uses intake exit speed.
+- Drag on a ball in a tight gap is 0 to 12 % low for squashes of 29 to 48 %, and a fifth low at 58 %.
+- The current at which the low-roof indexer stops stalling, with the piece squashed over 40 %, is
+  about 10 % lower than with half the step.
+
+So counts of fed and stuck pieces change by less than the seed-to-seed spread in the benches that
+are tested, one of them close to stalling, but not everywhere. Within about 10 % of the stall point,
+or with a time limit that falls just as pieces arrive, a finer step can change the result for many
+seeds. Read a bench that close to the edge as undecided, and give the design more margin.
+
+## 6. Speed
+
+One thread of a shared cloud machine that was also doing other work:
+
+| Bench | Times faster than real time |
+|---|---|
+| Three balls, six rollers | 5.2 to 6.5 |
+| Two-roller intake example | 6.8 |
+| Indexer example, three balls on a belt | 4.0 |
+| Shooter example | 6.7 |
+| Sprung intake example | 10.0 |
+
+Building a ball takes 64 ms, once per report. Trials run in parallel, one per core.
+
+## 7. What is not modelled
+
+- Air drag, and spin lift after a shot. The exit speed is right at the wheel, not at the target.
+- Belt slip on pulleys, belt sag, chain slack, bent shafts and plates.
+- Heating of motors and battery sag. Set the voltage you expect under load.
+- Wear, dust, damage and permanent set of pieces and treads.
+- Flaps, brushes, strings, and wheels whose webs fold over. A webbed wheel is a softer solid tread.
+- Rollers with gaps between wheels: a roller grips over its whole `span`.
+- Motion of the robot apart from a floor that moves at a constant speed.
+
+## 8. Materials
+
+`data/materials.json` holds the numbers and says for each what was measured and what is guessed.
+
+Tread stiffness comes from hardness. Gent's relation gives the modulus,
+`E = 0.0981 (56 + 7.62336 S) / (0.137505 (254 - 2.54 S))` MPa for Shore A hardness S. The foundation
+stiffness is `(4/3) E × fill / depth`, where fill is the share of the tread that is rubber.
+**All tread frictions and fills are estimates.**
+
+Sizes and most masses of the game pieces come from the official game manuals. The masses of the
+2025 algae, 2019 cargo and 2016 boulder are estimates. **Every squash force is an estimate**, with
+its reasoning in the file. The best supported is the 2026 fuel, from a FIRST and AndyMark inspection
+report whose chart gives a spring rate without a unit; it was read as pounds force per inch.
+
+To replace an estimate, press the piece between two boards on a scale until it is 10 % thinner and
+enter that force in newtons as `squash`. For friction, tilt a board covered in the tread until the
+piece slides without rolling; the tangent of that angle is the coefficient for the pair.
