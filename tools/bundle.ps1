@@ -8,7 +8,7 @@ function Run([string]$exe, [string[]]$rest) {
 Set-Location (Split-Path -Parent $PSScriptRoot)
 Run npm.cmd @('run', 'build')
 Run cargo @('build', '--locked', '--release', '-p', 'frc-sim')
-Run work\venv\Scripts\pyinstaller.exe @('--noconfirm', '--onefile', '--specpath', 'work', '--distpath', 'work\bin', '--workpath', 'work\build', '--name', 'field-converter', 'tools\convert.py')
+Run work\venv\Scripts\pyinstaller.exe @('--noconfirm', '--onefile', '--specpath', 'work', '--distpath', 'work\bin', '--workpath', 'work\build', '--name', 'field-converter', 'tools\cad.py')
 Set-Location desktop
 $cfg = @('build', '--bundles', 'nsis', '--config', '..\tools\resources.windows.json')
 # Signed updater artifacts need the private key, which only release CI has.

@@ -46,16 +46,16 @@ pub fn save(path: &Path, data: &impl Serialize) -> Result<()> {
     f.persist(path)?;
     Ok(())
 }
-fn parent(p: &Path) -> &Path {
+pub(crate) fn parent(p: &Path) -> &Path {
     p.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
 }
-fn dir(p: &Path) -> Result<()> {
+pub(crate) fn dir(p: &Path) -> Result<()> {
     ensure!(p.symlink_metadata()?.is_dir(), "E_PATH expected directory");
     Ok(())
 }
-fn commit(temp: TempDir, out: &Path) -> Result<()> {
+pub(crate) fn commit(temp: TempDir, out: &Path) -> Result<()> {
     ensure!(
         out.symlink_metadata().is_err(),
         "E_EXISTS {}",
@@ -187,59 +187,9 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     }
     let tmp = TempDir::new_in(parent(out))?;
     eprintln!("Converting {source}");
-    let exe = std::env::current_exe()?;
-    let bin = exe.parent().context("missing executable directory")?;
-    let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
-    // Windows NSIS installs resources beside the executable, and a saved season kit
-    // keeps the converter beside its CLI.
-    let bundled = if matches!(
-        bin.file_name().and_then(|s| s.to_str()),
-        Some("MacOS" | "Resources")
-    ) {
-        Some(bin.with_file_name("Resources").join(&name))
-    } else {
-        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
-        // in target/release goes stale.
-        Some(bin.join(&name)).filter(|p| {
-            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
-        })
-    };
-    let mut command = if let Some(path) = bundled {
-        Command::new(path)
-    } else {
-        let python = if cfg!(windows) {
-            "Scripts/python.exe"
-        } else {
-            "bin/python"
-        };
-        let mut dev = Command::new(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("work/venv")
-                .join(python),
-        );
-        dev.arg("-I")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/convert.py"));
-        dev
-    };
-    let mut child = command
-        .arg(step)
-        .arg(tmp.path())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .context("Run npm run cad first")?;
-    let start = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "E_CAD {status}");
-            break;
-        }
-        if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > 600 {
-            let _ = child.kill();
-            child.wait()?;
-            bail!("E_STOP cancelled or timed out")
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
+    let mut command = converter_command("convert.py")?;
+    command.arg(step).arg(tmp.path());
+    run_converter(command, 600, cancel)?;
     ensure!(
         source == hash(&read(step, 512 << 20)?),
         "E_STALE source changed while reading"
@@ -259,6 +209,66 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     verify(tmp.path())?;
     commit(tmp, out)?;
     load(&out.join(ASSETS[0]))
+}
+/// The packaged converter, or in a checkout the live `tools/` script it is built from.
+pub(crate) fn converter_command(script: &str) -> Result<Command> {
+    let exe = std::env::current_exe()?;
+    let bin = exe.parent().context("missing executable directory")?;
+    let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
+    // Windows NSIS installs resources beside the executable, and a saved season kit
+    // keeps the converter beside its CLI.
+    let bundled = if matches!(
+        bin.file_name().and_then(|s| s.to_str()),
+        Some("MacOS" | "Resources")
+    ) {
+        Some(bin.with_file_name("Resources").join(&name))
+    } else {
+        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
+        // in target/release goes stale.
+        Some(bin.join(&name)).filter(|p| {
+            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
+        })
+    };
+    Ok(if let Some(path) = bundled {
+        Command::new(path)
+    } else {
+        let python = if cfg!(windows) {
+            "Scripts/python.exe"
+        } else {
+            "bin/python"
+        };
+        let mut dev = Command::new(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("work/venv")
+                .join(python),
+        );
+        dev.arg("-I").arg(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tools")
+                .join(script),
+        );
+        dev
+    })
+}
+/// Runs a converter to its end, killing it when cancelled or after `seconds`.
+pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicBool) -> Result<()> {
+    let mut child = command
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .context("Run npm run cad first")?;
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            ensure!(status.success(), "E_CAD {status}");
+            return Ok(());
+        }
+        if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > seconds {
+            let _ = child.kill();
+            child.wait()?;
+            bail!("E_STOP cancelled or timed out")
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 pub fn inspect(path: &Path) -> Result<serde_json::Value> {
     verify(path)?;
