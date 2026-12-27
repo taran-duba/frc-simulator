@@ -446,7 +446,7 @@ fn describe_shared(
 fn read_legacy(bytes: &[u8], v: &Value) -> Result<LegacyRecord> {
     let stored = v["checksum"]
         .as_str()
-        .context("Missing comparison checksum")?;
+        .context("This file is not an experiment record: it has no checksum")?;
     ensure!(
         without_checksum(bytes).is_some_and(|body| hash(&body) == stored),
         "E_CHECKSUM the comparison changed or is damaged"

@@ -2,6 +2,14 @@
 
 Local macOS development build. Use the synthetic exercise or a limited REBUILT study. All results require engineering and rules review. See STATUS.md and ACCEPTANCE.md before relying on them.
 
+## Install
+
+Get the newest build from the [releases page](https://github.com/taran-duba/frc-simulator/releases/latest). The app is not notarized by Apple or signed for Windows yet, so both systems warn once, the first time you open it.
+
+- **Mac with Apple Silicon (M1 or newer) and macOS 13.3 or later.** Open the .dmg and drag Fieldlab FRC onto Applications. Open it from Applications, not from the disk image, or it cannot update itself. When macOS says it could not verify the app, choose Done, then System Settings → Privacy & Security → Open Anyway. Intel Macs are not supported.
+- **Windows 10 or 11, 64-bit.** Run the setup file. If SmartScreen appears, choose More info → Run anyway.
+- **If a Mac says the app is damaged** (version 1.1.0 and earlier), install a newer version.
+
 ## Build on Apple Silicon
 
 Use Xcode Command Line Tools, Rust, Node 24 with npm and Python 3.13. From the repository root run the following.
@@ -14,7 +22,7 @@ cargo build --release --locked --workspace
 npm run desktop
 ```
 
-For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The local bundle is unsigned for distribution. See NOTICES.md.
+For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The bundle has an ad hoc signature only and is not notarized. To notarize, use a Developer ID certificate and set `hardenedRuntime` to true in tools/resources.json. See NOTICES.md.
 
 ## Start with a task
 

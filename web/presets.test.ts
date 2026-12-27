@@ -1,7 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { driverPresets } from "./fidelity";
 import { FIDELITY_RANGE } from "./parameters";
-import { driveEstimate, motorDrivetrain, presetDraft, presets, PRESET_DRIVER } from "./robots";
+import { archetypes, driveEstimate, motorDrivetrain, presetDraft, presets, PRESET_DRIVER } from "./robots";
 
 describe("famous robots come set up with the newer settings", () => {
   test("the motor estimate follows the year: Falcons before 2024, Krakens from 2024", () => {
@@ -35,4 +35,14 @@ describe("famous robots come set up with the newer settings", () => {
     expect(d.driver).toEqual(elite.driver);
     expect(d.reliability).toEqual({ intake_success: 0.9 });
   });
+});
+
+test("damaged saved robots are left out instead of crashing the pages that list them", () => {
+  const stored = (v: string) =>
+    vi.stubGlobal("localStorage", { getItem: () => v, setItem: () => {}, removeItem: () => {} });
+  for (const v of ["{}", "[null]", '[{"name":"x"}]', "{", '"text"']) {
+    stored(v);
+    expect(archetypes(), v).toEqual([]);
+  }
+  vi.unstubAllGlobals();
 });

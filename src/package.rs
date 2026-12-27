@@ -159,6 +159,41 @@ fn converts_alike(c: &Cache) -> bool {
         ]
         .contains(&c.converter.as_str())
 }
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
+/// Ends the converter and the process doing its work. The packaged converter is a launcher that
+/// runs itself again as a child: killing only the launcher leaves the conversion running.
+fn stop(child: &mut std::process::Child) -> Result<()> {
+    let id = child.id().to_string();
+    #[cfg(windows)]
+    let mut end = {
+        let mut end = Command::new("taskkill");
+        std::os::windows::process::CommandExt::creation_flags(&mut end, NO_WINDOW);
+        end.args(["/T", "/F", "/PID", &id]);
+        end
+    };
+    // The launcher passes SIGTERM on to its child and then removes its unpacked files.
+    #[cfg(not(windows))]
+    let mut end = {
+        let mut end = Command::new("kill");
+        end.args(["-TERM", &id]);
+        end
+    };
+    let _ = end
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let asked = Instant::now();
+    while child.try_wait()?.is_none() {
+        if asked.elapsed() > Duration::from_secs(3) {
+            let _ = child.kill();
+            child.wait()?;
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
 pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_json::Value> {
     ensure!(
         matches!(
@@ -221,6 +256,11 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/convert.py"));
         dev
     };
+    // A windowed app has no console to share, so Windows would open one for the converter.
+    #[cfg(windows)]
+    if !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
+    }
     let mut child = command
         .arg(step)
         .arg(tmp.path())
@@ -234,8 +274,7 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
             break;
         }
         if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > 600 {
-            let _ = child.kill();
-            child.wait()?;
+            stop(&mut child)?;
             bail!("E_STOP cancelled or timed out")
         }
         thread::sleep(Duration::from_millis(100));

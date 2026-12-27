@@ -1,3 +1,8 @@
+// Without this Windows opens a console window behind the app, and closing it ends the app.
+#![cfg_attr(
+    all(windows, not(debug_assertions), not(test)),
+    windows_subsystem = "windows"
+)]
 mod calibration;
 mod diagnostics;
 mod experiment;

@@ -674,6 +674,21 @@ fn replacing_an_existing_export_asks_for_the_destination_once() -> Result<()> {
 }
 
 #[test]
+fn a_library_folder_deleted_while_the_app_runs_comes_back() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (shared, lab) = (session(), lab(dir.path()));
+    let stored = fs::read(record_file(
+        &lab,
+        &finished_id(&lab, &shared, speed_request(json!([1]))),
+    ))?;
+    fs::remove_dir_all(lab.store.dir())?;
+    assert!(lab.store.list()?.is_empty());
+    fs::remove_dir_all(lab.store.dir())?;
+    lab.store.save(&stored)?;
+    assert_eq!(lab.store.list()?.len(), 1);
+    Ok(())
+}
+#[test]
 fn import_stores_a_new_copy_and_rejects_invalid_records() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (lab, shared) = (lab(dir.path()), session());
