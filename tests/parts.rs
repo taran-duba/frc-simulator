@@ -373,6 +373,12 @@ fn a_piece_of_a_product_is_not_the_product() {
     assert_eq!(mass(plate, [0.17, 0.17, 0.008], 33e-6), None);
     assert_eq!(mass(plate, [0.164, 0.164, 0.009], 40e-6), None);
     assert_eq!(mass("SDS MK4i Module", [0.17, 0.17, 0.02], 100e-6), None);
+    // The body of that module, wide both ways. A motor is not, even at 45 degrees with a long shaft.
+    assert_eq!(mass(plate, [0.189, 0.134, 0.189], 148e-6), None);
+    assert_eq!(
+        mass("Falcon 500", [0.145, 0.145, 0.06], 200e-6),
+        Some(0.567)
+    );
     // What holds a cable into a motor controller.
     assert_eq!(
         mass("SPARKMAX_CABLE_LOCK", [0.083, 0.03, 0.029], 9e-6),

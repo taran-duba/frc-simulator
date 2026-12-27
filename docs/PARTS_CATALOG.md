@@ -45,7 +45,7 @@ The model leaves out heating, voltage sag and controller losses.
 3. A pattern matches only whole words, so "Neoprene" is not a NEO. In the file, `&` joins phrases that all have to appear and `?` stands for one digit.
 4. Words outside brackets name the part. Words in brackets or after "with" or "for" only describe it. "Spacer (Kraken X60)" is a spacer.
 5. Tooth count, pitch, diameter, width and durometer are read from the name. If a family does not have the size asked for, it does not match.
-6. The box of the part has to fit. A 1 mm "Kraken" is rejected. A wheel without a size in its name is measured. A box of zeros means the size is not known.
+6. The box of the part has to fit. A 1 mm "Kraken" is rejected, and so is a "Falcon" that is 19 cm wide both ways. A swerve module also needs enough material for its weight, so its bare body does not count as a module. A wheel without a size in its name is measured. A box of zeros means the size is not known.
 7. The longest pattern wins. A product name beats a plain word. After that the order in the file decides, so the answer is always the same.
 
 ## Coverage
