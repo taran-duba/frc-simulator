@@ -24,7 +24,7 @@ const STEP_LIMIT: u64 = 512 << 20;
 const JSON_LIMIT: u64 = 64 << 20;
 const MESH_LIMIT: u64 = 192_000_000;
 /// As in tools/robot.py.
-const PARTS: usize = 20_000;
+pub(crate) const PARTS: usize = 20_000;
 const TRIANGLES: u64 = 8_000_000;
 /// A large robot takes minutes to read. The user can cancel at any time.
 const SECONDS: u64 = 1800;

@@ -629,7 +629,7 @@ fn http_date(now: u64) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
-    let leap = |y: u64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let leap = |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
     let (days, time) = (now / 86400, now % 86400);
     let (mut left, mut year, mut month) = (days, 1970, 0);
     while left >= 365 + u64::from(leap(year)) {

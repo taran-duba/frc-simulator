@@ -21,6 +21,8 @@ namespace Fieldlab.SolidWorks
         const int Lightweight = 1, FullyLightweight = 4;    // swComponentSuppressionState_e
         const int ThisConfiguration = 1, SpecifyConfiguration = 3; // swInConfigurationOpts_e
         const int AboutCentreOfMass = 0;                    // swMassPropertyMoment_e
+        const int LinearUnit = 47;                          // swUserPreferenceIntegerValue_e.swUnitsLinear
+        const int ChangeOk = 2;                             // swSuppressionError_e.swSuppressionChangeOk
 
         readonly dynamic /*IModelDoc2*/ model;
         readonly Notes notes;
@@ -71,7 +73,7 @@ namespace Fieldlab.SolidWorks
             foreach (object o in Enumerable.Reverse(light))
             {
                 dynamic /*IComponent2*/ c = o;
-                all &= Try(() => { c.SetSuppression2(Lightweight); return true; });
+                all &= Try(() => (int)c.SetSuppression2(Lightweight) == ChangeOk);
             }
             return all;
         }
@@ -279,7 +281,34 @@ namespace Fieldlab.SolidWorks
         }
 
         // ---- Mates ----
-        sealed class Read { public List<RawMate> Mates = new List<RawMate>(); public Dictionary<string, Frame> Parts = new Dictionary<string, Frame>(StringComparer.OrdinalIgnoreCase); }
+        sealed class Read { public double? Unit; public List<RawMate> Mates = new List<RawMate>(); public Dictionary<string, Frame> Parts = new Dictionary<string, Frame>(StringComparer.OrdinalIgnoreCase); }
+
+        /// <summary>One of the document's length units (swLengthUnit_e) in metres. Null: not one of them.</summary>
+        static double? Metres(int unit)
+        {
+            switch (unit)
+            {
+                case 0: return 1e-3; case 1: return 1e-2; case 2: return 1; case 3: return 0.0254; case 4: case 5: return 0.3048;
+                case 6: return 1e-10; case 7: return 1e-9; case 8: return 1e-6; case 9: return 2.54e-5; case 10: return 2.54e-8;
+                default: return null;
+            }
+        }
+        /// <summary>
+        /// The help for IScrewMateFeatureData.RevolutionVal says its length is in the document's unit,
+        /// not in metres. For the rack's DiameterVal it names no unit, so the pinion's own circle decides
+        /// between the two: a pitch circle is never a hundred times the circle that was picked.
+        /// </summary>
+        static void Lengths(RawMate m, double? unit)
+        {
+            if (!(m.Numerator is double v) || v <= 0) return;
+            if (m.Type == SwMate.Screw) m.Numerator = unit is double u ? (m.Option == 1 ? v * u : v / u) : (double?)null;
+            else if (m.Type == SwMate.RackPinion && unit is double w && m.Entities.LastOrDefault(e => e.Radius > 0 && (e.Type == SwEntity.Circle || e.Type == SwEntity.Cylinder)) is Entity pinion)
+            {
+                double across = 2 * pinion.Radius * (m.Option == 1 ? Math.PI : 1);
+                double Off(double size) => Math.Abs(Math.Log(size / across));
+                if (Off(v * w) < Off(v)) m.Numerator = v * w;
+            }
+        }
 
         /// <summary>The mates of every assembly in the tree, placed in the top assembly's frame.</summary>
         public Dictionary<string, List<RawMate>> ReadMates()
@@ -317,6 +346,7 @@ namespace Fieldlab.SolidWorks
                 notes.Add("These subassemblies have a mass typed in for the whole. Their parts are written with their own masses instead:", owner.Id);
             // Suppression of a mate belongs to a configuration. The top assembly is in the one on screen.
             string configuration = owner.Id == "" ? null : owner.Configuration;
+            r.Unit = Try(() => { dynamic /*IModelDocExtension*/ x = m.Extension; return Metres((int)x.GetUserPreferenceInteger(LinearUnit, 0)); });
             var seen = new HashSet<string>();
             for (object f = m.FirstFeature(); f != null;)
             {
@@ -341,7 +371,7 @@ namespace Fieldlab.SolidWorks
                 else if (type.StartsWith("Mate", StringComparison.Ordinal) && type != "MateGroup" && seen.Add(name) && !Suppressed(f, configuration))
                 {
                     var mate = Try(() => type == "MateInPlace" ? InPlace(f, name) : Mate(f, name));
-                    if (mate != null) r.Mates.Add(mate); else notes.Add("SolidWorks would not describe these mates:", name);
+                    if (mate != null) { Lengths(mate, r.Unit); r.Mates.Add(mate); } else notes.Add("SolidWorks would not describe these mates:", name);
                 }
                 f = feature.GetNextSubFeature();
             }

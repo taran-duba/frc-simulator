@@ -6,10 +6,7 @@ Unlike a field, a robot with a few bad faces is still useful, so problems become
 import array
 import collections
 import json
-import os
 import re
-import shutil
-import signal
 import sys
 import time
 
@@ -257,8 +254,6 @@ def convert(source, out):
 def run(source, out):
     if sys.byteorder != 'little':
         raise ValueError('E_CAD little endian host required')
-    if sys.platform != 'win32':
-        follow()
     reader = STEPCAFControl_Reader()
     doc = TDocStd_Document(TCollection_ExtendedString('BinXCAF'))
     print('Reading', file=sys.stderr)
@@ -428,28 +423,3 @@ def run(source, out):
     (out / 'geometry.json').write_text(json.dumps(
         dict(unit='m', name=title, vertices=vertices, triangles=count, parts=parts, notes=notes),
         allow_nan=False), encoding='utf-8')
-
-
-def follow():
-    """A one-file build runs this as a child of its own loader. Cancelling an import kills only the
-    loader, so stop when it goes. A process of its own watches: Open CASCADE holds the interpreter
-    for as long as it reads, which on a damaged file can be forever, and no thread runs then."""
-    me, parent = os.getpid(), os.getppid()
-    unpacked = getattr(sys, '_MEIPASS', '')
-    if os.fork():
-        return
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    for stream in range(3):  # whoever reads our output must not wait for the watcher
-        os.close(stream)
-    while os.getppid() == me:
-        try:
-            os.kill(parent, 0)
-        except ProcessLookupError:
-            os.kill(me, signal.SIGKILL)
-            # The loader unpacked the whole converter here and can no longer clean up.
-            if os.path.basename(unpacked).startswith('_MEI'):
-                shutil.rmtree(unpacked, ignore_errors=True)
-        except PermissionError:
-            pass
-        time.sleep(.5)
-    os._exit(0)

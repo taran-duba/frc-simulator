@@ -19,6 +19,8 @@ namespace Fieldlab.SolidWorks
         public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6;
 
         const int StepAp = 75;                              // swUserPreferenceIntegerValue_e.swStepAP
+        const int StepShapes = 142, Solids = 0;             // swStepExportPreference, swAcisOutputGeometryPreference_e
+        const int StepSeparateFiles = 786;                  // swUserPreferenceToggle_e.swStepExportAtomicSave
         const int OutputCoordinates = 16;                   // swUserPreferenceStringValue_e.swFileSaveAsCoordinateSystem
         const int CurrentVersion = 0;                       // swSaveAsVersion_e
         const int Silent = 1, Copy = 2, NoRebuild = 8;      // swSaveAsOptions_e
@@ -81,20 +83,30 @@ namespace Fieldlab.SolidWorks
 
         /// <summary>
         /// Saves a STEP AP214 copy into the temporary folder. The Copy option leaves the open document
-        /// under its own name, and Silent keeps dialogs away. AP214 is a setting of the whole program,
-        /// so it is put back afterwards.
+        /// under its own name, and Silent keeps dialogs away. AP214, solids rather than curves, and one file
+        /// rather than one for each part are settings of the whole program, so they are put back afterwards.
         /// </summary>
         static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file)
         {
             int before = app.GetUserPreferenceIntegerValue(StepAp), errors = 0, warnings = 0;
-            bool saved;
+            int shapes = app.GetUserPreferenceIntegerValue(StepShapes);
+            bool saved, apart = false;
+            // Not in every SolidWorks version.
+            try { apart = app.GetUserPreferenceToggle(StepSeparateFiles); } catch (Exception e) when (!(e is OutOfMemoryException)) { }
             try
             {
                 app.SetUserPreferenceIntegerValue(StepAp, 214);
+                if (shapes != Solids) app.SetUserPreferenceIntegerValue(StepShapes, Solids);
+                if (apart) app.SetUserPreferenceToggle(StepSeparateFiles, false);
                 dynamic /*IModelDocExtension*/ x = model.Extension;
                 saved = x.SaveAs(file, CurrentVersion, Silent | Copy | NoRebuild, Nothing, ref errors, ref warnings);
             }
-            finally { app.SetUserPreferenceIntegerValue(StepAp, before); }
+            finally
+            {
+                app.SetUserPreferenceIntegerValue(StepAp, before);
+                if (shapes != Solids) app.SetUserPreferenceIntegerValue(StepShapes, shapes);
+                if (apart) app.SetUserPreferenceToggle(StepSeparateFiles, true);
+            }
             if (!saved || !File.Exists(file) || new FileInfo(file).Length == 0)
                 throw new ExportError(StepFailed, "E_STEP", "SolidWorks could not write the STEP file (error " + errors + ", warning " + warnings + "). Try File, Save As, STEP AP214 by hand to see its message.");
         }

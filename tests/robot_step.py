@@ -339,8 +339,8 @@ def orphan(folder):
     tools, unpacked = str(ROOT / 'tools'), folder / '_MEI test'
     (unpacked / 'lib').mkdir(parents=True)
     # PyDLL keeps the interpreter lock, as the STEP reader does.
-    child = f'import ctypes, sys; sys.path.insert(0, {tools!r}); import robot; ' \
-            f'sys._MEIPASS = {str(unpacked)!r}; robot.follow(); ' \
+    child = f'import ctypes, sys; sys.path.insert(0, {tools!r}); from follow import follow; ' \
+            f'sys._MEIPASS = {str(unpacked)!r}; follow(); ' \
             'print("up", flush=True); ctypes.PyDLL(None).sleep(20)'
     loader = subprocess.Popen(
         [sys.executable, '-c', 'import subprocess, sys; p = subprocess.Popen([sys.executable, "-c", '

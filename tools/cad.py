@@ -1,6 +1,6 @@
 """Entry point of the packaged converter: `STEP OUT` for a field, `--robot STEP OUT` for a robot.
 
-Each form loads only its own module. convert.py's text is the identity of the field converter
+convert.py's text is the identity of the field converter
 (package.rs), so nothing for robots may be added to it.
 
 Both forms read one file and nothing else. A STEP file can say that a part is in another file, and
@@ -14,6 +14,11 @@ from pathlib import Path
 # `python -I` leaves the script's own folder off the module path. A frozen build needs neither.
 if not getattr(sys, 'frozen', False):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# First of all: loading Open CASCADE takes seconds, and the import can be cancelled in them.
+if __name__ == '__main__' and sys.platform != 'win32':
+    from follow import follow
+    follow()
 
 from OCP import STEPCAFControl
 from OCP.StepAP214 import StepAP214_AppliedExternalIdentificationAssignment as Assignment

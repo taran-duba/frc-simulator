@@ -258,7 +258,12 @@ pub(crate) fn converter_command(script: &str) -> Result<Command> {
 }
 /// Runs a converter to its end, killing it when cancelled or after `seconds`.
 pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicBool) -> Result<()> {
+    // The packaged converter unpacks itself, about 300 MB, and cleans up only when it ends by itself.
+    let unpacked = TempDir::new()?;
     let mut child = command
+        .env("TMPDIR", unpacked.path())
+        .env("TEMP", unpacked.path())
+        .env("TMP", unpacked.path())
         // It reads files from anywhere, so it is not given what the command line reads keys from.
         .env_remove("ONSHAPE_ACCESS_KEY")
         .env_remove("ONSHAPE_SECRET_KEY")
@@ -509,4 +514,36 @@ pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<Stri
             ))
         })
         .collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    /// What the packaged converter unpacked goes away however it ended, and it gets no keys.
+    #[test]
+    fn a_stopped_converter_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        for (wait, stop) in [("0", false), ("30", true)] {
+            let said = dir.path().join(format!("said{wait}"));
+            let mut c = Command::new("/bin/sh");
+            c.arg("-c")
+                .arg(format!("mkdir \"$TMPDIR/_MEI1\"; echo \"$TMPDIR|$ONSHAPE_SECRET_KEY\" > \"$0.new\"; mv \"$0.new\" \"$0\"; exec sleep {wait}"))
+                .arg(&said)
+                .env("ONSHAPE_SECRET_KEY", "not for you");
+            let cancel = AtomicBool::new(false);
+            let ended = thread::scope(|s| {
+                let run = s.spawn(|| run_converter(c, 60, &cancel));
+                while !said.exists() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                cancel.store(stop, Ordering::Relaxed);
+                run.join().unwrap()
+            });
+            assert_eq!(ended.is_err(), stop);
+            let text = fs::read_to_string(&said).unwrap();
+            let (place, key) = text.trim_end().split_once('|').unwrap();
+            assert_eq!(key, "");
+            assert!(place.len() > 1 && !Path::new(place).exists(), "{place}");
+        }
+    }
 }
