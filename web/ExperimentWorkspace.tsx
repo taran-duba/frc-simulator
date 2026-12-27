@@ -820,8 +820,8 @@ export function PlanPreview({ plan, season }: { plan: Plan; season: Season }) {
 }
 
 const KINDS: Kind[] = ["Archetype", "SingleVariable", "Alliance", "Sensitivity"];
-/** Jobs waiting for the running one, kept here so leaving the page does not drop them. */
-let waiting: StartRequest[] = [];
+/** Jobs waiting for the running one, kept here with their form so leaving the page does not drop them. */
+let waiting: { request: StartRequest; form: Form; saved: boolean }[] = [];
 
 /** The form, rendered from its state. `plan` is the engine's preview of the current request. */
 export function NewExperiment({
@@ -1264,8 +1264,8 @@ export function Workspace({
   call?: Invoke;
   /** Opens the wizard on this form at this step; `saved` when it is the question kept for next time. */
   begin?: { form: Form; at: number; saved: boolean } | null;
-  /** Told what was asked when a comparison starts. */
-  started?: (request: StartRequest, form: Form, saved: boolean) => void;
+  /** Told the engine's id of each run that starts, and the form it came from. */
+  started?: (run: string | undefined, form: Form, saved: boolean) => void;
   /** Told the saved experiments whenever the list loads, which includes each finished run. */
   settled?: (rows: ListEntry[]) => void;
   /** Goes on to picking the next question; absent when there is nothing to pick. */
@@ -1360,12 +1360,14 @@ export function Workspace({
   }, [job, poll]);
   /** Starts the next waiting job, if any. */
   async function next() {
-    const request = waiting.shift();
-    if (!request) return;
+    const job = waiting.shift();
+    if (!job) return;
     await attempt(async () => {
       setPoll(firstPoll);
       try {
-        setJob((await call("experiment_start", request)) as JobStatus);
+        const status = (await call("experiment_start", job.request)) as JobStatus;
+        started?.(status.run, job.form, job.saved);
+        setJob(status);
       } catch (e) {
         // One job at a time: a job started elsewhere (another window, before a reload) is
         // followed here instead of leaving the page without it.
@@ -1381,9 +1383,9 @@ export function Workspace({
   async function run() {
     if (!request) return;
     setOpened(null);
-    started?.(request, form, fromSaved.current);
+    // The first result answers the saved question; the other half of a pair must not clear a newer one.
+    waiting = runsOf(request, form.field).map((x, i) => ({ request: x, form, saved: i === 0 && fromSaved.current }));
     fromSaved.current = false;
-    waiting = runsOf(request, form.field);
     await next();
   }
   const pair = opened ? siblingOf(rows, opened) : null,

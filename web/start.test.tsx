@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import arenaRaw from "../seasons/arena.json?raw";
-import { emptyForm, type Form, type ListEntry, type Row, type StartRequest, type Verdict } from "./experiments";
+import { emptyForm, type Form, type ListEntry, type Row, type Verdict } from "./experiments";
 import { EARLIER, began, dayNumber, dayOf, finish, finished, firstForm, forget, fresh, ownQuestion, pick, readStart, reopened, results, startKey, suggestions, teamText, usageLine, usageRows, usageText, visit, type Setup, type Start as State } from "./start";
 import { Start } from "./StartPanel";
 import type { Project, Season } from "./types";
@@ -9,19 +9,36 @@ import type { Project, Season } from "./types";
 // Synthetic season and hand-written list rows; nothing here is a measurement.
 const project: Project = { season: JSON.parse(arenaRaw) as Season, sandbox: false, practice_phase: null, human: null, seed: 42, package: null };
 const setup = (form: Partial<Form> = {}): Setup => ({ form: { ...emptyForm(0), parameter: "intake_rate", value: "5", seeds: 5, question: "Q?", ...form }, units: "metric", project });
-const row = (x: Partial<Row> = {}): Row => ({ id: "a", name: "Intake test", format: "fieldlab-experiment", kind: "SingleVariable", legacy: false, question: "Q?", created: null, saved: "2026-12-27T10:00:00.000Z", status: "Complete", seeds: 5, covered: 5, primary: "focus.direct_points", verdict: "Inconclusive", best: null, inputs: null, sha256: "", bytes: 1, ...x });
-const request = (x: Partial<StartRequest> = {}) => ({ kind: "SingleVariable", slot: 0, seeds: 5, question: "Q?", ...x }) as StartRequest;
-const ran = (verdict: Verdict = "Inconclusive", seeds = 5) => results(began(fresh(), request({ seeds }), setup({ seeds }), false), [row({ verdict, seeds })], "2026-12-27");
+const row = (x: Partial<Row> = {}): Row => ({ id: "a", name: "Intake test", format: "fieldlab-experiment", kind: "SingleVariable", legacy: false, question: "Q?", created: null, saved: "2026-12-27T10:00:00.000Z", status: "Complete", seeds: 5, covered: 5, primary: "focus.direct_points", verdict: "Inconclusive", best: null, inputs: null, run: "run-1", sha256: "", bytes: 1, ...x });
+const ran = (verdict: Verdict = "Inconclusive", seeds = 5) => results(began(fresh(), "run-1", setup({ seeds }), false), [row({ verdict, seeds })], "2026-12-27");
 const usage = (s: State) => Object.fromEntries(usageRows(s));
 
 describe("first steps", () => {
   it("counts only a complete result of the comparison started here", () => {
-    const s = began(fresh(), request(), setup(), false);
-    const no: ListEntry[] = [row({ status: "Cancelled" }), row({ status: "Partial" }), row({ question: "Other?" }), row({ seeds: 30 }), row({ legacy: true }), { id: "x", damaged: true, saved: "2026", bytes: 1, error: "" }];
+    const s = began(fresh(), "run-1", setup(), false);
+    const no: ListEntry[] = [row({ run: "run-2" }), row({ run: undefined }), { id: "x", damaged: true, saved: "2026", bytes: 1, error: "" }];
     expect(results(s, no)).toBe(s);
+    for (const status of ["Cancelled", "Partial"] as const) expect(results(s, [row({ status })])).toEqual(fresh());
     // An imported file, with nothing started here.
     expect(results(fresh(), [row()])).toEqual(fresh());
     for (const verdict of ["Inconclusive", "NoDifference", "FavorsBaseline", "FavorsVariant"] as const) expect(ran(verdict).done.compare).toBe("2026-12-27");
+  });
+  it("waits for its own run when an older comparison asked the same thing", () => {
+    // Everything but the run is the same, and there is no earlier onboarding result to compare with.
+    const older = row({ id: "old", run: "run-0", verdict: "FavorsVariant" }),
+      unlabelled = row({ id: "older", run: undefined, verdict: "FavorsVariant" });
+    let s = began(fresh(), "run-1", setup(), false);
+    expect(s.last).toBeNull();
+    expect(results(s, [older, unlabelled])).toBe(s);
+    // Still waiting after a relaunch reads the state back.
+    s = JSON.parse(JSON.stringify(s)) as State;
+    expect(results(s, [older, unlabelled])).toBe(s);
+    const done = results(s, [row({ id: "new", verdict: "Inconclusive" }), older, unlabelled], "2026-12-28");
+    expect(done.last).toMatchObject({ id: "new", verdict: "Inconclusive" });
+    expect(done.done.compare).toBe("2026-12-28");
+  });
+  it("ignores a run the engine gave no id", () => {
+    expect(results(began(fresh(), undefined, setup(), false), [row({ run: undefined })])).toEqual(fresh());
   });
   it("counts one result once, however often the list is read", () => {
     const s = ran();
@@ -53,16 +70,17 @@ describe("the saved question", () => {
   it("is cleared and counted as a return when it is run on a later day", () => {
     let s = ran();
     s = pick(s, suggestions(s.last, setup())[0], "2026-12-27");
-    s = began(s, request({ seeds: 30 }), s.next!.setup, true);
-    const done = results(s, [row({ id: "b", seeds: 30, saved: "2026-12-28T10:00:00.000Z" }), row()], "2026-12-28");
+    s = began(s, "run-2", s.next!.setup, true);
+    const done = results(s, [row({ id: "b", run: "run-2", seeds: 30 }), row()], "2026-12-28");
     expect(done.next).toBeNull();
     expect(done.usage).toMatchObject({ ran: 1, returned: "2026-12-28", results: 2 });
     // The same day is not a return.
-    expect(results(s, [row({ id: "b", seeds: 30, saved: "2026-12-27T11:00:00.000Z" })], "2026-12-27").usage).toMatchObject({ ran: 1, returned: null });
+    expect(results(s, [row({ id: "b", run: "run-2", seeds: 30 })], "2026-12-27").usage).toMatchObject({ ran: 1, returned: null });
   });
   it("survives the second result of a run and an unrelated comparison", () => {
     let s = pick(ran(), ownQuestion("Mine?", setup()), "2026-12-27");
-    s = results(s, [row({ id: "b", saved: "2026-12-27T10:01:00.000Z" })]);
+    s = results(began(s, "run-2", setup(), false), [row({ id: "b", run: "run-2" })]);
+    expect(s.last?.id).toBe("b");
     expect(s.next?.label).toBe("Mine?");
   });
   it("asks again for a value typed in other units", () => {
@@ -83,7 +101,7 @@ describe("usage counts", () => {
   });
   it("hold days and counts, never names or questions", () => {
     let s = visit(visit(visit(fresh(true), "2026-12-26"), "2026-12-27"), "2026-12-27");
-    s = pick(results(began(s, request(), setup(), false), [row()], "2026-12-27"), ownQuestion("Secret?", setup()), "2026-12-27");
+    s = pick(results(began(s, "run-1", setup(), false), [row()], "2026-12-27"), ownQuestion("Secret?", setup()), "2026-12-27");
     expect(usage(s)).toMatchObject({ "Counting since": "2026-12-26", "Days used": "2", "Scored once": "Not yet", "Saved a build": "Before counting began", "Finished a comparison": "Day 2", "Questions saved": "1" });
     expect(usageText(s)).not.toMatch(/Secret|Intake|Q\?/);
     expect(usageLine(s).split("\t")).toHaveLength(usageRows(s).length);

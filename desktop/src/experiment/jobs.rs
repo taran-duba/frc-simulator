@@ -10,7 +10,7 @@
 //! would run a project copy the user may since have changed, and because a refusal is visible
 //! where a queue is not.
 use super::request::Plan;
-use super::store::{timestamp, Entry, Store};
+use super::store::{new_id, timestamp, Entry, Store};
 use super::*;
 use anyhow::bail;
 use frc_sim::experiment::{
@@ -60,6 +60,8 @@ struct Inner {
 }
 struct Job {
     id: String,
+    /// Unique across launches, unlike `id`; stored with the saved record.
+    run: String,
     kind: Kind,
     name: String,
     total: usize,
@@ -115,7 +117,7 @@ impl Job {
                 xp::summarize(spec, &trials, provenance)
             })
             .filter(|s| s.pairs > 0);
-        json!({"job":self.id,"state":inner.state,"kind":self.kind,"name":self.name,
+        json!({"job":self.id,"run":self.run,"state":inner.state,"kind":self.kind,"name":self.name,
             "completed":inner.completed,"total":self.total,"threads":self.threads,
             "elapsed_s":elapsed,"cancel_requested":self.cancel.load(Ordering::Relaxed),
             "failures":inner.failures,"partial":partial,"record":inner.record,
@@ -245,6 +247,7 @@ impl Lab {
         };
         let job = Arc::new(Job {
             id: format!("job-{}", table.0),
+            run: new_id(b"run"),
             kind: plan.kind(),
             name: plan.name().into(),
             total: plan.total(),
@@ -382,7 +385,7 @@ fn execute(
         );
         return Ok(());
     }
-    let entry = store.save(&bytes)?;
+    let entry = store.save(&bytes, Some(&job.run))?;
     let (state, message) = match status {
         Status::Complete => (State::Complete, None),
         Status::Partial => (

@@ -2,7 +2,7 @@
 // Pure state changes over one record in this app's local storage. Nothing here is ever sent
 // anywhere (PRD: no telemetry); a person shares their counts by copying them.
 import { archetypes } from "./robots";
-import { emptyForm, isDamaged, type Form, type Kind, type ListEntry, type Row, type StartRequest, type Verdict } from "./experiments";
+import { emptyForm, isDamaged, type Form, type ListEntry, type Row, type Verdict } from "./experiments";
 import type { UnitSystem } from "./parameters";
 import type { Project } from "./types";
 
@@ -13,8 +13,8 @@ export type Step = (typeof STEPS)[number];
 export const EARLIER = "earlier";
 /** A form with what it needs to mean the same thing later: its units and the whole setup it ran on. */
 export type Setup = { form: Form; units: UnitSystem; project: Project };
-export type Running = Setup & { question: string; kind: Kind; seeds: number; /** Started from the saved question. */ next: boolean };
-export type Last = Pick<Row, "id" | "saved" | "name" | "question" | "kind" | "seeds" | "verdict"> & { setup: Setup };
+export type Running = Setup & { /** The id `experiment_start` gave this run; its saved record carries it. */ run: string; /** Started from the saved question. */ next: boolean };
+export type Last = Pick<Row, "id" | "name" | "kind" | "seeds" | "verdict"> & { setup: Setup };
 /** The wizard step a saved question opens on. */
 export type At = 1 | 2 | 3 | 4;
 export type Next = { label: string; day: string; at: At; setup: Setup };
@@ -56,30 +56,24 @@ export const visit = (s: Start, day = dayOf()): Start => (s.usage.days.includes(
 export const finish = (s: Start, step: Step, day = dayOf()): Start => (s.done[step] ? s : { ...s, done: { ...s.done, [step]: day } });
 export const finished = (s: Start) => STEPS.every((x) => s.done[x]);
 
-export const began = (s: Start, request: StartRequest, setup: Setup, next: boolean): Start => ({
-  ...s,
-  running: { ...setup, question: String(request.question), kind: request.kind, seeds: request.seeds, next },
-});
+export const began = (s: Start, run: string | undefined, setup: Setup, next: boolean): Start => (run ? { ...s, running: { ...setup, run, next } } : s);
 /**
- * Takes in saved experiments. Only a complete result of the comparison started here counts, so an
- * imported file does not tick a step. Safe to call again with the same rows.
+ * Takes in saved experiments. The result is the record saved by the run started here, never one
+ * that only looks the same: an older or imported comparison can ask the same question.
  */
 export function results(s: Start, rows: ListEntry[], day = dayOf()): Start {
-  const run = s.running;
-  if (!run) return s;
-  const row = rows
-    .filter((r): r is Row => !isDamaged(r))
-    .filter((r) => !r.legacy && r.status === "Complete" && r.kind === run.kind && r.seeds === run.seeds && r.question === run.question && (!s.last || r.saved > s.last.saved))
-    .sort((a, b) => (a.saved < b.saved ? 1 : -1))[0];
-  if (!row) return s;
-  const { form, units, project, next } = run,
-    { id, saved, name, question, kind, seeds, verdict } = row,
+  const wanted = s.running?.run;
+  const row = wanted ? rows.find((r): r is Row => !isDamaged(r) && r.run === wanted) : undefined;
+  if (!s.running || !row) return s;
+  // Cancelled and partial runs are over, but they are not an answer.
+  if (row.status !== "Complete") return { ...s, running: null };
+  const { form, units, project, next } = s.running,
+    { id, name, kind, seeds, verdict } = row,
     late = next && !!s.next && s.next.day < day;
   return {
     ...finish(s, "compare", day),
-    last: { id, saved, name, question, kind, seeds, verdict, setup: { form, units, project } },
-    // A run of both match setups saves two results; the second must not clear a newer question.
-    running: { ...run, next: false },
+    last: { id, name, kind, seeds, verdict, setup: { form, units, project } },
+    running: null,
     next: next ? null : s.next,
     usage: { ...s.usage, results: s.usage.results + 1, ran: s.usage.ran + (next ? 1 : 0), returned: s.usage.returned ?? (late ? day : null) },
   };

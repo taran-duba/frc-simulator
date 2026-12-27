@@ -5,7 +5,8 @@
 - **Home opens with four steps** (web/start.ts, web/StartPanel.tsx): score once, save a build, finish a comparison, pick the next question. Any order, can be hidden. Any verdict finishes step three; the lesson, cancelled runs and imported files do not count.
 - **The next question is kept with its whole setup.** The app opens the default setup at launch, so **Set it up** applies the saved project (robots and game) before opening the Compare wizard. It asks first when the current setup has unsaved changes. A value typed in other units is asked for again.
 - **Usage counts stay on the laptop.** The PRD rules out telemetry, so nothing is sent: Home → Usage shows days and counts, and a person copies a summary or a spreadsheet row to share them. No names, questions or results are included.
-- All of it is one localStorage record, `fieldlab-start-v1`. No engine, IPC or season change.
+- All of it is one localStorage record, `fieldlab-start-v1`. No season change.
+- **A result is matched by its run.** `experiment_start` now returns `run`, an id unique across launches, and the saved record's list row carries it (sidecar only; the record file is unchanged). An older or imported comparison with the same question no longer counts. Older rows have no `run` and still list and open.
 - src/sim.rs has one `map_or_else` written as `map_or`, for a lint new in Rust 1.101 that failed CI. Behaviour is the same.
 - Checked in the real app on Linux with tests/getting_started.py (two launches with the same HOME; the saved day is moved back one day by the script). Not checked: macOS, clipboard in the desktop window, or whether new teams do come back.
 
