@@ -36,6 +36,7 @@ import { mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
+import { openInstalled } from "./imported";
 import { ask, ConfirmHost } from "./confirm";
 import { FieldState, RefereeTools, RunSettings } from "./Sheets";
 import { NumberCell } from "./Fields";
@@ -242,8 +243,9 @@ function App() {
       })
     );
   }
-  async function op(name: string, data: unknown = null) {
-    if (name in replacing && !(await dropsEdits(replacing[name]))) return;
+  /** `asked`: the person already agreed to lose unapplied edits. */
+  async function op(name: string, data: unknown = null, asked = false) {
+    if (!asked && name in replacing && !(await dropsEdits(replacing[name]))) return;
     if (saving.includes(name)) {
       const left = pending.current();
       if (
@@ -602,12 +604,18 @@ function App() {
       },
     }, own);
   }
+  /** Rereads what the library lists; the setup being edited stays. */
+  const refreshLibrary = () =>
+    call<Info>("info")
+      .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
+      .catch(report);
   async function ingest(folder: boolean, startup = false, paths?: string[], zip = false, sample = false) {
     setBusy(true);
     fail("");
     try {
       const name = await invoke<string>("ingest", { folder, zip, startup, paths, sample });
-      await op("open", name);
+      setBusy(false);
+      await openInstalled(name, { refresh: refreshLibrary, agrees: dropsEdits, open: (n) => op("open", n, true), notify });
     } catch (e) {
       report(
         String(e).includes("Cancelled")
@@ -1086,11 +1094,7 @@ function App() {
             op={op}
             drops={drops}
             ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip", kind === "rebuilt")}
-            refresh={() =>
-              void call<Info>("info")
-                .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
-                .catch(report)
-            }
+            refresh={() => void refreshLibrary()}
           />
         )}
         {page === "Season" && (
