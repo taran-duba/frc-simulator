@@ -187,9 +187,15 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     }
     let tmp = TempDir::new_in(parent(out))?;
     eprintln!("Converting {source}");
-    let mut command = converter_command("convert.py")?;
+    // cad.py runs convert.py after it has made sure that the file opens no other.
+    let mut command = converter_command("cad.py")?;
     command.arg(step).arg(tmp.path());
-    run_converter(command, 600, cancel)?;
+    if let Err(e) = run_converter(command, 600, cancel) {
+        if let Ok(text) = read(&tmp.path().join("error.txt"), 4096) {
+            bail!(String::from_utf8_lossy(&text).into_owned())
+        }
+        return Err(e);
+    }
     ensure!(
         source == hash(&read(step, 512 << 20)?),
         "E_STALE source changed while reading"
@@ -253,6 +259,9 @@ pub(crate) fn converter_command(script: &str) -> Result<Command> {
 /// Runs a converter to its end, killing it when cancelled or after `seconds`.
 pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicBool) -> Result<()> {
     let mut child = command
+        // It reads files from anywhere, so it is not given what the command line reads keys from.
+        .env_remove("ONSHAPE_ACCESS_KEY")
+        .env_remove("ONSHAPE_SECRET_KEY")
         .stdout(std::process::Stdio::null())
         .spawn()
         .context("Run npm run cad first")?;

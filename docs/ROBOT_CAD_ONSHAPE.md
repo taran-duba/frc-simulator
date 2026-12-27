@@ -13,7 +13,7 @@ This was written against Onshape's published API description (revision v17, Dece
 
 A key works on the address it was made on. A key from `cad.onshape.com` does not work on `yourteam.onshape.com`, or the other way round.
 
-The app keeps the keys in your computer's keychain. The command line reads them from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`. They are sent only to the Onshape address in your link, over HTTPS, and never appear in projects, logs or error messages. If a key leaks, delete it on the same Onshape page and it stops working.
+The app keeps the keys in your computer's keychain. The command line reads them from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`. They are sent only to the Onshape address in your link, over HTTPS, and never appear in projects, logs or error messages. Onshape says that some of its answers point to another of its own servers. If that happens, Fieldlab goes there with a signature that holds the access key but not the secret key, as Onshape's guide describes. It follows no link to a server outside `onshape.com`. If a key leaks, delete it on the same Onshape page and it stops working.
 
 ## 2. Copy the link
 

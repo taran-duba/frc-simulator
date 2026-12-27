@@ -4,6 +4,7 @@
 """
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -390,6 +391,58 @@ def fields(folder):
     print('Field conversion is the same through both entry points')
 
 
+def links(folder):
+    """A STEP file can name other files as the home of its parts. None of them is ever opened."""
+    away = folder / 'links'
+    away.mkdir()
+    w = Writer()
+    w.group('R', [('Near-1', w.part('Near', box(10, 20, 30)), place((0, 0, 0), 'Z', 0)),
+                  ('Far-1', w.part('Far', box(10, 20, 40)), place((50, 0, 0), 'Z', 0))])
+    w.write(away / 'whole.step')
+    # The form that keeps each part in a file of its own, written beside the assembly.
+    w.shapes.UpdateAssemblies()
+    writer, back = STEPCAFControl_Writer(), os.getcwd()
+    os.chdir(away)
+    try:
+        assert writer.Transfer(w.doc, STEPControl_AsIs, 'part_')
+        assert writer.Write('split.step') == IFSelect_RetDone
+    finally:
+        os.chdir(back)
+    split = (away / 'split.step').read_text(encoding='utf-8')
+    assert (away / 'part_Near.stp').exists() and "'part_Near.stp'" in split
+
+    def run(step, *form):
+        out = away / f'out {step.stem} {len(form)}'
+        out.mkdir()
+        done = subprocess.run([sys.executable, '-I', str(ROOT / 'tools/cad.py'), *form, str(step), str(out)],
+                              capture_output=True)
+        why = out / 'error.txt'
+        return done.returncode, why.read_text(encoding='utf-8') if why.exists() else ''
+    for form in ((), ('--robot',)):
+        code, why = run(away / 'split.step', *form)
+        assert code and why.startswith('E_CAD this STEP file keeps 2 of its parts in other files'), why
+    # The same link under a whole robot's part: a drawing is passed over, a part is not. A pipe
+    # that nobody writes to would hold up anything that opened it.
+    whole = (away / 'whole.step').read_text(encoding='utf-8')
+    near = re.search(r"#(\d+) = PRODUCT_DEFINITION\('design','',#\d+,#\d+\);", whole[whole.index("PRODUCT('Near'") - 400:])
+    links = split[split.index('= DOCUMENT_PRODUCT_EQUIVALENCE') - 5:split.index('ENDSEC', split.index('DATA;'))]
+    links = re.sub(r'#(\d+)', lambda m: f'#{int(m[1]) + 100000}', links[links.index('#'):])
+    links = re.sub(r"(APPLIED_DOCUMENT_REFERENCE\(#\d+,'',\()#\d+", rf'\1#{near[1]}', links)
+    for name, fine in (('drawing.pdf', True), ('private.stp', False), ('PRIVATE.STEP ', False), ('private', False)):
+        pipe = away / name
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(pipe)
+        named = links.replace('part_Near.stp', str(pipe).replace('\\', '\\\\')).replace('part_Far.stp', str(pipe).replace('\\', '\\\\'))
+        step = away / f'to {name.strip()}.step'
+        step.write_text(whole.replace('ENDSEC;\nEND-ISO', named + 'ENDSEC;\nEND-ISO'), encoding='utf-8')
+        code, why = run(step, '--robot')
+        assert (code == 0) == fine and (fine or 'in other files' in why), (name, code, why)
+        if fine:
+            got = json.loads((away / f'out {step.stem} 1' / 'geometry.json').read_text(encoding='utf-8'))
+            assert [p['name'] for p in got['parts']] == ['Near', 'Far'], got['parts']
+    print('A STEP file opens no other file')
+
+
 def pieces():
     """The fallbacks a clean assembly never reaches."""
     import robot as r
@@ -425,5 +478,6 @@ if __name__ == '__main__':
             damaged(Path(tmp))
             budget(Path(tmp))
             fields(Path(tmp))
+            links(Path(tmp))
             orphan(Path(tmp))
         pieces()
