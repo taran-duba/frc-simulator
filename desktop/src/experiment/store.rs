@@ -342,8 +342,12 @@ impl Store {
     }
     /// Brings back a folder deleted while the app runs, so a finished experiment is not lost.
     fn present(&self) -> Result<()> {
-        fs::create_dir_all(&self.dir)
-            .with_context(|| format!("E_LIBRARY cannot create {}", self.dir.display()))
+        fs::create_dir_all(&self.dir).with_context(|| {
+            format!(
+                "E_WRITE cannot use the experiment library {}",
+                self.dir.display()
+            )
+        })
     }
     #[cfg(test)]
     pub(crate) fn dir(&self) -> &Path {
