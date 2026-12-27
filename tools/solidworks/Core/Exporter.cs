@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Fieldlab.SolidWorks
+{
+    /// <summary>A failure the user can act on. The exit code tells a script which one it was.</summary>
+    public sealed class ExportError : Exception
+    {
+        public readonly int Exit;
+        public ExportError(int exit, string code, string text) : base(code + ": " + text) => Exit = exit;
+    }
+
+    /// <summary>The whole export, given a running SolidWorks.</summary>
+    public static class Exporter
+    {
+        public const string Version = "1.0.0", Extension = ".fieldlab-robot";
+        public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6;
+
+        const int StepAp = 75;                              // swUserPreferenceIntegerValue_e.swStepAP
+        const int OutputCoordinates = 16;                   // swUserPreferenceStringValue_e.swFileSaveAsCoordinateSystem
+        const int CurrentVersion = 0;                       // swSaveAsVersion_e
+        const int Silent = 1, Copy = 2, NoRebuild = 8;      // swSaveAsOptions_e
+
+        /// <summary>A null object argument, typed as one. Late binding would otherwise send an empty value, which SaveAs refuses.</summary>
+        public static object Nothing = null;
+
+        /// <summary>Exports the active assembly and returns the file written. `output` null: beside the assembly.</summary>
+        public static string Run(object solidworks, string output, Action<string> say)
+        {
+            dynamic /*ISldWorks*/ app = solidworks;
+            object model = app.ActiveDoc;
+            if (model == null) throw new ExportError(NoAssembly, "E_NO_ASSEMBLY", "No file is open in SolidWorks. Open the robot assembly and run this again.");
+            dynamic /*IModelDoc2*/ m = model;
+            string title = m.GetTitle(), path = m.GetPathName() ?? "";
+            if (!Reader.IsAssembly(model)) throw new ExportError(NoAssembly, "E_NO_ASSEMBLY", "\"" + title + "\" is not an assembly. Click the robot's top assembly in SolidWorks and run this again.");
+            var name = path != "" ? Path.GetFileNameWithoutExtension(path.Replace('\\', '/')) : Path.GetFileNameWithoutExtension(title);
+            say("Exporting \"" + name + "\". Leave SolidWorks alone until this finishes.");
+
+            bool changed = m.GetSaveFlag();
+            var notes = new Notes();
+            var reader = new Reader(model, notes, say);
+            var def = new Definition { Name = name, Exporter = "fieldlab-solidworks " + Version + " (SolidWorks " + (string)app.RevisionNumber() + ")" };
+            var work = Path.Combine(Path.GetTempPath(), "fieldlab-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            List<object> light = null;
+            try
+            {
+                light = reader.Resolve();
+                reader.ReadTree();
+                reader.ReadParts(def);
+                if (def.Components.Count == 0) throw new ExportError(Empty, "E_EMPTY", "SolidWorks lists no parts in this assembly. If it is open in Large Design Review or with its parts unloaded, open it again as Resolved.");
+                Joints.Solve(reader.Tree, reader.ReadMates(), def, notes);
+
+                dynamic /*IModelDocExtension*/ x = m.Extension;
+                string system = "";
+                try { system = x.GetUserPreferenceString(OutputCoordinates, 0); } catch (Exception e) when (!(e is OutOfMemoryException)) { }
+                if (!string.IsNullOrEmpty(system))
+                    notes.Add("The STEP export is set to use the coordinate system \"" + system + "\". If parts do not line up in Fieldlab, set it back to the default in SolidWorks (Save As, STEP, Options) and export again.");
+                say("Writing the STEP file. This can take minutes for a whole robot...");
+                var step = Path.Combine(work, "robot.step");
+                Step(app, m, step);
+                output = Save(def, output, path, name, step, say);
+            }
+            finally
+            {
+                if (light != null && light.Count > 0 && !Reader.Restore(light)) notes.Add("Some parts that were lightweight are still loaded. Nothing in the model changed.");
+                try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+
+            say("");
+            say("Wrote " + output);
+            say(def.Components.Count + " parts (" + def.Components.Count(c => c.Mass != null) + " with a mass, " + def.Components.Sum(c => c.Mass ?? 0).ToString("0.0") + " kg), " +
+                def.Mates.Count(k => k.Kind != MateKind.Fastened) + " moving joints, " + def.Mates.Count(k => k.Kind == MateKind.Fastened) + " fastened, " + def.Relations.Count + " gear or belt ratios.");
+            foreach (var line in notes.Lines()) say(line);
+            if (!string.Equals((string)m.GetTitle(), title, StringComparison.Ordinal)) say("SolidWorks changed the window title. Your file on disk was not touched.");
+            if (!changed && (bool)m.GetSaveFlag()) say("SolidWorks may ask to save the assembly when you close it. You do not have to: this program changed nothing in it.");
+            return output;
+        }
+
+        /// <summary>
+        /// Saves a STEP AP214 copy into the temporary folder. The Copy option leaves the open document
+        /// under its own name, and Silent keeps dialogs away. AP214 is a setting of the whole program,
+        /// so it is put back afterwards.
+        /// </summary>
+        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file)
+        {
+            int before = app.GetUserPreferenceIntegerValue(StepAp), errors = 0, warnings = 0;
+            bool saved;
+            try
+            {
+                app.SetUserPreferenceIntegerValue(StepAp, 214);
+                dynamic /*IModelDocExtension*/ x = model.Extension;
+                saved = x.SaveAs(file, CurrentVersion, Silent | Copy | NoRebuild, Nothing, ref errors, ref warnings);
+            }
+            finally { app.SetUserPreferenceIntegerValue(StepAp, before); }
+            if (!saved || !File.Exists(file) || new FileInfo(file).Length == 0)
+                throw new ExportError(StepFailed, "E_STEP", "SolidWorks could not write the STEP file (error " + errors + ", warning " + warnings + "). Try File, Save As, STEP AP214 by hand to see its message.");
+        }
+
+        static string Save(Definition def, string output, string path, string name, string step, Action<string> say)
+        {
+            var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + Extension;
+            var places = output != null ? new List<string> { Path.GetFullPath(output) }
+                : new[] { path == "" ? null : Path.GetDirectoryName(path), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }
+                    .Where(d => !string.IsNullOrEmpty(d)).Select(d => Path.Combine(d, file)).ToList();
+            string why = "no folder to write to";
+            foreach (var p in places)
+                try { def.Write(p, step); return p; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { why = e.Message; if (output == null) say("Could not write " + p + "."); }
+            throw new ExportError(NotWritten, "E_WRITE", "The file could not be written: " + why + " Use --out to choose a place.");
+        }
+    }
+}

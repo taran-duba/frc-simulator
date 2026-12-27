@@ -1,0 +1,43 @@
+name: solidworks
+# Builds and tests the SolidWorks exporter (tools/solidworks). SolidWorks itself is not on the
+# runner: the tests use a stand-in for its API, and the exe is only checked for starting and for
+# saying that SolidWorks is not running.
+on:
+  pull_request:
+    paths:
+      - tools/solidworks/**
+      - tests/fixtures/solidworks/**
+      - .github/workflows/solidworks.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: solidworks-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  exporter:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tools/solidworks/Tests -c Release
+      - run: dotnet build tools/solidworks/App -c Release
+      - name: The exe starts and reports that SolidWorks is not running
+        run: |
+          $exe = "tools/solidworks/App/bin/Release/net48/fieldlab-solidworks.exe"
+          & $exe --help
+          if ($LASTEXITCODE -ne 0) { throw "--help gave $LASTEXITCODE" }
+          $said = (& $exe --no-wait) -join "`n"
+          if ($LASTEXITCODE -ne 2) { throw "expected exit code 2, got $LASTEXITCODE`: $said" }
+          if ($said -notmatch "E_NO_SOLIDWORKS") { throw "unexpected message: $said" }
+          exit 0 # exit code 2 above is expected; do not let it fail the step
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fieldlab-solidworks
+          if-no-files-found: error
+          path: tools/solidworks/App/bin/Release/net48/fieldlab-solidworks.exe

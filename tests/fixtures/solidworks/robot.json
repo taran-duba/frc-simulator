@@ -1,0 +1,13 @@
+{"version":1,"source":{"kind":"SolidWorks","name":"Robot \"Ω\"","exporter":"fieldlab-solidworks 1.0.0 (SolidWorks 32.1.0)"},"components":[
+{"path":["Chassis-1"],"name":"Chassis","material":"6061 Alloy","mass":20,"com":[0,0,0],"inertia":[0.001,0.001,0.001,0,0,0],"placement":{"position":[0,0,0],"rotation":[0,0,0,1]},"fixed":true},
+{"path":["Pinion-1"],"name":"Pinion","material":"4140 Steel","mass":0.1,"com":[0.1,0,0.1],"inertia":[0.001,0.001,0.001,0,0,0],"placement":{"position":[0.1,0,0.1],"rotation":[0,0,0,1]},"fixed":false},
+{"path":["Wheel-1"],"name":"Wheel","placement":{"position":[0.2,0,0.1],"rotation":[0,0,0,1]},"fixed":false},
+{"path":["Arm-1"],"name":"Arm","material":"6061 Alloy","mass":1,"com":[0,0,0.5],"inertia":[0.001,0.001,0.001,0,0,0],"placement":{"position":[0,0,0.5],"rotation":[0,0.258819045,0,0.965925826]},"fixed":false},
+{"path":["Motor-1"],"name":"Motor","part_number":"WCP-0940","mass":0.5,"com":[0,0.1,0.1],"placement":{"position":[0,0.1,0.1],"rotation":[0,0,0,1]},"fixed":false},
+{"path":["Carriage-1"],"name":"Carriage","material":"6061 Alloy","mass":1,"com":[0,0.2,0.3],"inertia":[0.001,0.001,0.001,0,0,0],"placement":{"position":[0,0.2,0.3],"rotation":[0,0,0,1]},"fixed":false}],"mates":[
+{"name":"Lock1","kind":"Fastened","a":4,"b":0,"origin":[0,0,0],"axis":[0,0,1]},
+{"name":"Concentric Pinion-1 + Coincident Pinion-1","kind":"Revolute","a":1,"b":0,"origin":[0.1,0.025,0.1],"axis":[0,1,0]},
+{"name":"Concentric Wheel-1 + Coincident Wheel-1","kind":"Revolute","a":2,"b":0,"origin":[0.2,0.025,0.1],"axis":[0,1,0]},
+{"name":"Concentric Arm-1 + Coincident Arm-1 + LimitAngle1","kind":"Revolute","a":3,"b":0,"origin":[0,0.0166666667,0.5],"axis":[0,1,0],"limits":[-0.523598776,1.04719755]},
+{"name":"Rail1 + Rail2 + LimitDistance1","kind":"Slider","a":5,"b":0,"origin":[0,0.1,0.05],"axis":[0,0,1],"limits":[-0.2,0.5]}],"relations":[
+{"name":"Gear1","kind":"Gear","a":1,"b":2,"ratio":-0.2}]}
