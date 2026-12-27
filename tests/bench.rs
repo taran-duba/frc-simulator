@@ -1348,3 +1348,613 @@ fn pieces_due_after_the_time_limit_are_pointed_out() {
     println!("{:?}", r.warnings);
     assert!(r.warnings.iter().any(|w| w.contains("due after the 1.5 s")));
 }
+
+/// A block held by frictionless walls on top of a belt, so the belt drags at friction times weight.
+/// Slippery enough that it does not hop against the wall.
+fn held_on_a_belt(volts: f32) -> Bench {
+    let mut b = empty(block([0.1, 0.1, 0.1], 3.), [0., 0.0705], [0., 0.]);
+    b.piece.soft = soft(3000.);
+    b.piece.friction = 0.04;
+    b.walls = vec![
+        wall("left", vec![[-0.0532, 0.025], [-0.0532, 0.3]], 0.),
+        wall("right", vec![[0.0532, 0.025], [0.0532, 0.3]], 0.),
+    ];
+    b.belts = vec![Belt {
+        id: "belt".into(),
+        from: [-0.3, 0.],
+        to: [0.3, 0.],
+        radius: 0.02,
+        tread: tread(),
+        drive: motor(volts, 1., None),
+        follows: None,
+        inertia: 1e-4,
+        on: None,
+    }];
+    b.seconds = 1.5;
+    b
+}
+
+#[test]
+fn a_motor_stalls_where_its_torque_no_longer_carries_the_load() {
+    // Stall torque falls with the voltage: 2.6 N m at 12 V, against friction times weight times
+    // the pulley's radius.
+    let load = 0.2 * 3. * 9.81 * 0.02;
+    let volts = (12. * load / 2.6) as f32;
+    for (share, outcome) in [
+        (0.8, Outcome::Stalled),
+        (0.95, Outcome::Stalled),
+        (1.25, Outcome::Jammed),
+        (2., Outcome::Jammed),
+    ] {
+        let mut r = Run::new(&held_on_a_belt(-volts * share), 1).unwrap();
+        while !r.done() {
+            r.step();
+        }
+        let speed = -r.frame().belts[0][1];
+        // What is left of the voltage turns it.
+        let expected = 594.4 / 12. * volts * (share - 1.).max(0.);
+        println!("{share} of the stall voltage: {speed:.2} rad/s, expected {expected:.2}");
+        assert_eq!(r.trial().pieces[0].outcome, outcome);
+        assert!((speed - expected).abs() < 0.03 * 594.4 / 12. * volts + 0.02 * expected);
+    }
+}
+
+#[test]
+fn boxes_come_out_in_proportion_to_the_belt_speed() {
+    let mut rates = vec![];
+    for volts in [3., 6., 12.] {
+        let mut b = empty(block([0.1, 0.1, 0.08], 0.5), [-0.2, 0.0605], [0., 0.]);
+        let mut belt = held_on_a_belt(-volts).belts.remove(0);
+        (belt.from, belt.to) = ([-0.3, 0.], [1.5, 0.]);
+        belt.drive = motor(-volts, 5., None);
+        belt.inertia = 0.01;
+        b.belts = vec![belt];
+        let speed = 594.4 / 12. * volts / 5. * 0.02;
+        // As fast as the way in clears, already at the belt's speed.
+        b.feed.velocity = [speed, 0.];
+        b.feed.count = 8;
+        b.goal = Goal {
+            from: [0.9, 0.],
+            to: [0.9, 0.5],
+        };
+        let r = run(&b, 5.);
+        let passed = r.passed();
+        assert_eq!(passed.len(), 8);
+        let rate = 7. / (passed[7] - passed[0]);
+        let most = f64::from(speed) / 0.1;
+        println!("belt {speed:.2} m/s: {rate:.2} a second, at most {most:.2} nose to tail");
+        assert!(rate < most * 1.01 && rate > 0.6 * most, "{rate}");
+        rates.push((volts, rate / f64::from(speed)));
+    }
+    let one = rates[0].1;
+    // The way in is looked at every 0.01 s, which costs the fast belt a little.
+    assert!(
+        rates.iter().all(|r| (r.1 / one - 1.).abs() < 0.2),
+        "{rates:?}"
+    );
+}
+
+#[test]
+fn a_grip_slips_when_friction_no_longer_carries_the_weight() {
+    // A block between a fixed wall and one that a torque presses against it. The pivot is in line
+    // with the face, so friction does not turn it and the grip is torque over height.
+    let g = 9.81f32;
+    let grip = g;
+    for friction in [0.25f32, 0.4, 0.47, 0.53, 0.7] {
+        let mut b = empty(block([0.1, 0.1, 0.1], 1.), [0., 0.], [0., 0.]);
+        b.piece.soft = soft(3000.);
+        // The pair's friction is the root of the product, and the block's own is 1.
+        b.walls = vec![
+            wall(
+                "fixed",
+                vec![[-0.0531, -0.8], [-0.0531, 0.2]],
+                friction.powi(2),
+            ),
+            Wall {
+                on: Some("arm".into()),
+                ..wall(
+                    "pressed",
+                    vec![[0.0531, -0.8], [0.0531, 0.2]],
+                    friction.powi(2),
+                )
+            },
+        ];
+        b.pivots = vec![Pivot {
+            id: "arm".into(),
+            at: [0.0501, 4.],
+            limits: [-0.2, 0.2],
+            inertia: 0.5,
+            gravity: 0.,
+            spring: 0.,
+            // Clockwise from above swings the lower end toward the block.
+            preload: -grip * 4.,
+            damping: 0.,
+        }];
+        let mut r = Run::new(&b, 1).unwrap();
+        for _ in 0..10 {
+            r.step();
+        }
+        let from = r.motion(0).unwrap().1.z;
+        for _ in 0..15 {
+            r.step();
+        }
+        let falls = -(r.motion(0).unwrap().1.z - from) / 0.15;
+        let speed = r.motion(0).unwrap().1.z;
+        let expected = f64::from(g - 2. * friction * grip).max(0.);
+        println!(
+            "friction {friction}: falls at {falls:.3} m/s², expected {expected:.3}, {speed:.4} m/s"
+        );
+        if expected == 0. {
+            assert!(speed.abs() < 0.02, "{speed}");
+        } else {
+            assert!((falls - expected).abs() < 0.03 * f64::from(g), "{falls}");
+        }
+    }
+}
+
+#[test]
+fn a_shot_takes_no_more_from_two_wheels_than_momentum_and_energy_allow() {
+    // Wheels with next to no motor behind them, from light ones that slow a lot to heavy ones.
+    for inertia in [2e-4, 5e-4, 1.5e-3, 1e-2] {
+        let mut b = empty(ball(), [-0.12, 0.], [3., 0.]);
+        let wheel = |id: &str, z: f32, volts: f32| Roller {
+            inertia,
+            ..roller(id, [0., z], 0.05, motor(volts, 1., Some(1.)))
+        };
+        b.rollers = vec![wheel("top", 0.1175, 3.), wheel("bottom", -0.1175, -3.)];
+        // Enough grip that it does not slip all the way through.
+        b.rollers.iter_mut().for_each(|r| r.tread.friction = 3.);
+        b.goal = Goal {
+            from: [0.3, -0.3],
+            to: [0.3, 0.3],
+        };
+        let mut r = Run::new(&b, 1).unwrap();
+        let (mass, came) = (0.2, 3.);
+        let surface = |r: &Run| f64::from(r.frame().rollers[0][1].abs()) * 0.05;
+        let before = surface(&r);
+        let energy = r.moving();
+        // Both wheels as one mass moving at their surface speed.
+        let wheels = 2. * (energy - mass * came * came / 2.) / (before * before);
+        let mut after = before;
+        while !r.done() {
+            r.step();
+            // Until the ball is clear of them.
+            if r.motion(0).is_some_and(|m| m.0.x < 0.08) {
+                after = surface(&r);
+            }
+        }
+        let exit = f64::from(r.trial().pieces[0].exit.unwrap()[0]);
+        // Leaving at the speed of the surface, with all the wheels lost given to the ball.
+        let shared = (mass * came + wheels * before) / (mass + wheels);
+        // No energy lost at all: the ball springs away as fast as it was caught.
+        let most = 2. * shared - came;
+        let gained = mass * (exit - came);
+        let lost = wheels * (before - after);
+        println!(
+            "wheels of {wheels:.2} kg at {before:.2}: exit {exit:.2}, together {shared:.2}, at most \
+             {most:.2}; the ball gains {gained:.3} N s, the wheels lose {lost:.3}"
+        );
+        assert!(exit < most && (exit / shared - 1.).abs() < 0.25, "{exit}");
+        assert!(r.moving() <= r.given(), "energy from nowhere");
+        // Squeezing in slows the ball by a little more than springing out speeds it up.
+        assert!(
+            gained < 1.02 * lost && gained > 0.75 * lost,
+            "{gained} {lost}"
+        );
+    }
+}
+
+/// The same mechanism seen from the other side: X, angles, motors and the floor turned round.
+fn mirrored(b: &Bench) -> Bench {
+    let mut b = b.clone();
+    let turn = |p: &mut P| p[0] = -p[0];
+    let back = |m: &mut Option<Motor>| {
+        if let Some(m) = m {
+            m.volts = -m.volts;
+        }
+    };
+    for r in &mut b.rollers {
+        turn(&mut r.center);
+        back(&mut r.drive);
+    }
+    for r in &mut b.belts {
+        turn(&mut r.from);
+        turn(&mut r.to);
+        back(&mut r.drive);
+    }
+    b.walls
+        .iter_mut()
+        .flat_map(|w| &mut w.points)
+        .for_each(turn);
+    for p in &mut b.pivots {
+        turn(&mut p.at);
+        p.limits = [-p.limits[1], -p.limits[0]];
+        (p.gravity, p.preload) = (-p.gravity, -p.preload);
+    }
+    if let Some(f) = &mut b.floor {
+        f.speed = -f.speed;
+    }
+    turn(&mut b.feed.at);
+    turn(&mut b.feed.velocity);
+    turn(&mut b.goal.from);
+    turn(&mut b.goal.to);
+    b
+}
+
+#[test]
+fn a_mechanism_and_its_mirror_image_do_the_same() {
+    let seeds: Vec<u32> = (1..=16).collect();
+    let go = |b: &Bench| report::run(b, &seeds, &AtomicBool::new(false), &|_| {}).unwrap();
+    for b in materials::examples() {
+        let (a, m) = (go(&b), go(&mirrored(&b)));
+        println!("{}: {} and {} of {} fed", b.name, a.fed, m.fed, a.pieces);
+        // The seed tilts both the same way round, so they differ as two sets of seeds would.
+        let share = |r: &report::Report| f64::from(r.fed) / f64::from(r.pieces);
+        let p = (share(&a) + share(&m)) / 2.;
+        let n = seeds.len() as f64;
+        assert!((share(&a) - share(&m)).abs() <= 2.6 * (2. * p * (1. - p) / n).sqrt() + 1e-9);
+        for (what, x, y) in [("feed", &a.feed, &m.feed), ("speed", &a.speed, &m.speed)] {
+            let (Some(x), Some(y)) = (x, y) else {
+                assert!(x.is_none() && y.is_none());
+                continue;
+            };
+            let sd = x.sd.unwrap().hypot(y.sd.unwrap()) / (n as f32).sqrt();
+            println!(
+                "  {what} {:.3} and {:.3}, give or take {sd:.3}",
+                x.mean, y.mean
+            );
+            assert!((x.mean - y.mean).abs() < 3. * sd + 0.01 * x.mean, "{what}");
+        }
+    }
+}
+
+/// Everything a sketch can hold, over most of what is allowed: any kind of piece, belts, chains of
+/// rollers, walls open and closed, sprung arms and a moving floor.
+fn sketch(n: u32) -> Bench {
+    let mut k = 0;
+    let mut pick = |low: f32, high: f32| {
+        k += 1;
+        low + (high - low) * random::unit(n, 91, 0, k)
+    };
+    let kinds = materials::pieces();
+    let mut piece = kinds[(pick(0., kinds.len() as f32) as usize).min(kinds.len() - 1)]
+        .piece
+        .clone();
+    piece.mass *= pick(0.3, 3.);
+    piece.soft.squash *= pick(0.2, 5.);
+    piece.soft.damping = pick(0., 1.);
+    piece.friction = pick(0., 2.);
+    let size = 2. * piece.radius;
+    let mut b = empty(piece, [0., 0.], [pick(-6., 6.), pick(-6., 6.)]);
+    b.width = size * pick(1.05, 4.);
+    b.side_friction = pick(0., 1.5);
+    b.feed.count = 1 + pick(0., 3.99) as u32;
+    b.feed.interval = pick(0., 0.2);
+    (b.feed.tilt, b.feed.across) = (pick(0., 3.), pick(0., 0.3));
+    b.seconds = 0.4;
+    let motors = ["neo", "neo-550", "kraken-x60"];
+    let drive = |pick: &mut dyn FnMut(f32, f32) -> f32| {
+        (pick(0., 1.) < 0.7).then(|| Motor {
+            motor: motors[pick(0., 2.99) as usize].into(),
+            count: 1 + pick(0., 2.99) as u32,
+            ratio: pick(0.5, 12.),
+            volts: pick(-12., 12.),
+            current_limit: (pick(0., 1.) < 0.5).then(|| pick(5., 80.)),
+            efficiency: Some(pick(0.5, 1.)),
+        })
+    };
+    let near = |pick: &mut dyn FnMut(f32, f32) -> f32, clear: f32| {
+        let (sin, cos) = pick(0., std::f32::consts::TAU).sin_cos();
+        let far = size * 0.75 + clear + pick(0., size);
+        [far * cos, far * sin]
+    };
+    for i in 0..pick(0., 5.99) as usize {
+        let r = pick(0.01, 0.08);
+        let mut one = roller(&format!("r{i}"), near(&mut pick, r), r, drive(&mut pick));
+        one.tread.depth = r * pick(0., 0.8);
+        one.tread.stiffness = 10f32.powf(pick(5., 10.));
+        one.tread.friction = pick(0., 2.);
+        one.inertia = 10f32.powf(pick(-6., -2.));
+        if i > 0 && pick(0., 1.) < 0.3 {
+            one.drive = None;
+            one.follows = Some(("r0".into(), pick(0.3, 3.) * pick(-1., 1.).signum()));
+        }
+        one.on = (pick(0., 1.) < 0.3).then(|| "arm".into());
+        b.rollers.push(one);
+    }
+    if pick(0., 1.) < 0.5 {
+        let (from, r) = (near(&mut pick, 0.03), pick(0.01, 0.03));
+        let mut belt = held_on_a_belt(1.).belts.remove(0);
+        (belt.from, belt.radius) = (from, r);
+        belt.to = [from[0] * 1.5 + pick(0., 0.4), from[1] * 1.5];
+        (belt.drive, belt.tread.depth) = (drive(&mut pick), r * pick(0., 0.5));
+        b.belts.push(belt);
+    }
+    for i in 0..pick(0., 4.99) as usize {
+        let from = near(&mut pick, 0.01);
+        let to = [
+            from[0] * pick(1., 3.) + pick(-0.1, 0.1),
+            from[1] * pick(1., 3.),
+        ];
+        let mut w = wall(&format!("w{i}"), vec![from, to], pick(0., 2.));
+        w.thickness = pick(0.001, 0.03);
+        if pick(0., 1.) < 0.3 {
+            w.points.push([from[0] * 2., from[1] * 2.5]);
+            w.closed = true;
+        }
+        w.on = (pick(0., 1.) < 0.2).then(|| "arm".into());
+        b.walls.push(w);
+    }
+    b.pivots = vec![Pivot {
+        id: "arm".into(),
+        at: [pick(-0.5, 0.5), pick(0.2, 0.6)],
+        limits: [-pick(0., 1.5), pick(0., 1.5)],
+        inertia: 10f32.powf(pick(-3., 0.)),
+        gravity: pick(-20., 20.),
+        spring: pick(0., 100.),
+        preload: pick(-20., 20.),
+        damping: pick(0., 2.),
+    }];
+    if pick(0., 1.) < 0.4 {
+        b.feed.at[1] = size * 2.;
+        let up = size * 2.;
+        b.rollers.iter_mut().for_each(|r| r.center[1] += up);
+        for r in &mut b.belts {
+            r.from[1] += up;
+            r.to[1] += up;
+        }
+        (b.walls.iter_mut().flat_map(|w| &mut w.points)).for_each(|p| p[1] += up);
+        b.floor = Some(Floor {
+            friction: pick(0., 1.5),
+            speed: pick(-4., 4.),
+        });
+    }
+    b
+}
+
+/// Runs sketches and gives how many ran and the most energy any of them had above what was put in,
+/// as a share of the most that was ever there.
+fn fuzz(from: u32, to: u32) -> (usize, f64) {
+    let (mut ran, mut worst) = (0, 0f64);
+    for n in from..to {
+        let b = sketch(n);
+        let Ok(mut r) = Run::new(&b, n) else {
+            continue;
+        };
+        ran += 1;
+        let (mut steps, mut over, mut top) = (0, 0f64, 0f64);
+        while !r.done() {
+            r.step();
+            steps += 1;
+            assert!(steps <= 41, "sketch {n} does not end");
+            let (has, given) = (r.moving(), r.given());
+            assert!(has.is_finite() && given.is_finite(), "sketch {n} blew up");
+            top = top.max(has.abs()).max(given.abs());
+            over = over.max(has - given);
+        }
+        if over / top.max(0.1) > 0.02 {
+            println!(
+                "sketch {n} of {}: {over:.3} J over, of {top:.2}",
+                b.piece.name
+            );
+        }
+        worst = worst.max(over / top.max(0.1));
+        let f = r.frame();
+        let shown = (f
+            .pieces
+            .iter()
+            .chain(&f.rollers.iter().map(|r| r.to_vec()).collect::<Vec<_>>()))
+        .flatten()
+        .chain(f.treads.iter().flatten())
+        .chain(f.pivots.iter().chain(&f.squash))
+        .all(|v| v.is_finite());
+        let t = r.trial();
+        let told = t.pieces.iter().all(|p| {
+            (p.squash.is_finite() && p.squash < 1.)
+                && p.seconds.is_none_or(|s| (0.0..=0.5).contains(&s))
+                && p.exit.is_none_or(|e| e.iter().all(|v| v.is_finite()))
+        }) && t
+            .loads
+            .iter()
+            .all(|l| l.amps.is_finite() && l.slowest.is_finite() && l.tread.is_finite());
+        assert!(shown && told, "sketch {n}: {t:?}");
+    }
+    (ran, worst)
+}
+
+#[test]
+fn odd_sketches_end_stay_finite_and_make_no_energy() {
+    // Set FUZZ_FROM to try others.
+    let from = std::env::var("FUZZ_FROM").map_or(0, |v| v.parse().unwrap());
+    let (ran, worst) = fuzz(from, from + 300);
+    println!(
+        "{ran} sketches ran, at most {:.2} % more energy than was put in",
+        worst * 100.
+    );
+    assert!(ran >= 100, "only {ran} were valid");
+    assert!(worst < 0.02, "{worst}");
+}
+
+#[test]
+fn a_held_piece_is_never_taken_for_a_relaxed_one() {
+    // `Body::elastic` reads several times the work done on a coarse mesh, so what decides whether a
+    // piece may be moved as a rigid one is its shape. A small squash is enough to tell.
+    for light in [false, true] {
+        let make = if light { Body::light } else { Body::new };
+        let h = if light { 0.001 } else { 0.00025 };
+        let mut b = make(None, None, 0.075, 0.2, &soft(60.), h).unwrap();
+        assert!(b.relaxed() && b.strain() < 1e-9);
+        for squash in [0.03, 0.2] {
+            let half = 0.075 * (1. - squash);
+            for _ in 0..(0.5 / h) as usize {
+                b.advance(&V3::zeros());
+                for sign in [1., -1.] {
+                    b.press(&V3::zeros(), |p, _| {
+                        Some(Touch {
+                            gap: half - sign * p.x,
+                            normal: V3::x() * -sign,
+                            velocity: V3::zeros(),
+                            friction: 0.,
+                            layer: None,
+                        })
+                    });
+                }
+                b.settle();
+            }
+            let share = b.strain() / squash;
+            println!(
+                "light {light}, squash {squash}: strain {share:.2} of it, {:.3} J",
+                b.elastic()
+            );
+            assert!(!b.relaxed() && (0.2..1.5).contains(&share), "{share}");
+        }
+        for _ in 0..(1. / h) as usize {
+            b.advance(&V3::zeros());
+            b.settle();
+        }
+        assert!(b.relaxed(), "{}", b.strain());
+    }
+}
+
+/// Pairs of mechanisms, a better and a worse one of the same kind, with the part of the robot each
+/// result goes to.
+fn pairs() -> Vec<(&'static str, Stage, Bench, Bench)> {
+    let slower = |mut b: Bench, share: f32| {
+        let drives = (b.rollers.iter_mut().map(|r| &mut r.drive))
+            .chain(b.belts.iter_mut().map(|r| &mut r.drive));
+        drives.flatten().for_each(|d| d.volts *= share);
+        b
+    };
+    let mut tunnel = slower(example(1), 0.15);
+    // Slow enough that three at once would still be on their way at the end.
+    (tunnel.feed.count, tunnel.seconds) = (1, 12.);
+    // The arena's goal needs a steep shot, so the hood ends sooner than in the example.
+    let mut lob = slower(example(2), 0.8);
+    lob.walls[0].points.truncate(8);
+    vec![
+        ("intake", Stage::Intake, example(0), late()),
+        ("feed", Stage::Feed, example(1), tunnel),
+        ("shooter", Stage::Shooter, lob.clone(), slower(lob, 0.6)),
+    ]
+}
+
+#[test]
+fn what_a_bench_finds_changes_a_match_the_way_it_says() {
+    use frc_sim::experiment::{self, Arm, ExperimentSpec, Kind};
+    let season: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    let trials: Vec<u32> = (1..=20).collect();
+    for (name, stage, good, bad) in pairs() {
+        let arm = |label: &str, b: &Bench| {
+            let r = report::run(b, &trials, &AtomicBool::new(false), &|_| {}).unwrap();
+            let robot = &season.robots[0];
+            let found = report::robot_patch(b, &r, robot, stage).unwrap();
+            for f in &found {
+                println!("{name}, {label}: {} = {}", f.field, f.value);
+            }
+            let mut season = season.clone();
+            season.robots[0] = report::write(robot, &found, &[]).unwrap();
+            Arm {
+                label: label.into(),
+                season,
+            }
+        };
+        let spec = ExperimentSpec {
+            version: experiment::VERSION,
+            kind: Kind::Archetype,
+            name: format!("bench {name}"),
+            question: "Does the mechanism the bench calls worse do worse in a match?".into(),
+            slot: 0,
+            baseline: arm("good", &good),
+            variant: arm("bad", &bad),
+            seeds: (1..=8).collect(),
+            parameter: None,
+        };
+        // For the same comparison through the command line.
+        if let Ok(to) = std::env::var("BENCH_SPECS") {
+            let text = serde_json::to_string(&spec).unwrap();
+            std::fs::write(format!("{to}/{name}.json"), text).unwrap();
+        }
+        let done =
+            experiment::run(&spec, &experiment::Options::new(&AtomicBool::new(false))).unwrap();
+        assert!(done.failures.is_empty());
+        let key = "focus.direct_points";
+        let m = done.summary.metrics.iter().find(|m| m.key == key).unwrap();
+        let p = m.paired.as_ref().unwrap();
+        let [low, high] = p.ci95.unwrap();
+        println!(
+            "{name}: points change by {:.1}, 95 % from {low:.1} to {high:.1}",
+            p.mean
+        );
+        assert!(p.mean < 0., "{name}");
+        // A feed four times as slow costs this robot about 4 % of its points, which takes more
+        // seeds than this to tell from chance: 32 do.
+        assert!(high < 0. || name == "feed", "{name}");
+    }
+}
+
+/// How much the examples owe to the step and to the mesh. Too slow for every run: with `--ignored`.
+#[test]
+#[ignore = "a measurement of several minutes"]
+fn bench_examples_on_a_finer_mesh_and_step() {
+    let seeds: u32 = std::env::var("SEEDS").map_or(8, |v| v.parse().unwrap());
+    for b in materials::examples() {
+        for (name, finer, fine) in [
+            ("as it is", 1, false),
+            ("half the step", 2, false),
+            ("a quarter of the step", 4, false),
+            ("a quarter of the step, eight times the elements", 4, true),
+        ] {
+            let p = &b.piece;
+            let h = 0.01 / (SUBSTEPS * finer) as f64;
+            let body = if fine {
+                Body::fine(p.shape.as_ref(), p.radius, p.mass, &p.soft, h).unwrap()
+            } else {
+                piece(&b, SUBSTEPS * finer).unwrap()
+            };
+            let next = AtomicUsize::new(1);
+            let done = std::sync::Mutex::new(vec![]);
+            std::thread::scope(|s| {
+                for _ in 0..3 {
+                    s.spawn(|| loop {
+                        let seed = next.fetch_add(1, Ordering::Relaxed) as u32;
+                        if seed > seeds {
+                            break;
+                        }
+                        let t = finish(&b, &body, seed).trial();
+                        done.lock().unwrap().push(t);
+                    });
+                }
+            });
+            let pieces: Vec<_> = (done.into_inner().unwrap().into_iter())
+                .flat_map(|t| t.pieces)
+                .collect();
+            let fed = pieces.iter().filter(|p| p.outcome == Outcome::Fed).count();
+            let mean = |v: Vec<f64>| {
+                let n = v.len() as f64;
+                let m = v.iter().sum::<f64>() / n;
+                let sd = (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n - 1.)).sqrt();
+                format!("{m:.3} (sd {sd:.3})")
+            };
+            println!(
+                "{}, {name}: {fed} of {} fed, {} stalled, feed {} s, exit {} m/s",
+                b.name,
+                pieces.len(),
+                (pieces.iter())
+                    .filter(|p| p.outcome == Outcome::Stalled)
+                    .count(),
+                mean(
+                    pieces
+                        .iter()
+                        .filter_map(|p| p.seconds)
+                        .map(f64::from)
+                        .collect()
+                ),
+                mean(
+                    (pieces.iter().filter_map(|p| p.exit))
+                        .map(|e| f64::from(e[0].hypot(e[1])))
+                        .collect()
+                ),
+            );
+        }
+    }
+}

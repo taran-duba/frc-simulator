@@ -269,6 +269,49 @@ pub fn build(form: &Form, light: bool) -> Result<(Cage, Surface, Solid)> {
     );
     Ok((cage, surface, solid))
 }
+/// The same cage with every element cut in eight. A ball stays round: a new node between two others
+/// goes as far out as they are on average.
+pub fn finer(form: &Form, cage: &Cage) -> Result<Cage> {
+    let round = match form {
+        Form::Ball { .. } => true,
+        Form::Box { .. } => false,
+        _ => anyhow::bail!("E_SOFT only a ball or a box has a finer mesh"),
+    };
+    let mut w = Weld::default();
+    let (mut tets, mut fill) = (vec![], vec![]);
+    for (t, part) in cage.tets.iter().zip(&cage.fill) {
+        let p = t.map(|i| cage.nodes[i]);
+        let [a, b, c, d] = p.map(|p| w.add(p));
+        let mut half = |i: usize, j: usize| {
+            let middle = (p[i] + p[j]) / 2.;
+            let far = (p[i].norm() + p[j].norm()) / 2.;
+            let centre = p[i].norm().min(p[j].norm()) < 1e-9;
+            w.add(if round && !centre {
+                middle.normalize() * far
+            } else {
+                middle
+            })
+        };
+        let [ab, ac, ad] = [half(0, 1), half(0, 2), half(0, 3)];
+        let [bc, bd, cd] = [half(1, 2), half(1, 3), half(2, 3)];
+        tets.extend([
+            [a, ab, ac, ad],
+            [b, ab, bc, bd],
+            [c, ac, bc, cd],
+            [d, ad, bd, cd],
+        ]);
+        // What is left in the middle is an octahedron, cut round one of its diagonals.
+        for [i, j] in [[ac, bc], [bc, bd], [bd, ad], [ad, ac]] {
+            tets.push([ab, cd, i, j]);
+        }
+        fill.extend([*part; 8]);
+    }
+    Ok(Cage {
+        nodes: w.points,
+        tets,
+        fill,
+    })
+}
 /// A centre node, 32 nodes on an inner shell (under the corners and faces of an icosahedron) and 92
 /// on the surface. Every tetrahedron belongs to a family that all twenty faces share alike.
 fn ball(half: V3) -> Cage {

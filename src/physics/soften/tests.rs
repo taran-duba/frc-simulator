@@ -553,6 +553,53 @@ fn a_heap_against_the_wall_stays_on_the_field() {
         assert!(squash < 0.8 && gain < 0.02, "{k}: {squash} {gain}");
     }
 }
+/// `cargo test --release --locked -p frc-sim --lib -- --ignored --nocapture bench_a_heap`
+#[test]
+#[ignore = "benchmark, run on demand"]
+fn bench_a_heap_against_the_wall() {
+    let s = season();
+    for count in [72, 96] {
+        let (mut n, mut late, mut worst, mut sum, mut most) = (0, 0, 0f64, 0., 0);
+        let mut behind = 0f64;
+        for k in 3..18 {
+            // Each step at its fastest of three runs, as something else may be using the machine.
+            let mut best = vec![(f64::INFINITY, 0); 45];
+            for _ in 0..3 {
+                let mut w = Physics::field(&s);
+                for n in 0..count {
+                    let [x, z, y] = [n / 24, n / 6 % 4, n % 6].map(|v| 0.077 + 0.154 * v as f32);
+                    w.ball(&s.piece, [x, 3.538 + y, z], [0.; 3]);
+                }
+                let from = 0.5 + 0.154 * (count / 24 - 3) as f32 + 0.01 * k as f32;
+                charge(&mut w, &s.robots[0], from, 2.5 + 0.15 * k as f32);
+                for b in &mut best {
+                    let start = std::time::Instant::now();
+                    w.step();
+                    let ms = start.elapsed().as_secs_f64() * 1e3;
+                    *b = (b.0.min(ms), w.deformed().count());
+                }
+            }
+            // What a clock that never stops would be ahead by.
+            let mut lag = 0f64;
+            for (ms, _) in &best {
+                lag = (lag + ms - 10.).max(0.);
+                behind = behind.max(lag);
+            }
+            for (ms, soft) in best.into_iter().filter(|b| b.1 > 0) {
+                n += 1;
+                late += usize::from(ms > 10.);
+                worst = worst.max(ms);
+                sum += ms;
+                most = most.max(soft);
+            }
+        }
+        println!(
+            "{count} balls: {n} steps with something soft, most {most}, mean {:.1} ms, worst \
+             {worst:.1} ms, {late} over 10 ms, at most {behind:.0} ms behind a steady clock",
+            sum / n as f64
+        );
+    }
+}
 #[test]
 fn a_soft_piece_does_not_pass_a_thin_plate() {
     let mut s = season();
