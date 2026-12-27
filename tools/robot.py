@@ -8,8 +8,9 @@ import collections
 import json
 import os
 import re
+import shutil
+import signal
 import sys
-import threading
 import time
 
 # convert.py caps this process at a field's CPU time as it loads. Robots have their own cap: it
@@ -49,6 +50,8 @@ BUDGET = 3_000_000
 LIMIT = 8_000_000
 # Coarseness steps: a factor on the chord error and the angle between facets, rad.
 LEVELS = ((1, .5), (3, .8), (8, 1.3))
+# mm. Nothing on a robot is a kilometre away: a number in the file is damaged.
+AWAY = 1e6
 
 
 def chord(size):
@@ -108,12 +111,12 @@ def walk(label, loc, path, tint=None):
 
 
 def display_name(label, path):
-    # Onshape writes every product as "0" and keeps the real name on the occurrence.
-    text = field.label_name(label).strip()
-    if not any(c.isalpha() for c in text):
-        nearest = next((p for p in reversed(path) if any(c.isalpha() for c in p)), '')
-        text = re.sub(r'\s*<\d+>$', '', nearest) or text or 'part'
-    return text[:300]
+    """Onshape writes every product as "0" and keeps the real name on the occurrence. A number like
+    217-2600 is a vendor's part and keeps its name."""
+    own = field.label_name(label).strip()
+    names = [own, *(re.sub(r'\s*<\d+>$', '', p) for p in reversed(path))]
+    real = (n for n in names if not re.fullmatch(r'\W*\d{0,2}\W*', n))
+    return next(real, own or 'part')[:300]
 
 
 def faces(shape):
@@ -186,10 +189,12 @@ def box_mesh(low, high):
     return xyz, np.array([t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))], 'u4')
 
 
-def sane(volume, com, low, high, slack):
+def sane(found, low, high, slack):
+    volume, com, inertia = found
     size = high - low + 2 * slack
-    return (np.isfinite(volume) and np.isfinite(com).all() and 0 < volume <= np.prod(size) * 1.001
-            and (com >= low - slack).all() and (com <= high + slack).all())
+    return (np.isfinite(volume) and np.isfinite(com).all() and np.isfinite(inertia).all()
+            and 0 < volume <= np.prod(size) * 1.001 and (com >= low - slack).all()
+            and (com <= high + slack).all())
 
 
 def solid(shape):
@@ -253,7 +258,7 @@ def run(source, out):
     if sys.byteorder != 'little':
         raise ValueError('E_CAD little endian host required')
     if sys.platform != 'win32':
-        threading.Thread(target=follow, args=(os.getppid(),), daemon=True).start()
+        follow()
     reader = STEPCAFControl_Reader()
     doc = TDocStd_Document(TCollection_ExtendedString('BinXCAF'))
     print('Reading', file=sys.stderr)
@@ -262,11 +267,14 @@ def run(source, out):
     roots = TDF_LabelSequence()
     XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(roots)
     roots = list(field.children(roots))
-    leaves = []
+    leaves, tops = [], collections.Counter()
     for root in roots:
         # One root is the robot itself and not an instance in it. Several are siblings.
         name = field.label_name(root).strip()
         top = [name or 'part'] if len(roots) > 1 or not ST.IsAssembly_s(root) else []
+        tops[name] += 1
+        if tops[name] > 1:
+            top = [f'{top[0]} <{tops[name]}>']
         for leaf in walk(root, TopLoc_Location(), top):
             leaves.append(leaf)
             if len(leaves) > PARTS:
@@ -323,7 +331,7 @@ def run(source, out):
         notes.append(f'{are(sum(uses[k] for k in level))} drawn more coarsely to keep the robot '
                      f'at {triangles()} triangles instead of {before}.')
 
-    missing, boxed, sheet, measured, empty = (collections.Counter() for _ in range(5))
+    missing, boxed, sheet, measured, empty, lost = (collections.Counter() for _ in range(6))
     props, extents = {}, {}
     for key, shape in list(shapes.items()):
         xyz, tri, bad = meshes[key]
@@ -347,14 +355,18 @@ def run(source, out):
             box = np.array(box.Get())
             xyz, tri = box_mesh(box[:3], box[3:])
             boxed[name] += n
+        if not (abs(xyz) < AWAY).all():  # also true of NaN
+            lost[name] += n
+            del shapes[key]
+            continue
         low, high = xyz.min(0), xyz.max(0)
         if found is None:
             sheet[name] += n
             found = (0., (low + high) / 2, np.zeros((3, 3)))
-        elif not sane(found[0], found[1], low, high, 4 * chord(sizes[key])):
+        elif not sane(found, low, high, 4 * chord(sizes[key])):
             measured[name] += n
             found = mesh_solid(xyz, tri)
-            if not sane(found[0], found[1], low, high, 1e-6):
+            if not sane(found, low, high, 1e-6):
                 found = (0., (low + high) / 2, np.zeros((3, 3)))
         meshes[key], props[key], extents[key] = (xyz, tri, bad), found, extent(xyz)
     if missing:
@@ -383,7 +395,11 @@ def run(source, out):
             # A STEP placement may mirror or scale. `scale` is negative for a mirror.
             scale = move.ScaleFactor()
             r = m[:, :3] / abs(scale)
-            world = ((xyz @ m[:, :3].T + m[:, 3]) / 1000).astype('<f4')
+            world = xyz @ m[:, :3].T + m[:, 3]
+            if not (abs(world) < AWAY).all():
+                lost[names[key]] += 1
+                continue
+            world = (world / 1000).astype('<f4')
             q, inertia = move.GetRotation(), r @ inertia @ r.T * abs(scale) ** 5 * 1e-15
             part = dict(
                 name=names[key], path=path, first=count, count=len(tri),
@@ -403,6 +419,9 @@ def run(source, out):
             ((tri[:, ::-1] if scale < 0 else tri) + vertices).astype('<u4').tofile(idx)
             vertices += len(xyz)
             count += len(tri)
+    if lost:
+        notes.append(f'{are(sum(lost.values()))} left out because the file gives an impossible size '
+                     f'or place: {named(lost)}.')
     if not parts:
         raise ValueError('E_CAD the STEP file holds no solid or surface parts')
     print(len(parts), 'parts,', count, 'triangles', file=sys.stderr)
@@ -411,9 +430,26 @@ def run(source, out):
         allow_nan=False), encoding='utf-8')
 
 
-def follow(parent):
-    """A one-file build runs this as a child of its own loader. Cancelling an import kills only
-    the loader, so stop when it goes."""
-    while os.getppid() == parent:
+def follow():
+    """A one-file build runs this as a child of its own loader. Cancelling an import kills only the
+    loader, so stop when it goes. A process of its own watches: Open CASCADE holds the interpreter
+    for as long as it reads, which on a damaged file can be forever, and no thread runs then."""
+    me, parent = os.getpid(), os.getppid()
+    unpacked = getattr(sys, '_MEIPASS', '')
+    if os.fork():
+        return
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    for stream in range(3):  # whoever reads our output must not wait for the watcher
+        os.close(stream)
+    while os.getppid() == me:
+        try:
+            os.kill(parent, 0)
+        except ProcessLookupError:
+            os.kill(me, signal.SIGKILL)
+            # The loader unpacked the whole converter here and can no longer clean up.
+            if os.path.basename(unpacked).startswith('_MEI'):
+                shutil.rmtree(unpacked, ignore_errors=True)
+        except PermissionError:
+            pass
         time.sleep(.5)
-    os._exit(1)
+    os._exit(0)

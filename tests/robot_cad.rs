@@ -359,6 +359,93 @@ fn the_folder_is_checked_and_only_the_setup_changes() -> Result<()> {
     not(feature = "reference"),
     ignore = "needs work/venv: npm run cad, then --features reference"
 )]
+fn a_damaged_folder_is_repaired_by_importing_again() -> Result<()> {
+    let f = fixture();
+    let robots = TempDir::new()?;
+    let again = || import::import_into(&f.step(), None, robots.path(), &go());
+    let dir = robots.path().join(&again()?.id);
+    let (_, mut setup) = import::open(&dir)?;
+    setup.bumper = 0.08;
+    import::save_setup(&dir, &setup)?;
+    for name in ["positions.bin", "assembly.json", "manifest.json"] {
+        fs::write(dir.join(name), "{}")?;
+        assert!(import::open(&dir).is_err());
+        again()?;
+        assert_eq!(import::open(&dir)?.1.bumper, 0.08, "{name}");
+    }
+    fs::remove_file(dir.join("indices.bin"))?;
+    fs::write(dir.join("setup.json"), "half a fi")?;
+    again()?;
+    assert_ne!(import::open(&dir)?.1.bumper, 0.08, "the suggested setup");
+    assert_eq!(fs::read_dir(robots.path())?.count(), 1, "no leftovers");
+    // Something else under that name is not ours to replace.
+    fs::remove_dir_all(&dir)?;
+    fs::write(&dir, "mine")?;
+    assert!(again().is_err());
+    assert_eq!(fs::read(&dir)?, b"mine");
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    not(feature = "reference"),
+    ignore = "needs work/venv: npm run cad, then --features reference"
+)]
+fn imports_of_one_robot_at_the_same_time_give_one_folder() -> Result<()> {
+    let f = fixture();
+    let tmp = TempDir::new()?;
+    let robots = tmp.path().join("not there yet é");
+    let ids: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..4)
+            .map(|_| s.spawn(|| import::import_into(&f.step(), None, &robots, &go()).map(|a| a.id)))
+            .collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    for id in &ids {
+        assert_eq!(id.as_ref().unwrap(), ids[0].as_ref().unwrap());
+    }
+    assert_eq!(fs::read_dir(&robots)?.count(), 1, "no leftovers");
+    import::open(&robots.join(ids[0].as_ref().unwrap()))?;
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    not(feature = "reference"),
+    ignore = "needs work/venv: npm run cad, then --features reference"
+)]
+fn an_inertia_in_other_units_is_refused_and_a_centre_alone_is_used() -> Result<()> {
+    let f = fixture();
+    let mut d = described(&f.truth);
+    let of = |d: &Definition, n: usize| d.components.iter().position(|c| number(c) == n).unwrap();
+    let (rail, roller) = (of(&d, 0), of(&d, 11));
+    // kg mm² instead of kg m².
+    let i = d.components[rail].inertia.as_mut().unwrap();
+    i.iter_mut().for_each(|v| *v *= 1e6);
+    // A weighed part with a corrected centre, and no tensor.
+    let mut at = f.truth[11].com;
+    at[1] += 0.004;
+    d.components[roller].com = Some(at);
+    d.components[roller].inertia = None;
+    let a = import::import(&f.step(), Some(d), &f.dir.path().join("units"), &go())?;
+    for i in [0, 11] {
+        let t = &f.truth[i];
+        let want = t.inertia.map(|v| v * a.parts[i].mass / t.volume);
+        let most = want.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!(close(&a.parts[i].inertia, &want, most * 1e-4), "{i}");
+    }
+    assert!(close(&a.parts[0].com, &f.truth[0].com, 1e-6));
+    assert_eq!(a.parts[11].com, at);
+    let note = "1 part is given an impossible centre";
+    assert!(a.notes.iter().any(|n| n.contains(note)), "{:?}", a.notes);
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    not(feature = "reference"),
+    ignore = "needs work/venv: npm run cad, then --features reference"
+)]
 fn a_bundle_and_the_command_line_import_the_same_robot() -> Result<()> {
     let f = fixture();
     let robots = TempDir::new()?;
@@ -424,6 +511,17 @@ fn a_cancelled_or_unreadable_import_leaves_nothing() -> Result<()> {
     let out = robots.path().join("r");
     let e = import::import(&f.step(), None, &out, &true.into()).unwrap_err();
     assert!(e.to_string().contains("E_STOP"), "{e}");
+    // Partway: Python alone takes longer than this to start.
+    let cancel = go();
+    let e = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        import::import_into(&f.step(), None, robots.path(), &cancel).unwrap_err()
+    });
+    assert!(e.to_string().contains("E_STOP"), "{e}");
+    assert_eq!(fs::read_dir(robots.path())?.count(), 0);
     let bad = f.dir.path().join("bad.step");
     fs::write(&bad, "ISO-10303-21;\nthis is not STEP\n")?;
     let e = import::import(&bad, None, &out, &go()).unwrap_err();

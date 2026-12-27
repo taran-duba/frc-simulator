@@ -9,13 +9,15 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 from OCP.BRep import BRep_Builder
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax1, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.IFSelect import IFSelect_RetDone
+from OCP.Interface import Interface_Static
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_AsIs
@@ -221,6 +223,138 @@ def unnamed(folder):
     print('Occurrences without names are numbered')
 
 
+def same(got, want):
+    """Whether the parts have the solids and places they should."""
+    assert len(got) == len(want), (len(got), len(want))
+    for g, e in zip(got, want):
+        where = '/'.join(g['path'])
+        assert np.isclose(g['volume'], e['volume'], rtol=1e-6, atol=0), (where, g['volume'], e['volume'])
+        assert np.allclose([g['position'], g['com']], [e['position'], e['com']], atol=1e-7), where
+        assert np.allclose(g['inertia'], e['inertia'], atol=1e-6 * max(map(abs, e['inertia']))), where
+
+
+def units(folder):
+    """The same robot from files in inches and in metres (Onshape's exports are in metres)."""
+    for unit, text in (('INCH', "CONVERSION_BASED_UNIT('INCH'"), ('M', 'SI_UNIT($,.METRE.)')):
+        Interface_Static.SetCVal_s('write.step.unit', unit)
+        w, root = robot()
+        step = folder / f'{unit}.step'
+        w.write(step)
+        assert text in step.read_text(encoding='utf-8'), unit
+        same(convert(step, folder / unit)['parts'], list(expected(root)))
+    Interface_Static.SetCVal_s('write.step.unit', 'MM')
+    print('Inches and metres give the same robot')
+
+
+def names(folder):
+    """A vendor part whose name has no letters keeps it, and Onshape's "0" does not."""
+    def name_of(product, instance, group):
+        w = Writer()
+        part = w.part(product, box(10, 20, 30))
+        inner = w.group(group, [(instance, part, place((0, 0, 0), 'Z', 0))])
+        w.group('Robot', [('Gearbox <1>', inner, place((0, 0, 0), 'Z', 0))])
+        w.write(folder / 'name.step')
+        out = folder / f'name {product} {instance}'
+        return convert(folder / 'name.step', out)['parts'][0]['name']
+    assert name_of('217-2600', '217-2600-1', 'Gearbox') == '217-2600'
+    assert name_of('0', '217-2600 <1>', '0') == '217-2600'
+    assert name_of('0', 'Shaft <2>', '0') == 'Shaft'
+    w = Writer()
+    w.part('Plate', box(10, 20, 30))
+    w.part('Plate', box(10, 20, 40))
+    w.write(folder / 'roots.step')
+    paths = [p['path'] for p in convert(folder / 'roots.step', folder / 'roots')['parts']]
+    assert paths == [['Plate'], ['Plate <2>']], paths
+    print('Part numbers are names, and loose parts are numbered')
+
+
+def mirrored(folder):
+    """A placement that mirrors and scales, which some writers use for left and right parts."""
+    import robot as r
+    turn, grow = gp_Trsf(), gp_Trsf()
+    turn.SetMirror(gp_Ax2(gp_Pnt(1, 2, 3), gp_Dir(1, 2, .5)))
+    grow.SetScale(gp_Pnt(4, 5, 6), 2.5)
+    w = Writer()
+    w.group('R', [('Clamp-1', w.part('Clamp', pair()), place((10, 20, 30), 'Y', 33))])
+    w.write(folder / 'clamp.step')
+    walk = r.walk
+
+    def moved(root, _, top):
+        r.walk = walk  # it calls itself
+        return walk(root, TopLoc_Location(turn.Multiplied(grow)), top)
+    r.walk = moved
+    out = folder / 'mirrored'
+    out.mkdir()
+    r.convert(folder / 'clamp.step', out)
+    part, = json.loads((out / 'geometry.json').read_text(encoding='utf-8'))['parts']
+    xyz = np.fromfile(out / 'positions.bin', '<f4').reshape(-1, 3).astype(float)
+    tri = np.fromfile(out / 'indices.bin', '<u4').reshape(-1, 3)
+    corners = xyz[tri]
+    signed = np.einsum('ij,ij->i', corners[:, 0], np.cross(corners[:, 1], corners[:, 2])).sum() / 6
+    volume, com, tensor = r.mesh_solid(xyz, tri)
+    assert np.isclose(signed, volume), 'the mesh is inside out'
+    assert np.isclose(part['volume'], volume) and np.isclose(volume, pair()[1] * 2.5 ** 3 * 1e-9)
+    assert np.allclose(part['com'], com, atol=1e-6)
+    tensor = [tensor[i][j] for i, j in ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))]
+    assert np.allclose(part['inertia'], tensor, atol=1e-4 * max(tensor))
+    print('A mirrored and scaled part has the right mesh and inertia')
+
+
+def damaged(folder):
+    """A part with impossible numbers is left out and named. The rest of the robot still imports."""
+    import robot as r
+    w = Writer()
+    good, bad = w.part('Good', box(10, 20, 30)), w.part('Bad', box(11, 20, 30))
+    w.group('R', [('Good-1', good, place((0, 0, 0), 'Z', 0)), ('Bad-1', bad, place((0, 0, 0), 'Z', 0)),
+                  ('Good-2', good, place((2e9, 0, 0), 'Z', 0))])
+    w.write(folder / 'damaged.step')
+    mesh = r.mesh
+    for number in (np.nan, np.inf, 1e12):
+        def broken(shape, size, level):
+            xyz, tri, missing = mesh(shape, size, level)
+            if xyz.max(0)[0] == 11:
+                xyz[0, 0] = number
+            return xyz, tri, missing
+        r.mesh = broken
+        out = folder / f'damaged {number}'
+        out.mkdir()
+        r.convert(folder / 'damaged.step', out)
+        got = json.loads((out / 'geometry.json').read_text(encoding='utf-8'))
+        assert [p['path'] for p in got['parts']] == [['Good-1']], got['parts']
+        assert '2 parts are left out' in got['notes'][0] and 'Bad' in got['notes'][0], got['notes']
+    r.mesh = mesh
+    volume, com, tensor = 6000., np.array([5., 10, 15]), np.eye(3)
+    low, high = np.zeros(3), np.array([10., 20, 30])
+    assert r.sane((volume, com, tensor), low, high, 0)
+    assert not r.sane((volume, com, tensor * np.nan), low, high, 0)
+    print('Parts with impossible numbers are left out')
+
+
+def orphan(folder):
+    """Killing the loader of a one-file build stops the converter, even inside Open CASCADE, and
+    removes what the loader unpacked."""
+    if sys.platform == 'win32':
+        return print('NOT TESTED on Windows: stopping with the loader')
+    tools, unpacked = str(ROOT / 'tools'), folder / '_MEI test'
+    (unpacked / 'lib').mkdir(parents=True)
+    # PyDLL keeps the interpreter lock, as the STEP reader does.
+    child = f'import ctypes, sys; sys.path.insert(0, {tools!r}); import robot; ' \
+            f'sys._MEIPASS = {str(unpacked)!r}; robot.follow(); ' \
+            'print("up", flush=True); ctypes.PyDLL(None).sleep(20)'
+    loader = subprocess.Popen(
+        [sys.executable, '-c', 'import subprocess, sys; p = subprocess.Popen([sys.executable, "-c", '
+         f'{child!r}]); p.wait()'], stdout=subprocess.PIPE, text=True)
+    assert loader.stdout.readline() == 'up\n'
+    loader.kill()
+    loader.wait()
+    began = time.monotonic()
+    loader.stdout.read()  # ends when the converter's copy of the pipe closes
+    while unpacked.exists() and time.monotonic() - began < 5:
+        time.sleep(.05)
+    assert time.monotonic() - began < 5, 'the converter outlived its loader'
+    print('The converter stops with its loader')
+
+
 def budget(folder):
     """Over the triangle budget the heavy parts are drawn coarser, and past the limit it fails."""
     import robot as r
@@ -285,6 +419,11 @@ if __name__ == '__main__':
         with tempfile.TemporaryDirectory(dir=ROOT / 'work', prefix='robot é ') as tmp:
             check(Path(tmp))
             unnamed(Path(tmp))
+            units(Path(tmp))
+            names(Path(tmp))
+            mirrored(Path(tmp))
+            damaged(Path(tmp))
             budget(Path(tmp))
             fields(Path(tmp))
+            orphan(Path(tmp))
         pieces()

@@ -113,23 +113,47 @@ pub fn import(
     Ok(a)
 }
 /// Imports into `parent/<id>`. The same robot again gives the folder already there, so the
-/// user's setup is kept.
+/// user's setup is kept. A folder that no longer opens is replaced, with its setup if that is
+/// still readable.
 pub fn import_into(
     step: &Path,
     def: Option<Definition>,
     parent: &Path,
     cancel: &AtomicBool,
 ) -> Result<Assembly> {
+    fs::create_dir_all(parent)?;
     let (tmp, a) = build(step, def, parent, cancel)?;
     let out = parent.join(&a.id);
     if out.symlink_metadata().is_ok() {
-        return verify(&out);
+        if let Ok((kept, _)) = open(&out) {
+            return Ok(kept);
+        }
+        return replace(tmp, a, &out);
     }
-    commit(tmp, &out)?;
+    match commit(tmp, &out) {
+        Ok(()) => Ok(a),
+        // Another import of the same robot got there first.
+        Err(e) => open(&out).map(|(first, _)| first).map_err(|_| e),
+    }
+}
+/// Puts a new import where a damaged one is.
+fn replace(tmp: TempDir, a: Assembly, out: &Path) -> Result<Assembly> {
+    dir(out)?;
+    if let Ok(setup) = load::<Setup>(&out.join("setup.json")) {
+        save(&tmp.path().join("setup.json"), &setup)?;
+    }
+    let old = TempDir::new_in(parent(out))?;
+    let aside = old.path().join("old");
+    fs::rename(out, &aside)?;
+    if let Err(e) = commit(tmp, out) {
+        let _ = fs::rename(aside, out);
+        return Err(e);
+    }
     Ok(a)
 }
 /// Imports a `.fieldlab-robot` file into `out_parent/<id>`.
 pub fn import_bundle(zip: &Path, out_parent: &Path, cancel: &AtomicBool) -> Result<Assembly> {
+    fs::create_dir_all(out_parent)?;
     let tmp = TempDir::new_in(out_parent)?;
     let (step, def) = unbundle(zip, tmp.path())?;
     import_into(&step, Some(def), out_parent, cancel)
@@ -182,6 +206,21 @@ fn digest(file: &Path, max: u64) -> Result<String> {
     std::io::copy(&mut fs::File::open(file)?.take(max + 1), &mut h)?;
     Ok(format!("{:x}", h.finalize()))
 }
+/// Why the converter failed, for the user.
+fn reason(raw: &Path, e: &anyhow::Error) -> String {
+    // It leaves its reason here. Without one it was stopped, or Open CASCADE crashed.
+    if let Ok(text) = read(&raw.join("error.txt"), 4096) {
+        return String::from_utf8_lossy(&text).into_owned();
+    }
+    let e = format!("{e:#}");
+    if !e.starts_with("E_CAD") {
+        return e;
+    }
+    format!(
+        "{e}: the STEP reader crashed on this file. The file may be damaged, or too large for this \
+         computer's memory. Export it again."
+    )
+}
 /// Everything but the final rename.
 fn build(
     step: &Path,
@@ -202,11 +241,7 @@ fn build(
     let mut command = converter_command("cad.py")?;
     command.arg("--robot").arg(step).arg(&raw);
     if let Err(e) = run_converter(command, SECONDS, cancel) {
-        // The converter leaves its reason here. Without one it crashed.
-        bail!(match read(&raw.join("error.txt"), 4096) {
-            Ok(text) => String::from_utf8_lossy(&text).into_owned(),
-            Err(_) => format!("{e:#}"),
-        });
+        bail!(reason(&raw, &e));
     }
     ensure!(
         source == digest(step, STEP_LIMIT)?,
@@ -455,15 +490,15 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
             blocks += usize::from(block(&s));
         }
         let (mut com, mut inertia) = (s.com.map(|v| v as f32), spread(&s, mass));
-        // The CAD's own centre and inertia hold only for its own mass, in the same place.
+        // The CAD's own centre and inertia hold only for its own mass, in the same place. An
+        // inertia is about the centre, so it is nothing without one.
         if let (Some(c), MassFrom::Cad, true) = (c, mass_from, p.is_some_and(|p| p.placed)) {
-            if let (Some(at), Some(about)) = (c.com, c.inertia) {
-                if plausible(at, about, s.r#box) {
-                    (com, inertia) = (at, about);
-                } else {
-                    centres += 1;
-                }
-            }
+            let at = c.com.filter(|at| inside(*at, s.r#box));
+            let about = (c.inertia).filter(|i| at.is_some() && possible(*i, mass, s.r#box));
+            com = at.unwrap_or(com);
+            inertia = about.unwrap_or(inertia);
+            let refused = at.is_none() || (c.inertia.is_some() && about.is_none());
+            centres += usize::from(c.com.is_some() && refused);
         }
         parts.push(Part {
             id: i as u32,
@@ -560,18 +595,41 @@ fn spread(s: &Solid, mass: f64) -> [f32; 6] {
     let [x, y, z] = extent(s.r#box).map(|v| v * v * mass / 12.);
     [y + z, x + z, x + y, 0., 0., 0.].map(|v| v as f32)
 }
-/// Whether a centre of mass is within the part and an inertia tensor is one a body can have. An
-/// exporter that mixes up frames or units fails here.
-fn plausible(com: V, i: [f32; 6], b: [V; 2]) -> bool {
-    let size = extent(b);
-    let slack = 1e-3 + 0.05 * size.iter().sum::<f64>();
-    let inside = (0..3).all(|k| {
+/// Room for a CAD part that is not quite its solid, m: a coarse mesh, a hidden body.
+fn slack(b: [V; 2]) -> f64 {
+    1e-3 + 0.05 * extent(b).iter().sum::<f64>()
+}
+/// Whether a centre of mass is within the part. One from another frame or in millimetres is not.
+fn inside(com: V, b: [V; 2]) -> bool {
+    let slack = slack(b);
+    (0..3).all(|k| {
         let c = f64::from(com[k]);
         c >= f64::from(b[0][k]) - slack && c <= f64::from(b[1][k]) + slack
-    });
-    let [x, y, z] = [i[0], i[1], i[2]];
-    let most = x.max(y).max(z);
-    inside && x.min(y).min(z) > 0. && 2. * most <= (x + y + z) * 1.001
+    })
+}
+/// Whether a body of this mass inside this box can have an inertia tensor. Wrong units fail here.
+fn possible(i: [f32; 6], mass: f64, b: [V; 2]) -> bool {
+    let i = i.map(f64::from);
+    let half = (i[0] + i[1] + i[2]) / 2.;
+    if half <= 0. {
+        return false;
+    }
+    // The second moments along the axes, sum of m x x and so on. Unlike the inertia itself they
+    // must only be positive semidefinite, and mass within a width w gives at most m w²/4.
+    let [x, y, z] = [half - i[0], half - i[1], half - i[2]];
+    let slack = slack(b);
+    let most = extent(b).map(|w| mass * (w / 2. + slack).powi(2));
+    let [x, y, z, xy, xz, yz] = [x, y, z, -i[3], -i[4], -i[5]].map(|v| v / half);
+    let minors = [
+        x,
+        y,
+        z,
+        x * y - xy * xy,
+        x * z - xz * xz,
+        y * z - yz * yz,
+        x * (y * z - yz * yz) - xy * (xy * z - yz * xz) + xz * (xy * yz - y * xz),
+    ];
+    minors.iter().all(|m| *m >= -1e-3) && (0..3).all(|k| [x, y, z][k] * half <= most[k])
 }
 
 fn manifest(p: &Path) -> Result<Manifest> {
@@ -669,12 +727,42 @@ mod tests {
         assert!(fits(1.72, [0.1, 0.1, 0.], 0.), "no box to judge by");
     }
     #[test]
+    fn a_crash_is_explained_and_a_reason_or_a_cancel_is_passed_on() -> Result<()> {
+        let raw = TempDir::new()?;
+        let crash = anyhow::anyhow!("E_CAD signal: 11 (SIGSEGV)");
+        let text = reason(raw.path(), &crash);
+        assert!(text.contains("SIGSEGV") && text.contains("Export it again"));
+        let stop = anyhow::anyhow!("E_STOP cancelled or timed out");
+        assert_eq!(reason(raw.path(), &stop), stop.to_string());
+        fs::write(raw.path().join("error.txt"), "E_CAD too many parts")?;
+        assert_eq!(reason(raw.path(), &crash), "E_CAD too many parts");
+        Ok(())
+    }
+    #[test]
     fn centres_outside_the_part_and_impossible_tensors_are_refused() {
         let b = [[0.; 3], [0.1, 0.1, 0.1]];
-        let i = [1., 1., 1., 0., 0., 0.];
-        assert!(plausible([0.05; 3], i, b));
-        assert!(!plausible([50.; 3], i, b), "millimetres");
-        assert!(!plausible([0.05; 3], [1., 1., 3., 0., 0., 0.], b));
-        assert!(!plausible([0.05; 3], [0.; 6], b));
+        assert!(inside([0.05; 3], b) && !inside([50.; 3], b), "millimetres");
+        // A 1 kg cube of 0.1 m, then turned so that it has products of inertia.
+        let i = 1. / 600.;
+        assert!(possible([i, i, i, 0., 0., 0.], 1., b));
+        assert!(possible([i, 2. * i, 2. * i, 0.4 * i, 0., 0.], 1., b));
+        for (bad, why) in [
+            ([0.; 6], "nothing"),
+            ([i, i, 3. * i, 0., 0., 0.], "one axis over the other two"),
+            ([i, i, i, 2. * i, 0., 0.], "products no body has"),
+            ([i, i, i, 0.6 * i, 0.6 * i, 0.6 * i], "nor these together"),
+            ([1e6 * i, 1e6 * i, 1e6 * i, 0., 0., 0.], "kg mm²"),
+        ] {
+            assert!(!possible(bad, 1., b), "{why}");
+        }
+        // A plate and a rod have no moment across themselves.
+        let flat = [[0.; 3], [0.2, 0.1, 0.]];
+        let (x, y) = (0.01 / 12., 0.04 / 12.);
+        assert!(possible([x, y, x + y, 0., 0., 0.], 1., flat));
+        assert!(possible(
+            [0., y, y, 0., 0., 0.],
+            1.,
+            [[0.; 3], [0.2, 0., 0.]]
+        ));
     }
 }
