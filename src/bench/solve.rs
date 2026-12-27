@@ -22,7 +22,7 @@ use ring::{Near, Ring, RECOVERY};
 pub type V2 = Vector2<f64>;
 /// Substeps per 0.01 s step. Pieces are calibrated at this rate.
 pub const SUBSTEPS: usize = 40;
-const GRAVITY: f64 = 9.81;
+pub(super) const GRAVITY: f64 = 9.81;
 /// Substeps between searches for what each piece might touch.
 const SEARCH: usize = 4;
 /// Nothing is felt from the wrong side of a thin plate beyond this share of the piece.

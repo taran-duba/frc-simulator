@@ -333,7 +333,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       await flush();
       const before = findingRows(derived.findings, season.robots[robot], units);
       await load("cad_apply", { id: open.assembly.id, slot: robot, skip: [...skip] });
-      setApplied({ slot: robot, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
+      setApplied({ slot: robot, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length, start: season.robots[robot].start });
     } catch (e) {
       setProblem(trouble(e));
     } finally {
@@ -527,7 +527,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
         {step === "put" && open && (
           <>
             {applied ? (
-              <Done applied={applied} busy={locked} drive={() => drive(applied.slot)} tune={() => tune(applied.slot)} again={() => setApplied(null)} />
+              <Done applied={applied} now={season.robots[applied.slot]?.start ?? applied.start} units={units} busy={locked} drive={() => drive(applied.slot)} tune={() => tune(applied.slot)} again={() => setApplied(null)} />
             ) : derived ? (
               <>
                 <Findings

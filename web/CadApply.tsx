@@ -3,9 +3,15 @@ import type { Derived } from "./cad";
 import { basisWords, findingRows, unset, type FindingRow } from "./cadText";
 import type { Season } from "./types";
 import { Icon, Tip } from "./ui";
-import type { UnitSystem } from "./units";
+import { show, type UnitSystem } from "./units";
 
-export type Applied = { slot: number; name: string; changes: FindingRow[]; kept: number };
+type Change = Pick<FindingRow, "field" | "label" | "value" | "was">;
+export type Applied = { slot: number; name: string; changes: Change[]; kept: number; /** Where the robot started before. */ start: readonly number[] };
+/** The start as a row, when the robot had to move to fit there. */
+export function moved(was: readonly number[], now: readonly number[], units: UnitSystem): Change[] {
+  const at = ([x, y]: readonly number[]) => `${show(x, "distance", units)}, ${show(y, "distance", units)}`;
+  return was[0] === now[0] && was[1] === now[1] ? [] : [{ field: "/start", label: "Starting place", was: at(was), value: at(now) }];
+}
 /** The changes to name after applying: what was ticked and is really different. */
 export const changesOf = (rows: FindingRow[], skip: ReadonlySet<string>) => rows.filter((r) => !skip.has(r.field) && r.was !== null);
 
@@ -80,17 +86,18 @@ export function Findings({ derived, season, slot, skip, units, toggle, choose }:
   );
 }
 
-export function Done({ applied, drive, tune, again, busy }: { applied: Applied; drive: () => void; tune: () => void; again: () => void; busy: boolean }) {
+export function Done({ applied, now, units, drive, tune, again, busy }: { applied: Applied; /** Where the robot starts now. */ now: readonly number[]; units: UnitSystem; drive: () => void; tune: () => void; again: () => void; busy: boolean }) {
+  const changes = [...applied.changes, ...moved(applied.start, now, units)];
   return (
     <div className="card cad-done" role="status">
       <div className="card-head">
         <Icon name="check" />
         <h3>{applied.name} is drawn from the CAD</h3>
       </div>
-      {applied.changes.length ? (
+      {changes.length ? (
         <table>
           <tbody>
-            {applied.changes.map((c) => (
+            {changes.map((c) => (
               <tr key={c.field}>
                 <th>{c.label}</th>
                 <td className="m">{c.was}</td>

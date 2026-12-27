@@ -150,10 +150,13 @@ describe("putting it on a robot", () => {
     const rows = findingRows(derived.findings, arena.robots[0], "metric");
     const changes = changesOf(rows, new Set(["/profile/mass"]));
     expect(changes.map((c) => c.label)).toEqual(["Size with bumpers"]);
-    const text = page(<Done applied={{ slot: 0, name: "B1", changes, kept: 1 }} busy={false} drive={nothing} tune={nothing} again={nothing} />);
+    const text = page(<Done applied={{ slot: 0, name: "B1", changes, kept: 1, start: [1, 2, 0] }} now={[1, 2, 0]} units="metric" busy={false} drive={nothing} tune={nothing} again={nothing} />);
     expect(text).toContain("B1 is drawn from the CAD");
     expect(text).toContain("Drive it now");
     expect(text).toContain("own value for 1 other thing");
+    expect(text).not.toContain("Starting place");
+    const elsewhere = page(<Done applied={{ slot: 0, name: "B1", changes, kept: 0, start: [1, 2, 0] }} now={[1.25, 2, 0]} units="metric" busy={false} drive={nothing} tune={nothing} again={nothing} />);
+    expect(elsewhere).toContain("Starting place 1 m, 2 m 1.3 m, 2 m");
   });
 });
 

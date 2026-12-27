@@ -1180,7 +1180,8 @@ pub fn apply(r: &Robot, d: &Derived, skip: &[String]) -> Result<Robot> {
     Ok(out)
 }
 /// `apply` for one robot of a game: shots clear the robot by the game's own piece size, and the
-/// whole game must still pass its checks.
+/// whole game must still pass its checks. A robot too big for the place the last one started from
+/// starts at the nearest place that takes it.
 pub fn apply_in(s: &Season, slot: usize, d: &Derived, skip: &[String]) -> Result<Season> {
     let r = s
         .robots
@@ -1194,8 +1195,43 @@ pub fn apply_in(s: &Season, slot: usize, d: &Derived, skip: &[String]) -> Result
         .fold(0., f32::max);
     let mut out = s.clone();
     out.robots[slot] = write(r, d, skip, clear)?;
-    out.validate()?;
-    Ok(out)
+    match out.validate() {
+        Ok(()) => Ok(out),
+        Err(why) => fit(out, slot, why),
+    }
+}
+/// How far a start may move to make room, and the steps it is looked for in, m.
+const ROOM: f32 = 1.;
+const STEP: f32 = 0.05;
+/// Moves the start of a robot that does not fit where it is. `why` is what the game's checks said,
+/// and comes back when it is about something else.
+fn fit(mut s: Season, slot: usize, why: anyhow::Error) -> Result<Season> {
+    let r = &s.robots[slot];
+    let ([x, y, _], [length, width]) = (r.start, s.field);
+    let half = r.profile.size[0].hypot(r.profile.size[1]) / 2.;
+    let within = |x: f32, y: f32| x >= half && x <= length - half && y >= half && y <= width - half;
+    let text = why.to_string();
+    if within(x, y) && !text.starts_with("E_OVERLAP") && !text.starts_with("E_START") {
+        return Err(why);
+    }
+    let name = r.id.clone();
+    for ring in 1..=(ROOM / STEP).round() as i32 {
+        for k in 0..16 {
+            let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_8).sin_cos();
+            let away = ring as f32 * STEP;
+            let (x, y) = (x + away * cos, y + away * sin);
+            if !within(x, y) {
+                continue;
+            }
+            (s.robots[slot].start[0], s.robots[slot].start[1]) = (x, y);
+            if s.validate().is_ok() {
+                return Ok(s);
+            }
+        }
+    }
+    Err(why.context(format!(
+        "E_START {name} has no room for this robot where it starts, or within {ROOM} m of there. Put it on another robot, or move the robots around {name} first"
+    )))
 }
 /// An empty field with a tiny piece: every check on it is about the robot.
 const ALONE: &str = r#"{"version":1,"id":"check","revision":"v1","manual":"-","variant":"-","field":[10,10],

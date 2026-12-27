@@ -1,3 +1,4 @@
+import type { RobotCad } from "./cad";
 import { describe, expect, it, vi } from "vitest";
 // Record fixtures written by the real CLI (web/fixtures/generate.sh) on the SYNTHETIC Arena
 // season (seasons/arena.json). They are simulated runs, not measurements.
@@ -371,6 +372,25 @@ describe("final-review fixes (docs/fidelity/final-review-fixes.md, fix-experimen
     const plain = rebuild(arena.robots, [], 0, "library:254-2026")!;
     expect(plain.notices.join(" ")).not.toMatch(/keeps its/);
     expect(check({ ...emptyForm(0), question: "Q?", kind: "Archetype", source: "library:254-2026" }, robots, "metric").notes.join(" ")).toContain("keeps its force-limited drivetrain");
+  });
+  it("a CAD shape goes only where its own size goes", () => {
+    const robots = structuredClone(arena.robots),
+      cad: RobotCad = { id: "0123456789abcdef", name: "Mine", placement: { position: [0, 0, 0], rotation: [0, 0, 0, 1] }, base: 0, solids: [], inertia: [1, 2, 3], joints: [] };
+    robots[1] = { ...robots[1], cad, build: { bumper: 0.09, bumper_mass: 7, battery_mass: 6 }, profile: { ...robots[1].profile, size: [0.9, 0.88, 0.7], com: [0, 0, -0.2] } };
+    // Another build on the CAD robot's spot has its own size, so the shape and its balance point stay behind.
+    for (const key of ["library:254-2026", "robot:0"]) {
+      const made = rebuild(robots, [], 1, key)!;
+      expect(made.robot.cad).toBeUndefined();
+      expect(made.robot.profile.com).toEqual(key === "robot:0" ? robots[0].profile.com : undefined);
+      expect(made.notices.join(" ")).toContain("plays as a plain box");
+    }
+    // The CAD robot's build on another spot brings its shape, size and weight.
+    const there = rebuild(robots, [], 0, "robot:1")!.robot;
+    expect(there.cad).toEqual(cad);
+    expect(there.profile.size).toEqual(robots[1].profile.size);
+    expect(there.profile.com).toEqual([0, 0, -0.2]);
+    expect(there.start[0]).toBeCloseTo(robots[0].start[0] + (robots[0].profile.size[0] - 0.9) / 2, 3);
+    expect([there.id, there.side]).toEqual([robots[0].id, robots[0].side]);
   });
   it("a tie for the best mean names no best value (experiment-7)", () => {
     const point = (effective: number, mean: number) => ({ entered: effective, effective, config: "", trials: [], stats: { n: 5, mean, median: mean, min: mean, max: mean, sd: 0 }, paired: null });

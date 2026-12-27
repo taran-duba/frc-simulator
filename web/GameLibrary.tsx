@@ -26,6 +26,8 @@ export function gameName(id: string | null | undefined) {
 }
 /** The game id of an installed package name ("id@revision"), or the practice field for none. */
 export const gameOf = (pkg: string | null | undefined) => (pkg ? pkg.split("@")[0] : PRACTICE);
+/** A game opened from a file has no package, only its season id. */
+export const gameOfSave = (x: Pick<SaveEntry, "package" | "season">) => (x.package ? gameOf(x.package) : (x.season ?? PRACTICE));
 const revisionOf = (pkg: string) => pkg.split("@")[1] ?? "";
 
 /** Installed packages grouped by game, newest revision first; the practice field last. */
@@ -39,7 +41,7 @@ export function games(installed: string[]) {
 }
 /** Saves listed under a game; a save whose file could not be read belongs to none. */
 export function savesFor(saves: SaveEntry[], id: string) {
-  return saves.filter((x) => x.readable && gameOf(x.package) === id);
+  return saves.filter((x) => x.readable && gameOfSave(x) === id);
 }
 const when = (secs: number | null) => {
   if (!secs) return "";
@@ -131,7 +133,7 @@ export function GameLibrary({
   const game = list.find((g) => g.id === picked) ?? list.find((g) => g.id === currentGame)!,
     playing = game.id === currentGame,
     mine = savesFor(saves, game.id),
-    orphans = saves.filter((x) => !x.readable || !list.some((g) => g.id === gameOf(x.package))),
+    orphans = saves.filter((x) => !x.readable || !list.some((g) => g.id === gameOfSave(x))),
     quick = info.quick ?? (info.hasSave ? { name: "project", package: null, season: null, readable: false, modified: null } : null);
   const openGame = (pkg: string | null) => (pkg ? op("open", pkg) : op("range"));
   const saveRow = (x: SaveEntry) => (
@@ -189,7 +191,7 @@ export function GameLibrary({
           <span>
             <b>Quick save</b>
             <small>
-              {gameName(gameOf(quick.package))}
+              {gameName(gameOfSave(quick))}
               {quick.modified ? " · " + when(quick.modified) : ""}
             </small>
           </span>
