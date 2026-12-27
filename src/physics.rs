@@ -15,6 +15,48 @@ const SKID: f32 = 0.06;
 /// chassis up vector is at least `UPRIGHT`.
 const FLOOR: f32 = 0.5;
 const UPRIGHT: f32 = 0.55;
+/// Which convex part of a robot carries its wheels: the footprint box, always the first part of
+/// a CAD robot's compound and the only part of a plain one.
+const BASE: u32 = 0;
+/// Whether a manifold between a robot (`first`: it is the pair's first collider) and a fixed
+/// surface can carry the robot on its wheels. A pair with a compound also holds manifolds of
+/// parts that are merely close by, so each one needs a contact of its own.
+fn on_wheels(m: &ContactManifold, first: bool) -> bool {
+    let (part, sign) = if first {
+        (m.subshape1, -1.)
+    } else {
+        (m.subshape2, 1.)
+    };
+    part == BASE && !m.data.solver_contacts.is_empty() && m.data.normal.z * sign > FLOOR
+}
+/// A robot's collision shape about its middle: one rounded box, or for a CAD robot the footprint
+/// up to `base` and the convex solids above it as one compound. Either way it is one collider,
+/// so contacts, support and the drive see one chassis.
+fn chassis(r: &Robot) -> SharedShape {
+    let [a, b, c] = r.profile.size;
+    let rounded = |height: f32| {
+        SharedShape::round_cuboid(a / 2. - 0.035, b / 2. - 0.035, height / 2. - 0.035, 0.035)
+    };
+    let Some(cad) = &r.cad else {
+        return rounded(c);
+    };
+    let base = (
+        Isometry::translation(0., 0., (cad.base - c) / 2.),
+        rounded(cad.base),
+    );
+    SharedShape::compound(
+        std::iter::once(base)
+            .chain(cad.solids.iter().map(|q| {
+                let points: Vec<_> = q.iter().map(|v| Point::from(*v)).collect();
+                (
+                    Isometry::identity(),
+                    SharedShape::convex_hull(&points)
+                        .expect("validated: the points enclose a volume"),
+                )
+            }))
+            .collect(),
+    )
+}
 /// State of one robot that opted into the force-limited drivetrain (FIDELITY_SPEC 2.1).
 /// Robots without `drivetrain` have no entry and keep the legacy arithmetic untouched.
 struct Traction {
@@ -76,7 +118,15 @@ impl PhysicsHooks for Frictionless<'_> {
             } else {
                 continue;
             };
-            if c.normal.z * sign > FLOOR && (c.bodies[t.body].rotation() * Vector::z()).z >= UPRIGHT
+            // A CAD solid above the base has no wheels on it: only the base drives.
+            let part = if sign < 0. {
+                c.manifold.subshape1
+            } else {
+                c.manifold.subshape2
+            };
+            if part == BASE
+                && c.normal.z * sign > FLOOR
+                && (c.bodies[t.body].rotation() * Vector::z()).z >= UPRIGHT
             {
                 for contact in c.solver_contacts.iter_mut() {
                     contact.friction = 0.;
@@ -371,6 +421,7 @@ impl Physics {
                     (c.user_data != PIECE || dir.z < -FLOOR)
                         && p.manifolds
                             .iter()
+                            .filter(|m| c.user_data == PIECE || !m.data.solver_contacts.is_empty())
                             .any(|m| (m.data.normal * sign).dot(&dir) > FLOOR)
                 })
         })
@@ -388,7 +439,7 @@ impl Physics {
                 };
                 p.manifolds
                     .iter()
-                    .any(|m| m.data.normal.z * sign > FLOOR)
+                    .any(|m| !m.data.solver_contacts.is_empty() && m.data.normal.z * sign > FLOOR)
                     .then(|| self.colliders.get(other))?
             })
     }
@@ -457,7 +508,7 @@ impl Physics {
             } else if pair
                 .manifolds
                 .iter()
-                .any(|m| m.data.normal.z * sign > FLOOR)
+                .any(|m| !m.data.solver_contacts.is_empty() && m.data.normal.z * sign > FLOOR)
             {
                 blocks.push(label as usize - 1);
             }
@@ -493,15 +544,18 @@ impl Physics {
                 .rotation(vector![0., 0., h])
                 .ccd_enabled(true),
         );
-        let mut chassis =
-            ColliderBuilder::round_cuboid(a / 2. - 0.035, b / 2. - 0.035, c / 2. - 0.035, 0.035)
-                .mass_properties(MassProperties::new(
-                    Point::from(r.profile.com.unwrap_or([0.; 3])),
-                    r.profile.mass,
-                    vector![b * b + c * c, a * a + c * c, a * a + b * b] * (r.profile.mass / 12.),
-                ))
-                .friction(SKID)
-                .friction_combine_rule(CoefficientCombineRule::Min);
+        let inertia = r.cad.as_ref().and_then(|c| c.inertia).map_or(
+            vector![b * b + c * c, a * a + c * c, a * a + b * b] * (r.profile.mass / 12.),
+            Vector::from,
+        );
+        let mut chassis = ColliderBuilder::new(chassis(r))
+            .mass_properties(MassProperties::new(
+                Point::from(r.profile.com.unwrap_or([0.; 3])),
+                r.profile.mass,
+                inertia,
+            ))
+            .friction(SKID)
+            .friction_combine_rule(CoefficientCombineRule::Min);
         if r.drivetrain.is_some() {
             chassis = chassis.active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
         }
@@ -652,9 +706,10 @@ impl Physics {
             };
             pair.has_any_active_contact
                 && self.colliders.get(other).is_some_and(ground)
-                && pair.manifolds.iter().any(|m| {
-                    m.data.normal.z * if pair.collider1 == wheel { -1. } else { 1. } > FLOOR
-                })
+                && pair
+                    .manifolds
+                    .iter()
+                    .any(|m| on_wheels(m, pair.collider1 == wheel))
         })
     }
     /// Part of gravity along the fixed surface a robot stands on, m/s². None on level ground
@@ -673,12 +728,9 @@ impl Physics {
             {
                 continue;
             }
-            let sign = if pair.collider1 == wheel { -1. } else { 1. };
-            for m in &pair.manifolds {
-                let n = m.data.normal * sign;
-                if n.z > FLOOR {
-                    up += n;
-                }
+            let first = pair.collider1 == wheel;
+            for m in pair.manifolds.iter().filter(|m| on_wheels(m, first)) {
+                up += m.data.normal * if first { -1. } else { 1. };
             }
         }
         let n = up.try_normalize(1e-6)?;
@@ -1222,6 +1274,61 @@ mod tests {
         assert!(s.validate().unwrap_err().to_string().contains("E_SPAWN"));
         s.piece.spawns[1][2] = 0.011 + 0.41;
         s.validate().unwrap();
+    }
+    #[test]
+    fn only_the_base_of_a_cad_robot_carries_it() {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        s.blocks = vec![serde_json::from_value(serde_json::json!(
+            {"id": "beam", "center": [5., 2.5, 0.87], "size": [0.1, 4., 0.1], "pitch": 0.}))
+        .unwrap()];
+        let mut r = s.robots[0].clone();
+        r.profile.size[2] = 0.9;
+        r.profile.outlet[2] = 0.6;
+        let slab = |x: f32, z: [f32; 2]| -> Vec<V> {
+            (0..8)
+                .map(|k| {
+                    [
+                        if k & 1 == 0 { -x } else { x },
+                        if k & 2 == 0 { -0.3 } else { 0.3 },
+                        z[k >> 2],
+                    ]
+                })
+                .collect()
+        };
+        // A shelf on a post: the robot can hang from the beam by the shelf's underside.
+        r.cad = Some(
+            serde_json::from_value(serde_json::json!({
+                "id": "0", "name": "shelf", "base": 0.2, "joints": [],
+                "placement": {"position": [0., 0., 0.], "rotation": [0., 0., 0., 1.]},
+                "solids": [slab(0.03, [-0.27, 0.35]), slab(0.35, [0.35, 0.45])]
+            }))
+            .unwrap(),
+        );
+        s.robots[0] = r.clone();
+        s.validate().unwrap();
+        let mut w = Physics::field(&s);
+        let id = w.robot(&r);
+        assert_eq!(w.bodies[id].colliders().len(), 1);
+        assert!((w.bodies[id].mass() - r.profile.mass).abs() < 0.001);
+        for _ in 0..20 {
+            w.step();
+        }
+        assert!(w.supported(id), "standing on the carpet");
+        assert_eq!(w.resting(id), (vec![], true));
+        // Hung on the beam, 0.12 m off the floor, with the beam between post and shelf edge.
+        w.bodies[id].set_translation(vector![4.8, 2.5, 0.575], true);
+        let before = w.bodies[id].translation().z;
+        w.bodies[id].lock_rotations(true, true);
+        for _ in 0..20 {
+            w.step();
+        }
+        let z = w.bodies[id].translation().z;
+        assert!((z - before).abs() < 0.02 && z > 0.56, "it hangs: {z}");
+        assert!(!w.supported(id), "its wheels are in the air");
+        assert_eq!(w.contacts(id).blocks, vec![0]);
+        let still = *w.bodies[id].linvel();
+        w.drive(id, &r.profile, vector![3., 0., 0.], 0.);
+        assert_eq!(*w.bodies[id].linvel(), still);
     }
     #[test]
     fn tube_preserves_mass_and_has_an_open_bore() {
