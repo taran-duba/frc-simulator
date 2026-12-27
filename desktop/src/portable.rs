@@ -29,8 +29,8 @@ const ROBOT_FILES: [&str; 5] = [
     "indices.bin",
     "setup.json",
 ];
-/// Far over any real robot's mesh.
-const ROBOT_FILE: u64 = 1 << 30;
+/// The most the core opens, so that nothing larger is copied first.
+const ROBOT_FILE: u64 = 192_000_000;
 
 fn digest(path: &Path) -> Result<String> {
     Ok(hash(&read(path, LIMIT)?))

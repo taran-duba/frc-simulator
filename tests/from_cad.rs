@@ -210,3 +210,46 @@ fn a_motor_on_a_shaft_drives_what_it_is_geared_to() {
         "{notes:#?}"
     );
 }
+
+#[test]
+fn every_kind_of_piece_starts_on_the_floor() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    for p in materials::pieces() {
+        let (b, notes) = made(&dir, &a, &s, &["/Intake/"], p.id.as_str());
+        // Lying flat, some pieces are too low for these rollers.
+        if b.floor.is_none() {
+            assert!(!["2023-cone", "2022-cargo"].contains(&&*p.id));
+            continue;
+        }
+        assert!(!notes[0].contains("the floor"), "{}: {}", p.id, notes[0]);
+        let up = b.feed.at[1];
+        if p.piece.shape.is_none() && p.piece.tube.is_none() {
+            assert!((up - p.piece.radius - 0.001).abs() < 1e-5, "{}: {up}", p.id);
+        }
+        if p.id == "2023-cone" {
+            assert!((up - 0.325 / 2. - 0.001).abs() < 1e-5, "{up}");
+        }
+    }
+}
+
+#[test]
+fn a_piece_that_cannot_exist_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("").write(tmp.path());
+    let s = links::suggest(&a);
+    let good = piece("2026-fuel");
+    let make = |change: &dyn Fn(&mut BenchPiece)| {
+        let mut p = good.clone();
+        change(&mut p);
+        from_cad::bench(&dir, &a, &s, &named(&a, &["/Intake/"]), &p)
+    };
+    for bad in [0., -1., 1e30, f32::INFINITY, f32::NAN] {
+        let e = make(&|p| p.radius = bad).unwrap_err().to_string();
+        assert!(e.starts_with("E_BENCH_CAD choose a piece"), "{bad}: {e}");
+    }
+    assert!(make(&|p| p.mass = f32::INFINITY).is_err());
+    assert!(make(&|p| p.soft.max_squash = Some(f32::INFINITY)).is_err());
+    assert_eq!(make(&|_| {}).unwrap().0.name, "mechanism");
+}

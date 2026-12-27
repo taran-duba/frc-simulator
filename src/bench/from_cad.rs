@@ -164,6 +164,8 @@ struct Maker<'a> {
     piece: &'a BenchPiece,
     /// Half its size along the mechanism, across it and up, as it lies.
     half: V3,
+    /// From its middle down to what it lies on: not always half, as a hull may be off centre.
+    down: f64,
     robot: Option<([f64; 2], f64)>,
     notes: Vec<String>,
 }
@@ -194,6 +196,15 @@ pub fn bench(
         !chosen.is_empty(),
         "E_BENCH_CAD choose the parts of one mechanism first: its rollers, and the plates a piece touches"
     );
+    // Every gap is measured in pieces, and JSON has no infinity: it would reach the user as an
+    // empty field.
+    let text = serde_json::to_value(piece)?;
+    let whole = serde_json::from_value::<BenchPiece>(text.clone())
+        .is_ok_and(|p| serde_json::to_value(p).is_ok_and(|again| again == text));
+    ensure!(
+        whole && (0.005..=0.6).contains(&piece.radius),
+        "E_BENCH_CAD choose a piece with a radius from 0.005 to 0.6 m and no number out of range"
+    );
     let chosen: Vec<usize> = chosen.into_iter().collect();
     let stand = Stand::new(dir, a, s, &chosen);
     let mut m = Maker {
@@ -202,6 +213,7 @@ pub fn bench(
         mesh: BTreeMap::new(),
         piece,
         half: V3::zeros(),
+        down: 0.,
         robot: stand.robot,
         notes: vec![],
     };
@@ -769,7 +781,7 @@ impl Maker<'_> {
         }
         let rest: Vec<usize> = rest.into_iter().collect();
         let (width, middle) = self.width(&turners, &rest);
-        self.half = lying(self.piece, width);
+        (self.half, self.down) = lying(self.piece, width);
         // The slice a piece in the middle passes through, just inside the plates at its sides.
         let slab = self.half.y.min(width / 2.).max(0.005) * 0.9;
         let mut walls: Vec<(String, Vec<V2>)> = vec![];
@@ -1264,16 +1276,9 @@ impl Maker<'_> {
         let room = (half - self.half.y).max(0.) as f32;
         Bench {
             version: 1,
-            name: self
-                .a
-                .source
-                .name
-                .chars()
-                .take(80)
-                .collect::<String>()
+            name: format!("{:.80} mechanism", self.a.source.name.trim())
                 .trim()
-                .to_owned()
-                + " mechanism",
+                .into(),
             width: width.clamp(0.02, 2.) as f32,
             side_friction: PLATE,
             piece: self.piece.clone(),
@@ -1334,8 +1339,9 @@ impl Maker<'_> {
         let speed = if shoots { 3. } else { 1.5 };
         let mut why = None;
         let places: Vec<V2> = if b.floor.is_some() {
+            // On the floor itself: the way only knows it to the nearest of its grid cells.
             (0..12)
-                .map(|k| first + V2::x() * (0.05 * k as f64))
+                .map(|k| V2::new(first.x + 0.05 * k as f64, self.down + 0.001))
                 .collect()
         } else {
             [2.5, 2., 1.5, 1., 0.5, 0.2, 0.]
@@ -1442,17 +1448,18 @@ fn cut(face: &[V3], y: f64, sign: f64) -> Vec<V3> {
     }
     out
 }
-/// Half the size of a piece along the mechanism, across it and up, lying as the bench lays it.
-fn lying(p: &BenchPiece, width: f64) -> V3 {
+/// Half the size of a piece along the mechanism, across it and up, lying as the bench lays it, and
+/// how far its middle is above what it lies on.
+fn lying(p: &BenchPiece, width: f64) -> (V3, f64) {
     let r = f64::from(p.radius);
     if let Some(t) = &p.tube {
         let half = f64::from(t.length) / 2.;
         return if half <= r {
-            V3::new(r, r, half)
+            (V3::new(r, r, half), half)
         } else if 2. * half <= width {
-            V3::new(r, half, r)
+            (V3::new(r, half, r), r)
         } else {
-            V3::new(half, r, r)
+            (V3::new(half, r, r), r)
         };
     }
     let points = crate::soft::outline(p.shape.as_ref(), None, p.radius).unwrap_or_default();
@@ -1462,9 +1469,9 @@ fn lying(p: &BenchPiece, width: f64) -> V3 {
             (a.inf(p), b.sup(p))
         });
     if points.is_empty() {
-        V3::repeat(r)
+        (V3::repeat(r), r)
     } else {
-        (high - low) / 2.
+        ((high - low) / 2., -low.z)
     }
 }
 /// A belt takes over the rollers it runs around, with the motor of the first that has one.

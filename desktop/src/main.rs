@@ -245,15 +245,20 @@ fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Proje
     Ok(p)
 }
 /// The solids of an imported robot fit one outside size. The core only sees that they no longer do;
-/// here it is known that the user just edited it.
+/// here it is known that the user just edited it, on that robot or on a copy of it.
 fn keeps_cad_size(now: &Season, edited: &Season) -> Result<()> {
-    for (a, b) in now.robots.iter().zip(&edited.robots) {
-        let same = |c: &frc_sim::cad::RobotCad| b.cad.as_ref().is_some_and(|d| c.id == d.id);
-        if a.cad.as_ref().is_some_and(same)
-            && a.profile.size != b.profile.size
-            && json!(a.cad) == json!(b.cad)
-        {
-            let [l, w, h] = a.profile.size.map(|x| (x * 1000.).round() / 1000.);
+    for b in &edited.robots {
+        let Some(cad) = &b.cad else { continue };
+        let same: Vec<[f32; 3]> = (now.robots.iter())
+            .filter(|a| {
+                a.cad
+                    .as_ref()
+                    .is_some_and(|c| c.id == cad.id && json!(c) == json!(cad))
+            })
+            .map(|a| a.profile.size)
+            .collect();
+        if let Some(size) = same.first().filter(|_| !same.contains(&b.profile.size)) {
+            let [l, w, h] = size.map(|x| (x * 1000.).round() / 1000.);
             anyhow::bail!(
                 "E_CAD The size of {} comes from its imported CAD ({l} m long, {w} m wide, {h} m high), so it cannot be edited here. Put it back, or take the CAD off this robot first",
                 b.id
@@ -1003,8 +1008,15 @@ fn new_session(benchmark: bool) -> Shared {
     }))
 }
 
-/// Ends the background work when the window has closed. An import gets a moment to stop, because
-/// it may have a temporary document to delete from the user's Onshape account.
+/// Ends the background work before the process does. Waits for `Exit`, not for the window: Cmd+Q on
+/// macOS and the restart after an update never close a window.
+fn on_run(event: &tauri::RunEvent) {
+    if matches!(event, tauri::RunEvent::Exit) {
+        wind_down();
+    }
+}
+/// An import gets a moment to stop, because it may have a temporary document to delete from the
+/// user's Onshape account.
 fn wind_down() {
     bench::stop();
     CANCEL.store(true, Ordering::Relaxed);
@@ -1089,13 +1101,9 @@ fn main() {
             robot_cad::robot_progress,
             robot_cad::robot_mesh
         ])
-        .on_window_event(|_, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
-                wind_down();
-            }
-        })
-        .run(context)
+        .build(context)
         .unwrap()
+        .run(|_, event| on_run(&event))
 }
 
 #[cfg(test)]

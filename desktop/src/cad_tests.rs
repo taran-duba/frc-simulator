@@ -778,3 +778,184 @@ fn a_project_folder_carries_its_robots() -> Result<()> {
     assert_eq!(json!(portable::restore(&bare)?), json!(project));
     Ok(())
 }
+
+/// Every place in some JSON, as a pointer. Lists count for their first two entries.
+fn places(v: &Value, at: String, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => o
+            .iter()
+            .for_each(|(k, v)| places(v, format!("{at}/{k}"), out)),
+        Value::Array(a) => {
+            for (i, v) in a.iter().take(2).enumerate() {
+                places(v, format!("{at}/{i}"), out)
+            }
+        }
+        _ => {}
+    }
+    out.push(at);
+}
+fn junk() -> [Value; 7] {
+    [
+        Value::Null,
+        json!(-1),
+        json!(1e39),
+        json!(u64::MAX),
+        json!("x"),
+        json!([]),
+        json!({}),
+    ]
+}
+
+#[test]
+fn malformed_requests_are_refused_and_break_nothing() -> Result<()> {
+    if !child("malformed_requests_are_refused_and_break_nothing") {
+        return Ok(());
+    }
+    let s = session();
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    let (_, a) = robot()?;
+    let id = a.id.as_str();
+    let setup = op("cad_suggest", json!({ "id": id }))?;
+    let presets = op("bench_presets", Value::Null)?;
+    let bench = &presets["examples"][0];
+    op("bench_report", json!({"bench": bench, "seeds": 1}))?;
+    let status = || op("bench_report_status", Value::Null).unwrap();
+    wait("the report", || status().get("report").is_some());
+    let done = |stage: &str| json!({"bench": bench, "report": status()["report"], "slot": 0, "stage": stage, "skip": []});
+    let piece = &presets["pieces"][0]["piece"];
+    let good = [
+        ("cad_open", json!({ "id": id })),
+        ("cad_setup", json!({"id": id, "setup": setup})),
+        (
+            "cad_apply",
+            json!({"id": id, "slot": 0, "skip": ["/profile/mass"]}),
+        ),
+        ("cad_clear", json!({"slot": 0})),
+        (
+            "cad_parts",
+            json!({"query": "neo", "kind": "Motor", "limit": 3}),
+        ),
+        (
+            "cad_bench",
+            json!({"id": id, "parts": [16, 17, 18, 20], "piece": piece}),
+        ),
+        ("bench_check", bench.clone()),
+        ("bench_start", json!({"bench": bench, "seed": 1})),
+        ("bench_frames", json!({"max": 3})),
+        ("bench_report", json!({"bench": bench, "seeds": [1]})),
+        ("bench_findings", done("Shooter")),
+        ("bench_apply", done("Intake")),
+        ("bench_apply", done("Feed")),
+        (
+            "bench_save",
+            json!({"name": "q", "bench": bench, "replace": true}),
+        ),
+        ("bench_delete", json!({"name": "q"})),
+        (
+            "onshape_keys",
+            json!({"access": ACCESS, "secret": SECRET, "host": "cad.onshape.com"}),
+        ),
+        ("soft", json!({"enabled": true})),
+    ];
+    for (name, good) in good {
+        let mut all = vec![];
+        places(&good, String::new(), &mut all);
+        for at in all {
+            for bad in junk() {
+                let mut data = good.clone();
+                *data.pointer_mut(&at).unwrap() = bad.clone();
+                let run = std::panic::AssertUnwindSafe(|| drop(op(name, data)));
+                assert!(
+                    std::panic::catch_unwind(run).is_ok() && !s.is_poisoned(),
+                    "{name} {at} {bad}"
+                );
+                // Whatever was saved can be opened again.
+                if name == "cad_setup" {
+                    op("cad_open", json!({ "id": id })).with_context(|| format!("{at} {bad}"))?;
+                }
+            }
+        }
+    }
+    op("bench_stop", Value::Null)?;
+    op("info", Value::Null)?;
+    assert_eq!(op("cad_list", Value::Null)?.as_array().unwrap().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_number_no_file_can_hold_is_refused_before_it_is_saved() -> Result<()> {
+    if !child("a_number_no_file_can_hold_is_refused_before_it_is_saved") {
+        return Ok(());
+    }
+    let s = session();
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    let (_, a) = robot()?;
+    let id = a.id.as_str();
+    let good = op("cad_suggest", json!({ "id": id }))?;
+    // Past single precision: it would be written as null, and the robot could never be opened.
+    for field in ["bumper", "weighed"] {
+        let mut setup = good.clone();
+        setup[field] = json!(1e39);
+        let no = refusal(op("cad_setup", json!({"id": id, "setup": setup})));
+        assert!(no.starts_with("E_SETUP"), "{no}");
+    }
+    assert_eq!(op("cad_open", json!({ "id": id }))?["setup"], good);
+    let mut bench = op("bench_presets", Value::Null)?["examples"][0].clone();
+    bench["width"] = json!(1e39);
+    let no = refusal(op("bench_save", json!({"name": "Wide", "bench": bench})));
+    assert!(no.starts_with("E_BENCH"), "{no}");
+    bench["width"] = json!(0.5);
+    let all = op("bench_save", json!({"name": "Wide", "bench": bench}))?;
+    assert_eq!(all.as_array().unwrap().len(), 1, "the name is still free");
+    Ok(())
+}
+
+#[test]
+fn a_stop_while_a_run_gets_ready_leaves_no_thread() -> Result<()> {
+    if !child("a_stop_while_a_run_gets_ready_leaves_no_thread") {
+        return Ok(());
+    }
+    let ready = |seed| {
+        let b = &frc_sim::bench::materials::examples()[0];
+        (
+            bench::ask(),
+            frc_sim::bench::solve::Run::new(b, seed).unwrap(),
+        )
+    };
+    let running =
+        |s: &Shared| operation(s, "bench_frames", json!({"max": 1})).unwrap()["done"] == false;
+    let s = new_session(false);
+    let (asked, run) = ready(1);
+    operation(&s, "bench_stop", Value::Null)?;
+    bench::go(asked, run)?;
+    assert!(!running(&s) && threads() == 0);
+    // A newer start wins, whichever of the two is ready first.
+    let (old, new) = (ready(1), ready(2));
+    bench::go(new.0, new.1)?;
+    bench::go(old.0, old.1)?;
+    assert!(running(&s));
+    // Quitting ends it: Cmd+Q and the restart after an update close no window.
+    on_run(&tauri::RunEvent::Exit);
+    assert!(!running(&s) && threads() == 0);
+    Ok(())
+}
+
+#[test]
+fn a_copy_of_a_robot_with_cad_keeps_its_size_too() -> Result<()> {
+    if !child("a_copy_of_a_robot_with_cad_keeps_its_size_too") {
+        return Ok(());
+    }
+    let s = session();
+    let (_, a) = robot()?;
+    let info = operation(&s, "cad_apply", json!({"id": a.id, "slot": 0, "skip": []}))?;
+    let mut edited = info["project"].clone();
+    let mut copy = edited["season"]["robots"][0].clone();
+    copy["id"] = json!("Copy");
+    copy["start"] = edited["season"]["robots"][1]["start"].clone();
+    edited["season"]["robots"][1] = copy;
+    operation(&s, "apply", edited.clone())?;
+    edited["season"]["robots"][1]["profile"]["size"][2] = json!(0.3);
+    let no = refusal(operation(&s, "apply", edited));
+    assert!(no.starts_with("E_CAD The size of Copy comes from"), "{no}");
+    Ok(())
+}

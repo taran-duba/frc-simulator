@@ -11,7 +11,10 @@ use frc_sim::{
     stats::MAX_N,
 };
 use std::{
-    sync::mpsc::{sync_channel, Receiver, TryRecvError},
+    sync::{
+        atomic::AtomicU64,
+        mpsc::{sync_channel, Receiver, TryRecvError},
+    },
     thread::JoinHandle,
 };
 
@@ -35,6 +38,9 @@ impl Live {
     }
 }
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+/// Counts starts and stops. Getting a run ready takes a while, and whatever was asked for since
+/// then goes first.
+static ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// A report being worked out, or the last one.
 struct Job {
@@ -52,10 +58,23 @@ fn field<T: serde::de::DeserializeOwned>(data: &Value, name: &str) -> Result<T> 
     serde_json::from_value(data[name].clone()).with_context(|| format!("Invalid {name}"))
 }
 
+pub(super) fn ask() -> u64 {
+    ASKED.fetch_add(1, Ordering::SeqCst) + 1
+}
 fn start(b: &Bench, seed: u32) -> Result<Value> {
-    let mut run = solve::Run::new(b, seed)?;
+    let asked = ask();
+    let run = solve::Run::new(b, seed)?;
     let shape = run.shape();
+    go(asked, run)?;
+    Ok(json!({ "shape": shape }))
+}
+/// Puts a run on its thread, unless a stop or a newer start came meanwhile: then it is over
+/// already.
+pub(super) fn go(asked: u64, mut run: solve::Run) -> Result<()> {
     let mut live = lock(&LIVE);
+    if ASKED.load(Ordering::SeqCst) != asked {
+        return Ok(());
+    }
     if let Some(old) = live.take() {
         old.end();
     }
@@ -76,7 +95,7 @@ fn start(b: &Bench, seed: u32) -> Result<Value> {
         thread,
         done: false,
     });
-    Ok(json!({ "shape": shape }))
+    Ok(())
 }
 fn frames(max: usize) -> Result<Value> {
     let mut slot = lock(&LIVE);
@@ -107,8 +126,9 @@ fn frames(max: usize) -> Result<Value> {
     }
     Ok(v)
 }
-/// Ends the live run and the report. Also called when the window closes.
+/// Ends the live run and the report. Also called when the app quits.
 pub(super) fn stop() {
+    ask();
     if let Some(live) = lock(&LIVE).take() {
         live.end();
     }
@@ -237,7 +257,12 @@ fn save_bench(data: &Value) -> Result<Value> {
             "There is already a bench called {name}. Choose another name or replace it"
         );
     }
-    save(&file, &Saved { name, bench })?;
+    let saved = Saved { name, bench };
+    ensure!(
+        robot_cad::reads_back(&saved)?,
+        "E_BENCH this bench is too large to save, or a number in it is"
+    );
+    save(&file, &saved)?;
     list()
 }
 

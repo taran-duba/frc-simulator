@@ -52,6 +52,14 @@ fn field<T: serde::de::DeserializeOwned>(data: &Value, name: &str) -> Result<T> 
     serde_json::from_value(data[name].clone()).with_context(|| format!("Invalid {name}"))
 }
 
+/// Whether a file of this opens again: small enough, and without numbers beyond single precision,
+/// which JSON writes as null. One that does not would lock the user out of what it belongs to.
+pub(super) fn reads_back<T: serde::Serialize + serde::de::DeserializeOwned>(v: &T) -> Result<bool> {
+    let text = serde_json::to_vec_pretty(v)?;
+    Ok(text.len() as u64 <= LIMIT
+        && serde_json::from_slice::<T>(&text).is_ok_and(|again| json!(again) == json!(v)))
+}
+
 fn seconds(path: &Path) -> Option<u64> {
     let t = path.symlink_metadata().ok()?.modified().ok()?;
     Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs())
@@ -186,8 +194,8 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             let dir = named(&data)?;
             let s: Setup = field(&data, "setup")?;
             ensure!(
-                serde_json::to_vec_pretty(&s)?.len() as u64 <= LIMIT,
-                "E_SETUP this setup is too large to save"
+                reads_back(&s)?,
+                "E_SETUP this setup is too large to save, or a number in it is"
             );
             let (a, _) = read(&dir)?;
             import::save_setup(&dir, &s)?;
