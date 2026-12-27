@@ -194,4 +194,8 @@ it("explains the squishy pieces switch and locks it while a match runs", () => {
   expect(html).toContain("disabled");
   expect(html).toContain("Squishy pieces");
   expect(html).toContain("estimate");
+  const guess = "fuel: it takes about 70 N to squash it by 10 %.";
+  const on = renderToStaticMarkup(<SoftPieces on locked={false} notes={[guess]} set={nothing} />);
+  expect(on).toContain(guess);
+  expect(renderToStaticMarkup(<SoftPieces on={false} locked={false} notes={[guess]} set={nothing} />)).not.toContain(guess);
 });

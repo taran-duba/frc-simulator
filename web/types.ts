@@ -307,6 +307,10 @@ export type Info = {
   quick?: SaveEntry | null;
   installed: string[];
   projects: string[];
+  /** Whether any piece of the open game says how soft it is. */
+  soft?: boolean;
+  /** Only from the `soft` operation: a sentence for each piece whose softness was guessed. */
+  soft_notes?: string[];
 };
 /** What a driver profile is doing (DriverReport in src/sim/driver.rs). Ticks of 0.01 s. */
 export type DriverReport = {

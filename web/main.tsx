@@ -80,6 +80,7 @@ const clock = (ticks: number) => {
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 function App() {
   const [info, setInfo] = useState<Info>(),
+    [soft, softNotes] = useState<string[]>([]),
     [frame, setFrame] = useState<Frame>(),
     [error, fail] = useState(""),
     [busy, setBusy] = useState(false),
@@ -241,6 +242,9 @@ function App() {
           v,
           ["apply", "read_route", "reset", "soft"].includes(name) ? slot : undefined,
         );
+        if (name === "soft") softNotes(v.soft_notes ?? []);
+        // Another game has other pieces.
+        else if (!["apply", "read_route", "reset"].includes(name)) softNotes([]);
         // The top bar names the open save; loading anything else starts unnamed.
         if (name === "load_named") setSaveName(String(data));
         else if (name === "load") setSaveName("Quick save");
@@ -1448,7 +1452,7 @@ function App() {
                   </Select>
                 </label>
               )}
-              <SoftPieces on={!!s.soft_pieces} locked={locked} set={(enabled) => void op("soft", { enabled })} />
+              <SoftPieces on={!!s.soft_pieces} locked={locked} notes={soft} set={(enabled) => void op("soft", { enabled })} />
             </div>
             <div className="card">
               <div className="card-head">
