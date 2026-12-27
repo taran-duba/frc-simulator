@@ -2,10 +2,14 @@
 //! tested beside src/physics/soften.rs.
 use frc_sim::{
     bench::{materials::fill_soft, SoftPiece},
+    cad,
     model::*,
     sim::*,
 };
 use std::time::Instant;
+
+#[path = "support/cad.rs"]
+mod support;
 
 const SEASONS: [(&str, &str); 6] = [
     ("arena", include_str!("../seasons/arena.json")),
@@ -176,20 +180,47 @@ fn crowded() -> Season {
     assert_eq!(s.piece.spawns.len(), 400);
     s
 }
-/// `cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`
+/// Every robot of the season carrying the CAD body of the made-up robot in tests/support/cad.rs,
+/// applied the way the app does it: its outline, weight and collision parts.
+fn with_cad(s: &Season) -> Season {
+    let dir = std::env::temp_dir().join(format!("fieldlab-soft-cad-{}", std::process::id()));
+    let (folder, a) = support::robot("bench").write(&dir);
+    let d = cad::derive::derive(&folder, &a, &cad::links::suggest(&a)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let mut out = s.clone();
+    // All of them move before any is checked, so that none stands in another's way.
+    for r in &mut out.robots {
+        // It is longer than most, so it starts that much farther back.
+        let new = cad::derive::apply(r, &d, &[]).unwrap();
+        let back = (new.profile.size[0] - r.profile.size[0]) / 2. + 0.01;
+        (r.start[0], r.start[1]) = (
+            r.start[0] - back * r.start[2].cos(),
+            r.start[1] - back * r.start[2].sin(),
+        );
+    }
+    for slot in 0..s.robots.len() {
+        out = cad::derive::apply_in(&out, slot, &d, &[]).unwrap();
+        assert!(out.robots[slot].cad.is_some());
+    }
+    out
+}
+/// Whole number in an environment variable, or what to use without it.
+fn number(name: &str, or: u32) -> u32 {
+    std::env::var(name).map_or(or, |v| v.parse().unwrap())
+}
+/// Plays the season with the switch off and on, and prints how long the steps took over all seeds.
 ///
 /// Each match is played three times and every step counts at its fastest: the matches are the same
 /// to the bit, so what differs is what else the machine was doing.
-#[test]
-#[ignore = "benchmark, run on demand"]
-fn bench_soft_pieces_in_matches() {
-    for (name, base) in [("arena", season("arena")), ("400 pieces", crowded())] {
-        for on in [false, true] {
-            let s = with_soft(base.clone(), Some(on));
-            let (mut steps, mut counts) = (vec![], vec![]);
-            for run in 0..3 {
-                let mut g = Game::new(s.clone(), 1, None).unwrap();
-                let mut k = 0;
+fn time(name: &str, base: &Season) {
+    for on in [false, true] {
+        let s = with_soft(base.clone(), Some(on));
+        let (mut steps, mut counts, mut late) = (vec![], vec![], vec![]);
+        for seed in 1..=number("SOFT_SEEDS", 1) {
+            let first = steps.len();
+            for run in 0..number("SOFT_RUNS", 3) {
+                let mut g = Game::new(s.clone(), seed, None).unwrap();
+                let mut k = first;
                 while !g.done() {
                     let from = Instant::now();
                     g.step(Input::default());
@@ -202,22 +233,78 @@ fn bench_soft_pieces_in_matches() {
                     }
                     k += 1;
                 }
+                assert!(g.conserved() && g.snapshot().fault.is_none());
             }
-            let n = steps.len();
-            let total: f64 = steps.iter().sum();
-            steps.sort_by(f64::total_cmp);
-            let late = steps.iter().filter(|t| **t > 10.).count();
-            println!(
-                "{name}, {}: {n} steps in {:.1} s, mean {:.2} ms, 99 % under {:.2} ms, worst {:.2} ms, {late} over 10 ms; soft: some in {:.0} % of steps, mean {:.2}, most {}",
-                if on { "soft" } else { "rigid" },
-                total / 1e3,
-                total / n as f64,
-                steps[n * 99 / 100],
-                steps[n - 1],
-                100. * counts.iter().filter(|c| **c > 0).count() as f64 / n as f64,
-                counts.iter().sum::<usize>() as f64 / n as f64,
-                counts.iter().max().unwrap(),
-            );
+            // Longest stretch of a match that a steady clock would be behind in, s.
+            let (mut behind, mut most) = (0f64, 0f64);
+            for ms in &steps[first..] {
+                behind = (behind + ms - 10.).max(0.);
+                most = most.max(behind);
+            }
+            late.push(most);
         }
+        let n = steps.len();
+        let total: f64 = steps.iter().sum();
+        // How the cost goes up with what is soft.
+        let mut by: Vec<(usize, usize, f64, f64)> = vec![];
+        for (c, ms) in counts.iter().zip(&steps) {
+            let band = [0, 1, 3, 6, 12, 18, 24]
+                .into_iter()
+                .find(|b| c <= b)
+                .unwrap();
+            match by.iter_mut().find(|b| b.0 == band) {
+                Some(b) => (b.1, b.2, b.3) = (b.1 + 1, b.2 + ms, b.3.max(*ms)),
+                None => by.push((band, 1, *ms, *ms)),
+            }
+        }
+        by.sort_by_key(|b| b.0);
+        steps.sort_by(f64::total_cmp);
+        let over = steps.iter().filter(|t| **t > 10.).count();
+        println!(
+            "{name}, {}: {n} steps in {:.1} s, mean {:.2} ms, 99 % under {:.2} ms, worst {:.2} ms, {over} over 10 ms, at most {:.0} ms behind a steady clock; soft: some in {:.1} % of steps, mean {:.2}, most {}",
+            if on { "soft" } else { "rigid" },
+            total / 1e3,
+            total / n as f64,
+            steps[n * 99 / 100],
+            steps[n - 1],
+            late.iter().copied().fold(0., f64::max),
+            100. * counts.iter().filter(|c| **c > 0).count() as f64 / n as f64,
+            counts.iter().sum::<usize>() as f64 / n as f64,
+            counts.iter().max().unwrap(),
+        );
+        if on {
+            for (band, n, sum, worst) in by {
+                println!(
+                    "    up to {band:2} soft: {n:6} steps, mean {:5.2} ms, worst {worst:5.2} ms",
+                    sum / n as f64
+                );
+            }
+        }
+    }
+}
+/// `cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`
+///
+/// `SOFT_SEASON` names prepared season packages to play instead, separated as in `PATH`, such as
+/// `SOFT_SEASON=work/draft14`. `SOFT_SEEDS` is how many seeds to play (1) and `SOFT_RUNS` how often
+/// each (3). Packages are played with their own robots and again with a CAD body on all of them.
+#[test]
+#[ignore = "benchmark, run on demand"]
+fn bench_soft_pieces_in_matches() {
+    let Some(list) = std::env::var_os("SOFT_SEASON") else {
+        time("arena", &season("arena"));
+        time("400 pieces", &crowded());
+        return;
+    };
+    for dir in std::env::split_paths(&list) {
+        let (s, _) = frc_sim::package::open(&dir).unwrap();
+        println!(
+            "{} {}: {} robots, {} pieces placed at the start",
+            s.id,
+            s.revision,
+            s.robots.len(),
+            s.pieces().map(|p| p.spawns.len()).sum::<usize>()
+        );
+        time("as shipped", &s);
+        time("with CAD bodies", &with_cad(&s));
     }
 }
