@@ -5,6 +5,7 @@ use frc_sim::{model::Season, package::*, sim::*};
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
 use std::{path::PathBuf, time::Instant};
+mod cli_robot;
 #[derive(Parser)]
 #[command(
     version,
@@ -129,6 +130,11 @@ enum Cmd {
     Model {
         #[command(subcommand)]
         cmd: ModelCmd,
+    },
+    /// Robot CAD: import a STEP file or an exporter file, and inspect the result.
+    Robot {
+        #[command(subcommand)]
+        cmd: cli_robot::RobotCmd,
     },
 }
 #[derive(Subcommand)]
@@ -944,6 +950,7 @@ fn main() -> Result<()> {
         } => seeds_command(source.get()?, &seeds, events)?,
         Cmd::Experiment { cmd } => experiment_command(cmd)?,
         Cmd::Calibration { cmd } => calibration_command(cmd)?,
+        Cmd::Robot { cmd } => cli_robot::run(cmd)?,
         Cmd::Model { cmd } => model_command(cmd)?,
     };
     println!("{}", serde_json::to_string_pretty(&reply)?);
