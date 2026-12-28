@@ -31,18 +31,25 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 
 **8. Shooting on the move.** A turret leads with the exact chassis velocity: the 4414 build hits 98 % while driving, a tank drive on the arena 81 % against 98 % standing, with 2.3 times the shots. New optional `reliability.aim_latency_ticks` leads with an older velocity: at 20 ticks the arena turret hits 27 %, the 4414 build 93 %. No typical value is known. Advice A_LEAD asks for one.
 
-**Checks, on the branch with agent/driving merged in (Linux, shared machine)**
+**Second pass (items 5, 6, 7, 9), all behind `engine_rules: 2`**
 
-- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (754 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
-- `cargo test --workspace --release --features reference --no-fail-fast`: 701 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (the triangle count above).
+- **9, sideways block: fixed.** The drive held a robot's speed against the field, so one standing on a sliding plate braked itself off it. A plate sent 2 m in 4 s left the robot 2 m behind; now it ends within 0.1 m, with the legacy drive and with a `power` block (src/physics.rs `ground_velocity`, tests/mechanics.rs).
+- **9, strict Charged Up probe idle: cause found and fixed.** Each bot holds one piece, and several held a cube after the last cube node was taken. A bot with an arm now sets such a piece down beside itself (`Put down`) and its intake leaves that type alone. Seeds 1 to 10: 457 placements and 145.0 to 141.7 before, 533 and 166.5 to 162.4 after. The robots are still listed idle in the last third because the grids are full by then. tests/stress.rs.
+- **7, `max_squash` in matches: done.** With soft pieces, a piece squashed past its `max_squash` is written to the ledger as `Crushed ID`, once per squeeze. Checked on the arena; on the sorting season the test only shows the setting is accepted, because nothing is squeezed there.
+- **7, speed: measured, not reproduced.** No real robot CAD is on this machine. With made-up CAD on all six robots of the 2026 field, rigid pieces, seed 1, each match twice (load average about 1): boxes 0.59 ms a step (worst 2.3), 8 solids of 8 points 0.63, 48 solids of 8 points 0.68, 48 solids of 32 points 0.67 (worst 2.4). So the number of solids and corners costs about 14 %, not 1.5 to 6 times. The slow cases reported for real robots must come from what those shapes do to pieces (pieces resting among many overlapping solids), which needs the real files to measure.
+- **7, parts outside the footprint, extended intakes and arms, bots planning with the outer box: not done.** A match has no joint positions: `Robot.cad.solids` is the stowed shape and must lie inside `profile.size`, and the arm is a reach and a height. Colliding where an extended part really is needs joint state in the match plus moving solids from the import (src/cad, the workflow agent's).
+- **6, soft heaps: not done.** Only the existing benchmark was run once, under a load average of 7 on 4 cores: 72 balls worst step 23.0 ms and 64 steps over 10 ms; 96 balls worst 40.3 ms and 69 over. No profile, no change.
+- **5, floor: rerun, nothing found.** The search that counted 10 of 3,600 is not in the repository, so it could not be repeated. A substitute, the arena with 400 pieces and six bots, rigid pieces: 100 matches with and 100 without engine rules 2, no piece under the floor inside the field in either. The 2 m floor is still shown only by the unit test.
+
+**Checks, on the final commit (Linux, shared machine)**
+
+CHECKS_PLACEHOLDER
 
 **Not done**
 
-- 6: soft heaps against a wall. Not looked at.
-- 7: CAD robots (parts outside the footprint, bots planning with the outer box, `max_squash` in matches, speed). Not looked at.
-- 9: a robot on a block that slides sideways. From reading the code, not measured: the drive servo in `Physics::drive` holds the robot's speed against the field, not against what it stands on, so a robot told to stand still brakes itself off the block. That function belongs to the driving agent. Blue against red on the CAD season: seeds 1 to 10 gave 136.7 and 140.1, no further work.
-- The strict Charged Up probe still goes idle late with engine rules 2.
-- No app control was built. The range, the advice list and the three new settings are reachable from the CLI and from JSON only.
+- Item 6 (soft heap speed): stopped before profiling.
+- Item 7: collisions of extended parts and bot planning with the real shape (see above); speed with real CAD not measured.
+- No app control was built. The range, the advice list and the new settings are reachable from the CLI and from JSON only.
 - Not verified: macOS, the desktop app, the copied prompt with a real coding agent.
 
 **Owner decisions**
