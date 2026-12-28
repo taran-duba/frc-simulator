@@ -68,7 +68,8 @@ by a factor of about two to three and a half, and a quarter of the robots contri
 comparison that assumes working mechanisms describes the top of that spread.
 
 Source: The Blue Alliance event pages `https://www.thebluealliance.com/event/<year><code>`, read on
-December 28, 2026. The numbers are in the `coprs` table of each page under OPR.
+December 28, 2026. The numbers are in the `coprs` table of each page under OPR. The events used and the yearly
+figures are in [execution-range-events.json](execution-range-events.json); [execution-range-events.py](execution-range-events.py) computes them from saved pages.
 
 ## 2. What the simulator reports
 
