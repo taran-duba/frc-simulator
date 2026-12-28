@@ -11,6 +11,8 @@ Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `
 - **CLI**: `smoke --runs FILE` writes cycles, voltage, current and speed. `validate-season` lists `missing_names`, the goals and periods without a name for people.
 - **New season field**: a phase may have a `label`. kit/MECHANICS.md and kit/AGENT_PROMPT.md ask for it, and the validator checks it.
 
+**Checked:** tests/walkthrough.py and tests/cad_walkthrough.py pass on Linux. The 3D camera menu has 20 entries now, so walkthrough.js counts 20 and visits the view from above. Two tests in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`) fail as they did at fb30692.
+
 **Open:** no current robot's log has been compared. The gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
 
 ## December 28 (later): first check against real robots

@@ -155,8 +155,8 @@
       await click("3D");
       await overlay(true);
       const camera = one('[aria-label="3D camera"]');
-      for (const mode of ["follow0", "first5", "station3", "orbit"]) {
-        check((await choose(camera, mode)) === 19, "camera menu");
+      for (const mode of ["follow0", "first5", "station3", "top", "orbit"]) {
+        check((await choose(camera, mode)) === 20, "camera menu");
         await wait(mode, () => one("canvas")?.dataset.camera === mode);
         await report("camera " + mode);
       }
@@ -468,8 +468,8 @@
     await wait("camera", () => one('[aria-label="3D camera"]'));
     const camera = one('[aria-label="3D camera"]');
     await wait("3D draw", () => one("canvas")?.dataset.rendered === "true");
-    for (const choice of ["follow1", "first3", "station5", "orbit"]) {
-      check((await choose(camera, choice)) === 19, "camera menu");
+    for (const choice of ["follow1", "first3", "station5", "top", "orbit"]) {
+      check((await choose(camera, choice)) === 20, "camera menu");
       await wait(choice, () => one("canvas")?.dataset.camera === choice);
       await report("camera " + choice);
     }
