@@ -114,6 +114,18 @@ describe("the team's own parts", () => {
     expect(text).toContain("two rows claim them: Side plate (Any plate and Side things)");
     expect(appliedText({ ...done, parts: 0, unclear: [] }, "metric")).toBe("No part of this robot is in your team catalog.");
   });
+  // D6: a catalog with fewer rows takes figures away, and that is said.
+  it("says when a newly loaded catalog leaves more of the robot a guess", () => {
+    const text = appliedText({ ...done, parts: 1, guessed_before: 0.03, guessed_after: 2.27, kept: 0, unclear: [] }, "metric");
+    expect(text).toContain("2.2 kg more is a guess now than before");
+    expect(text).toContain("no row for parts the one before had");
+  });
+  // D9: a dropped file carries the revision choice like the button does.
+  it("imports a dropped file as the revision that was chosen", async () => {
+    const { droppedSource } = await import("./CadWorkspace");
+    expect(droppedSource({ source: "solidworks", path: "/x/r.fieldlab-robot" }, "a".repeat(16))).toEqual({ source: "solidworks", paths: ["/x/r.fieldlab-robot"], revises: "a".repeat(16) });
+    expect(droppedSource({ source: "step", path: "/x/r.step" }, "")).toEqual({ source: "step", paths: ["/x/r.step"] });
+  });
   const box = [[0, 0, 0], [0.1, 0.1, 0.1]];
   const a = { parts: [{ id: 0, name: "TM-0420", path: ["R"], box, volume: 0.001, mass: 2.7, mass_from: "Assumed" }] } as unknown as Assembly;
   const setup = { version: 1, up: "ZPlus", front: "XPlus", bumper: 0, groups: [], joints: [], parts: [{ part: 0, mass: 0.31, catalog: "team:roller-1234abcd", team: "Roller 60 mm" }] } as Setup;

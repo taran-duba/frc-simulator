@@ -599,12 +599,22 @@ fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String
     let dir = library.join(&a.id);
     // A robot that is here already keeps what the user did to it.
     let fresh = !dir.join("setup.json").exists();
-    if let Some(old) = earlier.filter(|old| *old != dir) {
-        if fresh {
-            say("Carrying your setup over from the earlier revision");
-            revise::adopt_with(&old, &dir, team_catalog()?.as_ref())?;
-            team_apply(&dir, false)?;
-        }
+    if let Some(old) = earlier {
+        // Chosen by the user, so it is either done or refused with the reason. Never skipped.
+        ensure!(
+            old != dir,
+            "E_REVISION this is the same file as {}, not a later revision of it. It is open as it was",
+            a.source.name
+        );
+        ensure!(
+            fresh || dir.join(UNTOUCHED).exists(),
+            "E_REVISION {} is already here with a setup of its own, so nothing was carried over to it. Open it as it is, or remove it in step 1 and import the file again as a revision",
+            a.source.name
+        );
+        say("Carrying your setup over from the earlier revision");
+        revise::adopt_with(&old, &dir, team_catalog()?.as_ref())?;
+        let _ = fs::remove_file(dir.join(UNTOUCHED));
+        team_apply(&dir, false)?;
     } else if fresh {
         fs::write(dir.join(UNTOUCHED), b"")?;
         team_apply(&dir, true)?;

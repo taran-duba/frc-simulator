@@ -111,7 +111,7 @@ export function Weight({ a, setup, units, mass, edit, guesses, team, applyTeam, 
           </div>
           {saved && (
             <p className="note" role="status">
-              Saved {saved}, heaviest first. Fill in a mass or a material for each, then load it as your team catalog.
+              Saved {saved}, heaviest first. Fill in a mass or a material for each. {team ? `Then copy the rows into the file of ${team.name} and load that whole file again. Loading the new list alone would replace ${team.name}.` : "Then load it as your team catalog."}
             </p>
           )}
         </div>

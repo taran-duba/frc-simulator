@@ -693,7 +693,7 @@ fn a_step_file_imports_and_a_cancelled_one_leaves_nothing() -> Result<()> {
     assert_eq!(count(), 0);
 
     let id = ingest("step", Some(vec![step.clone()]), None).map_err(anyhow::Error::msg)?;
-    assert_eq!(ingest("step", Some(vec![step]), None).unwrap(), id);
+    assert_eq!(ingest("step", Some(vec![step.clone()]), None).unwrap(), id);
     assert_eq!(count(), 1);
     let s = session();
     let list = operation(&s, "cad_list", Value::Null)?;
@@ -701,6 +701,29 @@ fn a_step_file_imports_and_a_cancelled_one_leaves_nothing() -> Result<()> {
         (&list[0]["id"], &list[0]["kind"]),
         (&json!(id), &json!("Step"))
     );
+
+    // D9: "this is a new revision of X" is carried out or refused, never skipped. The file is
+    // here already and nobody has touched it, so choosing the earlier robot now still counts.
+    let (_, old) = robot()?;
+    let revising = |of: &str| {
+        tauri::async_runtime::block_on(robot_cad::robot_ingest(
+            "step".into(),
+            Some(vec![step.clone()]),
+            None,
+            None,
+            None,
+            Some(of.into()),
+        ))
+    };
+    assert_eq!(revising(&old.id).map_err(anyhow::Error::msg)?, id);
+    let opened = operation(&s, "cad_open", json!({"id": id}))?;
+    assert_eq!(opened["revision"]["from"], old.id);
+    assert_eq!(opened["setup"]["revises"]["number"], 2);
+    // Now it has a setup of its own: a second time is refused, and says why.
+    let no = revising(&old.id).unwrap_err();
+    assert!(no.contains("already here with a setup of its own"), "{no}");
+    let no = revising(&id).unwrap_err();
+    assert!(no.contains("the same file"), "{no}");
     Ok(())
 }
 

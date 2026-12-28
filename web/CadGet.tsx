@@ -223,7 +223,10 @@ export function TeamCard({ team, load, forget, template }: { team: TeamStatus | 
   );
 }
 
-export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first, exporter, saveExporter, team, loadTeam, forgetTeam, teamTemplate }: {
+export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first, exporter, saveExporter, team, loadTeam, forgetTeam, teamTemplate, revises: chosen, setRevises: choosing }: {
+  /** Which robot the next import revises, when the page keeps that choice (a dropped file needs it too). */
+  revises?: string;
+  setRevises?: (id: string) => void;
   /** What this computer can do about SolidWorks. Null until known. */
   exporter?: ExporterInfo | null;
   saveExporter?: () => Promise<string | null>;
@@ -255,7 +258,9 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
   const [openly, allowPublic] = useState(false);
   const [keep, setKeep] = useState(false);
   // Which robot the next import is a later revision of. Never chosen for the user.
-  const [revises, setRevises] = useState("");
+  const [own, setOwn] = useState("");
+  const revises = chosen ?? own,
+    setRevises = choosing ?? setOwn;
   const earlier = entries?.some((e) => e.id === revises) ? { revises } : {};
   useEffect(() => {
     if (zip) setWay("pack");

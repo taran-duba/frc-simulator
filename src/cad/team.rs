@@ -888,7 +888,10 @@ fn cell(s: &str) -> String {
 pub fn unknown_csv(list: &[Unknown], robot: &str) -> String {
     let mut out = format!(
         "# Parts of {robot} that have no mass yet, heaviest first. Fill in catalog, or kind with mass_kg or material,\n\
-         # delete the rows you do not need, and load the file as your team catalog.\n\
+         # and delete the rows you do not need.\n\
+         # If you already have a team catalog, copy these rows into that file and load it again:\n\
+         # a catalog that is loaded replaces the one before, so this file alone would drop its rows.\n\
+         # With no catalog yet, load this file as your team catalog.\n\
          # guessed_mass_kg is all copies together at the density of aluminium. It is only there to sort by.\n"
     );
     out += &(COLUMNS.iter().map(|c| c.0[0]).chain(INFO.iter().copied()))

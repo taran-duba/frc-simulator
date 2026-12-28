@@ -1,7 +1,7 @@
 /** Import a robot from CAD, say what moves, and put it on a robot. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { MotorOption } from "./bench";
-import type { CadEntry, CadOpen, CadSaved, CatalogPart, Derived, ExporterInfo, JointRole, OnshapeStatus, Setup, TeamApplied, TeamStatus } from "./cad";
+import type { CadEntry, CadOpen, CadSaved, CatalogPart, Derived, ExporterInfo, JointRole, OnshapeStatus, RobotSource, Setup, TeamApplied, TeamStatus } from "./cad";
 import { CutList } from "./CadCut";
 import { Earlier, Revision } from "./CadRevision";
 import { ask } from "./confirm";
@@ -33,12 +33,16 @@ const steps: { id: Step; label: string; says: string }[] = [
 /** What the team catalog did to the open robot, in one or two sentences. */
 export function appliedText(a: TeamApplied, units: UnitSystem): string {
   const parts = `${a.parts} ${a.parts === 1 ? "part follows" : "parts follow"} your team catalog`;
-  const guess = a.guessed_before - a.guessed_after > 0.005 ? ` ${show(a.guessed_before - a.guessed_after, "mass", units)} less is a guess now.` : "";
+  const less = a.guessed_before - a.guessed_after;
+  // Said both ways: a catalog with fewer rows than the one before takes figures away.
+  const guess = less > 0.005 ? ` ${show(less, "mass", units)} less is a guess now.` : less < -0.005 ? ` ${show(-less, "mass", units)} more is a guess now than before, because this catalog has no row for parts the one before had.` : "";
   const kept = a.kept ? ` ${a.kept} kept the value you set by hand.` : "";
   const unclear = a.unclear.length ? ` Left alone because two rows claim them: ${a.unclear.slice(0, 4).map((u) => `${u.part} (${u.rows.join(" and ")})`).join(", ")}.` : "";
   const hollow = a.hollow.length ? ` No mass from a material for parts without a solid: ${a.hollow.slice(0, 4).join(", ")}.` : "";
   return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}` : `No part of this robot is in your team catalog.${unclear}`;
 }
+/** What a dropped file is imported as. The choice "this is a new revision of X" goes with it, as with the button. */
+export const droppedSource = (f: { source: "step" | "solidworks"; path: string }, revises: string): RobotSource => ({ source: f.source, paths: [f.path], ...(revises ? { revises } : {}) });
 const none: ReadonlySet<number> = new Set();
 const saveAfter = 500;
 
@@ -171,6 +175,12 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   const [team, setTeam] = useState<TeamStatus | undefined>(undefined);
   const [teamSaid, sayTeam] = useState("");
   const [working, setWorking] = useState(false);
+  /** True while an operation that replaces the saved setup runs. A ref, so an edit in the same tick sees it. */
+  const reworking = useRef(false);
+  // Which robot the next import is a later revision of. Kept here so a dropped file gets it too.
+  const [revises, setRevises] = useState("");
+  const revisesNow = useRef("");
+  revisesNow.current = revises;
   const [version, bump] = useState(0);
   const run = useSyncExternalStore(importing.subscribe, importing.get, importing.get);
   const live = useRef(true);
@@ -210,7 +220,9 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   }, [command]);
   const edit = useCallback(
     (next: Setup) => {
-      if (!open) return;
+      // While the setup is being carried over or a catalog applied, the one on the page is about
+      // to be replaced. An edit built on it would be written over the result.
+      if (!open || reworking.current) return;
       setSetup(next);
       setSaving(true);
       setApplied(null);
@@ -239,6 +251,10 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   }, [command]);
   /** Puts a freshly read robot on the page. */
   const show1 = useCallback((v: CadOpen) => {
+    // Nothing older may be saved over what was just read.
+    clearTimeout(timer.current);
+    pending.current = null;
+    turn.current++;
     setOpen(v);
     setSetup(v.setup);
     setDerived(v.derived);
@@ -276,16 +292,18 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   /** An operation that changes the saved setup of the open robot and returns it whole. */
   const rework = useCallback(
     async (op: string, data: Record<string, unknown> = {}) => {
-      if (!open) return;
-      await flush();
+      if (!open || reworking.current) return;
+      reworking.current = true;
       setWorking(true);
       setProblem(null);
       try {
+        await flush();
         const v = await command<CadOpen>(op, { id: open.assembly.id, ...data });
         if (live.current) show1(v);
       } catch (e) {
         if (live.current) setProblem(trouble(e));
       } finally {
+        reworking.current = false;
         if (live.current) setWorking(false);
       }
     },
@@ -352,8 +370,9 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       if (typeof f === "string") return setProblem({ code: "", text: f });
       setProblem(null);
       importing.clear();
-      if (f.source === "pack") setZip(f.path);
-      else void importing.start({ source: f.source, paths: [f.path] });
+      const { source, path } = f;
+      if (source === "pack") setZip(path);
+      else void importing.start(droppedSource({ source, path }, revisesNow.current));
     };
     return () => {
       drop.current = null;
@@ -548,6 +567,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             importing={run}
             units={units}
             zip={zip}
+            revises={revises}
+            setRevises={setRevises}
             exporter={exporter}
             saveExporter={() => file("cad_exporter_save")}
             team={team}
