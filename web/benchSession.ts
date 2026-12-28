@@ -51,8 +51,9 @@ export type State = {
   file: string | null;
   /** Choosing something to open while a sketch is still open. */
   choosing: boolean;
-  /** What an import from CAD could not carry over. */
+  /** What an import from CAD could not carry over, or what following a revision did. */
   notes: string[];
+  notesTitle: string;
   selected: Ref | null;
   tool: Tool;
   tab: Tab;
@@ -92,6 +93,7 @@ const empty: State = {
   file: null,
   choosing: false,
   notes: [],
+  notesTitle: "",
   selected: null,
   tool: "select",
   tab: "sketch",
@@ -159,12 +161,12 @@ export class Session {
 
   // --- The sketch ---------------------------------------------------------------------------
   /** Opens another bench. The page has already asked about unsaved changes. */
-  begin(bench: Bench, from: { file?: string; notes?: string[]; origin?: Origin; report?: Report; sweeps?: Swept[] } = {}) {
+  begin(bench: Bench, from: { file?: string; notes?: string[]; notesTitle?: string; origin?: Origin; report?: Report; sweeps?: Swept[] } = {}) {
     this.clear();
     const b = filled(bench);
     // A saved test and its sweeps are of exactly this design, so they open with it.
     const tests = from.report ? [...this.state.get().tests.filter((t) => !sameDesign(t.bench, b)).slice(-1), { bench: b, report: from.report }] : this.state.get().tests;
-    this.state.set({ doc: start(b), kept: b, file: from.file ?? null, notes: from.notes ?? [], origin: from.origin ?? null, tests, sweeps: (from.sweeps ?? []).map((swept) => ({ bench: b, swept })), choosing: false, selected: null, tool: "select", tab: "sketch", view: null, error: "", problem: null });
+    this.state.set({ doc: start(b), kept: b, file: from.file ?? null, notes: from.notes ?? [], notesTitle: from.notesTitle ?? "", origin: from.origin ?? null, tests, sweeps: (from.sweeps ?? []).map((swept) => ({ bench: b, swept })), choosing: false, selected: null, tool: "select", tab: "sketch", view: null, error: "", problem: null });
     this.check();
   }
   beginBlank() {

@@ -1,6 +1,8 @@
 """Robot CAD, the bench and squishy pieces through the real window, with a made-up robot and game.
 
-usage: cad_walkthrough.py [SHOTS_DIR]
+usage: cad_walkthrough.py [SHOTS_DIR] [--only cad|workflow]
+The second part, `workflow`, is the path of a team that draws in SolidWorks: a team catalog, a
+revision with its setup kept, a sweep, the cut list, and the robot in two games.
 Needs `npm run cad`, `npm run build` and
 `cargo build --release -p desktop -p frc-sim --features desktop/walkthrough`.
 It uses a private home, so no user data is touched. On Linux it opens its own Xvfb screen; elsewhere
@@ -12,7 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / 'target/release/desktop'
 LINUX = sys.platform.startswith('linux')
-shots = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+shots = Path(args[0]).resolve() if args else None
+only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else None
 
 
 def screen():
@@ -103,6 +107,9 @@ def follow(child, log, home, display, ends, minutes):
                 put(home / 'drop.json', json.dumps([str(home / what['drop'])]))
             if 'forget' in what:
                 shutil.rmtree(home / '.fieldlab-frc/robots')
+            if 'game' in what:
+                season = json.loads((ROOT / f"seasons/{what['game']}.json").read_text())
+                put(home / '.fieldlab-frc/copy.json', json.dumps(dict(season=season, human=None, seed=42, package=None, practice_phase=None)))
             put(home / 'next.js', f'window.walkAnswer = {what["id"]}')
         time.sleep(.05)
     raise AssertionError('no answer from the page in time:\n' + log.read_text(errors='replace')[-2000:])
@@ -128,6 +135,7 @@ AGAIN = """(async () => {
 
 
 def walk(home, display, children):
+    home.mkdir()
     (home / '.walkthrough').touch()
     library = home / '.fieldlab-frc'
     library.mkdir()
@@ -163,12 +171,49 @@ def walk(home, display, children):
     print('opened again with its robot, its save and its bench')
 
 
+def workflow(home, display, children):
+    """A SolidWorks team's path, on a made-up robot in two revisions with a made-up team catalog."""
+    import zipfile
+    home.mkdir()
+    (home / '.walkthrough').touch()
+    library = home / '.fieldlab-frc'
+    library.mkdir()
+    subprocess.run([ROOT / 'work/venv/bin/python', ROOT / 'tests/workflow_robot.py', home], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=ROOT / 'tests')
+    fixtures = ROOT / 'tests/fixtures/workflow'
+    for revision in 'ab':
+        assert (home / f'{revision}.spec.json').read_text() == (fixtures / f'{revision}.spec.json').read_text(), \
+            f'tests/fixtures/workflow/{revision}.spec.json is stale: run the generator and the exporter tests again'
+        # What the exporter wrote for this robot against the stand-in for SolidWorks, with its STEP file.
+        with zipfile.ZipFile(home / f'{revision}.fieldlab-robot', 'w', zipfile.ZIP_DEFLATED) as z:
+            z.write(fixtures / f'{revision}.json', 'robot.json')
+            z.write(home / f'{revision}.step', 'robot.step')
+    # Where the walkthrough build looks for a file the user would pick.
+    shutil.copy(home / 'team-parts.csv', library / 'team-parts.csv')
+    season = json.loads((ROOT / 'seasons/arena.json').read_text())
+    (library / 'copy.json').write_text(json.dumps(dict(season=season, human=None, seed=42, package=None, practice_phase=None)))
+    child, log = launch(home, display, ROOT / 'tests/workflow_walkthrough.js', 'workflow.log')
+    children.append(child)
+    said = follow(child, log, home, display, ('PASS', 'FAIL'), 30)
+    assert said == 'PASS', said
+    for name in ('team-template.csv', 'unknown-parts.csv', 'cut-checklist.txt'):
+        assert (library / name).stat().st_size > 100, f'{name} was not written'
+    text = (library / 'cut-checklist.txt').read_text()
+    assert 'revision 2' in text and '[x] The CAD is drawn as it was tested' in text, text
+    rows = [l for l in (library / 'unknown-parts.csv').read_text().splitlines() if l and not l.startswith('#')]
+    assert len(rows) == 2 and rows[1].startswith('Camera,'), rows
+    print('the cut list, the template and the list of guessed parts are on disk')
+
+
 def main():
     children = []
     x, display = screen()
     with tempfile.TemporaryDirectory(dir=ROOT / 'work', ignore_cleanup_errors=True) as root:
         try:
-            walk(Path(root).resolve(), display, children)
+            if only != 'workflow':
+                walk(Path(root).resolve() / 'cad', display, children)
+            if only != 'cad':
+                workflow(Path(root).resolve() / 'workflow', display, children)
         finally:
             # All of it is gone before the home is deleted.
             for p in children:

@@ -25,9 +25,9 @@ import "./cad.css";
 export type Command = <T>(op: string, data?: unknown) => Promise<T>;
 type Step = "get" | "check" | "put" | "cut";
 const steps: { id: Step; label: string; says: string }[] = [
-  { id: "get", label: "1. Get the robot", says: "Import or open" },
+  { id: "get", label: "1. Get it", says: "Import or open" },
   { id: "check", label: "2. Check it", says: "Front, joints, mass" },
-  { id: "put", label: "3. Put it on", says: "Review and apply" },
+  { id: "put", label: "3. Put it on", says: "Review, apply" },
   { id: "cut", label: "4. Cut list", says: "What is proven" },
 ];
 /** What the team catalog did to the open robot, in one or two sentences. */
@@ -510,7 +510,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       <aside ref={panel}>
         {tabs}
         <div
-          className="steps cad-steps"
+          className="steps four cad-steps"
           role="tablist"
           aria-label="Steps"
           onKeyDown={(e) => {

@@ -608,10 +608,10 @@ button.cad-part .m {
 }
 
 /* Step 4: the list for the cut */
-.cut-head.ready {
+.cut-head.cut-ready {
   border-left: 3px solid var(--ok);
 }
-.cut-head.open {
+.cut-head.cut-waiting {
   border-left: 3px solid var(--warn);
 }
 .cut-says {

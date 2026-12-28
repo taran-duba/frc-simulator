@@ -17,6 +17,10 @@ use std::path::Path;
 
 /// Parts closer than this are in the same place, m. A bench made from CAD is rounded to 0.1 mm.
 const SAME: f32 = 0.00025;
+/// A drawing this close to a tested sketch is that sketch, m. A hand-typed dimension is rounded,
+/// and the bench itself cannot tell a millimetre: at half its time step the height at which the
+/// low-roof example stops stalling moves by 0.7 mm (docs/BENCH_MODEL.md, section 5).
+pub const CLOSE: f32 = 0.001;
 
 /// Where a bench came from.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,17 +67,17 @@ fn mm(x: f32) -> String {
     format!("{:.1} mm", x * 1000.)
 }
 /// "6.0 mm back and 2.0 mm up", from the first to the second. X is forward in a bench.
-fn shift(from: P, to: P) -> Option<String> {
+fn shift(from: P, to: P, tol: f32) -> Option<String> {
     let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
     let mut out = vec![];
-    if dx.abs() > SAME {
+    if dx.abs() > tol {
         out.push(format!(
             "{} {}",
             mm(dx.abs()),
             if dx > 0. { "forward (+X)" } else { "back (-X)" }
         ));
     }
-    if dz.abs() > SAME {
+    if dz.abs() > tol {
         out.push(format!(
             "{} {}",
             mm(dz.abs()),
@@ -143,6 +147,10 @@ fn motor_changes(id: &str, a: &Option<Motor>, b: &Option<Motor>, out: &mut Vec<C
 /// What `b` has that `a` does not: the changes that turn `a` into `b`, part by part. Walls are
 /// compared only when both have one of that name with as many points.
 pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
+    changes_within(a, b, SAME)
+}
+/// `changes`, passing over differences in place and size of up to `tol` metres.
+pub fn changes_within(a: &Bench, b: &Bench, tol: f32) -> Vec<Change> {
     let mut out = vec![];
     let mut cad = |part: &str, says: String| {
         out.push(Change {
@@ -151,7 +159,7 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
             says,
         })
     };
-    if (a.width - b.width).abs() > SAME {
+    if (a.width - b.width).abs() > tol {
         cad(
             "width",
             format!("Inside width {} instead of {}.", mm(b.width), mm(a.width)),
@@ -170,10 +178,10 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
                 ),
             ),
             Some(o) => {
-                if let Some(how) = shift(o.center, r.center) {
+                if let Some(how) = shift(o.center, r.center, tol) {
                     cad(&r.id, format!("Move {} {how}.", r.id));
                 }
-                if (o.radius - r.radius).abs() > SAME {
+                if (o.radius - r.radius).abs() > tol {
                     cad(
                         &r.id,
                         format!(
@@ -189,7 +197,7 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
                     o.span.unwrap_or([-a.width / 2., a.width / 2.]),
                     r.span.unwrap_or([-b.width / 2., b.width / 2.]),
                 );
-                if (x[0] - y[0]).abs() > SAME || (x[1] - y[1]).abs() > SAME {
+                if (x[0] - y[0]).abs() > tol || (x[1] - y[1]).abs() > tol {
                     cad(
                         &r.id,
                         format!(
@@ -201,7 +209,7 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
                     );
                 }
                 if o.tread.material != r.tread.material
-                    || (o.tread.depth - r.tread.depth).abs() > SAME
+                    || (o.tread.depth - r.tread.depth).abs() > tol
                 {
                     cad(
                         &r.id,
@@ -228,11 +236,11 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
             None => cad(&r.id, format!("{} is new: a belt.", r.id)),
             Some(o) => {
                 for (end, x, y) in [("first", o.from, r.from), ("second", o.to, r.to)] {
-                    if let Some(how) = shift(x, y) {
+                    if let Some(how) = shift(x, y, tol) {
                         cad(&r.id, format!("Move the {end} pulley of {} {how}.", r.id));
                     }
                 }
-                if (o.radius - r.radius).abs() > SAME {
+                if (o.radius - r.radius).abs() > tol {
                     cad(
                         &r.id,
                         format!(
@@ -259,7 +267,7 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
             ),
             Some(o) if o.points.len() == w.points.len() => {
                 let moved: Vec<(usize, String)> = (o.points.iter().zip(&w.points).enumerate())
-                    .filter_map(|(k, (x, y))| Some((k, shift(*x, *y)?)))
+                    .filter_map(|(k, (x, y))| Some((k, shift(*x, *y, tol)?)))
                     .collect();
                 let all_same =
                     moved.len() == w.points.len() && moved.windows(2).all(|m| m[0].1 == m[1].1);
@@ -291,7 +299,7 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
         match a.pivots.iter().find(|o| o.id == p.id) {
             None => cad(&p.id, format!("{} is new: a pivot at {}, {} in the side view, free to swing {:.0} to {:.0} degrees.", p.id, mm(p.at[0]), mm(p.at[1]), p.limits[0].to_degrees(), p.limits[1].to_degrees())),
             Some(o) => {
-                if let Some(how) = shift(o.at, p.at) {
+                if let Some(how) = shift(o.at, p.at, tol) {
                     cad(&p.id, format!("Move the pivot {} {how}.", p.id));
                 }
                 if (o.spring - p.spring).abs() > 1e-4 || (o.preload - p.preload).abs() > 1e-4 {
@@ -315,8 +323,12 @@ pub fn changes(a: &Bench, b: &Bench) -> Vec<Change> {
 }
 /// Whether two benches are the same mechanism in the same place: every part of the CAD kind.
 fn same_shape(a: &Bench, b: &Bench) -> bool {
-    changes(a, b).iter().all(|c| c.place == Place::Code)
-        && changes(b, a).iter().all(|c| c.place == Place::Code)
+    changes_within(a, b, CLOSE)
+        .iter()
+        .all(|c| c.place == Place::Code)
+        && changes_within(b, a, CLOSE)
+            .iter()
+            .all(|c| c.place == Place::Code)
         && a.walls.len() == b.walls.len()
 }
 
@@ -736,7 +748,7 @@ pub fn checklist(
             Ok(n) => {
                 let mut named = p.bench.clone();
                 named.name.clone_from(&n.name);
-                changes(n, &named)
+                changes_within(n, &named, CLOSE)
             }
             Err(_) => vec![],
         };
@@ -747,7 +759,10 @@ pub fn checklist(
                 list.push(item(
                     State::Done,
                     "The CAD is drawn as it was tested",
-                    vec![],
+                    vec![format!(
+                        "To within {:.0} mm, which is finer than the bench can tell.",
+                        CLOSE * 1000.
+                    )],
                 ));
             } else {
                 list.push(item(

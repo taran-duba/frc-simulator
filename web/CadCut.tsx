@@ -51,7 +51,7 @@ export function CutList({ id, version, units, command, toPrototype }: { id: stri
   if (!list) return <p className="note">Reading what is on file</p>;
   return (
     <>
-      <div className={"card cut-head " + (list.ready ? "ready" : "open")} data-testid="cut-list">
+      <div className={"card cut-head " + (list.ready ? "cut-ready" : "cut-waiting")} data-testid="cut-list">
         <div className="card-head">
           <h3>
             {list.robot}, revision {list.revision}

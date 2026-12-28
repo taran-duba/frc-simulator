@@ -89,7 +89,7 @@
   async function putOn() {
     await nav("build");
     await nav("Cad");
-    await wait("the CAD page", () => page().includes("Which way round") || one(".cad-findings, .cad-done") || find("3. Put it on") || page().includes("Get the robot"));
+    await wait("the CAD page", () => page().includes("Which way round") || one(".cad-findings, .cad-done") || find("3. Put it on") || page().includes("Get it"));
     if (!find("Robot B2")) await press("3. Put it on");
     await click("Robot B2");
     await click("Put it on B2");
@@ -119,7 +119,7 @@
     check((await invoke("cad_list")).length === 1, "one robot after the STEP import");
     await pass("a STEP file dropped on the window, with progress");
 
-    await press("1. Get the robot");
+    await press("1. Get it");
     await drop("robot.fieldlab-robot");
     await click("Cancel", await wait("progress", () => one(".cad-progress")));
     await wait("cancelled", () => page().includes("Import cancelled. Nothing was changed."));
@@ -391,7 +391,7 @@
     await nav("build");
     await nav("Cad");
     await wait("the CAD page", () => page().includes("Which way round") || page().includes("What the CAD says"));
-    await press("1. Get the robot");
+    await press("1. Get it");
     await drop("robot.step");
     await wait("progress", () => one(".cad-progress") && /STEP/.test(text(one(".cad-progress"))));
     check(!all(".alert:not(.success)").some(seen), "no error on the page");

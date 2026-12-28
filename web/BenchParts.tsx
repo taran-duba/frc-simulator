@@ -26,7 +26,7 @@ export function SketchPanel({ session, units }: { session: Session; units: UnitS
     <div className="bench-sheet stacked">
       {s.notes.length > 0 && !r && (
         <div className="review bench-notes" role="note">
-          <b>What the CAD does not say</b>
+          <b>{s.notesTitle || "What the CAD does not say"}</b>
           <ul>
             {s.notes.map((n) => (
               <li key={n}>{inUnits(n, units)}</li>

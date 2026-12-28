@@ -178,13 +178,16 @@ fn earlier(a: &Assembly) -> Vec<Value> {
     found.sort_by(|x, y| y.0.total_cmp(&x.0));
     found.into_iter().take(3).map(|x| x.1).collect()
 }
+/// In the folder of a robot from its import until its setup is first saved by the user. The team
+/// catalog may have written a setup meanwhile, so the setup file alone does not say.
+const UNTOUCHED: &str = "untouched";
 /// Everything `cad_open` returns.
 fn opened(dir: &Path) -> Result<Value> {
     let (a, s) = read(dir)?;
     let mut out = outcome(dir, &a, &s);
     out["revision"] = json!(revise::record(dir));
-    // A robot nobody has set up yet may be the next revision of one that is.
-    if !dir.join("setup.json").exists() {
+    // A robot nobody has touched yet may be the next revision of one that is set up.
+    if dir.join(UNTOUCHED).exists() && s.revises.is_none() {
         out["earlier"] = json!(earlier(&a));
     }
     out["assembly"] = json!(a);
@@ -356,6 +359,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
                     .context("E_CAD choose the earlier import")?,
             )?;
             revise::adopt(&from, &dir)?;
+            let _ = fs::remove_file(dir.join(UNTOUCHED));
             // New and changed parts may be in the team's catalog too.
             team_apply(&dir, false)?;
             opened(&dir)?
@@ -398,6 +402,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             );
             let (a, _) = read(&dir)?;
             import::save_setup(&dir, &s)?;
+            let _ = fs::remove_file(dir.join(UNTOUCHED));
             outcome(&dir, &a, &s)
         }
         "cad_suggest" => json!(links::suggest(&read(&named(&data)?)?.0)),
@@ -597,6 +602,7 @@ fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String
             team_apply(&dir, false)?;
         }
     } else if fresh {
+        fs::write(dir.join(UNTOUCHED), b"")?;
         team_apply(&dir, true)?;
     }
     Ok(a.id)

@@ -74,9 +74,9 @@ export function Prototype({
     if (!(await leave("Opening the new revision"))) return;
     const f = await session.follow(name);
     if (!f) return;
-    session.begin(f.bench, { file: name, origin: f.origin, report: f.report, sweeps: f.sweeps, notes: [`Brought up to ${f.robot}.`, ...f.notes] });
+    session.begin(f.bench, { file: name, origin: f.origin, report: f.report, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
     // Not saved yet: the old one is still on file until the user saves this one over it.
-    session.state.set({ kept: null, tab: f.unchanged ? "test" : "sketch" });
+    session.state.set({ kept: null });
   }
   async function save() {
     const name = b!.name.trim();
@@ -119,7 +119,7 @@ export function Prototype({
       <section className="work bench-work" onKeyDown={keys}>
         <div className="status">
           <strong>{b ? b.name || "No name" : "Prototype"}</strong>
-          {b && <span>{dirty ? "unsaved changes" : s.file ? "saved" : "not saved"}</span>}
+          {b && <span>{dirty || (s.file && s.kept === null) ? "unsaved changes" : s.file ? "saved" : "not saved"}</span>}
           <span className="grow" />
           {b && (
             <>
@@ -127,7 +127,7 @@ export function Prototype({
                 <Icon name="file" />
                 Open
               </button>
-              <button className="with-icon" disabled={!dirty && !!s.file} onClick={() => void save()}>
+              <button className="with-icon" disabled={!dirty && !!s.file && s.kept !== null} onClick={() => void save()}>
                 <Icon name="save" />
                 Save
               </button>
@@ -214,7 +214,8 @@ export function Prototype({
             open={importing}
             close={() => setImporting(false)}
             pieces={s.presets.pieces}
-            piece={b?.piece}
+            // A sketch for another game's piece is not what the open game needs first.
+            piece={b && s.presets.game?.length && !s.presets.game.some((g) => g.piece.name === b.piece.name) ? undefined : b?.piece}
             command={command}
             units={units}
             toCad={toCad}
