@@ -44,8 +44,32 @@ describe("SolidWorks", () => {
     for (const system of ["windows", "mac", "other"] as const) {
       const text = page(<SolidWorksPanel exporter={{ system, bundled: true }} start={nothing} saveExporter={none} />);
       expect(text).toContain("has not been tried in a real SolidWorks yet");
-      expect(text).toContain("fieldlab-export-log.txt");
+      // Each route names the log it really writes: the app keeps its own copy for the one-button route.
+      expect(text).toContain(system === "windows" ? "solidworks-export-log.txt" : "fieldlab-export-log.txt");
     }
+  });
+});
+
+describe("what the exporter says", () => {
+  // E1: the exporter's own notes are shown open, not folded away with the rest.
+  it("shows what the exporter was unsure of openly, apart from what the import left out", async () => {
+    const { ImportNotes } = await import("./CadWorkspace");
+    const notes = ["The exporter says: The direction of these angle limits is a guess. Check it in Fieldlab: Shoulder", "2 parts have no solid."];
+    const html = renderToStaticMarkup(<ImportNotes notes={notes} show={(n) => n} />);
+    const open = html.slice(0, html.indexOf("<details"));
+    expect(open).toContain("What the exporter was unsure of");
+    expect(open).toContain("The direction of these angle limits is a guess. Check it in Fieldlab: Shoulder");
+    expect(open).not.toContain("The exporter says:");
+    expect(html.slice(html.indexOf("<details"))).toContain("2 parts have no solid.");
+    expect(renderToStaticMarkup(<ImportNotes notes={["2 parts have no solid."]} show={(n) => n} />)).not.toContain("exporter");
+  });
+  // E3: the one-button route can be told where the team keeps its part numbers.
+  it("asks for the team's part number property where the exporter runs from the app", () => {
+    const here = page(<SolidWorksPanel exporter={{ system: "windows", bundled: true, numbers: ["FRC PN"] }} start={nothing} saveExporter={none} saveNumbers={async () => null} />);
+    expect(here).toContain("Custom property with your part number");
+    expect(renderToStaticMarkup(<SolidWorksPanel exporter={{ system: "windows", bundled: true, numbers: ["FRC PN"] }} start={nothing} saveExporter={none} saveNumbers={async () => null} />)).toContain('value="FRC PN"');
+    expect(here).toContain("solidworks-export-log.txt");
+    expect(page(<SolidWorksPanel exporter={{ system: "mac", bundled: true }} start={nothing} saveExporter={none} saveNumbers={async () => null} />)).not.toContain("Custom property with your part number");
   });
 });
 

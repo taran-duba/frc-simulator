@@ -116,9 +116,12 @@ export function Progress({ importing, cancel }: { importing: Importing; cancel: 
 }
 
 /** How to get a robot out of SolidWorks from this computer: one click on Windows, three steps elsewhere. */
-export function SolidWorksPanel({ exporter, start, saveExporter }: { exporter: ExporterInfo | null; start: (source: "exporter" | "solidworks") => void; saveExporter: () => Promise<string | null> }) {
+export function SolidWorksPanel({ exporter, start, saveExporter, saveNumbers }: { exporter: ExporterInfo | null; start: (source: "exporter" | "solidworks") => void; saveExporter: () => Promise<string | null>; /** Keeps the names of the custom properties the team's part numbers are in. Resolves to what went wrong, or nothing. */ saveNumbers?: (names: string[]) => Promise<string | null> }) {
   const [saved, setSaved] = useState("");
+  const [numbers, setNumbers] = useState<string | null>(null);
+  const [numbersSaid, sayNumbers] = useState("");
   const here = exporter?.system === "windows" && exporter.bundled;
+  const kept = (exporter?.numbers ?? []).join(", ");
   return (
     <div className="cad-panel" data-testid="cad-solidworks">
       {here ? (
@@ -135,6 +138,25 @@ export function SolidWorksPanel({ exporter, start, saveExporter }: { exporter: E
               Choose a .fieldlab-robot file
             </button>
           </div>
+          {saveNumbers && (
+            <label className="cad-tall">
+              <span>
+                Custom property with your part number <Tip label="About part number properties">If your team keeps its part numbers in a custom property of its own, write its name as SolidWorks shows it, for example FRC PN. Several names go in with commas between them. PartNo, Part Number and Number are always looked at.</Tip>
+              </span>
+              <input
+                aria-label="Custom property with your part number"
+                value={numbers ?? kept}
+                placeholder="none of our own"
+                spellCheck={false}
+                onChange={(e) => setNumbers(e.target.value)}
+                onBlur={() => {
+                  if (numbers === null || numbers === kept) return;
+                  void saveNumbers(numbers.split(",")).then((problem) => sayNumbers(problem ?? "Saved. The next export reads it."));
+                }}
+              />
+              {numbersSaid && <small role="status">{numbersSaid}</small>}
+            </label>
+          )}
         </>
       ) : (
         <>
@@ -169,7 +191,7 @@ export function SolidWorksPanel({ exporter, start, saveExporter }: { exporter: E
         </>
       )}
       <p className="note">
-        The exporter has not been tried in a real SolidWorks yet. If it stops, it writes <b>fieldlab-export-log.txt</b> beside the assembly: send us that file. It holds no folder names.
+        The exporter has not been tried in a real SolidWorks yet. {here ? <>What it did is in <b>solidworks-export-log.txt</b> in the Fieldlab folder after every run from this button, and what it was unsure of is shown in step 2.</> : <>It writes <b>fieldlab-export-log.txt</b> beside the assembly.</>} If something is off, send us that file. It holds no folder names. The .fieldlab-robot file is your whole CAD; the exporter takes the author and folder out of its header.
       </p>
     </div>
   );
@@ -223,7 +245,8 @@ export function TeamCard({ team, load, forget, template }: { team: TeamStatus | 
   );
 }
 
-export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first, exporter, saveExporter, team, loadTeam, forgetTeam, teamTemplate, revises: chosen, setRevises: choosing }: {
+export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first, exporter, saveExporter, saveNumbers, team, loadTeam, forgetTeam, teamTemplate, revises: chosen, setRevises: choosing }: {
+  saveNumbers?: (names: string[]) => Promise<string | null>;
   /** Which robot the next import revises, when the page keeps that choice (a dropped file needs it too). */
   revises?: string;
   setRevises?: (id: string) => void;
@@ -309,7 +332,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
                       <span>{w.keeps}</span>
                       <Icon name={form ? (way === w.id ? "close" : "arrow") : "upload"} />
                     </button>
-                    {way === w.id && w.id === "solidworks" && <SolidWorksPanel exporter={exporter ?? null} start={(source) => start({ source, ...earlier })} saveExporter={saveExporter ?? (async () => null)} />}
+                    {way === w.id && w.id === "solidworks" && <SolidWorksPanel exporter={exporter ?? null} start={(source) => start({ source, ...earlier })} saveExporter={saveExporter ?? (async () => null)} saveNumbers={saveNumbers} />}
                     {way === w.id && w.id === "onshape" && (
                       <div className="cad-panel">
                         {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}

@@ -41,6 +41,46 @@ export function appliedText(a: TeamApplied, units: UnitSystem): string {
   const hollow = a.hollow.length ? ` No mass from a material for parts without a solid: ${a.hollow.slice(0, 4).join(", ")}.` : "";
   return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}` : `No part of this robot is in your team catalog.${unclear}`;
 }
+/** Every note of the exporter starts with this (src/cad/import.rs FROM_EXPORTER). */
+const FROM_EXPORTER = "The exporter says: ";
+/**
+ * What came with the import. What the exporter was unsure of is shown open: a guessed direction
+ * of travel or a joint it gave up on looks like ordinary data everywhere else on the page.
+ */
+export function ImportNotes({ notes, show }: { notes: string[]; show: (note: string) => ReactNode }) {
+  const said = notes.filter((n) => n.startsWith(FROM_EXPORTER)),
+    rest = notes.filter((n) => !n.startsWith(FROM_EXPORTER));
+  return (
+    <>
+      {said.length > 0 && (
+        <div className="card" data-testid="cad-exporter-notes">
+          <div className="card-head">
+            <h3>
+              What the exporter was unsure of <span className="count">({said.length})</span>
+            </h3>
+          </div>
+          <ul className="cad-said">
+            {said.map((n) => (
+              <li key={n}>{show(n.slice(FROM_EXPORTER.length))}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <details className="cad-notes">
+          <summary>
+            What the import left out <span className="count">({rest.length})</span>
+          </summary>
+          <ul>
+            {rest.map((n) => (
+              <li key={n}>{show(n)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
 /** What a dropped file is imported as. The choice "this is a new revision of X" goes with it, as with the button. */
 export const droppedSource = (f: { source: "step" | "solidworks"; path: string }, revises: string): RobotSource => ({ source: f.source, paths: [f.path], ...(revises ? { revises } : {}) });
 const none: ReadonlySet<number> = new Set();
@@ -571,6 +611,12 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             setRevises={setRevises}
             exporter={exporter}
             saveExporter={() => file("cad_exporter_save")}
+            saveNumbers={(numbers) =>
+              command<ExporterInfo>("cad_exporter_numbers", { numbers }).then(
+                (x) => (live.current && setExporter(x), null),
+                (e) => trouble(e).text,
+              )
+            }
             team={team}
             loadTeam={() => void loadTeam()}
             forgetTeam={() => void command("cad_team_forget").then(() => live.current && setTeam(null), (e) => setProblem(trouble(e)))}
@@ -639,18 +685,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             <div ref={partsCard}>
               <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={choose} edit={edit} materials={materials} />
             </div>
-            {open.assembly.notes.length > 0 && (
-              <details className="cad-notes">
-                <summary>
-                  What the import left out <span className="count">({open.assembly.notes.length})</span>
-                </summary>
-                <ul>
-                  {open.assembly.notes.map((n) => (
-                    <li key={n}>{inUnits(n, units, names)}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            <ImportNotes notes={open.assembly.notes} show={(n) => inUnits(n, units, names)} />
             <div className="foot">
               <button type="button" className="quiet" onClick={() => void again()}>
                 Start over

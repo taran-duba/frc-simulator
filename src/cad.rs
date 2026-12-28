@@ -112,7 +112,10 @@ record!(Definition {
     source: Source,
     components: Vec<Component>,
     #[serde(default)] mates:Vec<Mate>,
-    #[serde(default)] relations:Vec<Relation>
+    #[serde(default)] relations:Vec<Relation>,
+    /// What the exporter was unsure of or could not carry over, in its own words: a sentence,
+    /// then the names it is about, each on a line of its own that starts with spaces.
+    #[serde(default, skip_serializing_if="Vec::is_empty")] notes:Vec<String>
 });
 /// Where a part's mass came from, best first.
 #[derive(

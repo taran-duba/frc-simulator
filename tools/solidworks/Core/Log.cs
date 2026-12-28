@@ -21,6 +21,26 @@ namespace Fieldlab.SolidWorks
 
         public IEnumerable<string> NumberNames => Numbers.Concat(UsualNumbers).Distinct(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>A file whose appearing asks the export to stop. Fieldlab makes it when the user cancels.</summary>
+        public string CancelFile;
+        /// <summary>
+        /// Ends the export when it was asked to stop. It is called between steps and throws, so that
+        /// every `finally` runs and SolidWorks gets its settings, its selection and its lightweight
+        /// parts back. Ending the process from outside would skip all of that.
+        /// </summary>
+        public void Stop()
+        {
+            if (!string.IsNullOrEmpty(CancelFile) && File.Exists(CancelFile))
+                throw new ExportError(Exporter.Stopped, "E_CANCELLED", "Stopped because it was cancelled. Nothing in your model was changed, and your SolidWorks settings are as they were.");
+        }
+        /// <summary>The full form of a path the user gave, or null when it cannot be one.</summary>
+        public static string Usable(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(new[] { '"', '<', '>', '|', '*', '?' }) >= 0) return null;
+            try { return Path.GetFullPath(path); }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is System.Security.SecurityException) { return null; }
+        }
+
         /// <summary>
         /// Reads a settings file: lines of `part-number = Name of our property`. Lines that start
         /// with # and lines it does not know are passed over, and said, so a typo is not silent.

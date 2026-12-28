@@ -1119,3 +1119,78 @@ fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
     let _ = dir_c;
     Ok(())
 }
+
+/// E4: a cancelled export is asked to stop and ends by itself, so it can put SolidWorks back.
+/// Only one that does not answer in time is ended from outside, and that is told apart.
+#[cfg(unix)]
+#[test]
+fn a_cancelled_exporter_is_asked_to_stop_before_it_is_ended() -> Result<()> {
+    use robot_cad::{run_exporter, Exported};
+    let dir = tempfile::tempdir()?;
+    let stop = dir.path().join("cancel");
+    let script = |text: &str| {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c")
+            .arg(text)
+            .arg("sh")
+            .arg(&stop)
+            .arg(dir.path().join("put-back"));
+        c
+    };
+    let long = Duration::from_secs(20);
+    let no = AtomicBool::new(false);
+    assert_eq!(
+        run_exporter(script("exit 0"), &stop, &no, long)?,
+        Exported::Written
+    );
+    assert_eq!(
+        run_exporter(script("exit 5"), &stop, &no, long)?,
+        Exported::Failed(Some(5))
+    );
+    assert!(!stop.exists());
+    // A stand-in that does what the exporter does: it sees the file, puts things back, exits 7.
+    let polite = "while [ ! -e \"$1\" ]; do sleep 0.05; done; : > \"$2\"; exit 7";
+    let yes = AtomicBool::new(true);
+    assert_eq!(
+        run_exporter(script(polite), &stop, &yes, long)?,
+        Exported::Cancelled
+    );
+    assert!(stop.exists() && dir.path().join("put-back").exists());
+    // One that never looks is ended after the wait, and the caller is told it was.
+    fs::remove_file(&stop)?;
+    let started = Instant::now();
+    let ended = run_exporter(script("sleep 30"), &stop, &yes, Duration::from_millis(600))?;
+    assert_eq!(ended, Exported::Killed);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    Ok(())
+}
+
+/// E3: the team's own property names are kept, checked, and handed to the exporter as they are.
+#[test]
+fn the_teams_part_number_properties_are_kept_and_checked() -> Result<()> {
+    if !child("the_teams_part_number_properties_are_kept_and_checked") {
+        return Ok(());
+    }
+    let s = new_session(false);
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    assert_eq!(op("cad_exporter", Value::Null)?["numbers"], json!([]));
+    let saved = op(
+        "cad_exporter_numbers",
+        json!({"numbers": [" FRC PN ", "", "Our No."]}),
+    )?;
+    assert_eq!(saved["numbers"], json!(["FRC PN", "Our No."]));
+    assert_eq!(
+        op("cad_exporter", Value::Null)?["numbers"],
+        json!(["FRC PN", "Our No."])
+    );
+    // What could be read as an option of the exporter is refused.
+    for bad in [json!(["--out"]), json!(["a\"b"]), json!(["x".repeat(65)])] {
+        let no = refusal(op("cad_exporter_numbers", json!({"numbers": bad})));
+        assert!(no.starts_with("E_EXPORTER"), "{no}");
+    }
+    assert_eq!(
+        op("cad_exporter", Value::Null)?["numbers"],
+        json!(["FRC PN", "Our No."])
+    );
+    Ok(())
+}

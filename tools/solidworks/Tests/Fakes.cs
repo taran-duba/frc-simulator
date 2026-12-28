@@ -44,6 +44,15 @@ namespace Fieldlab.SolidWorks.Tests
         public FakeApp App;
         public bool Dirty, SaveFails, DirtyAfterSave;
         public List<string> Saved = new List<string>();
+        /// <summary>What the user has clicked. SolidWorks writes only this when a silent Save As finds any.</summary>
+        public List<object> Selected = new List<object>();
+        public List<int> SelectedAtSave = new List<int>();
+        /// <summary>The STEP text SolidWorks writes, and something to do while it writes.</summary>
+        public string StepText = "ISO-10303-21;\nEND-ISO-10303-21;\n";
+        public Action WhileSaving;
+        public bool NoSelectionApi;
+        public void ClearSelection2(bool all) { if (NoSelectionApi) throw new MissingMethodException(); Selected.Clear(); }
+        public object SelectionManager => NoSelectionApi ? throw new MissingMemberException() : new FakeSelection(this);
         public string OutputCoordinates = "";
         public int Resolved, Unit = 0; // swLengthUnit_e: millimetres
         /// <summary>Which ICustomPropertyManager.Get this SolidWorks has: 6, 5 or 4. 0: no property manager at all.</summary>
@@ -174,11 +183,29 @@ namespace Fieldlab.SolidWorks.Tests
             doc.App.StepApAtSave.Add(doc.App.Integers[75]);
             doc.App.StepAtSave.Add((doc.App.Integers[142], doc.App.SeparateFiles));
             doc.Dirty |= doc.DirtyAfterSave;
+            doc.SelectedAtSave.Add(doc.Selected.Count);
+            doc.WhileSaving?.Invoke();
             if (doc.SaveFails) { errors = 1; return false; }
             doc.Saved.Add(name);
-            File.WriteAllText(name, "ISO-10303-21;\nEND-ISO-10303-21;\n");
+            File.WriteAllText(name, doc.StepText, System.Text.Encoding.GetEncoding(28591));
             return true;
         }
+        public int MultiSelect2(object objects, bool append, object data)
+        {
+            if (doc.NoSelectionApi) throw new MissingMethodException();
+            if (!append) doc.Selected.Clear();
+            doc.Selected.AddRange((object[])objects);
+            return doc.Selected.Count;
+        }
+    }
+
+    /// <summary>ISelectionMgr: what is selected, counted from 1.</summary>
+    public sealed class FakeSelection
+    {
+        readonly FakeDoc doc;
+        public FakeSelection(FakeDoc d) => doc = d;
+        public int GetSelectedObjectCount2(int mark) => doc.Selected.Count;
+        public object GetSelectedObject6(int index, int mark) => doc.Selected[index - 1];
     }
 
     /// <summary>IMassProperty of a part in its own frame, with SolidWorks' positive products of inertia.</summary>

@@ -82,4 +82,19 @@
 {"name":"GearMate5","kind":"Belt","a":14,"b":13,"ratio":1},
 {"name":"GearMate6","kind":"Belt","a":15,"b":16,"ratio":0.333333333},
 {"name":"GearMate7","kind":"Belt","a":15,"b":17,"ratio":0.333333333},
-{"name":"GearMate8","kind":"Belt","a":18,"b":19,"ratio":1}]}
+{"name":"GearMate8","kind":"Belt","a":18,"b":19,"ratio":1}],"notes":[
+"No material in SolidWorks, so no mass was written. Fieldlab will use its parts catalog or a guess:",
+"    Main Battery.SLDPRT",
+"    Controller.SLDPRT",
+"    Drive Wheel.SLDPRT",
+"    Drive Motor.SLDPRT",
+"    Shooter Wheel.SLDPRT",
+"    and 10 more",
+"21 of 56 parts have a part number, read from: FRC PN, PartNo, Part Number, PartNumber, Part No, Part No., Number, then the name set for the bill of materials.",
+"Not connected to anything fixed by a mate. Fieldlab adds these to the chassis unless you group them:",
+"    Side Rail-1",
+"    Side Rail-2",
+"    Cross Rail-1",
+"    Cross Rail-2",
+"    Main Battery-1",
+"    and 30 more"]}

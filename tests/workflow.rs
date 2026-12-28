@@ -357,6 +357,18 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     let b = import::import_bundle(&files.join("b.fieldlab-robot"), lib.path(), &go()).unwrap();
     let dir_b = lib.path().join(&b.id);
     assert_ne!(a.id, b.id);
+    // E1: what the exporter was unsure of came with the file and is on the robot, first.
+    assert!(
+        b.notes[0].starts_with(import::FROM_EXPORTER),
+        "{:?}",
+        b.notes
+    );
+    assert!(
+        b.notes.iter().any(|n| n.starts_with(import::FROM_EXPORTER)
+            && n.contains("parts have a part number, read from: FRC PN")),
+        "{:?}",
+        b.notes
+    );
     let carried = revise::adopt(&dir_a, &dir_b).unwrap();
     for line in revise::summary(&carried) {
         println!("  {line}");

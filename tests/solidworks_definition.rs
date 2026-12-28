@@ -31,4 +31,10 @@ fn exporter_output_is_a_definition() {
     assert_eq!(d.components[at("Motor")].mass, Some(0.5));
     let q = d.components[at("Arm")].placement.rotation;
     assert!((q[1] - 15f32.to_radians().sin()).abs() < 1e-6);
+    // What the exporter told the user is in the file too, so the app can show it.
+    assert!(
+        d.notes.iter().any(|n| n.contains("Belt and chain")),
+        "{:?}",
+        d.notes
+    );
 }

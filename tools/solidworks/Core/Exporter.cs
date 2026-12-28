@@ -16,7 +16,7 @@ namespace Fieldlab.SolidWorks
     public static class Exporter
     {
         public const string Version = "1.0.0", Extension = ".fieldlab-robot";
-        public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6;
+        public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6, Stopped = 7;
 
         const int StepAp = 75;                              // swUserPreferenceIntegerValue_e.swStepAP
         const int StepShapes = 142, Solids = 0;             // swStepExportPreference, swAcisOutputGeometryPreference_e
@@ -32,6 +32,10 @@ namespace Fieldlab.SolidWorks
         public static string Run(object solidworks, string output, Action<string> say, Options options = null)
         {
             options = options ?? new Options();
+            // Before anything long: a place that cannot be written is known now.
+            if (output != null && Options.Usable(output) == null)
+                throw new ExportError(NotWritten, "E_WRITE", "--out is not a path that can be written. A backslash just before the closing quote swallows the quote: leave it out.");
+            options.Stop();
             var log = options.Log;
             var heard = say;
             // Everything the user is told is also in the log.
@@ -60,11 +64,15 @@ namespace Fieldlab.SolidWorks
             List<object> light = null;
             try
             {
+                options.Stop();
                 light = reader.Resolve();
+                options.Stop();
                 reader.ReadTree();
                 reader.ReadParts(def);
+                options.Stop();
                 if (def.Components.Count == 0) throw new ExportError(Empty, "E_EMPTY", "SolidWorks lists no parts in this assembly. If it is open in Large Design Review or with its parts unloaded, open it again as Resolved.");
                 Joints.Solve(reader.Tree, reader.ReadMates(), def, notes);
+                options.Stop();
 
                 dynamic /*IModelDocExtension*/ x = m.Extension;
                 string system = "";
@@ -73,8 +81,16 @@ namespace Fieldlab.SolidWorks
                     notes.Add("The STEP export is set to use the coordinate system \"" + system + "\". If parts do not line up in Fieldlab, set it back to the default in SolidWorks (Save As, STEP, Options) and export again.");
                 say("Writing the STEP file. This can take minutes for a whole robot...");
                 var step = Path.Combine(work, "robot.step");
-                Step(app, m, step);
+                Step(app, m, step, notes, log);
+                // SolidWorks cannot be stopped while it writes. Asked meanwhile, the export ends here,
+                // after everything of the user's was put back.
+                options.Stop();
                 log.Add("STEP file written: " + new FileInfo(step).Length + " bytes.");
+                // Before the file is written, so that this note is in it too.
+                if (light != null && light.Count > 0 && !Reader.Restore(light)) notes.Add("Some parts that were lightweight are still loaded. Nothing in the model changed.");
+                light = null;
+                // What the user should know goes into the robot file, so Fieldlab can show it.
+                def.Notes = notes.Lines().ToList();
                 output = Save(def, output, path, name, step, say);
                 options.Folder = Path.GetDirectoryName(output);
             }
@@ -106,24 +122,41 @@ namespace Fieldlab.SolidWorks
         static int? Major(string revision) => int.TryParse((revision ?? "").Split('.')[0], out var n) && n > 0 ? n : (int?)null;
         static string Year(string revision) => Major(revision) is int n && n >= 8 ? " (SolidWorks " + (n + 1992) + ")" : "";
 
+        /// <summary>Several objects as one argument. Over COM each is wrapped, as `Reader.Dispatch` wraps one.</summary>
+        public static Func<List<object>, object> Many = list => list.ToArray();
+
         /// <summary>
         /// Saves a STEP AP214 copy into the temporary folder. The Copy option leaves the open document
         /// under its own name, and Silent keeps dialogs away. AP214, solids rather than curves, and one file
         /// rather than one for each part are settings of the whole program, so they are put back afterwards.
+        /// With something selected, a silent Save As may write only that (the STEP export dialog has
+        /// "export selected"), so the selection is cleared for the save and made again afterwards.
+        /// Settings and selection are put back whether the save works, fails or throws.
         /// </summary>
-        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file)
+        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file, Notes notes, Log log)
         {
             int before = app.GetUserPreferenceIntegerValue(StepAp), errors = 0, warnings = 0;
             int shapes = app.GetUserPreferenceIntegerValue(StepShapes);
             bool saved, apart = false;
             // Not in every SolidWorks version.
             try { apart = app.GetUserPreferenceToggle(StepSeparateFiles); } catch (Exception e) when (!(e is OutOfMemoryException)) { }
+            dynamic /*IModelDocExtension*/ x = model.Extension;
+            var selected = new List<object>();
+            bool cleared = false;
+            try
+            {
+                // ISelectionMgr.GetSelectedObjectCount2 and GetSelectedObject6, mark -1: any.
+                dynamic /*ISelectionMgr*/ picks = model.SelectionManager;
+                int n = picks.GetSelectedObjectCount2(-1);
+                for (int i = 1; i <= n; i++) { object o = picks.GetSelectedObject6(i, -1); if (o != null) selected.Add(o); }
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { log.Refused("SelectionManager", e); }
             try
             {
                 app.SetUserPreferenceIntegerValue(StepAp, 214);
                 if (shapes != Solids) app.SetUserPreferenceIntegerValue(StepShapes, Solids);
                 if (apart) app.SetUserPreferenceToggle(StepSeparateFiles, false);
-                dynamic /*IModelDocExtension*/ x = model.Extension;
+                try { model.ClearSelection2(true); cleared = true; } catch (Exception e) when (!(e is OutOfMemoryException)) { log.Refused("ClearSelection2", e); }
                 saved = x.SaveAs(file, CurrentVersion, Silent | Copy | NoRebuild, Nothing, ref errors, ref warnings);
             }
             finally
@@ -131,6 +164,13 @@ namespace Fieldlab.SolidWorks
                 app.SetUserPreferenceIntegerValue(StepAp, before);
                 if (shapes != Solids) app.SetUserPreferenceIntegerValue(StepShapes, shapes);
                 if (apart) app.SetUserPreferenceToggle(StepSeparateFiles, true);
+                if (cleared && selected.Count > 0)
+                {
+                    bool again = false;
+                    // IModelDocExtension.MultiSelect2(objects, append, data).
+                    try { again = (int)x.MultiSelect2(Many(selected), false, Nothing) > 0; } catch (Exception e) when (!(e is OutOfMemoryException)) { log.Refused("MultiSelect2", e); }
+                    if (!again) notes.Add("What you had selected in SolidWorks is no longer selected. Nothing in the model changed.");
+                }
             }
             if (!saved || !File.Exists(file) || new FileInfo(file).Length == 0)
                 throw new ExportError(StepFailed, "E_STEP", "SolidWorks could not write the STEP file (error " + errors + ", warning " + warnings + "). Try File, Save As, STEP AP214 by hand to see its message.");
@@ -139,6 +179,8 @@ namespace Fieldlab.SolidWorks
         static string Save(Definition def, string output, string path, string name, string step, Action<string> say)
         {
             var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + Extension;
+            if (output != null && Options.Usable(output) == null)
+                throw new ExportError(NotWritten, "E_WRITE", "--out is not a path that can be written. A backslash just before the closing quote swallows the quote: leave it out.");
             var places = output != null ? new List<string> { Path.GetFullPath(output) }
                 : new[] { path == "" ? null : Path.GetDirectoryName(path), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }
                     .Where(d => !string.IsNullOrEmpty(d)).Select(d => Path.Combine(d, file)).ToList();

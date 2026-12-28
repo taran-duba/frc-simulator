@@ -394,6 +394,7 @@ impl Client {
                 components,
                 mates,
                 relations,
+                notes: vec![],
             },
             calls: self.calls(),
             notes,

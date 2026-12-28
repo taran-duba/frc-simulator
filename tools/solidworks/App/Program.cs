@@ -7,14 +7,15 @@ namespace Fieldlab.SolidWorks
 {
     static class Program
     {
-        const string Help = "Usage: fieldlab-solidworks [--out FILE.fieldlab-robot] [--part-number PROPERTY] [--log FILE] [--no-wait]\n" +
+        const string Help = "Usage: fieldlab-solidworks [--out FILE.fieldlab-robot] [--part-number PROPERTY] [--log FILE] [--cancel FILE] [--no-wait]\n" +
             "Reads the assembly that is open in SolidWorks and writes a robot file for Fieldlab beside it.\n" +
             "--part-number names the custom property your team keeps its part number in. It can be given more than once,\n" +
             "or written into " + Settings + " beside this program as a line: part-number = Our Part No\n" +
             "A log of what it did, without folder names, is written beside the robot file as " + LogName + ".\n" +
             "It never saves or changes your model and never uses the network.\n" +
+            "--cancel names a file: when it appears, the export stops at the next step and puts SolidWorks back as it was.\n" +
             "Exit codes: 0 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is open,\n" +
-            "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written.";
+            "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written, 7 cancelled.";
 
         const string Settings = "fieldlab-solidworks.txt", LogName = "fieldlab-export-log.txt";
 
@@ -34,7 +35,22 @@ namespace Fieldlab.SolidWorks
                 else if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
                 else if (args[i] == "--log" && i + 1 < args.Length) logFile = args[++i];
                 else if (args[i] == "--part-number" && i + 1 < args.Length) options.Numbers.Add(args[++i]);
+                else if (args[i] == "--cancel" && i + 1 < args.Length) options.CancelFile = args[++i];
                 else { Console.WriteLine(Help); return new[] { "--help", "-h", "/?" }.Contains(args[i]) ? Exporter.Ok : Exporter.Failed; }
+            }
+            // A path that cannot be one is said now, not after minutes of export. In cmd, a backslash
+            // before the closing quote swallows the quote and the options after it.
+            if (output != null)
+            {
+                var full = Options.Usable(output);
+                if (full == null)
+                {
+                    Console.WriteLine("E_WRITE: --out is not a path that can be written: " + Log.Scrub(output));
+                    Console.WriteLine("If the folder name ends in a backslash inside quotes, leave that backslash out.");
+                    if (wait) { Console.WriteLine(); Console.WriteLine("Press Enter to close."); Console.ReadLine(); }
+                    return Exporter.NotWritten;
+                }
+                output = full;
             }
             try
             {
@@ -56,7 +72,7 @@ namespace Fieldlab.SolidWorks
             }
             options.Log.Add("Exit code " + code + ".");
             // Beside the robot file, or the assembly, or where --out pointed; the Desktop when none of those can be written.
-            var places = new[] { logFile, At(options.Folder), At(output == null ? null : Path.GetDirectoryName(Path.GetFullPath(output))), At(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)) };
+            var places = new[] { logFile, At(options.Folder), At(output == null ? null : Path.GetDirectoryName(output)), At(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)) };
             var written = places.Where(p => !string.IsNullOrEmpty(p)).FirstOrDefault(p => options.Log.Write(p));
             if (written != null && code != Exporter.Ok) Console.WriteLine("What it did is in " + written + ". That file holds no folder names. Send it to us if you want help.");
             if (wait) { Console.WriteLine(); Console.WriteLine("Press Enter to close."); Console.ReadLine(); }
@@ -77,6 +93,7 @@ namespace Fieldlab.SolidWorks
             }
             Exporter.Nothing = new DispatchWrapper(null);
             Reader.Dispatch = o => new[] { new DispatchWrapper(o) };
+            Exporter.Many = list => list.Select(o => new DispatchWrapper(o)).ToArray();
             using (new Patience()) Exporter.Run(app, output, Console.WriteLine, options);
             return Exporter.Ok;
         }

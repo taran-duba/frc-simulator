@@ -389,6 +389,11 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             json!(dest.file_name().unwrap_or_default().to_string_lossy())
         }
         "cad_exporter" => exporter()?,
+        "cad_exporter_numbers" => {
+            let list = checked_numbers(&field::<Vec<String>>(&data, "numbers")?)?;
+            save(&numbers_file()?, &list)?;
+            exporter()?
+        }
         "cad_exporter_save" => {
             let from = exporter_file().context("E_EXPORTER this copy of the app does not carry the SolidWorks exporter. Download fieldlab-solidworks.exe from the release page")?;
             let dest = project_path("fieldlab-solidworks.exe", || {
@@ -532,7 +537,85 @@ fn exporter() -> Result<Value> {
     Ok(json!({
         "system": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else { "other" },
         "bundled": exporter_file().is_some(),
+        "numbers": part_numbers(),
     }))
+}
+/// Where the names of the custom properties a team keeps its part numbers in are kept.
+fn numbers_file() -> Result<PathBuf> {
+    Ok(home()?.join("solidworks-part-numbers.json"))
+}
+/// The team's own property names, most wanted first. None saved: none.
+fn part_numbers() -> Vec<String> {
+    numbers_file()
+        .ok()
+        .and_then(|f| load::<Vec<String>>(&f).ok())
+        .map(|list| checked_numbers(&list).unwrap_or_default())
+        .unwrap_or_default()
+}
+/// Property names as they may be handed to the exporter: a few short names of plain text. One
+/// that starts with a dash would read as an option of the exporter.
+fn checked_numbers(list: &[String]) -> Result<Vec<String>> {
+    let out: Vec<String> = (list.iter())
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .collect();
+    ensure!(out.len() <= 8, "E_EXPORTER give at most 8 property names");
+    for n in &out {
+        ensure!(
+            n.chars().count() <= 64 && !n.starts_with('-') && !n.chars().any(|c| c.is_control() || c == '"'),
+            "E_EXPORTER {n:?} cannot be the name of a custom property. Write it as SolidWorks shows it, for example FRC PN"
+        );
+    }
+    Ok(out)
+}
+/// How long a cancelled exporter gets to put SolidWorks back before it is ended. SolidWorks
+/// cannot be interrupted while it writes the STEP file, which takes minutes for a whole robot.
+const PUT_BACK: Duration = Duration::from_secs(600);
+/// What a run of the exporter came to.
+#[derive(Debug, PartialEq)]
+pub(super) enum Exported {
+    Written,
+    Cancelled,
+    /// Ended from outside after `PUT_BACK`: SolidWorks may not be as it was.
+    Killed,
+    Failed(Option<i32>),
+}
+/// Starts the exporter and waits for it. A cancel is asked for through the cancel file, so that
+/// the exporter ends by itself and puts the user's SolidWorks settings and selection back.
+pub(super) fn run_exporter(
+    mut command: std::process::Command,
+    cancel_file: &Path,
+    cancel: &AtomicBool,
+    patience: Duration,
+) -> Result<Exported> {
+    let mut child = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .context("E_EXPORTER the exporter could not be started")?;
+    let mut asked: Option<Instant> = None;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(match (status.code(), asked) {
+                (Some(0), None) => Exported::Written,
+                (_, Some(_)) => Exported::Cancelled,
+                (Some(7), _) => Exported::Cancelled,
+                (code, _) => Exported::Failed(code),
+            });
+        }
+        if cancel.load(Ordering::Relaxed) && asked.is_none() {
+            say("Cancelling. Waiting for SolidWorks to finish what it is doing, so that your settings are put back");
+            fs::write(cancel_file, b"")?;
+            asked = Some(Instant::now());
+        }
+        if asked.is_some_and(|t| t.elapsed() > patience) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(Exported::Killed);
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
 }
 /// Runs the exporter against the SolidWorks that is open on this PC and returns the file it
 /// wrote. Only the exporter this app carries is ever started, with fixed arguments.
@@ -544,31 +627,34 @@ fn export_from_solidworks(work: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
     let exe = exporter_file().context("E_EXPORTER this copy of the app does not carry the SolidWorks exporter. Download fieldlab-solidworks.exe from the release page and run it beside SolidWorks")?;
     let out = work.join("robot.fieldlab-robot");
     let log = work.join("export-log.txt");
-    let mut child = std::process::Command::new(exe)
+    let stop = work.join("cancel");
+    let mut command = std::process::Command::new(exe);
+    command
         .arg("--out")
         .arg(&out)
         .arg("--log")
         .arg(&log)
-        .arg("--no-wait")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .context("E_EXPORTER the exporter could not be started")?;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            anyhow::bail!("Cancelled");
-        }
-        thread::sleep(Duration::from_millis(200));
-    };
+        .arg("--cancel")
+        .arg(&stop)
+        .arg("--no-wait");
+    // The custom properties this team keeps its part numbers in, asked before the usual ones.
+    for name in part_numbers() {
+        command.arg("--part-number").arg(name);
+    }
+    let ended = run_exporter(command, &stop, cancel, PUT_BACK)?;
+    // The log goes where the user can find and send it, whether the export worked or not.
+    let kept = home()?.join("solidworks-export-log.txt");
+    let saved = fs::copy(&log, &kept).is_ok();
     // The exporter's own exit codes, as docs/ROBOT_CAD_SOLIDWORKS.md lists them.
-    let why = match status.code() {
-        Some(0) => return Ok(out),
+    let why = match ended {
+        Exported::Written => return Ok(out),
+        Exported::Cancelled => anyhow::bail!("Cancelled"),
+        Exported::Killed => anyhow::bail!(
+            "E_EXPORTER the export was cancelled, but SolidWorks did not finish in ten minutes, so the exporter was ended. It could not put your STEP settings back: in SolidWorks, open Save As, STEP, Options and check the format (AP203 or AP214), solid or surface geometry, and one file for each part"
+        ),
+        Exported::Failed(code) => code,
+    };
+    let why = match why {
         Some(2) => "SolidWorks is not running. Start it and open the robot's top assembly".into(),
         Some(3) => "No assembly is open in SolidWorks. Open the robot's top assembly, not a part or a drawing".into(),
         Some(4) => "The open assembly has no parts".into(),
@@ -576,9 +662,6 @@ fn export_from_solidworks(work: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
         Some(6) => "The robot file could not be written".into(),
         code => format!("The exporter stopped unexpectedly ({code:?})"),
     };
-    // The log goes where the user can find and send it.
-    let kept = home()?.join("solidworks-export-log.txt");
-    let saved = fs::copy(&log, &kept).is_ok();
     anyhow::bail!(
         "E_EXPORTER {why}.{}",
         if saved {

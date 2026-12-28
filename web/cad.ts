@@ -106,7 +106,7 @@ export type TeamStatus = { name: string; rows: number } | null;
 /** What applying the team catalog to one robot did. */
 export type TeamApplied = { parts: number; rows: number; guessed_before: number; guessed_after: number; kept: number; unclear: { part: string; rows: string[] }[]; hollow: string[] };
 /** `cad_exporter`: what this computer can do about SolidWorks. */
-export type ExporterInfo = { system: "windows" | "mac" | "other"; bundled: boolean };
+export type ExporterInfo = { system: "windows" | "mac" | "other"; bundled: boolean; /** Custom properties this team keeps its part numbers in. */ numbers?: string[] };
 /** `cad_checklist`: the list for the cut (src/bench/cut.rs). */
 export type CutState = "Done" | "Open" | "Failed" | "Note";
 export type CutItem = { state: CutState; title: string; lines?: string[] };

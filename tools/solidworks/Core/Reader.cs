@@ -175,7 +175,11 @@ namespace Fieldlab.SolidWorks
             foreach (var n in Tree.All.Where(n => n.Envelope && !n.Assembly)) notes.Add("Envelope components are for reference only and are left out:", n.Id);
             if (toolbox > 0) notes.Add(toolbox + " Toolbox parts (screws, nuts, bearings) are in the file as parts. If this file is opened on another PC, its Toolbox must make the same sizes.");
             int numbered = def.Components.Count(c => !string.IsNullOrEmpty(c.PartNumber));
-            options.Log.Add(numbered + " of " + def.Components.Count + " parts have a part number, read from: " + string.Join(", ", options.NumberNames) + ", then the name set for the bill of materials.");
+            var counted = numbered + " of " + def.Components.Count + " parts have a part number, read from: " + string.Join(", ", options.NumberNames) + ", then the name set for the bill of materials.";
+            options.Log.Add(counted);
+            // With parts that have none, the reader should see where numbers were looked for: a team
+            // that keeps them in a property of its own names it with --part-number or in Fieldlab.
+            if (numbered < def.Components.Count) notes.Add(counted + (options.Numbers.Count == 0 ? " If your team keeps its numbers in a property of its own, give its name and export again." : ""));
         }
         IEnumerable<Node> Ancestors(Node n) { for (var p = Tree.Find(n.Parent); p != null && p.Id != ""; p = Tree.Find(p.Parent)) yield return p; }
 
@@ -211,7 +215,10 @@ namespace Fieldlab.SolidWorks
                 bool got = Try(() => { p.Get6(name, false, out typed, out value, out was, out link); return true; })
                     || Try(() => { p.Get5(name, false, out typed, out value, out was); return true; })
                     || Try(() => { p.Get4(name, false, out typed, out value); return true; });
-                if (got) return !string.IsNullOrWhiteSpace(value) ? value : typed;
+                // What SolidWorks evaluates it to. For a plain property that is the typed text. A link
+                // that comes out empty ($PRP:"Number" with no Number) is an empty property, not one
+                // whose value is its own formula, so the next name gets asked.
+                if (got) return !string.IsNullOrWhiteSpace(value) ? value : (typed ?? "").Contains("$PRP") || (typed ?? "").Contains("SW-") ? "" : typed;
             }
             return Try(() => (string)m.GetCustomInfoValue(configuration, name));
         }
