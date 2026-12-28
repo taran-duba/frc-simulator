@@ -27,6 +27,25 @@ assert len(out['matches'])==3 and out['matches'][0]['ledger']==out['matches'][2]
 assert out['matches'][0]['robots'][0]['shots']>=1
 assert sorted(os.listdir(sys.argv[1]+'/seeds'))==['ledger-1.json','ledger-2.json']
 PY
+# A foul's points go to the other alliance, so the robot that committed it does not get them.
+python3 - "$tmp" <<'PY'
+import sys,json
+s=json.load(open('seasons/arena.json'))
+f=s['field']; f=f['size'] if isinstance(f,dict) else f
+s['rules']=(s.get('rules') or [])+[{'id':'over','source':'A8 Contact count','on':'RobotEnter','when':{'All':[{'Side':0},
+    {'Overlaps':{'min':[f[0]/2,0,0],'max':[f[0],f[1],10]}}]},'effects':[{'OpponentAward':15}]}]
+json.dump(s,open(sys.argv[1]+'/foul.json','w'))
+PY
+"$cli" seeds --definition "$tmp/foul.json" --seeds 1 --events "$tmp/foul" > "$tmp/fouls.json"
+python3 - "$tmp" <<'PY'
+import sys,json
+match=json.load(open(sys.argv[1]+'/fouls.json'))['matches'][0]
+events=json.load(open(sys.argv[1]+'/foul/ledger-1.json'))
+assert any(e['kind'].startswith('Rule over') and e['robot'] is not None and e['side']==1 for e in events)
+sides=[r['side'] for r in json.load(open(sys.argv[1]+'/foul.json'))['robots']]
+for i,r in enumerate(match['robots']):
+    assert r['points']==sum(e['delta'] for e in events if e['robot']==i and e['side']==sides[i]), r
+PY
 must_fail "$cli" seeds --definition seasons/range.json --seeds 5-1
 printf '{"version":7}' > "$tmp/bad.json"
 must_fail "$cli" validate-season --definition "$tmp/bad.json"

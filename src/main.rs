@@ -1098,7 +1098,9 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
                 if falls.0[i].is_some() {
                     tipped.entry(r.id.clone()).or_default().push(seed);
                 }
-                json!({"robot":r.id,"points":mine().map(|e| e.delta).sum::<i32>(),
+                // A foul's points carry the robot that committed it but go to the other alliance.
+                let points: i32 = mine().filter(|e| e.side == r.side).map(|e| e.delta).sum();
+                json!({"robot":r.id,"points":points,
                     "pickups":count("Pickup"),"shots":count("Release"),"places":count("Place"),
                     "climbs":count("Climb"),"last_action_tick":last,"tipped_tick":falls.0[i]})
             })
