@@ -643,6 +643,7 @@ fn a_weighed_robot_and_left_out_parts_scale_the_masses() {
         catalog: None,
         ignored: true,
         team: None,
+        team_out: false,
     });
     s.weighed = Some(55.);
     let d = derive::derive(dir.path(), &a, &s).unwrap();
@@ -973,6 +974,7 @@ fn a_setup_that_does_not_hold_together_says_why() {
         catalog: None,
         ignored: false,
         team: None,
+        team_out: false,
     };
     type Break = Box<dyn Fn(&mut Setup)>;
     let cases: Vec<(&str, Break)> = vec![
@@ -1044,6 +1046,7 @@ fn a_setup_that_does_not_hold_together_says_why() {
                         catalog: None,
                         ignored: true,
                         team: None,
+                        team_out: false,
                     })
                     .collect()
             }),

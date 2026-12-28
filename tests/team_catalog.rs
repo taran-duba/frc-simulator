@@ -94,6 +94,7 @@ fn a_value_typed_by_hand_wins_and_a_removed_row_stops_counting() {
         catalog: None,
         ignored: false,
         team: None,
+        team_out: false,
     });
     s.parts.sort_by_key(|p| p.part);
     let (s, done) = team::apply(&t, &a, &s).unwrap();
@@ -173,4 +174,182 @@ fn the_list_of_unknown_parts_reads_back_as_a_catalog() {
     let (after, done) = team::apply(&t, &a, &s).unwrap();
     assert_eq!(done.parts, list.iter().map(|u| u.count).sum::<usize>());
     assert_eq!(team::guessed(&a, &after), (0., 0));
+}
+
+// ---- Review findings on the catalog file and on applying it again.
+
+fn read(text: &str) -> TeamCatalog {
+    TeamCatalog::read(text.as_bytes(), "lib").unwrap()
+}
+fn refused(text: &str) -> String {
+    format!(
+        "{:#}",
+        TeamCatalog::read(text.as_bytes(), "lib").unwrap_err()
+    )
+}
+
+/// R5: a row that begins with empty cells keeps its columns, whatever separates them.
+#[test]
+fn a_row_with_an_empty_first_cell_is_not_shifted() {
+    for by in [",", ";", "\t"] {
+        let text = format!("part_number{by}name{by}mass_kg{by}mass_g\n{by}Side Plate{by}{by}50\n");
+        let t = read(&text);
+        let p = &t.parts[0];
+        assert!(p.part_numbers.is_empty(), "{by:?}: {:?}", p.part_numbers);
+        assert_eq!(p.names, ["Side Plate"], "{by:?}");
+        assert_eq!(p.mass, Some(0.05), "{by:?}");
+    }
+    // Windows line ends, spaces around cells, and a blank row of separators.
+    let t = read("part_number\tname\tmass_g\r\n\t Side Plate \t50\r\n\t\t\r\n");
+    assert_eq!((t.parts.len(), t.parts[0].mass), (1, Some(0.05)));
+}
+
+/// R12: a part whose name starts with a number sign is a row, and a cell that would not be used
+/// is refused instead of dropped.
+#[test]
+fn rows_and_cells_are_not_dropped_without_a_message() {
+    let t = read("name,mass_g\n#10 spacer,50\n# a comment\n#Example,1\nX1,3\n");
+    let names: Vec<&str> = t.parts.iter().map(|p| p.names[0].as_str()).collect();
+    assert_eq!(names, ["#10 spacer", "X1"]);
+    // The template's own comments and examples stay comments.
+    assert!(read(&team::template()).parts.is_empty());
+    assert!(
+        refused("part_number,kind,hardness_shore_a,wheel_width_mm\nTM-5,Wheel,35,50")
+            .contains("without a wheel diameter")
+    );
+    assert!(refused("part_number,mass_kg,ratio\nTM-5,1,4")
+        .contains("gives a ratio or teeth but not what the part is"));
+    assert!(refused("part_number,mass_kg,teeth\nTM-5,1,40")
+        .contains("gives a ratio or teeth but not what the part is"));
+    // With what they need, the same cells are used.
+    let t = read("part_number,kind,hardness_shore_a,wheel_diameter_mm\nTM-5,Wheel,35,60");
+    let (s, _) = team::apply(&t, &drawn_with("Front roller", "TM-5"), &plain()).unwrap();
+    assert_eq!(s.team[0].wheel.as_ref().unwrap().durometer, Some(35.));
+}
+fn drawn_with(name: &str, number: &str) -> frc_sim::cad::Assembly {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut c = drawn();
+    for p in &mut c.parts {
+        p.part_number = (p.name == name).then(|| number.to_string());
+    }
+    c.write(tmp.path()).1
+}
+fn plain() -> frc_sim::cad::Setup {
+    let tmp = tempfile::tempdir().unwrap();
+    links::suggest(&drawn().write(tmp.path()).1)
+}
+
+/// R6: a motor row is always the built-in motor, so the joint it drives knows it.
+#[test]
+fn a_motor_row_with_a_kind_is_still_the_built_in_motor() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = drawn().write(tmp.path());
+    let t = read("part_number,name,catalog,kind,mass_g\n,TM-0001,neo,Motor,500\n");
+    let (s, _) = team::suggest(&t, &a).unwrap();
+    links::check(&a, &s).unwrap();
+    let motor = a.parts.iter().position(|p| p.name == "TM-0001").unwrap() as u32;
+    let mine = s.parts.iter().find(|p| p.part == motor).unwrap();
+    assert_eq!(
+        (mine.catalog.as_deref(), mine.mass),
+        (Some("neo"), Some(0.5))
+    );
+    assert!(s.team.is_empty());
+    let j = s.joints.iter().find(|j| j.name.contains("roller")).unwrap();
+    assert_eq!(j.motor.as_deref(), Some("neo"));
+    // What a motor row cannot mean is refused with its row.
+    assert!(refused("name,catalog,ratio\nTM-0001,neo,5")
+        .contains("a motor has no ratio or teeth of its own"));
+    assert!(refused("name,catalog,kind\nTM-0001,neo,Gearbox")
+        .contains("do not agree on whether this is a motor"));
+    let wheel = parts::catalog()
+        .entries
+        .iter()
+        .find(|e| e.kind == parts::Kind::Wheel)
+        .unwrap();
+    assert!(
+        refused(&format!("name,catalog,kind\nTM-0001,{},Motor", wheel.id))
+            .contains("do not agree on whether this is a motor")
+    );
+}
+
+/// R4: a mass typed on a part that a row describes does not break the next load.
+#[test]
+fn a_mass_typed_on_a_team_part_keeps_the_catalog_usable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = drawn().write(tmp.path());
+    let t = read(FILE);
+    let (mut s, _) = team::suggest(&t, &a).unwrap();
+    // As the app does it for every copy of the row: the mass is the user's, the part stays what
+    // the row said it is.
+    let mut ids = vec![];
+    for p in s
+        .parts
+        .iter_mut()
+        .filter(|p| p.team.as_deref() == Some("Roller 60 mm"))
+    {
+        p.mass = Some(0.5);
+        p.team = None;
+        ids.push(p.catalog.clone().unwrap());
+    }
+    assert_eq!(ids.len(), 2);
+    links::check(&a, &s).unwrap();
+    for _ in 0..2 {
+        let (next, done) = team::apply(&t, &a, &s).unwrap();
+        links::check(&a, &next).unwrap();
+        assert_eq!(done.kept, 2);
+        assert!(next.team.iter().any(|e| e.id == ids[0]));
+        s = next;
+    }
+    // A catalog without that row at all: the entry the parts still name stays with the robot.
+    let other = read("name,mass_kg\nNothing here,1\n");
+    let (next, _) = team::apply(&other, &a, &s).unwrap();
+    links::check(&a, &next).unwrap();
+    assert!(next.team.iter().any(|e| e.id == ids[0]));
+}
+
+/// R10: a part a row left out comes back when the row is corrected or removed. One the user
+/// left out stays out.
+#[test]
+fn leaving_out_by_a_row_is_undone_with_the_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = drawn().write(tmp.path());
+    let shelf = a.parts.iter().find(|p| p.name == "Shelf").unwrap().id;
+    let tower = a.parts.iter().find(|p| p.name == "Tower").unwrap().id;
+    let mut s = links::suggest(&a);
+    s.parts.push(PartSetup {
+        part: tower,
+        mass: None,
+        catalog: None,
+        ignored: true,
+        team: None,
+        team_out: false,
+    });
+    let of = |s: &frc_sim::cad::Setup, id: u32| s.parts.iter().find(|p| p.part == id).cloned();
+    let wrong = read("name,leave_out\nShelf,yes\nTower,yes\n");
+    let (s1, _) = team::apply(&wrong, &a, &s).unwrap();
+    let out = of(&s1, shelf).unwrap();
+    assert!(out.ignored && out.team_out);
+    // The row is corrected.
+    let right = read("name,leave_out,mass_kg\nShelf,no,2\n");
+    let (s2, _) = team::apply(&right, &a, &s1).unwrap();
+    let back = of(&s2, shelf).unwrap();
+    assert_eq!(
+        (back.ignored, back.team_out, back.mass),
+        (false, false, Some(2.))
+    );
+    // The row is removed: nothing is left of it.
+    let none = read("name,mass_kg\nNothing here,1\n");
+    let (s3, _) = team::apply(&none, &a, &s1).unwrap();
+    assert!(of(&s3, shelf).is_none());
+    // What the user left out is the user's through all of it.
+    for s in [&s1, &s2, &s3] {
+        let mine = of(s, tower).unwrap();
+        assert!(mine.ignored && !mine.team_out, "{mine:?}");
+    }
+    // Applying is repeatable: the same file twice gives the same setup, and going back to the
+    // first file gives the first result again.
+    let json = |s: &frc_sim::cad::Setup| serde_json::to_value(s).unwrap();
+    assert_eq!(json(&team::apply(&wrong, &a, &s1).unwrap().0), json(&s1));
+    assert_eq!(json(&team::apply(&wrong, &a, &s2).unwrap().0), json(&s1));
+    assert_eq!(json(&team::apply(&right, &a, &s3).unwrap().0), json(&s2));
 }

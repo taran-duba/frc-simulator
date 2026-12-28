@@ -91,6 +91,10 @@ pub enum RobotCmd {
         /// The folder of the new import. Its setup is replaced.
         #[arg(long)]
         cad: PathBuf,
+        /// The team's parts catalog, so that part numbers new in this revision are known while
+        /// the joints are worked out. Apply it afterwards with `robot team` as well.
+        #[arg(long)]
+        team: Option<PathBuf>,
     },
     /// Make a mechanism bench from parts of an imported robot, as the Prototype page does.
     Bench {
@@ -204,7 +208,7 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
             }
             let mut v = import_robot(args)?;
             if let Some(old) = &revises {
-                let carried = revise::adopt(old, &out)?;
+                let carried = revise::adopt_with(old, &out, catalog.as_ref())?;
                 v["revision"] =
                     json!({"summary": revise::summary(&carried), "clean": carried.clean()});
             }
@@ -242,8 +246,9 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                 .map(|e| json!({"id": e.id, "kind": e.kind, "label": e.label, "vendor": e.vendor, "mass_kg": e.mass}))
                 .collect::<Vec<_>>())
         }
-        RobotCmd::Revise { from, cad } => {
-            let carried = revise::adopt(&from, &cad)?;
+        RobotCmd::Revise { from, cad, team } => {
+            let catalog = team.map(|f| team_file(&f)).transpose()?;
+            let carried = revise::adopt_with(&from, &cad, catalog.as_ref())?;
             json!({"summary": revise::summary(&carried), "clean": carried.clean(), "record": carried})
         }
         RobotCmd::Bench {

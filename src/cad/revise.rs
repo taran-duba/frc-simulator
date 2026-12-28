@@ -15,7 +15,7 @@
 //! What the user changed by hand is told from what the app suggested by suggesting again for the
 //! old import. A joint value the user never touched follows the new CAD; one they set stays.
 use super::links::{self, vec};
-use super::{Assembly, Group, Joint, Part, PartSetup, Setup};
+use super::{parts, team, Assembly, Group, Joint, Part, PartSetup, Setup};
 use crate::model::V;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -162,11 +162,65 @@ fn buckets<K: Ord>(
     }
     out
 }
+/// A path component without its copy number: "Roller <3>" is "Roller".
+fn uncounted(c: &str) -> &str {
+    let t = c.trim_end();
+    match t.strip_suffix('>').and_then(|x| x.rsplit_once('<')) {
+        Some((head, n)) if !n.is_empty() && n.bytes().all(|d| d.is_ascii_digit()) => {
+            head.trim_end()
+        }
+        _ => t,
+    }
+}
 /// For each part of `a`, the same part in `b`.
 pub fn pair(a: &Assembly, b: &Assembly) -> Vec<Option<u32>> {
     let mut map = vec![None; a.parts.len()];
     let mut taken = vec![false; b.parts.len()];
     let (ra, rb) = (links::root(a), links::root(b));
+    // First what has not changed at all: the same part in the same place with the same shape.
+    // A numbered path is not trusted before this, because deleting one copy of a part renumbers
+    // every later copy (tools/robot.py numbers copies in file order).
+    let alike = |p: &Part, q: &Part| {
+        let named = bare(&p.name) == bare(&q.name)
+            || matches!((&p.part_number, &q.part_number), (Some(x), Some(y)) if bare(x) == bare(y));
+        named
+            && far(centre(p), centre(q)) <= SAME
+            && (sizes(p).iter().zip(sizes(q))).all(|(x, y)| (x - y).abs() <= SAME)
+    };
+    let mut claims: Vec<Vec<usize>> = vec![vec![]; b.parts.len()];
+    for (i, p) in a.parts.iter().enumerate() {
+        let found: Vec<usize> = (0..b.parts.len())
+            .filter(|k| alike(p, &b.parts[*k]))
+            .collect();
+        if let [k] = found.as_slice() {
+            claims[*k].push(i);
+        }
+    }
+    for (k, from) in claims.iter().enumerate() {
+        if let [i] = from.as_slice() {
+            map[*i] = Some(k as u32);
+            taken[k] = true;
+        }
+    }
+    // A path with a copy number is one of a family, and so is its first copy, which has none.
+    let plain = |p: &Part, root: usize| -> String {
+        (p.path[root.min(p.path.len() - 1)..].iter())
+            .map(|c| uncounted(c))
+            .collect::<Vec<_>>()
+            .join("\u{1f}")
+    };
+    let mut families: BTreeMap<String, usize> = BTreeMap::new();
+    for (x, root) in [(a, ra), (b, rb)] {
+        let mut here: BTreeMap<String, usize> = BTreeMap::new();
+        for p in &x.parts {
+            *here.entry(plain(p, root)).or_default() += 1;
+        }
+        for (k, n) in here {
+            let most = families.entry(k).or_default();
+            *most = (*most).max(n);
+        }
+    }
+    let counted = |p: &Part, root: usize| families.get(&plain(p, root)).is_some_and(|n| *n > 1);
     type Key = Box<dyn Fn(&Part, usize) -> Option<String>>;
     let keys: [(Key, f32); 3] = [
         // The tree below the robot's own name, which often carries a revision number.
@@ -185,12 +239,13 @@ pub fn pair(a: &Assembly, b: &Assembly) -> Vec<Option<u32>> {
         let new = buckets(b, |k| !taken[k], |p| key(p, rb));
         for (k, list) in old {
             if let Some(there) = new.get(&k) {
-                // One of each is the same part wherever it went: a unique name that moved.
-                let most = if list.len() == 1 && there.len() == 1 {
-                    f32::INFINITY
-                } else {
-                    most
-                };
+                // One of each is the same part wherever it went: a unique name that moved. One
+                // of several copies is only itself near where it was.
+                let lone = list.len() == 1
+                    && there.len() == 1
+                    && !counted(&a.parts[list[0]], ra)
+                    && !counted(&b.parts[there[0]], rb);
+                let most = if lone { f32::INFINITY } else { NEAR.min(most) };
                 nearest(a, b, &list, there, most, &mut map, &mut taken);
             }
         }
@@ -235,6 +290,30 @@ fn close(a: V, b: V, tol: f32) -> bool {
 
 /// The setup of `old` on `new`, and what became of each piece of it.
 pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) {
+    carry_with(old, setup, new, None)
+}
+/// How far a part turned about an axis between two drawings, rad, or slid along it, m. `None`
+/// when its middle is on the axis, where a turn cannot be seen.
+fn travelled(kind: super::JointKind, from: (V, V, V), to: (V, V, V)) -> Option<f32> {
+    let (axis_a, axis_b) = (vec(from.1).normalize(), vec(to.1).normalize());
+    let (a, b) = (vec(from.2) - vec(from.0), vec(to.2) - vec(to.0));
+    if kind != super::JointKind::Revolute {
+        return Some(b.dot(&axis_b) - a.dot(&axis_a));
+    }
+    let (a, b) = (a - axis_a * a.dot(&axis_a), b - axis_b * b.dot(&axis_b));
+    if a.norm() < 2. * SAME || b.norm() < 2. * SAME {
+        return None;
+    }
+    Some(a.cross(&b).dot(&axis_b).atan2(a.dot(&b)))
+}
+/// `carry`, with the team's parts catalog at hand: what a part number that is new in this
+/// revision means is then known while the joints are worked out.
+pub fn carry_with(
+    old: &Assembly,
+    setup: &Setup,
+    new: &Assembly,
+    catalog: Option<&team::TeamCatalog>,
+) -> (Setup, Carried) {
     let map = pair(old, new);
     let mut r = Carried {
         from: old.id.clone(),
@@ -272,8 +351,30 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
         }
     }
 
-    let before = links::suggest(old);
-    let fresh = links::suggest(new);
+    // What the app suggested for the old CAD and suggests for the new one, each with the team's
+    // parts in view as they were when the user saw the suggestion. Without the catalog file, a
+    // part keeps its pick only while it is still the same part number and name.
+    let before = links::suggest(&team::view(old, &setup.parts, &setup.team));
+    let fresh = match catalog.map(|t| team::suggest(t, new)) {
+        Some(Ok((s, _))) => s,
+        _ => {
+            let same = |p: &Part, q: &Part| {
+                bare(&p.name) == bare(&q.name)
+                    && p.part_number.as_deref().map(bare) == q.part_number.as_deref().map(bare)
+            };
+            let picks: Vec<PartSetup> = (setup.parts.iter())
+                .filter(|p| p.team.is_some())
+                .filter_map(|p| {
+                    let k = map[p.part as usize]?;
+                    same(&old.parts[p.part as usize], &new.parts[k as usize]).then(|| PartSetup {
+                        part: k,
+                        ..p.clone()
+                    })
+                })
+                .collect();
+            links::suggest(&team::view(new, &picks, &setup.team))
+        }
+    };
     let mut out = Setup {
         version: setup.version,
         up: setup.up,
@@ -346,27 +447,85 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
             continue;
         }
         let reshaped = (now.volume - was.volume).abs() > 0.02 * was.volume.abs().max(1e-9);
-        if let (Some(m), None, true) = (p.mass, &p.team, reshaped) {
-            r.check.push(format!(
+        let mut next = PartSetup {
+            part: k,
+            ..p.clone()
+        };
+        match (p.mass, &p.team, reshaped) {
+            (Some(m), None, true) => r.check.push(format!(
                 "{} keeps the mass you typed, {m:.3} kg, but its shape changed ({:.1} to {:.1} cm³).",
                 now.name,
                 was.volume * 1e6,
                 now.volume * 1e6
-            ));
+            )),
+            (Some(m), Some(row), true) => {
+                // A mass that is a known material's density times the old volume was worked
+                // out from the shape, so it goes with the shape.
+                let per = m / was.volume.abs().max(1e-12);
+                let material = (parts::catalog().materials.iter())
+                    .any(|x| (x.density - per).abs() <= 0.005 * x.density);
+                if material && was.volume > 0. && now.volume > 0. {
+                    next.mass = Some(per * now.volume);
+                    r.new.push(format!(
+                        "{}: its shape changed, and its mass from the material in your team catalog went from {m:.3} to {:.3} kg with it.",
+                        now.name,
+                        per * now.volume
+                    ));
+                } else {
+                    r.check.push(format!(
+                        "{} keeps {m:.3} kg from the row {row} of your team catalog, but its shape changed ({:.1} to {:.1} cm³). Correct the row if it weighs something else now.",
+                        now.name,
+                        was.volume * 1e6,
+                        now.volume * 1e6
+                    ));
+                }
+            }
+            _ => {}
         }
         masses += usize::from(p.mass.is_some());
         picks += usize::from(p.catalog.is_some());
         outs += usize::from(p.ignored);
+        said.insert(k, next);
+    }
+    // What the new CAD suggests leaving out. A part the user put back stays in, and one that was
+    // in the robot until now is named, because it loses its mass and its collision.
+    let was_out: BTreeSet<u32> = (setup.parts.iter())
+        .filter(|p| p.ignored)
+        .map(|p| p.part)
+        .collect();
+    let mut dropped: Vec<&str> = vec![];
+    for p in fresh.parts.iter().filter(|p| p.ignored) {
+        let earlier = back[p.part as usize].map(|i| i as u32);
+        if earlier.is_some_and(|i| suggested_out.contains(&i) && !was_out.contains(&i)) {
+            continue;
+        }
+        if said.contains_key(&p.part) {
+            continue;
+        }
+        if earlier.is_some_and(|i| !was_out.contains(&i)) {
+            dropped.push(&new.parts[p.part as usize].name);
+        }
         said.insert(
-            k,
+            p.part,
             PartSetup {
-                part: k,
-                ..p.clone()
+                part: p.part,
+                mass: None,
+                catalog: None,
+                ignored: true,
+                team: None,
+                team_out: p.team_out,
             },
         );
     }
-    for p in fresh.parts.iter().filter(|p| p.ignored) {
-        said.entry(p.part).or_insert_with(|| p.clone());
+    if !dropped.is_empty() {
+        dropped.sort_unstable();
+        dropped.dedup();
+        r.check.push(format!(
+            "Left out now, and in the robot before: {}. In this revision {} apart from the rest. Put {} back in step 2 if that is wrong.",
+            dropped.join(", "),
+            if dropped.len() == 1 { "it stands" } else { "they stand" },
+            if dropped.len() == 1 { "it" } else { "them" }
+        ));
     }
     out.parts = said.into_values().collect();
     for (n, what) in [
@@ -422,7 +581,21 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
             continue;
         }
         let mut home = None;
+        // What the new CAD's mates say comes first: the parts it moves with, when those that
+        // were there before all belong to one group.
+        if let Some(g) = fresh.groups.iter().find(|g| g.parts.contains(&(k as u32))) {
+            let kin: BTreeSet<Option<usize>> = (g.parts.iter())
+                .filter(|p| back[**p as usize].is_some())
+                .map(|p| owner.get(p).copied())
+                .collect();
+            if kin.len() == 1 {
+                home = kin.into_iter().next();
+            }
+        }
         for depth in (root + 1..q.path.len()).rev() {
+            if home.is_some() {
+                break;
+            }
             let kin: BTreeSet<Option<usize>> = (new.parts.iter().enumerate())
                 .filter(|(i, o)| {
                     back[*i].is_some() && o.path.len() > depth && o.path[..depth] == q.path[..depth]
@@ -536,16 +709,38 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
             shifts.iter().map(|s| s[k]).sum::<f32>() / shifts.len().max(1) as f32
         });
         let rigid = shifts.iter().all(|s| far(*s, mean) <= RIGID);
+        // Whether the travel will be the new CAD's own. Then its direction is the CAD's too.
+        let cad_limits = matches!((was, now), (Some(w), Some(n))
+            if n.limits.is_some() && n.limits != w.limits && j.limits == w.limits);
         match (untouched, now) {
             (true, Some(n)) => {
-                if !close(n.origin, j.origin, SAME) || !close(n.axis, j.axis, 1e-3) {
-                    r.new.push(format!(
-                        "{}: its axis moved {} in the CAD and was followed.",
-                        j.name,
-                        mm(far(n.origin, j.origin))
-                    ));
+                // The same line pointing the other way is the same axis. The travel, the motor's
+                // direction and everything else the user set count from the old direction, so it
+                // is kept unless the travel comes from the new CAD as well.
+                let flipped = vec(n.axis).dot(&vec(j.axis)) < 0.;
+                let axis: V = if flipped && !cad_limits {
+                    std::array::from_fn(|k| -n.axis[k])
+                } else {
+                    n.axis
+                };
+                let turned = vec(axis).dot(&vec(j.axis)).clamp(-1., 1.).acos();
+                let shifted = far(n.origin, j.origin);
+                if shifted > SAME || turned > 1e-3 {
+                    r.new.push(if shifted > SAME {
+                        format!(
+                            "{}: its axis moved {} in the CAD and was followed.",
+                            j.name,
+                            mm(shifted)
+                        )
+                    } else {
+                        format!(
+                            "{}: its axis turned {:.0} degrees in the CAD and was followed.",
+                            j.name,
+                            turned.to_degrees()
+                        )
+                    });
                 }
-                (next.origin, next.axis) = (n.origin, n.axis);
+                (next.origin, next.axis) = (n.origin, axis);
             }
             _ if rigid => {
                 if vec(mean).norm() > SAME {
@@ -561,6 +756,57 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
                 "{}: its parts moved by different amounts, so its axis may be in the wrong place. Check it.",
                 j.name
             )),
+        }
+        // Travel is counted from the drawn pose. When the travel is kept and the parts were
+        // drawn somewhere else along it, the same stops are other numbers.
+        if let (Some(limits), false) = (j.limits, cad_limits) {
+            let moves: Vec<Option<f32>> = (setup.groups[j.group].parts.iter())
+                .filter_map(|p| {
+                    let k = map[*p as usize]?;
+                    let (a, b) = (&old.parts[*p as usize], &new.parts[k as usize]);
+                    let seen = travelled(
+                        j.kind,
+                        (j.origin, j.axis, centre(a)),
+                        (next.origin, next.axis, centre(b)),
+                    );
+                    // On the axis a turn shows only in the box around the part.
+                    let still = (0..2).all(|e| {
+                        (0..3).all(|x| {
+                            let shift = next.origin[x] - j.origin[x];
+                            (b.r#box[e][x] - a.r#box[e][x] - shift).abs() <= 2. * SAME
+                        })
+                    });
+                    Some(seen.or(still.then_some(0.)))
+                })
+                .collect();
+            let known: Vec<f32> = moves.iter().flatten().copied().collect();
+            let tol = if j.kind == super::JointKind::Revolute {
+                0.01
+            } else {
+                2. * SAME
+            };
+            let mean = known.iter().sum::<f32>() / known.len().max(1) as f32;
+            let agree = known.len() == moves.len() && known.iter().all(|m| (m - mean).abs() <= tol);
+            let amount = |x: f32| {
+                if j.kind == super::JointKind::Revolute {
+                    format!("{:.0} degrees", x.abs().to_degrees())
+                } else {
+                    mm(x.abs())
+                }
+            };
+            if !agree && !moves.is_empty() {
+                r.check.push(format!(
+                    "{}: its parts are drawn in another position than before, and how far cannot be told. Its travel is counted from the drawn position, so set it again.",
+                    j.name
+                ));
+            } else if mean.abs() > tol {
+                next.limits = Some([limits[0] - mean, limits[1] - mean]);
+                r.check.push(format!(
+                    "{}: it is drawn {} further along its travel than before. The travel you set was shifted by that much so the stops stay where they were. Check it.",
+                    j.name,
+                    amount(mean)
+                ));
+            }
         }
         // Travel, motor and ratio: the same rule, value by value.
         let follow = |mine: bool, what: &str, r: &mut Carried| -> bool {
@@ -594,6 +840,13 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
                     j.name
                 ));
             }
+            if !new.mates.is_empty() && w.motor.is_some() && n.motor.is_none() && j.motor == w.motor
+            {
+                r.check.push(format!(
+                    "{}: the new CAD no longer shows which motor drives it, so the one from before was kept. Check it, and load your team catalog if the motor has one of your part numbers.",
+                    j.name
+                ));
+            }
             if n.motor.is_some()
                 && (n.motor.as_ref(), n.motors) != (w.motor.as_ref(), w.motors)
                 && follow(
@@ -619,16 +872,29 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
             if kept == 1 { "its" } else { "their" }
         ));
     }
-    // Joints the new CAD has that the old one could not have had: all their parts are new.
+    // Joints the new CAD has that the old one could not have had: all their parts are new. One
+    // between parts that were there before is not made, because the user's groups stand, but it
+    // is named unless the old CAD suggested it too and the user took it out.
     for (k, j) in fresh.joints.iter().enumerate() {
         let parts = &fresh.groups[j.group].parts;
-        if matched_fresh.contains(&k)
-            || out.joints.len() >= links::JOINTS
+        if matched_fresh.contains(&k) {
+            continue;
+        }
+        if out.joints.len() >= links::JOINTS
             || parts
                 .iter()
                 .any(|p| back[*p as usize].is_some() || owner.contains_key(p))
             || j.parent.is_some()
         {
+            let earlier: BTreeSet<u32> = (parts.iter())
+                .filter_map(|p| back[*p as usize].map(|i| i as u32))
+                .collect();
+            if twin(&earlier, j.kind, &before).is_none() {
+                r.check.push(format!(
+                    "The new CAD lets {} move, and your setup has it fixed. Add the joint in step 2 if the robot has it.",
+                    j.name
+                ));
+            }
             continue;
         }
         for p in parts {
@@ -683,13 +949,21 @@ pub fn record(dir: &std::path::Path) -> Option<Carried> {
 /// Carries the setup of the robot in `old` over to the import in `new`, saves it there with its
 /// record, and returns the record. The old folder is not changed.
 pub fn adopt(old: &std::path::Path, new: &std::path::Path) -> anyhow::Result<Carried> {
+    adopt_with(old, new, None)
+}
+/// `adopt`, with the team's parts catalog when one is loaded.
+pub fn adopt_with(
+    old: &std::path::Path,
+    new: &std::path::Path,
+    catalog: Option<&team::TeamCatalog>,
+) -> anyhow::Result<Carried> {
     let (a, s) = super::import::open(old)?;
     let (b, _) = super::import::open(new)?;
     anyhow::ensure!(
         a.id != b.id,
         "E_REVISION this is the same import, not a later revision of it"
     );
-    let (setup, carried) = carry(&a, &s, &b);
+    let (setup, carried) = carry_with(&a, &s, &b, catalog);
     super::import::save_setup(new, &setup)?;
     crate::package::save(&new.join(RECORD), &carried)?;
     Ok(carried)

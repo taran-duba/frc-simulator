@@ -213,7 +213,10 @@ record!(PartSetup {
     /// Left out of the robot: no mass, no collision, not drawn.
     #[serde(default)] ignored:bool,
     /// Label of the team catalog row that set this part (`team`). Absent when the user did.
-    #[serde(default, skip_serializing_if="Option::is_none")] team:Option<String>
+    #[serde(default, skip_serializing_if="Option::is_none")] team:Option<String>,
+    /// True when it is left out because a team catalog row says so, not because the user did it.
+    /// Such a mark goes away with the row.
+    #[serde(default, skip_serializing_if="std::ops::Not::not")] team_out:bool
 });
 record!(Group {
     name: String,

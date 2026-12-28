@@ -17,6 +17,7 @@ fn set_up(a: &Assembly) -> Setup {
         catalog: None,
         ignored: false,
         team: None,
+        team_out: false,
     });
     s.parts.push(PartSetup {
         part: at(a, "Shelf"),
@@ -24,6 +25,7 @@ fn set_up(a: &Assembly) -> Setup {
         catalog: None,
         ignored: true,
         team: None,
+        team_out: false,
     });
     s.parts.sort_by_key(|p| p.part);
     let j = roller(&mut s, "Front roller");
@@ -267,4 +269,441 @@ fn a_new_part_joins_the_group_its_subassembly_is_in_or_nothing() {
         .iter()
         .all(|g| !g.parts.contains(&at(&b, "Guard"))));
     assert!(r.check.iter().any(|l| l.contains("Guard")), "{:?}", r.check);
+}
+
+// ---- Review findings on carrying a setup over. Each robot is a frame and what the case needs.
+
+use frc_sim::cad::{team, team::TeamCatalog, MassFrom, MateKind, Relation, RelationKind};
+use support::Y;
+/// A quarter turn, rad.
+const QUARTER: f32 = std::f32::consts::FRAC_PI_2;
+
+/// A frame, bumpers of nothing, and one part fastened to it so that the frame is the main unit.
+fn frame(name: &str) -> (Cad, usize) {
+    let mut c = Cad::new(name);
+    let frame = c.brick("Bot/Frame/Rail", [0., 0., 0.075], [0.7, 0.6, 0.05], 5.);
+    let plate = c.brick("Bot/Frame/Belly", [0., 0., 0.04], [0.5, 0.4, 0.004], 1.);
+    c.fasten(plate, frame);
+    (c, frame)
+}
+const ROLLERS: [(&str, [f32; 3], f32); 3] = [
+    ("Front", [0.6, 0., 0.17], 3.),
+    ("Upper", [0.48, 0., 0.37], 5.),
+    ("Feeder", [0.1, 0., 0.42], 9.),
+];
+/// Copies of one roller, numbered in file order as the STEP importer numbers SolidWorks copies.
+fn rollers(name: &str, which: &[usize]) -> Cad {
+    let (mut c, frame) = frame(name);
+    for (n, k) in which.iter().enumerate() {
+        let (mate, at, _) = ROLLERS[*k];
+        let path = if n == 0 {
+            "Bot/Roller".to_string()
+        } else {
+            format!("Bot/Roller <{}>", n + 1)
+        };
+        let r = c.drum(&path, at, 0.03, 0.4, 0.3);
+        c.mate(mate, MateKind::Revolute, r, frame, at, Y);
+    }
+    c
+}
+
+/// R1: deleting the first of three copies renumbers the others. They are still themselves.
+#[test]
+fn deleting_one_copy_of_a_repeated_part_does_not_shift_the_others() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = rollers("Rollers", &[0, 1, 2]).write(tmp.path());
+    let (_, b) = rollers("Rollers rev B", &[1, 2]).write(tmp.path());
+    let mut s = links::suggest(&a);
+    for (name, _, ratio) in ROLLERS {
+        roller(&mut s, name).ratio = Some(ratio);
+    }
+    roller(&mut s, "Feeder").role = JointRole::Feeder;
+    links::check(&a, &s).unwrap();
+    let (next, r) = revise::carry(&a, &s, &b);
+    links::check(&b, &next).unwrap();
+    println!("{:#?}", revise::summary(&r));
+    let got: Vec<(&str, Option<f32>, [f32; 3])> = (next.joints.iter())
+        .map(|j| (j.name.as_str(), j.ratio, j.origin))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Upper", Some(5.), ROLLERS[1].1),
+            ("Feeder", Some(9.), ROLLERS[2].1)
+        ]
+    );
+    assert_eq!(next.joints[1].role, JointRole::Feeder);
+    assert!(
+        r.lost.iter().any(|l| l.contains("The joint Front is gone")),
+        "{:?}",
+        r.lost
+    );
+    assert_eq!((r.removed.count, r.moved.count), (1, 0));
+    // Inserting a copy in front shifts nothing either.
+    let (back, r) = revise::carry(&b, &next, &a);
+    assert_eq!(back.joints[0].origin, ROLLERS[1].1);
+    assert_eq!(back.joints[1].origin, ROLLERS[2].1);
+    assert_eq!((r.added.count, r.moved.count), (1, 0));
+}
+/// R1: copies that share one path. A mark on one that is gone does not land on a new one.
+#[test]
+fn a_mark_on_a_deleted_copy_does_not_land_on_a_new_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let gussets = |name: &str, at: &[f32]| {
+        let (mut c, frame) = frame(name);
+        for x in at {
+            let g = c.brick(
+                "Bot/Frame/Gusset",
+                [*x, 0.2, 0.11],
+                [0.05, 0.05, 0.004],
+                0.05,
+            );
+            c.fasten(g, frame);
+        }
+        c
+    };
+    let (_, a) = gussets("Gussets", &[-0.3, 0.]).write(tmp.path());
+    let (_, b) = gussets("Gussets rev B", &[0., 0.3]).write(tmp.path());
+    let mut s = links::suggest(&a);
+    let gone = (a.parts.iter())
+        .find(|p| p.name == "Gusset" && p.com[0] < -0.2)
+        .unwrap()
+        .id;
+    s.parts.push(PartSetup {
+        part: gone,
+        mass: Some(0.2),
+        catalog: None,
+        ignored: true,
+        team: None,
+        team_out: false,
+    });
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert!(
+        next.parts.iter().all(|p| !p.ignored && p.mass.is_none()),
+        "{:?}",
+        next.parts
+    );
+    assert!(
+        r.lost.iter().any(|l| l.contains("Gusset had its mass set")),
+        "{:?}",
+        r.lost
+    );
+    assert_eq!((r.removed.count, r.added.count), (1, 1));
+}
+
+fn arm(name: &str, raised: bool, axis: [f32; 3]) -> Cad {
+    let (mut c, frame) = frame(name);
+    let tube = if raised {
+        c.brick("Bot/Arm tube", [0., 0., 0.9], [0.05, 0.05, 0.6], 1.)
+    } else {
+        c.brick("Bot/Arm tube", [0.3, 0., 0.6], [0.6, 0.05, 0.05], 1.)
+    };
+    c.mate(
+        "Shoulder",
+        MateKind::Revolute,
+        tube,
+        frame,
+        [0., 0., 0.6],
+        axis,
+    );
+    c
+}
+fn with_limits(a: &Assembly, limits: [f32; 2]) -> Setup {
+    let mut s = links::suggest(a);
+    roller(&mut s, "Shoulder").limits = Some(limits);
+    links::check(a, &s).unwrap();
+    s
+}
+/// R2: the same arm saved raised. The stops the user set are where they were, so the numbers move.
+#[test]
+fn travel_the_user_set_follows_the_pose_the_arm_is_drawn_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = arm("Arm", false, Y).write(tmp.path());
+    let (_, b) = arm("Arm rev B", true, Y).write(tmp.path());
+    // Horizontal to straight up, counted from horizontal.
+    let s = with_limits(&a, [-QUARTER, 0.]);
+    let (next, r) = revise::carry(&a, &s, &b);
+    println!("{:#?}", revise::summary(&r));
+    let l = roller(&mut next.clone(), "Shoulder").limits.unwrap();
+    assert!(
+        (l[0] - 0.).abs() < 0.01 && (l[1] - QUARTER).abs() < 0.01,
+        "{l:?}"
+    );
+    let line = r
+        .check
+        .iter()
+        .find(|l| l.starts_with("Shoulder"))
+        .expect("a line to check");
+    assert!(
+        line.contains("90 degrees") && line.contains("shifted"),
+        "{line}"
+    );
+    // Drawn as before: nothing to say.
+    let (_, c) = arm("Arm rev C", false, Y).write(tmp.path());
+    let (same, r) = revise::carry(&a, &s, &c);
+    assert_eq!(
+        roller(&mut same.clone(), "Shoulder").limits,
+        Some([-QUARTER, 0.])
+    );
+    assert!(r.clean(), "{:?}", r.check);
+}
+/// R3: a mate made again with its sides swapped points the axis the other way. The travel does
+/// not reverse, and nothing is said to have moved.
+#[test]
+fn an_axis_that_flips_sign_keeps_the_direction_of_travel() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = arm("Arm", false, Y).write(tmp.path());
+    let (_, b) = arm("Arm rev B", false, [0., -1., 0.]).write(tmp.path());
+    let s = with_limits(&a, [-QUARTER, 0.]);
+    let before = roller(&mut s.clone(), "Shoulder").axis;
+    let (next, r) = revise::carry(&a, &s, &b);
+    println!("{:#?}", revise::summary(&r));
+    let j = roller(&mut next.clone(), "Shoulder").clone();
+    assert_eq!(j.axis, before);
+    assert_eq!(j.limits, Some([-QUARTER, 0.]));
+    assert!(r.clean(), "{:?}", r.check);
+    assert!(
+        !r.new.iter().any(|l| l.contains("moved 0.0 mm")),
+        "{:?}",
+        r.new
+    );
+    // A joint nobody set a travel on keeps its direction too: the motor still turns it the same way.
+    let plain = links::suggest(&a);
+    let (next, _) = revise::carry(&a, &plain, &b);
+    assert_eq!(roller(&mut next.clone(), "Shoulder").axis, before);
+}
+
+/// The support robot with its intake motor under a team part number, and the belt ratio given.
+fn team_robot(name: &str, motor: &str, ratio: f32) -> Cad {
+    let mut c = robot(name);
+    for p in &mut c.parts {
+        if p.name == "Motor" {
+            p.name = motor.into();
+            p.catalog = None;
+            p.mass_from = MassFrom::Assumed;
+        }
+    }
+    for r in &mut c.relations {
+        *r = Relation {
+            kind: RelationKind::Belt,
+            ratio,
+            ..r.clone()
+        };
+    }
+    c
+}
+const MOTORS: &str = "part_number,name,catalog\n,TM-1,kraken-x60\n,TM-2,neo-550\n";
+/// R7: a motor known only from the team catalog, and its ratio, follow the new CAD when the
+/// user never set them.
+#[test]
+fn a_team_catalog_motor_and_its_ratio_follow_the_new_cad() {
+    let tmp = tempfile::tempdir().unwrap();
+    let t = TeamCatalog::read(MOTORS.as_bytes(), "lib").unwrap();
+    let (_, a) = team_robot("Team robot", "TM-1", 20.).write(tmp.path());
+    let (s, _) = team::suggest(&t, &a).unwrap();
+    let of = |s: &Setup| {
+        let j = s.joints.iter().find(|j| j.name == "Front roller").unwrap();
+        (j.motor.clone(), j.ratio)
+    };
+    let (motor, ratio) = of(&s);
+    assert_eq!(motor.as_deref(), Some("kraken-x60"));
+    // Another motor and another belt.
+    let (_, b) = team_robot("Team robot rev B", "TM-2", 60.).write(tmp.path());
+    let (want, _) = team::suggest(&t, &b).unwrap();
+    assert_eq!(of(&want).0.as_deref(), Some("neo-550"));
+    assert_ne!(of(&want).1, ratio);
+    let (next, r) = revise::carry_with(&a, &s, &b, Some(&t));
+    println!("{:#?}", revise::summary(&r));
+    assert_eq!(of(&next), of(&want));
+    assert!(
+        r.new
+            .iter()
+            .any(|l| l.contains("Front roller: its motor changed")),
+        "{:?}",
+        r.new
+    );
+    // The same motor, only the belt: followed without the catalog file too.
+    let (_, c) = team_robot("Team robot rev C", "TM-1", 60.).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &c);
+    assert_eq!(of(&next).0.as_deref(), Some("kraken-x60"));
+    assert_eq!(of(&next).1, of(&want).1);
+    assert!(
+        r.new.iter().any(|l| l.contains("gear ratio changed")),
+        "{:?}",
+        r.new
+    );
+    // What the user set stays, and is said.
+    let mut mine = s.clone();
+    roller(&mut mine, "Front roller").ratio = Some(7.);
+    let (next, r) = revise::carry(&a, &mine, &c);
+    assert_eq!(of(&next).1, Some(7.));
+    assert!(r
+        .check
+        .iter()
+        .any(|l| l.contains("Front roller: the CAD's gear ratio changed")));
+    // Without the file, a motor under a part number nobody knows is not a motor any more. The
+    // old one is kept, and that is said.
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert_eq!(of(&next).0.as_deref(), Some("kraken-x60"));
+    assert!(
+        r.check
+            .iter()
+            .any(|l| l.contains("Front roller") && l.contains("no longer shows which motor")),
+        "{:?}",
+        r.check
+    );
+}
+
+/// R8: what the new CAD's mates make move is not left fixed without a word.
+#[test]
+fn new_parts_and_new_joints_from_mates_are_taken_or_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let hooded = |name: &str, plate: bool, pivots: bool| {
+        let mut c = arm(name, false, Y);
+        let tube = c.parts.iter().position(|p| p.name == "Arm tube").unwrap();
+        if plate {
+            // At the top level, fastened to the arm.
+            let g = c.brick("Bot/Gripper plate", [0.6, 0., 0.6], [0.01, 0.2, 0.2], 1.5);
+            c.fasten(g, tube);
+        }
+        let hood = c.brick("Bot/Hood", [-0.2, 0., 0.3], [0.1, 0.3, 0.1], 0.5);
+        if pivots {
+            c.mate(
+                "Hood pivot",
+                MateKind::Revolute,
+                hood,
+                0,
+                [-0.2, 0., 0.25],
+                Y,
+            );
+        } else {
+            c.fasten(hood, 0);
+        }
+        c
+    };
+    let (_, a) = hooded("Arm", false, false).write(tmp.path());
+    let s = with_limits(&a, [-QUARTER, 0.]);
+    let (_, b) = hooded("Arm rev B", true, true).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &b);
+    links::check(&b, &next).unwrap();
+    println!("{:#?}", revise::summary(&r));
+    let id = |name: &str| b.parts.iter().find(|p| p.name == name).unwrap().id;
+    let shoulder = next.joints.iter().find(|j| j.name == "Shoulder").unwrap();
+    let mut group = next.groups[shoulder.group].parts.clone();
+    group.sort_unstable();
+    assert_eq!(group, [id("Arm tube"), id("Gripper plate")]);
+    assert!(
+        r.new.iter().any(|l| l.contains("1 new part moves with")),
+        "{:?}",
+        r.new
+    );
+    assert!(
+        r.check
+            .iter()
+            .any(|l| l.contains("The new CAD lets Hood pivot move, and your setup has it fixed")),
+        "{:?}",
+        r.check
+    );
+    // A joint the user took out is not brought up again at every revision.
+    let (_, c) = hooded("Arm rev C", true, true).write(tmp.path());
+    let (_, r) = revise::carry(&b, &next, &c);
+    assert!(r.clean(), "{:?}", r.check);
+}
+
+/// R9: a mass from a material goes with the shape; a plain mass from a row is named.
+#[test]
+fn a_team_mass_from_a_material_follows_the_new_shape() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plates = |name: &str, thick: f32| {
+        let (mut c, frame) = frame(name);
+        for (part, y) in [("Side plate", 0.2), ("Top plate", -0.2)] {
+            let p = c.brick(&format!("Bot/{part}"), [0., y, 0.3], [0.3, thick, 0.3], 0.1);
+            c.fasten(p, frame);
+        }
+        c
+    };
+    let (_, a) = plates("Plates", 0.003).write(tmp.path());
+    let (_, b) = plates("Plates rev B", 0.012).write(tmp.path());
+    let t = TeamCatalog::read(
+        "name,material,mass_kg\nSide plate,polycarbonate,\nTop plate,,0.4\n".as_bytes(),
+        "lib",
+    )
+    .unwrap();
+    let (s, _) = team::apply(&t, &a, &links::suggest(&a)).unwrap();
+    let mass = |s: &Setup, x: &Assembly, name: &str| {
+        let id = x.parts.iter().find(|p| p.name == name).unwrap().id;
+        s.parts.iter().find(|p| p.part == id).unwrap().mass.unwrap()
+    };
+    let was = mass(&s, &a, "Side plate");
+    let (next, r) = revise::carry(&a, &s, &b);
+    println!("{:#?}", revise::summary(&r));
+    let now = mass(&next, &b, "Side plate");
+    assert!((now / was - 4.).abs() < 0.01, "{was} to {now}");
+    assert!(
+        r.new
+            .iter()
+            .any(|l| l.starts_with("Side plate: its shape changed")),
+        "{:?}",
+        r.new
+    );
+    assert_eq!(mass(&next, &b, "Top plate"), 0.4);
+    assert!(
+        r.check
+            .iter()
+            .any(|l| l.starts_with("Top plate keeps 0.400 kg from the row")),
+        "{:?}",
+        r.check
+    );
+}
+
+/// R11: a part the user put back stays in, and a part that newly stands apart is named.
+#[test]
+fn a_part_put_back_stays_in_and_a_part_newly_left_out_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let hooked = |name: &str, spare_apart: bool| {
+        let (mut c, frame) = frame(name);
+        // Enough robot that two loose parts are a small remainder, not an exploded view.
+        for k in 0..24 {
+            let x = -0.3 + 0.025 * k as f32;
+            let g = c.brick("Bot/Frame/Rib", [x, 0., 0.11], [0.01, 0.5, 0.02], 0.1);
+            c.fasten(g, frame);
+        }
+        // A hook drawn clear of the robot, with no mate.
+        c.brick("Bot/Hook", [0., 0., 1.2], [0.05, 0.05, 0.1], 0.3);
+        let x = if spare_apart { 2. } else { 0.2 };
+        c.brick("Bot/Spare", [x, 0., 0.12], [0.05, 0.05, 0.04], 0.3);
+        c
+    };
+    let (_, a) = hooked("Hook", false).write(tmp.path());
+    let mut s = links::suggest(&a);
+    let hook = a.parts.iter().find(|p| p.name == "Hook").unwrap().id;
+    assert!(
+        s.parts.iter().any(|p| p.part == hook && p.ignored),
+        "{:?}",
+        s.parts
+    );
+    // The user puts it back, as the app does: the entry goes.
+    s.parts.retain(|p| p.part != hook);
+    let (_, b) = hooked("Hook rev B", false).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert!(next.parts.iter().all(|p| !p.ignored), "{:?}", next.parts);
+    assert!(r.clean(), "{:?}", r.check);
+    // In the next revision the spare is drawn far off. It is left out, and that is said.
+    let (_, c) = hooked("Hook rev C", true).write(tmp.path());
+    let (next, r) = revise::carry(&b, &next, &c);
+    let spare = c.parts.iter().find(|p| p.name == "Spare").unwrap().id;
+    let out: Vec<u32> = next
+        .parts
+        .iter()
+        .filter(|p| p.ignored)
+        .map(|p| p.part)
+        .collect();
+    assert_eq!(out, [spare]);
+    assert!(
+        r.check
+            .iter()
+            .any(|l| l.starts_with("Left out now, and in the robot before: Spare")),
+        "{:?}",
+        r.check
+    );
 }

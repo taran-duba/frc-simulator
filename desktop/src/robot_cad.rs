@@ -368,7 +368,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
                     .as_str()
                     .context("E_CAD choose the earlier import")?,
             )?;
-            revise::adopt(&from, &dir)?;
+            revise::adopt_with(&from, &dir, team_catalog()?.as_ref())?;
             let _ = fs::remove_file(dir.join(UNTOUCHED));
             // New and changed parts may be in the team's catalog too.
             team_apply(&dir, false)?;
@@ -602,7 +602,7 @@ fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String
     if let Some(old) = earlier.filter(|old| *old != dir) {
         if fresh {
             say("Carrying your setup over from the earlier revision");
-            revise::adopt(&old, &dir)?;
+            revise::adopt_with(&old, &dir, team_catalog()?.as_ref())?;
             team_apply(&dir, false)?;
         }
     } else if fresh {

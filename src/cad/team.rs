@@ -273,6 +273,25 @@ impl TeamCatalog {
                 !(kind == Some(Kind::Motor) && base.is_none()),
                 "E_TEAM {row}: a motor needs the catalog id of the motor it is, for example kraken-x60, because that is where its speed and torque come from"
             );
+            let motor = p.kind == Some(Kind::Motor) || base.is_some_and(|b| b.kind == Kind::Motor);
+            ensure!(
+                !motor || p.kind.is_none_or(|k| k == Kind::Motor) && base.is_some_and(|b| b.kind == Kind::Motor),
+                "E_TEAM {row}: the kind and the catalog entry do not agree on whether this is a motor. A motor row names a built-in motor in catalog and needs no kind"
+            );
+            ensure!(
+                !motor || p.ratio.is_none() && p.teeth.is_none(),
+                "E_TEAM {row} is a motor, and a motor has no ratio or teeth of its own. Put the ratio on the gearbox row, or set it on the joint"
+            );
+            let built_in_wheel =
+                base.is_some_and(|b| b.wheel.is_some() || b.wheel_diameter.is_some());
+            ensure!(
+                p.wheel_diameter.is_some() || built_in_wheel || p.hardness.is_none() && p.wheel_width.is_none(),
+                "E_TEAM {row} gives a hardness or a width without a wheel diameter, so they would not be used. Fill in wheel_diameter_mm or wheel_diameter_in"
+            );
+            ensure!(
+                kind.is_some() || p.ratio.is_none() && p.teeth.is_none(),
+                "E_TEAM {row} gives a ratio or teeth but not what the part is, so they would not be used. Fill in kind or catalog"
+            );
         }
         Ok(())
     }
@@ -418,9 +437,18 @@ fn split(line: &str, by: char) -> Option<Vec<String>> {
     Some(out)
 }
 fn csv(text: &str, name: &str) -> Result<TeamCatalog> {
+    // A line is split as it stands: a row may begin with empty cells, and in a tab file those are
+    // spaces to trim. A line that starts with # is a comment, unless a digit follows at once:
+    // "#10 spacer" is a part, and a spreadsheet drops the quotes that would say so.
+    let comment = |l: &str| {
+        let l = l.trim();
+        l.is_empty()
+            || l.starts_with('#') && !l[1..].starts_with(|c: char| c.is_ascii_digit())
+            || l.chars().all(|c| matches!(c, ',' | ';' | '\t' | ' '))
+    };
     let mut lines = (text.lines().enumerate())
-        .map(|(i, l)| (i + 1, l.trim()))
-        .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'));
+        .map(|(i, l)| (i + 1, l))
+        .filter(|(_, l)| !comment(l));
     let (at, header) = lines
         .next()
         .context("E_TEAM the file has no header row. Start from the template")?;
@@ -597,6 +625,10 @@ fn entry(catalog: &str, p: &TeamPart) -> Option<Entry> {
         return None;
     }
     let kind = p.kind.or(base.map(|b| b.kind))?;
+    // A motor is always the built-in one: that id is where its speed and torque are looked up.
+    if kind == Kind::Motor {
+        return None;
+    }
     let wheel = match (kind, base.and_then(|b| b.wheel.clone()), p.wheel_diameter) {
         (Kind::Wheel, Some(w), d) => Some(WheelSpec {
             diameter: d.unwrap_or(w.diameter),
@@ -688,10 +720,14 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
             p.mass = None;
             p.catalog = None;
         }
+        if std::mem::take(&mut p.team_out) {
+            p.ignored = false;
+        }
     }
     out.parts
         .retain(|p| p.mass.is_some() || p.catalog.is_some() || p.ignored);
-    out.team.clear();
+    // Entries of the catalog before. One that a part the user set by hand still names is kept.
+    let earlier = std::mem::take(&mut out.team);
     let mut said: BTreeMap<u32, PartSetup> = out.parts.drain(..).map(|p| (p.part, p)).collect();
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
     let mut rows = BTreeSet::new();
@@ -745,6 +781,7 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
                 catalog,
                 ignored: r.leave_out || old.is_some_and(|o| o.ignored),
                 team: Some(r.label.clone()),
+                team_out: r.leave_out && !old.is_some_and(|o| o.ignored),
             },
         );
         rows.insert(row);
@@ -755,6 +792,15 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
     done.rows = rows.len();
     done.hollow = hollow.into_iter().collect();
     out.parts = said.into_values().collect();
+    for e in earlier {
+        let named = out
+            .parts
+            .iter()
+            .any(|p| p.catalog.as_deref() == Some(e.id.as_str()));
+        if named && !entries.contains_key(&e.id) {
+            entries.insert(e.id.clone(), e);
+        }
+    }
     out.team = entries.into_values().collect();
     done.guessed_after = guessed(a, &out).0;
     Ok((out, done))
@@ -763,20 +809,33 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
 /// worked out: a team motor is a motor and a team wheel is a wheel there too.
 pub fn suggest(t: &TeamCatalog, a: &Assembly) -> Result<(Setup, Applied)> {
     let (first, _) = apply(t, a, &super::links::suggest(a))?;
+    apply(
+        t,
+        a,
+        &super::links::suggest(&view(a, &first.parts, &first.team)),
+    )
+}
+/// The assembly as the joints are worked out from it once parts have been picked: each part
+/// carries the catalog entry and mass its setup gives it, so a team motor is a motor.
+pub fn view(a: &Assembly, picks: &[PartSetup], entries: &[Entry]) -> Assembly {
     let mut view = a.clone();
-    for e in &first.team {
+    for e in entries {
         parts::team(e);
     }
-    for p in &first.parts {
-        let part = &mut view.parts[p.part as usize];
-        if let Some(id) = &p.catalog {
-            part.catalog = Some(id.clone());
+    for p in picks {
+        let Some(part) = view.parts.get_mut(p.part as usize) else {
+            continue;
+        };
+        match p.catalog.as_deref() {
+            Some("") => part.catalog = None,
+            Some(id) => part.catalog = Some(id.to_string()),
+            None => {}
         }
         if let Some(m) = p.mass {
             (part.mass, part.mass_from) = (m, MassFrom::Catalog);
         }
     }
-    apply(t, a, &super::links::suggest(&view))
+    view
 }
 
 /// The parts nobody has a figure for, heaviest first: copies of one part on one line.

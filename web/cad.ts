@@ -76,7 +76,7 @@ export type Setup = {
   /** The robot's weighed mass, kg. It scales every part so the total matches. */
   weighed?: number;
   /** `team` is the label of the team catalog row that set the part. */
-  parts: { part: number; mass?: number; catalog?: string; ignored?: boolean; team?: string }[];
+  parts: { part: number; mass?: number; catalog?: string; ignored?: boolean; team?: string; /** Left out by a team catalog row, not by the user. */ team_out?: boolean }[];
   groups: CadGroup[];
   joints: SetupJoint[];
   /** Entries of the team's own catalog that parts here use. Written by the engine only. */

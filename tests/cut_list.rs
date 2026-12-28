@@ -299,6 +299,7 @@ fn a_new_part_beside_the_mechanism_keeps_the_list_open() {
         mass: None,
         catalog: None,
         team: None,
+        team_out: false,
     });
     let l = list(cad(&dir_b, &b, &s2), &[again]);
     let stale = find(&l.mechanisms[0].items, "The test on file is out of date");
@@ -356,6 +357,7 @@ fn a_setup_change_after_the_test_makes_it_out_of_date() {
             mass: None,
             catalog: None,
             team: None,
+            team_out: false,
         });
     });
 }
