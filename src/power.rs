@@ -146,7 +146,7 @@ impl Power {
             Drive::Swerve => 4,
             Drive::Differential => 2,
         };
-        if d.count % per != 0 {
+        if !d.count.is_multiple_of(per) {
             return Err(format!(
                 "drive.count must be a multiple of {per} on this drive, without steering motors"
             ));

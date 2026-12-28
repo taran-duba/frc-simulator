@@ -923,7 +923,7 @@ impl Gearing {
     /// The number of drive motors, if the battery model can use it.
     fn motors(&self, swerve: bool) -> Result<u32, String> {
         let n = self.count;
-        if n > 0 && n % if swerve { 4 } else { 2 } == 0 && n <= 16 {
+        if n > 0 && n.is_multiple_of(if swerve { 4 } else { 2 }) && n <= 16 {
             return Ok(n);
         }
         Err(format!(
