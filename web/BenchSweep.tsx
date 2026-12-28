@@ -36,14 +36,15 @@ export function currentOf(b: Bench, part: string, knob: Knob): number | undefine
   if (knob === "Up" || knob === "Along") return 0;
   if (knob === "Radius") return turning?.radius;
   const m = turning?.drive;
-  return knob === "Volts" ? m?.volts : knob === "Ratio" ? m?.ratio : m?.current_limit;
+  // A sweep gives how hard the motor is driven; which way it turns stays as it is.
+  return knob === "Volts" ? (m ? Math.abs(m.volts) : undefined) : knob === "Ratio" ? m?.ratio : m?.current_limit;
 }
 /** A first range to try around what the sketch has: wide enough to find an edge, inside what the engine takes. */
 export function firstRange(b: Bench, part: string, knob: Knob): [number, number] {
   const now = currentOf(b, part, knob);
   if (knob === "Up" || knob === "Along") return [-0.015, 0.015];
   if (knob === "Radius") return [Math.max(0.003, (now ?? 0.03) * 0.8), Math.min(0.5, (now ?? 0.03) * 1.2)];
-  if (knob === "Volts") return (now ?? 10) < 0 ? [-12, -3] : [3, 12];
+  if (knob === "Volts") return [3, 12];
   if (knob === "Ratio") return [Math.max(0.05, (now ?? 5) / 2), Math.min(1000, (now ?? 5) * 2)];
   return [20, 80];
 }

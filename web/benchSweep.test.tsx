@@ -18,8 +18,9 @@ it("offers what a part has: a wall can move, a motor can be swept", () => {
   expect(of("bumper")).toEqual(["Up", "Along"]);
 });
 it("starts from a range around what the sketch has, in the direction the motor already turns", () => {
-  expect(currentOf(intake, "front", "Volts")).toBe(-10);
-  expect(firstRange(intake, "front", "Volts")).toEqual([-12, -3]);
+  // The motor runs at -10 V; a sweep leaves the direction alone.
+  expect(currentOf(intake, "front", "Volts")).toBe(10);
+  expect(firstRange(intake, "front", "Volts")).toEqual([3, 12]);
   expect(firstRange(intake, "front", "Up")).toEqual([-0.015, 0.015]);
   const [low, high] = firstRange(intake, "front", "Ratio");
   expect([low, high]).toEqual([1.5, 6]);
@@ -37,24 +38,24 @@ it("writes values the way the team measures", () => {
 });
 const report = (fed: number): Report => ({ name: "x", trials: 10, pieces: 20, fed, stalled: 20 - fed, jammed: 0, lost: 0, missed: 0, success: fed / 20, low: Math.max(0, fed / 20 - 0.2), high: Math.min(1, fed / 20 + 0.2), squash: 0.12 + fed / 400, loads: [], warnings: [], runs: [] });
 const swept: Swept = {
-  sweep: { part: "front", knob: "Volts", values: [-12, -9, -6, -3] },
-  current: -6,
+  sweep: { part: "front", knob: "Volts", values: [3, 6, 9, 12] },
+  current: 6,
   trials: 10,
   points: [
-    { value: -12, verdict: "Feeds", report: report(20) },
-    { value: -9, verdict: "Feeds", report: report(20) },
-    { value: -6, verdict: "Stalls", report: report(2) },
-    { value: -3, verdict: "Invalid", problem: "E_BENCH the voltage of front must be from -12 to 12" },
+    { value: 3, verdict: "Invalid", problem: "E_BENCH the voltage of front must be from -12 to 12" },
+    { value: 6, verdict: "Stalls", report: report(2) },
+    { value: 9, verdict: "Feeds", report: report(20) },
+    { value: 12, verdict: "Feeds", report: report(20) },
   ],
-  works: { from: -12, to: -9, above: -6, middle: -12 },
+  works: { from: 9, to: 12, below: 6, middle: 9 },
   noise: false,
-  says: ["Tried 4 values for the voltage on front, 10 tries each.", "It feeds from -12 V to -9 V.", "Above that, at -6 V, the motor stalls.", "At -6 V now, the sketch is outside the range that feeds. The middle of that range is -12 V."],
+  says: ["Tried 4 values for the voltage on front, 10 tries each.", "It feeds from 9 V to 12 V.", "Below that, at 6 V, the motor stalls.", "At 6 V now, the sketch is outside the range that feeds. The middle of that range is 9 V."],
 };
 it("leads with the answer, marks the range that feeds and where the sketch is now", () => {
   const html = renderToStaticMarkup(<SweepView swept={swept} units="metric" use={() => {}} busy={false} />);
   const t = text(html);
-  expect(t).toContain("It feeds from -12 V to -9 V.");
-  expect(t).toContain("at -6 V, the motor stalls");
+  expect(t).toContain("It feeds from 9 V to 12 V.");
+  expect(t).toContain("at 6 V, the motor stalls");
   expect(t).toContain("Tried 4 values for the voltage on front, 10 tries each. The shaded rows are the range that feeds.");
   expect(html.match(/<tr class="works"/g)).toHaveLength(2);
   expect(html).toMatch(/<tr class="" aria-current="true"><th>6 V<small> now<\/small>/);

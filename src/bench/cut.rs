@@ -605,7 +605,10 @@ pub fn checklist(
         };
         items.push(item(
             state,
-            format!("{guess:.1} kg of {total:.1} kg is a guess ({count} parts)"),
+            format!(
+                "{guess:.1} kg of {total:.1} kg is a guess ({count} {})",
+                if count == 1 { "part" } else { "parts" }
+            ),
             vec![
                 format!(
                     "Heaviest: {}.",

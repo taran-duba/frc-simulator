@@ -20,8 +20,9 @@ pub const FAILS: f32 = 0.5;
 pub const MARGIN: f32 = 0.1;
 
 // What a sweep changes. Along and Up move the part by each value, m (a pivot takes what rides on
-// it along). Radius is that of a roller or a belt's pulleys, m. Volts, Ratio (motor turns per
-// turn) and CurrentLimit (stator, A) are those of the motor on the roller or belt.
+// it along). Radius is that of a roller or a belt's pulleys, m. Volts (0 to 12, whichever way the
+// motor turns now), Ratio (motor turns per turn) and CurrentLimit (stator, A) are those of the
+// motor on the roller or belt.
 choice!(Knob {
     Along,
     Up,
@@ -142,7 +143,8 @@ pub fn current(b: &Bench, s: &Sweep) -> Result<f32> {
             .ok_or_else(|| {
                 anyhow::anyhow!("E_SWEEP there is no roller or belt called {}", s.part)
             })?,
-        Knob::Volts => motor(&mut b, &s.part)?.volts,
+        // How hard the motor is driven. Which way it turns is not part of a sweep.
+        Knob::Volts => motor(&mut b, &s.part)?.volts.abs(),
         Knob::Ratio => motor(&mut b, &s.part)?.ratio,
         Knob::CurrentLimit => motor(&mut b, &s.part)?.current_limit.unwrap_or(f32::NAN),
     })
@@ -199,7 +201,14 @@ pub fn set(b: &Bench, s: &Sweep, value: f32) -> Result<Bench> {
             }
             ensure!(found, "E_SWEEP there is no roller or belt called {id}");
         }
-        Knob::Volts => motor(&mut out, id)?.volts = value,
+        Knob::Volts => {
+            let m = motor(&mut out, id)?;
+            ensure!(
+                value >= 0.,
+                "E_SWEEP give the voltage as a number from 0 to 12. The motor keeps turning the way it does now"
+            );
+            m.volts = if m.volts < 0. { -value } else { value };
+        }
         Knob::Ratio => motor(&mut out, id)?.ratio = value,
         Knob::CurrentLimit => motor(&mut out, id)?.current_limit = Some(value),
     }
@@ -325,6 +334,10 @@ pub fn run(
         s.values.iter().all(|v| v.is_finite()) && s.values.windows(2).all(|w| w[0] < w[1]),
         "E_SWEEP the values must rise from first to last, with none twice"
     );
+    ensure!(
+        s.knob != Knob::Volts || s.values.iter().all(|v| (0.0..=12.).contains(v)),
+        "E_SWEEP give the voltage as a number from 0 to 12. The motor keeps turning the way it does now"
+    );
     let now = current(b, s)?;
     let done = AtomicUsize::new(0);
     let mut points = vec![];
@@ -437,10 +450,20 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
         (Some(a), Some(b)) if tried.len() > 1 => !differ(&a.shares, &b.shares),
         _ => false,
     };
+    // Room to spare is measured to an end where something was seen to fail. An end where the
+    // sweep simply stopped is not an edge, so it sets no limit.
     let margin = works.as_ref().and_then(|w| {
         let width = w.to - w.from;
-        ((w.from..=w.to).contains(&current) && width > 0.)
-            .then(|| (current - w.from).min(w.to - current) / width)
+        if !(w.from..=w.to).contains(&current) || width <= 0. {
+            return None;
+        }
+        let low = w.below.map(|_| current - w.from);
+        let high = w.above.map(|_| w.to - current);
+        match (low, high) {
+            (Some(a), Some(b)) => Some(a.min(b) / width),
+            (Some(a), None) | (None, Some(a)) => Some(a / width),
+            (None, None) => None,
+        }
     });
 
     let mut says = vec![];
@@ -458,7 +481,19 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
                 let s = |p: &Point| p.report.as_ref().map_or(0., |r| r.success);
                 s(x).total_cmp(&s(y))
             });
+            let now = points.iter().find(|p| p.value == current && p.report.is_some());
             says.push(match most {
+                Some(p) if p.report.as_ref().is_some_and(|r| r.fed == 0) => format!(
+                    "No value tried got a single piece through.{}",
+                    match now {
+                        Some(n) => format!(
+                            " {}, {}.",
+                            if matches!(k, Knob::Along | Knob::Up) { "As drawn".to_string() } else { format!("At {}", shown(k, n.value)) },
+                            failure(n.verdict)
+                        ),
+                        None => String::new(),
+                    }
+                ),
                 Some(p) => format!(
                     "No value tried feeds reliably. The best was {}, where {:.0}% got through and {}.",
                     shown(k, p.value),
@@ -499,33 +534,55 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
         } else {
             format!("At {} now, the sketch is", shown(k, current))
         };
+        let (first, last) = (points[0].value, points[n - 1].value);
         if current.is_nan() {
             says.push(
                 "The sketch has no current limit set now, which is outside this sweep.".into(),
             );
+        } else if current < first || current > last {
+            says.push(format!(
+                "The sketch is at {} now, which is outside the values tried, so this sweep does not say how it does there.",
+                shown(k, current)
+            ));
         } else if !inside {
             says.push(format!(
                 "{here} outside the range that feeds. The middle of that range is {}.",
                 shown(k, w.middle)
             ));
+        } else if all_same {
+            // Said already: it feeds everywhere that was tried.
         } else if let Some(m) = margin {
-            if m < MARGIN && !all_same {
+            if m < MARGIN {
                 says.push(format!(
-                    "{here} at the edge of the range. A real mechanism varies more than the bench, so move toward {}.",
-                    shown(k, w.middle)
+                    "{here} at the edge of the range. A real mechanism varies more than the bench{}",
+                    if w.middle == current {
+                        ". Try values closer together to see how much room there is.".to_string()
+                    } else {
+                        format!(", so move toward {}.", shown(k, w.middle))
+                    }
                 ));
-            } else if !all_same {
+            } else {
                 says.push(format!(
-                    "{here} inside the range, with {:.0}% of its width to spare on the nearer side.",
+                    "{here} inside the range, with {:.0}% of its width to spare before the nearest value that failed.",
                     m * 100.
                 ));
             }
         }
     }
-    if noise && !all_same {
-        says.push(format!(
-            "The differences between these values are within what luck gives in {trials} tries, so none of them is shown to be better. Run more tries or try values further apart."
-        ));
+    let rates: Vec<f32> = (points.iter())
+        .filter_map(|p| p.report.as_ref().map(|r| r.success))
+        .collect();
+    let level = rates.windows(2).all(|w| w[0] == w[1]);
+    if noise && !all_same && !level {
+        says.push(if works.is_some() {
+            format!(
+                "With {trials} tries, even the best and the worst value here cannot be told apart for sure, so take the ends of the range as rough. Run more tries to pin them down."
+            )
+        } else {
+            format!(
+                "The differences between these values are within what luck gives in {trials} tries, so none of them is shown to be better. Run more tries or try values further apart."
+            )
+        });
     }
     if (trials as usize) < report::FEWEST {
         says.push(format!(
@@ -653,9 +710,8 @@ mod tests {
         let out = judge(sweep(Knob::Volts, 6), 8., 10, points(&list));
         assert!((out.margin.unwrap() - 1. / 3.).abs() < 1e-6);
         assert!(
-            out.says
-                .iter()
-                .any(|l| l.contains("with 33% of its width to spare")),
+            out.says.iter().any(|l| l
+                .contains("with 33% of its width to spare before the nearest value that failed")),
             "{:?}",
             out.says
         );
@@ -675,7 +731,7 @@ mod tests {
         assert!(
             out.says
                 .iter()
-                .any(|l| l.contains("within what luck gives in 10 tries")),
+                .any(|l| l.contains("even the best and the worst value here cannot be told apart")),
             "{:?}",
             out.says
         );

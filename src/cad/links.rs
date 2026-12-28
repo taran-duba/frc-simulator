@@ -1003,11 +1003,33 @@ fn fold(a: &Assembly, moving: &mut Vec<Moving>, wheels: &[usize]) {
 }
 /// A mate's own name, or nothing when it is only what the CAD system called it.
 fn plain_name(name: &str) -> &str {
-    let generic = says(
-        name,
-        &["revolute", "cylindrical", "concentric", "coincident"],
-        &["slider", "mate", "hinge", "joint"],
-    ) && words(name).len() <= 1;
+    // SolidWorks numbers its mates ("Concentric12"), and a joint made of several carries all of
+    // their names ("Concentric12 + Coincident31"). None of that says what the joint is.
+    const KINDS: [&str; 17] = [
+        "revolute",
+        "cylindrical",
+        "concentric",
+        "coincident",
+        "parallel",
+        "perpendicular",
+        "tangent",
+        "distance",
+        "angle",
+        "limit",
+        "lock",
+        "width",
+        "gear",
+        "slider",
+        "mate",
+        "hinge",
+        "joint",
+    ];
+    let generic = name.split(['+', ',', ';']).all(|piece| {
+        let w = words(piece);
+        w.len() <= 2
+            && w.iter()
+                .all(|x| KINDS.contains(&x.strip_suffix('s').unwrap_or(x)))
+    });
     if generic || words(name).is_empty() {
         ""
     } else {

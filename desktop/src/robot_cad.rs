@@ -167,8 +167,12 @@ fn earlier(a: &Assembly) -> Vec<Value> {
             let (old, _) = import::open(&folder(&id).ok()?).ok()?;
             let same = revise::pair(&old, a).iter().flatten().count();
             let share = same as f32 / a.parts.len().max(old.parts.len()) as f32;
-            (share >= 0.5 && same >= 3)
-                .then(|| (share, json!({"id": id, "name": old.source.name, "share": share})))
+            (share >= 0.5 && same >= 3).then(|| {
+                (
+                    share,
+                    json!({"id": id, "name": old.source.name, "share": share}),
+                )
+            })
         })
         .collect();
     found.sort_by(|x, y| y.0.total_cmp(&x.0));

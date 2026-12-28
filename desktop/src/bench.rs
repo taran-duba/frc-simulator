@@ -454,8 +454,11 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
         }
         "bench_sweep_status" => sweep_status(),
         "bench_sweep_set" => {
-            let (b, s, value): (Bench, Sweep, f32) =
-                (field(&data, "bench")?, field(&data, "sweep")?, field(&data, "value")?);
+            let (b, s, value): (Bench, Sweep, f32) = (
+                field(&data, "bench")?,
+                field(&data, "sweep")?,
+                field(&data, "value")?,
+            );
             let next = sweep::set(&b, &s, value)?;
             solve::check(&next)?;
             json!(next)

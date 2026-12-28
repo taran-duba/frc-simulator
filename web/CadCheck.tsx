@@ -63,6 +63,7 @@ export function Weight({ a, setup, units, mass, edit, guesses, team, applyTeam, 
     l = unit("length", units);
   const [saved, setSaved] = useState("");
   const share = t.mass > 0 ? t.guess / t.mass : 0;
+  const teamed = setup.parts.filter((p) => p.team !== undefined && !p.ignored).length;
   return (
     <div className="card">
       <div className="card-head">
@@ -83,6 +84,11 @@ export function Weight({ a, setup, units, mass, edit, guesses, team, applyTeam, 
           )}
         </span>
       </p>
+      {teamed > 0 && (
+        <p className="note" data-testid="cad-teamed">
+          {teamed} {teamed === 1 ? "part takes its" : "parts take their"} mass from your team catalog.
+        </p>
+      )}
       {t.guesses > 0 && setup.weighed === undefined && saveUnknown && (
         <div className={"cad-guess" + (share > 0.1 ? " much" : "")} data-testid="cad-guess">
           <p>

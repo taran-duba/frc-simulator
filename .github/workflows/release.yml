@@ -41,6 +41,10 @@ jobs:
           mkdir -p work
           python -m venv work/venv
           work/venv/bin/pip install -r tools/requirements.txt
+      # The app carries the SolidWorks exporter, to hand over for the PC that has SolidWorks.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
       - run: npm run bundle
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -80,6 +84,10 @@ jobs:
           New-Item -ItemType Directory -Force work | Out-Null
           python -m venv work/venv
           work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
+      # Before the bundle: the installer carries the SolidWorks exporter.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
       - run: npm run bundle:win
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

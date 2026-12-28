@@ -1,0 +1,2058 @@
+{
+ "components": [
+  {
+   "com": [
+    0.0,
+    -0.325,
+    0.0725
+   ],
+   "fixed": false,
+   "inertia": [
+    0.0006152343750000001,
+    0.09659179687500001,
+    0.09696093750000001,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.3625000000000003,
+   "material": "6061 Alloy",
+   "name": "Side Rail",
+   "number": "TM-1001",
+   "path": [
+    "Side Rail-1"
+   ],
+   "position": [
+    -0.35,
+    -0.35,
+    0.06
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.0,
+    0.325,
+    0.0725
+   ],
+   "fixed": false,
+   "inertia": [
+    0.0006152343750000001,
+    0.09659179687500001,
+    0.09696093750000001,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.3625000000000003,
+   "material": "6061 Alloy",
+   "name": "Side Rail",
+   "number": "TM-1001",
+   "path": [
+    "Side Rail-2"
+   ],
+   "position": [
+    -0.35,
+    0.3,
+    0.06
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.325,
+    0.0,
+    0.0725
+   ],
+   "fixed": false,
+   "inertia": [
+    0.06085546875000001,
+    0.00052734375,
+    0.06117187500000001,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.025,
+   "material": "6061 Alloy",
+   "name": "Cross Rail",
+   "number": "TM-1002",
+   "path": [
+    "Cross Rail-1"
+   ],
+   "position": [
+    -0.35,
+    -0.3,
+    0.06
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.325,
+    0.0,
+    0.0725
+   ],
+   "fixed": false,
+   "inertia": [
+    0.06085546875000001,
+    0.00052734375,
+    0.06117187500000001,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.025,
+   "material": "6061 Alloy",
+   "name": "Cross Rail",
+   "number": "TM-1002",
+   "path": [
+    "Cross Rail-2"
+   ],
+   "position": [
+    0.3,
+    -0.3,
+    0.06
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.0,
+    0.0,
+    0.0585
+   ],
+   "fixed": true,
+   "inertia": [
+    0.08748218700000002,
+    0.08748218700000002,
+    0.17496,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.916,
+   "material": "6061 Alloy",
+   "name": "Belly Pan",
+   "number": null,
+   "path": [
+    "Belly Pan-1"
+   ],
+   "position": [
+    -0.3,
+    -0.3,
+    0.057
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Main Battery",
+   "number": "TM-9001",
+   "path": [
+    "Main Battery-1"
+   ],
+   "position": [
+    -0.25,
+    -0.038,
+    0.061
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Controller",
+   "number": "TM-9002",
+   "path": [
+    "Controller-1"
+   ],
+   "position": [
+    -0.02,
+    -0.23,
+    0.061
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Wheel",
+   "number": "TM-0100",
+   "path": [
+    "Drive Wheel-1"
+   ],
+   "position": [
+    -0.27,
+    -0.285,
+    0.0508
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Motor",
+   "number": "TM-0001",
+   "path": [
+    "Drive Motor-1"
+   ],
+   "position": [
+    -0.27,
+    -0.24,
+    0.13
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Wheel",
+   "number": "TM-0100",
+   "path": [
+    "Drive Wheel-2"
+   ],
+   "position": [
+    -0.27,
+    0.247,
+    0.0508
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Motor",
+   "number": "TM-0001",
+   "path": [
+    "Drive Motor-2"
+   ],
+   "position": [
+    -0.27,
+    0.13,
+    0.13
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Wheel",
+   "number": "TM-0100",
+   "path": [
+    "Drive Wheel-3"
+   ],
+   "position": [
+    0.23,
+    -0.285,
+    0.0508
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Motor",
+   "number": "TM-0001",
+   "path": [
+    "Drive Motor-3"
+   ],
+   "position": [
+    0.23,
+    -0.24,
+    0.13
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Wheel",
+   "number": "TM-0100",
+   "path": [
+    "Drive Wheel-4"
+   ],
+   "position": [
+    0.23,
+    0.247,
+    0.0508
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Drive Motor",
+   "number": "TM-0001",
+   "path": [
+    "Drive Motor-4"
+   ],
+   "position": [
+    0.23,
+    0.13,
+    0.13
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "com": [
+    -0.125,
+    -0.1775,
+    0.395
+   ],
+   "fixed": false,
+   "inertia": [
+    0.06713873437500001,
+    0.06746568750000001,
+    0.000544921875,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.0925000000000002,
+   "material": "6061 Alloy",
+   "name": "Tower Post",
+   "number": null,
+   "path": [
+    "Tower Post-1"
+   ],
+   "position": [
+    -0.15,
+    -0.19,
+    0.085
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.125,
+    0.1775,
+    0.395
+   ],
+   "fixed": false,
+   "inertia": [
+    0.06713873437500001,
+    0.06746568750000001,
+    0.000544921875,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 2.0925000000000002,
+   "material": "6061 Alloy",
+   "name": "Tower Post",
+   "number": null,
+   "path": [
+    "Tower Post-2"
+   ],
+   "position": [
+    -0.15,
+    0.165,
+    0.085
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.125,
+    0.0,
+    0.7175
+   ],
+   "fixed": false,
+   "inertia": [
+    0.015499546875000002,
+    0.0003339843750000001,
+    0.0156999375,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 1.2825000000000002,
+   "material": "6061 Alloy",
+   "name": "Tower Top",
+   "number": null,
+   "path": [
+    "Tower Top-1"
+   ],
+   "position": [
+    -0.15,
+    -0.19,
+    0.705
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.084,
+    0.0,
+    0.28
+   ],
+   "fixed": false,
+   "inertia": [
+    0.01769472,
+    0.00355885056,
+    0.014175682560000001,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 1.6588800000000001,
+   "material": "6061 Alloy",
+   "name": "Elevator Carriage",
+   "number": null,
+   "path": [
+    "Elevator Carriage-1"
+   ],
+   "position": [
+    -0.09,
+    -0.16,
+    0.2
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Shooter Wheel",
+   "number": "TM-0500",
+   "path": [
+    "Shooter Wheel-1"
+   ],
+   "position": [
+    -0.04,
+    -0.025,
+    0.56
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Shooter Motor",
+   "number": "TM-0001",
+   "path": [
+    "Shooter Motor-1"
+   ],
+   "position": [
+    -0.04,
+    0.04,
+    0.56
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Hood Plate",
+   "number": null,
+   "path": [
+    "Hood Plate-1"
+   ],
+   "position": [
+    -0.11,
+    -0.15,
+    0.64
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Game Piece",
+   "number": null,
+   "path": [
+    "Game Piece-1"
+   ],
+   "position": [
+    0.9,
+    0.0,
+    0.075
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.3,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-1"
+   ],
+   "position": [
+    -0.3,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.275,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-2"
+   ],
+   "position": [
+    -0.275,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.25,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-3"
+   ],
+   "position": [
+    -0.25,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.225,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-4"
+   ],
+   "position": [
+    -0.225,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.2,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-5"
+   ],
+   "position": [
+    -0.2,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.175,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-6"
+   ],
+   "position": [
+    -0.175,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.15,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-7"
+   ],
+   "position": [
+    -0.15,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.125,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-8"
+   ],
+   "position": [
+    -0.125,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.1,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-9"
+   ],
+   "position": [
+    -0.1,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.075,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-10"
+   ],
+   "position": [
+    -0.075,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.05,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-11"
+   ],
+   "position": [
+    -0.05,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    -0.025,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-12"
+   ],
+   "position": [
+    -0.025,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.0,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-13"
+   ],
+   "position": [
+    0.0,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.025,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-14"
+   ],
+   "position": [
+    0.025,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.05,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-15"
+   ],
+   "position": [
+    0.05,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.075,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-16"
+   ],
+   "position": [
+    0.075,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.1,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-17"
+   ],
+   "position": [
+    0.1,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.125,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-18"
+   ],
+   "position": [
+    0.125,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.15,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-19"
+   ],
+   "position": [
+    0.15,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.175,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-20"
+   ],
+   "position": [
+    0.175,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.2,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-21"
+   ],
+   "position": [
+    0.2,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.225,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-22"
+   ],
+   "position": [
+    0.225,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.25,
+    -0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-23"
+   ],
+   "position": [
+    0.25,
+    -0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "com": [
+    0.275,
+    0.33,
+    0.09
+   ],
+   "fixed": false,
+   "inertia": [
+    2.647454812363015e-09,
+    2.647454812363015e-09,
+    1.1256894477763999e-09,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.00039086439158902774,
+   "material": "6061 Alloy",
+   "name": "Rivet",
+   "number": null,
+   "path": [
+    "Rivet-24"
+   ],
+   "position": [
+    0.275,
+    0.33,
+    0.086
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Plate",
+   "number": null,
+   "path": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "position": [
+    0.25,
+    -0.256,
+    0.09
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Plate",
+   "number": null,
+   "path": [
+    "Intake-1",
+    "Intake Plate-2"
+   ],
+   "position": [
+    0.25,
+    0.25,
+    0.09
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Ramp",
+   "number": null,
+   "path": [
+    "Intake-1",
+    "Intake Ramp-1"
+   ],
+   "position": [
+    0.21,
+    -0.245,
+    0.159
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Motor",
+   "number": "TM-0002",
+   "path": [
+    "Intake-1",
+    "Intake Motor-1"
+   ],
+   "position": [
+    0.56,
+    0.256,
+    0.4
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Roller",
+   "number": "TM-0420",
+   "path": [
+    "Intake-1",
+    "Intake Roller-1"
+   ],
+   "position": [
+    0.6,
+    -0.24,
+    0.196
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Intake Roller",
+   "number": "TM-0420",
+   "path": [
+    "Intake-1",
+    "Intake Roller-2"
+   ],
+   "position": [
+    0.48,
+    -0.24,
+    0.37
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Feeder Tray",
+   "number": null,
+   "path": [
+    "Feeder-1",
+    "Feeder Tray-1"
+   ],
+   "position": [
+    -0.06,
+    -0.24,
+    0.256
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Feeder Motor",
+   "number": "TM-0003",
+   "path": [
+    "Feeder-1",
+    "Feeder Motor-1"
+   ],
+   "position": [
+    0.09,
+    0.25,
+    0.42
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  },
+  {
+   "fixed": false,
+   "name": "Feeder Roller",
+   "number": "TM-0420",
+   "path": [
+    "Feeder-1",
+    "Feeder Roller-1"
+   ],
+   "position": [
+    0.09,
+    -0.24,
+    0.42
+   ],
+   "rotation": [
+    -0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865475
+   ]
+  }
+ ],
+ "flexible": [
+  "Feeder-1",
+  "Intake-1"
+ ],
+ "mates": [
+  {
+   "a": [
+    "Drive Wheel-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive wheel1",
+   "origin": [
+    -0.27,
+    -0.266,
+    0.0508
+   ]
+  },
+  {
+   "a": [
+    "Drive Motor-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive motor shaft1",
+   "origin": [
+    -0.27,
+    -0.285,
+    0.13
+   ]
+  },
+  {
+   "a": [
+    "Drive Wheel-2"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive wheel2",
+   "origin": [
+    -0.27,
+    0.266,
+    0.0508
+   ]
+  },
+  {
+   "a": [
+    "Drive Motor-2"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive motor shaft2",
+   "origin": [
+    -0.27,
+    0.247,
+    0.13
+   ]
+  },
+  {
+   "a": [
+    "Drive Wheel-3"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive wheel3",
+   "origin": [
+    0.23,
+    -0.266,
+    0.0508
+   ]
+  },
+  {
+   "a": [
+    "Drive Motor-3"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive motor shaft3",
+   "origin": [
+    0.23,
+    -0.285,
+    0.13
+   ]
+  },
+  {
+   "a": [
+    "Drive Wheel-4"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive wheel4",
+   "origin": [
+    0.23,
+    0.266,
+    0.0508
+   ]
+  },
+  {
+   "a": [
+    "Drive Motor-4"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Drive motor shaft4",
+   "origin": [
+    0.23,
+    0.247,
+    0.13
+   ]
+  },
+  {
+   "a": [
+    "Elevator Carriage-1"
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Slider",
+   "limits": [
+    0,
+    0.4
+   ],
+   "name": "Elevator1",
+   "origin": [
+    -0.084,
+    0.0,
+    0.2
+   ]
+  },
+  {
+   "a": [
+    "Shooter Wheel-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Shooter1",
+   "origin": [
+    -0.04,
+    0.0,
+    0.56
+   ]
+  },
+  {
+   "a": [
+    "Shooter Motor-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Revolute",
+   "name": "Shooter motor shaft1",
+   "origin": [
+    -0.04,
+    0.095,
+    0.56
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Plate-2"
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "b": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "kind": "Fastened",
+   "name": "Lock11",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Ramp-1"
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "b": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "kind": "Fastened",
+   "name": "Lock21",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Fastened",
+   "name": "Intake mount1",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Motor-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "kind": "Revolute",
+   "name": "Intake motor shaft1",
+   "origin": [
+    0.56,
+    0.296,
+    0.4
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Roller-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "kind": "Revolute",
+   "name": "Intake roller1",
+   "origin": [
+    0.6,
+    0.0,
+    0.196
+   ]
+  },
+  {
+   "a": [
+    "Intake-1",
+    "Intake Roller-2"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Intake-1",
+    "Intake Plate-1"
+   ],
+   "kind": "Revolute",
+   "name": "Intake roller2",
+   "origin": [
+    0.48,
+    0.0,
+    0.37
+   ]
+  },
+  {
+   "a": [
+    "Feeder-1",
+    "Feeder Tray-1"
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "b": [
+    "Belly Pan-1"
+   ],
+   "kind": "Fastened",
+   "name": "Feeder mount1",
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "a": [
+    "Feeder-1",
+    "Feeder Motor-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Feeder-1",
+    "Feeder Tray-1"
+   ],
+   "kind": "Revolute",
+   "name": "Feeder motor shaft1",
+   "origin": [
+    0.09,
+    0.28,
+    0.42
+   ]
+  },
+  {
+   "a": [
+    "Feeder-1",
+    "Feeder Roller-1"
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "b": [
+    "Feeder-1",
+    "Feeder Tray-1"
+   ],
+   "kind": "Revolute",
+   "name": "Feeder roller1",
+   "origin": [
+    0.09,
+    0.0,
+    0.42
+   ]
+  }
+ ],
+ "name": "Team Robot rev A",
+ "property": "FRC PN",
+ "relations": [
+  {
+   "a": 1,
+   "b": 0,
+   "kind": "Gear",
+   "name": "Gear1",
+   "ratio": 0.14814814814814814
+  },
+  {
+   "a": 3,
+   "b": 2,
+   "kind": "Gear",
+   "name": "Gear2",
+   "ratio": 0.14814814814814814
+  },
+  {
+   "a": 5,
+   "b": 4,
+   "kind": "Gear",
+   "name": "Gear3",
+   "ratio": 0.14814814814814814
+  },
+  {
+   "a": 7,
+   "b": 6,
+   "kind": "Gear",
+   "name": "Gear4",
+   "ratio": 0.14814814814814814
+  },
+  {
+   "a": 10,
+   "b": 9,
+   "kind": "Gear",
+   "name": "Gear5",
+   "ratio": 1.0
+  },
+  {
+   "a": 14,
+   "b": 15,
+   "kind": "Gear",
+   "name": "Gear6",
+   "ratio": 0.3333333333333333
+  },
+  {
+   "a": 14,
+   "b": 16,
+   "kind": "Gear",
+   "name": "Gear7",
+   "ratio": 0.3333333333333333
+  },
+  {
+   "a": 18,
+   "b": 19,
+   "kind": "Gear",
+   "name": "Gear8",
+   "ratio": 1.0
+  }
+ ]
+}

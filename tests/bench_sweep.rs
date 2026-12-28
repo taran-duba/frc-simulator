@@ -39,19 +39,21 @@ fn swept(b: &Bench, part: &str, knob: Knob, values: Vec<f32>, seeds: u32) -> swe
 fn a_voltage_sweep_finds_where_the_low_roof_indexer_stops_stalling() {
     // The example stalls at 2.5 V. More voltage is more torque at a standstill.
     let b = example("too low");
-    let out = swept(&b, "belt", Knob::Volts, vec![-12., -9., -6., -4., -2.5], 6);
-    assert_eq!(out.current, Some(-2.5));
-    let last = out.points.last().unwrap();
-    assert_eq!(last.verdict, Verdict::Stalls);
-    assert_eq!(out.points[0].verdict, Verdict::Feeds);
+    // The belt runs at -2.5 V. A sweep gives how hard it is driven, not which way.
+    let out = swept(&b, "belt", Knob::Volts, vec![2.5, 4., 6., 9., 12.], 6);
+    assert_eq!(out.current, Some(2.5));
+    assert_eq!(out.points[0].verdict, Verdict::Stalls);
+    assert_eq!(out.points[4].verdict, Verdict::Feeds);
     let w = out.works.as_ref().expect("a range that feeds");
-    assert_eq!(w.from, -12.);
-    assert!(w.to < -2.5 && w.above.is_some() && w.below.is_none());
+    assert_eq!(w.to, 12.);
+    assert!(w.from > 2.5 && w.below.is_some() && w.above.is_none());
+    let at9 = sweep::set(&b, &out.sweep, 9.).unwrap();
+    assert_eq!(at9.belts[0].drive.as_ref().unwrap().volts, -9.);
     assert!(out.margin.is_none(), "the sketch is outside the range");
     let text = out.says.join(" ");
     assert!(text.contains("the motor stalls"), "{text}");
     assert!(text.contains("outside the range that feeds"), "{text}");
-    assert!(text.contains("Below that nothing was tried"), "{text}");
+    assert!(text.contains("Above that nothing was tried"), "{text}");
     assert!(!out.noise);
 }
 
@@ -138,6 +140,7 @@ fn refusals_say_what_to_sweep_instead() {
     assert!(go("bumper", Knob::Ratio, vec![1., 2.]).contains("no roller or belt called bumper"));
     assert!(go("front", Knob::Up, vec![0.]).contains("2 to 15 values"));
     assert!(go("front", Knob::Up, vec![0.01, 0.]).contains("must rise"));
+    assert!(go("front", Knob::Volts, vec![-9., 3.]).contains("0 to 12"));
     assert!(go("nothing", Knob::Along, vec![0., 0.01]).contains("no part called nothing"));
 }
 
