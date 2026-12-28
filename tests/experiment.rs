@@ -3577,3 +3577,105 @@ fn a_label_only_driver_block_counts_as_unprofiled_in_a_sweep() {
     );
     verify_sweep(&record).unwrap();
 }
+
+// ---- Driver differences between the arms ----
+
+/// A comparison of two designs that also gives them different drivers must say so, because the
+/// driver alone can decide it (docs/REAL_ROBOT_CHECK.md). Shown on two seasons with different
+/// pieces.
+#[test]
+fn a_comparison_whose_arms_have_different_drivers_says_so() {
+    let presets: Value = serde_json::from_str(include_str!("../data/driver-presets.json")).unwrap();
+    let preset = |id: &str| {
+        presets["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let stack: Value = serde_json::from_str(include_str!("../seasons/stack.json")).unwrap();
+    for base in [arena(), season(&stack)] {
+        let slot = 0;
+        let mut spec = single_variable(&base, slot, "speed", 2., seeds(2), None, None).unwrap();
+        spec.kind = Kind::Archetype;
+        spec.parameter = None;
+        let caveat = |spec: &ExperimentSpec| {
+            let trials = [];
+            let record = summarize(
+                spec,
+                &trials,
+                &Provenance {
+                    inputs: Inputs::Nominal,
+                    baseline: vec![],
+                    variant: vec![],
+                },
+            );
+            record
+                .limitations
+                .into_iter()
+                .find(|l| l.contains("driver"))
+                .filter(|l| l.starts_with("A and B differ"))
+        };
+        // Same driver, different design: nothing to say.
+        assert_eq!(caveat(&spec), None, "{}", base.id);
+        assert!(driver_differences(&spec).is_empty());
+        // Different design and a different driver preset on the same robot.
+        let elite = preset("elite");
+        let r = &mut spec.variant.season.robots[slot];
+        r.driver = Some(serde_json::from_value(elite["driver"].clone()).unwrap());
+        let text = caveat(&spec).expect("a driver difference is reported");
+        assert!(
+            text.contains(&base.robots[slot].id)
+                && text.contains("driver as well as the robot")
+                && text.contains("does not say which design is better"),
+            "{text}"
+        );
+        assert_eq!(
+            driver_differences(&spec),
+            vec![(base.robots[slot].id.clone(), true)]
+        );
+        // A label alone is not a different driver.
+        let mut named = spec.clone();
+        named.variant.season.robots[slot].driver =
+            Some(serde_json::from_value(json!({"label": "Our driver"})).unwrap());
+        assert_eq!(caveat(&named), None);
+        // Only the driver differs: it is a driver comparison.
+        let mut only = spec.clone();
+        only.variant.season = only.baseline.season.clone();
+        only.variant.season.robots[slot].driver =
+            Some(serde_json::from_value(preset("experienced")["driver"].clone()).unwrap());
+        let text = caveat(&only).expect("a driver-only difference is reported");
+        assert!(text.contains("differ only in driver settings"), "{text}");
+        // The other bundled seasons have one robot and no bots; the rest needs bots.
+        if base.robots[slot].bot.is_none() {
+            continue;
+        }
+        // Bot speed, reactions and steering are the driver too.
+        let mut bot = only.clone();
+        bot.variant.season = bot.baseline.season.clone();
+        bot.variant.season.robots[slot]
+            .bot
+            .as_mut()
+            .unwrap()
+            .speed_scale *= 0.9;
+        assert!(caveat(&bot).is_some_and(|t| t.contains("differ only in driver settings")));
+        // A season-wide bot_driver that both arms share is no difference; one arm's is.
+        let mut shared = spec.clone();
+        shared.variant.season.robots[slot].driver = None;
+        let developing: frc_sim::model::DriverProfile =
+            serde_json::from_value(preset("developing")["driver"].clone()).unwrap();
+        shared.baseline.season.bot_driver = Some(developing.clone());
+        shared.variant.season.bot_driver = Some(developing);
+        assert_eq!(caveat(&shared), None);
+        shared.variant.season.bot_driver = None;
+        assert!(caveat(&shared).is_some());
+        // The record of a real run carries it first, and still verifies.
+        {
+            let record = go(&spec, 2);
+            verify(&record).unwrap();
+            assert!(record.summary.limitations[0].starts_with("A and B differ in the driver"));
+        }
+    }
+}

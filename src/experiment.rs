@@ -14,7 +14,7 @@ pub mod parameters;
 pub mod sweep;
 
 use crate::calibration;
-use crate::model::{CalibrationRef, Role, Season};
+use crate::model::{CalibrationRef, Robot, Role, Season};
 use crate::package::hash;
 use crate::sim::{Game, Input};
 use crate::stats::{self, Caveats, Describe, Paired, Verdict};
@@ -1019,6 +1019,9 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
     {
         limitations.insert(0, format!("{caveat}."));
     }
+    if let Some(text) = driver_caveat(spec) {
+        limitations.insert(0, text);
+    }
     Summary {
         requested: spec.seeds.len(),
         pairs: pairs.len(),
@@ -1029,6 +1032,61 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
         variant_results: tally(|p| p.2.result),
         limitations,
         metrics,
+    }
+}
+/// Robots whose driver (driver profile, or bot speed, reactions and steering) differs between
+/// the arms as played, and whether anything else about that robot differs too.
+pub fn driver_differences(spec: &ExperimentSpec) -> Vec<(String, bool)> {
+    let (a, b) = (
+        spec.baseline.season.resolved(),
+        spec.variant.season.resolved(),
+    );
+    a.robots
+        .iter()
+        .zip(&b.robots)
+        .filter_map(|(x, y)| {
+            let part = |r: &Robot| {
+                let mut v = json(r).unwrap_or_default();
+                let o = v.as_object_mut()?;
+                let mut driver = o.remove("driver").unwrap_or_default();
+                // A label is a name, not behaviour.
+                if let Some(d) = driver.as_object_mut() {
+                    d.remove("label");
+                    if d.is_empty() {
+                        driver = Value::Null;
+                    }
+                }
+                let mut bot = o.remove("bot").unwrap_or_default();
+                // The role is a strategy the design is compared under, not skill.
+                let role = bot.as_object_mut().and_then(|b| b.remove("role"));
+                Some((driver, bot, role, v))
+            };
+            let ((da, ba, ra, rest_a), (db, bb, rb, rest_b)) = (part(x)?, part(y)?);
+            (da != db || ba != bb).then(|| (x.id.clone(), rest_a != rest_b || ra != rb))
+        })
+        .collect()
+}
+/// A comparison whose arms give a robot different drivers says so: the driver can decide it.
+/// A single-variable test of a driver setting already names its variable.
+fn driver_caveat(spec: &ExperimentSpec) -> Option<String> {
+    if spec.kind == Kind::SingleVariable {
+        return None;
+    }
+    let found = driver_differences(spec);
+    let both: Vec<&str> = (found.iter().filter(|f| f.1).map(|f| f.0.as_str())).collect();
+    let only: Vec<&str> = (found.iter().filter(|f| !f.1).map(|f| f.0.as_str())).collect();
+    let list = |ids: &[&str]| ids.join(", ");
+    match (both.is_empty(), only.is_empty()) {
+        (true, true) => None,
+        (false, _) => Some(format!(
+            "A and B differ in the driver as well as the robot ({}{}). A different driver setting alone can reverse a comparison of two designs, so this result does not say which design is better. Give both the same driver, or run each design with each driver.",
+            list(&both),
+            if only.is_empty() { String::new() } else { format!("; driver only: {}", list(&only)) }
+        )),
+        (true, false) => Some(format!(
+            "A and B differ only in driver settings ({}). This compares drivers, not robot designs.",
+            list(&only)
+        )),
     }
 }
 /// The caveat for a run that was cancelled or had failed trials: the statistics cover fewer
