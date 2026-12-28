@@ -1,5 +1,16 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (later): first check against real robots
+
+[docs/REAL_ROBOT_CHECK.md](docs/REAL_ROBOT_CHECK.md): 4414, 3506 and 900 built from public specs, with the pass rules committed before the first run (30a505e). 24 seeds each on draft18.
+
+- **Order right, sizes wrong.** Fuel per match simulated and real: 4414 369 and 423, 3506 165 and 108, 900 140 and 43. The simulator credits a design with working as intended, so weaker seasons come out far too high.
+- **The driver preset matters as much as the design** for robots without a turret, and different presets can reverse a comparison.
+- **Fixed:** `frc-sim seeds` added the points of a robot's fouls to its own. Matches are unchanged; tests/cli.sh covers it.
+- **Open:** bots of these faster robots cross the centre line in autonomous (G403, 15 points to the opponent) in 17 to 22 of 24 matches. Stock robots do not.
+
+**Next:** the centre line foul, then a trial kickoff with teammates on a game they have not loaded.
+
 ## December 28: robot CAD, a mechanism bench and squishy pieces
 
 Contract and implementation record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md). Scope change approved by the owner on December 27: PRD.md, PRODUCT.md, AGENTS.md. All new season and robot fields are optional, and matches without them are byte-identical to before.
