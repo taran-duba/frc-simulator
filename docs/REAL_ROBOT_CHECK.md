@@ -100,7 +100,7 @@ Mean fuel over seeds 1 to 8. The locked robots score 379, 178 and 134 on those s
 ## Found on the way
 
 - **Fixed:** `frc-sim seeds` counted a robot's fouls as its own points. The app's comparisons use a different figure and were right.
-- **Open:** these robots cross the centre line in autonomous when played by a bot, which gives the opponent 15 points in 17 to 22 of 24 matches. Stock robots never did. It lowers the match margin of a robot in a comparison, not its own points.
+- **Fixed in draft19:** these robots crossed the centre line in autonomous when played by a bot, which gave the opponent 15 points in 17 to 22 of 24 matches. The 2026 season never told bots to stay on their half. Now it does, and none crossed in the same 24 matches each from blue and 8 from red. The results above are from draft18 and stay as they are.
 
 ## Sources
 

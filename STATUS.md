@@ -7,9 +7,9 @@
 - **Order right, sizes wrong.** Fuel per match simulated and real: 4414 369 and 423, 3506 165 and 108, 900 140 and 43. The simulator credits a design with working as intended, so weaker seasons come out far too high.
 - **The driver preset matters as much as the design** for robots without a turret, and different presets can reverse a comparison.
 - **Fixed:** `frc-sim seeds` added the points of a robot's fouls to its own. Matches are unchanged; tests/cli.sh covers it.
-- **Open:** bots of these faster robots cross the centre line in autonomous (G403, 15 points to the opponent) in 17 to 22 of 24 matches. Stock robots do not.
+- **Fixed:** bots of these faster robots crossed the centre line in autonomous (G403, 15 points to the opponent) in 17 to 22 of 24 matches. `kit/rebuilt.py --draft19` adds `bot_avoid` for that rule, and samples/rebuilt is now draft19. None crossed in 24 matches each from blue and 8 from red. The engine and the older drafts are unchanged.
 
-**Next:** the centre line foul, then a trial kickoff with teammates on a game they have not loaded.
+**Next:** a trial kickoff with teammates on a game they have not loaded.
 
 ## December 28: robot CAD, a mechanism bench and squishy pieces
 
