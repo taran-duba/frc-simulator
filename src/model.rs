@@ -1341,6 +1341,10 @@ impl Season {
         let mut closed = false;
         for (i, p) in self.phases.iter().enumerate() {
             ensure!(
+                label_ok(&p.label),
+                "E_LABEL /phases/{i}/label needs 1 to 40 printable characters without spaces around them, such as \"Shift 2\", or leave it out"
+            );
+            ensure!(
                 p.ticks > 0
                     && !(closed && (p.control == Control::Auto || p.count_entries))
                     && !(p.count_entries && p.active != Active::Both),

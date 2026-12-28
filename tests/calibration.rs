@@ -1792,3 +1792,14 @@ fn merged_counts_are_capped_and_stay_valid() {
     let (again, _) = apply::apply(&p, &r).unwrap();
     assert_eq!(json!(again), json!(r));
 }
+
+#[test]
+fn a_battery_switched_on_after_calibration_counts_as_an_edit() {
+    let s: Season = serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+    let r = &s.robots[0];
+    let mut powered = r.clone();
+    powered.power = Some(frc_sim::power::Power::typical(r, None));
+    assert_ne!(apply::fingerprint(r), apply::fingerprint(&powered));
+    powered.power.as_mut().unwrap().off = true;
+    assert_eq!(apply::fingerprint(r), apply::fingerprint(&powered));
+}

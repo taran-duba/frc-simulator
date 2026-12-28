@@ -1200,6 +1200,14 @@
             "null"
           ]
         },
+        "sustained_limit": {
+          "description": "The supply limit drops to this once a motor has taken more for a second, A, until it takes\nless. Absent means it does not drop.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "wheel_diameter": {
           "description": "m",
           "format": "float",

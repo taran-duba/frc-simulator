@@ -57,6 +57,20 @@ pub fn report(s: &Season) -> Value {
     v
 }
 
+/// Optional season data that is missing and what the app shows instead. Nothing here makes a season
+/// invalid.
+pub fn missing_names(s: &Season) -> Vec<String> {
+    (s.phases.iter().enumerate())
+        .filter(|(_, p)| p.label.is_none())
+        .map(|(i, p)| {
+            format!(
+                "/phases/{i} has no label, so the driver reads its id \"{}\". Add the name the manual gives this period, such as \"Shift 2\".",
+                p.id
+            )
+        })
+        .collect()
+}
+
 /// What each robot measures against each declared limit, so nobody has to build an illegal robot
 /// to see how a limit is counted. Not part of the stored package report.
 pub fn robot_limits(s: &Season) -> Value {

@@ -880,6 +880,7 @@ fn main() -> Result<()> {
                 let mut report = frc_sim::validation::report(&season);
                 report["inputs"] = json!({"definition":hash(&bytes)});
                 report["robot_limits"] = frc_sim::validation::robot_limits(&season);
+                report["missing_names"] = json!(frc_sim::validation::missing_names(&season));
                 if !report["valid"].as_bool().unwrap_or(false) {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                     anyhow::bail!("{}", report["error"]);

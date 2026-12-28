@@ -81,6 +81,10 @@ fn altered(
             );
         }
         match key.as_str() {
+            "accel" if frc_sim::power::Power::of(robot).is_some() => anyhow::bail!(
+                "{} drives on its battery and motors, which ignore profile acceleration",
+                robot.id
+            ),
             "accel" if robot.drivetrain.is_some() => anyhow::bail!(
                 "{} uses the force-limited drivetrain, which ignores profile acceleration",
                 robot.id

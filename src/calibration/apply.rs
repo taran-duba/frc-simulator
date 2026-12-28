@@ -8,6 +8,7 @@
 use super::units::{ticks, widen, HZ};
 use super::*;
 use crate::model::{Action, CalibrationRef, Drivetrain, Reliability, Robot, Variation};
+use crate::power::Power;
 use serde_json::json;
 
 /// One quantity written into the robot.
@@ -78,7 +79,7 @@ pub struct ApplyReport {
 pub fn fingerprint(r: &Robot) -> String {
     let p = &r.profile;
     let e = r.equipment.as_ref();
-    canonical_hash(&json!({
+    let mut fields = json!({
         "mass": p.mass, "com": p.com, "speed": p.speed, "yaw_rate": p.yaw_rate, "grip": p.grip,
         "capacity": p.capacity, "pickup_ticks": p.pickup_ticks, "fire_ticks": p.fire_ticks,
         "lanes": p.lanes, "launch": p.launch, "elevation": p.elevation,
@@ -87,8 +88,13 @@ pub fn fingerprint(r: &Robot) -> String {
         "elevation_spread": e.map(|e| e.elevation_spread),
         "spinup_ticks": e.and_then(|e| e.spinup_ticks),
         "arm_ticks": r.arm.as_ref().map(|a| a.ticks),
-    }))
-    .expect("plain JSON always serializes")
+    });
+    // The battery and motor model replaces the calibrated drive. Robots without it keep the
+    // fingerprint they always had.
+    if let Some(p) = Power::of(r) {
+        fields["power"] = json!(p);
+    }
+    canonical_hash(&fields).expect("plain JSON always serializes")
 }
 /// None for a robot with no calibration; Some(true) when its calibrated fields were edited
 /// after the profile was applied ("modified since calibration").
@@ -679,6 +685,12 @@ fn set_reliability(r: &mut Robot, edit: impl FnOnce(&mut Reliability), si: f64) 
 }
 
 fn drivetrain(c: &mut Ctx) {
+    if Power::of(&c.r).is_some() {
+        c.notes.push(format!(
+            "{} drives on its battery and motors, so the calibrated drive figures are stored but not used until that is switched off",
+            c.r.id
+        ));
+    }
     let curve = c.p.curve().cloned();
     let curve_points = curve.as_ref().and_then(|k| curve_si(k).ok());
     let has_force = c.p.get("max_force").is_some();

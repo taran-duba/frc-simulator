@@ -79,6 +79,13 @@ pub struct RunReport {
     pub volts: Option<f32>,
 }
 
+/// An id as a name, for a season that gives none: `end_game` reads `End game`.
+fn readable(id: &str) -> String {
+    let text = id.replace(['-', '_'], " ");
+    let mut c = text.chars();
+    c.next()
+        .map_or(String::new(), |a| a.to_uppercase().chain(c).collect())
+}
 /// Whether the intake of `r` reaches a piece at `v` from the middle of the robot, in its own axes.
 pub(super) fn at_intake(r: &Robot, piece: &Piece, v: Vector<f32>) -> bool {
     let p = &r.profile;
@@ -248,7 +255,7 @@ impl Game {
             });
         }
         Ok(DriverView {
-            phase: phase.label.clone().unwrap_or_else(|| phase.id.clone()),
+            phase: phase.label.clone().unwrap_or_else(|| readable(&phase.id)),
             remaining: (!self.sandbox).then_some(self.end - self.tick),
             goal: self.goal(r.side).filter(|_| r.can(Action::Fire)),
             aim: self.aim_view(i),

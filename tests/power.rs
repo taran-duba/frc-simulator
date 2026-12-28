@@ -723,3 +723,46 @@ fn bots_play_whole_matches_on_batteries_in_two_seasons() {
     s.phases[0].ticks = 9000;
     match_of_six(s, 1);
 }
+
+#[test]
+fn the_driver_view_comes_from_season_and_robot() {
+    // The arena opens goals in turns; the two alliances see opposite states.
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    s.phases[2].label = Some("Shift 1".into());
+    let mut g = Game::new(s.clone(), 1, Some(0)).unwrap();
+    let v = g.driver_view(0).unwrap();
+    // No label: the id, made readable.
+    assert_eq!(v.phase, "Auto");
+    let goal = v.goal.unwrap();
+    assert!(goal.open);
+    // Who loses the first shift depends on entries still being counted.
+    assert_eq!((goal.changes_in, goal.unsure), (Some(4000), true));
+    run(&mut g, 4000, Input::default());
+    let [a, b] = [0, 5].map(|i| g.driver_view(i).unwrap());
+    assert_eq!((a.phase.as_str(), a.remaining), ("Shift 1", Some(2000)));
+    // B3 (2) and R3 (5) have no shooter: no goal and no aim entry for them.
+    assert!(b.goal.is_none() && b.aim.is_none() && a.aim.is_some());
+    let [a, b] = [0, 3].map(|i| g.driver_view(i).unwrap().goal.unwrap());
+    assert_ne!(a.open, b.open);
+    assert_eq!((a.changes_in, a.unsure), (Some(2000), false));
+    // A label has rules, and the message says them.
+    s.phases[0].label = Some(" x".into());
+    let e = s.validate().unwrap_err().to_string();
+    assert!(e.starts_with("E_LABEL /phases/0/label"), "{e}");
+    assert_eq!(
+        frc_sim::validation::missing_names(&s).len(),
+        s.phases.len() - 2
+    );
+    // A season with places instead of goals: slots counts pieces, has no goal or aim.
+    let s: Season = serde_json::from_str(include_str!("../seasons/slots.json")).unwrap();
+    let mut g = Game::new(s, 1, None).unwrap();
+    assert!(g.driver_view(0).unwrap().aim.is_none());
+    while !g.done() {
+        g.step(Input::default());
+    }
+    let v = g.driver_view(0).unwrap();
+    let r = g.run_report(0).unwrap();
+    println!("{v:?}\n{r:?}");
+    assert_eq!(v.counts[0].scored, 1);
+    assert!(r.power.is_none());
+}
