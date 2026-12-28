@@ -273,6 +273,23 @@ struct Rest {
 }
 /// How much of an overlap from before the step is still let be: it is taken up evenly over the
 /// step, or at the most allowed.
+/// Pairs each thread should have before another thread is worth starting. Estimate: starting a
+/// thread costs about as much as searching a few pairs.
+const SHARE: usize = 24;
+/// How many threads search `pairs` pairs: one for a few, at most four, and never more than the
+/// machine has.
+fn workers(pairs: usize) -> usize {
+    static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let cores = *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let most = match THREADS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => cores.min(4),
+        n => n,
+    };
+    (pairs / SHARE).clamp(1, most)
+}
+/// Threads to search with whatever the machine has, for the test that shows the number does
+/// not change a result. 0: as many as the machine has, up to four.
+static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 fn kept(overlap: f64, left: f64) -> f64 {
     (overlap * left).max(overlap - TAKEN_UP * H * (1. - left))
 }
@@ -1430,6 +1447,39 @@ impl Soften {
         }
         out
     }
+    /// `search` for every pair. In a heap this is the largest single cost of a step, and each
+    /// pair is searched on its own: it reads the pieces and writes only itself. So the pairs
+    /// are shared out over a few threads, and the result is the same to the bit as one after
+    /// the other, whatever the number of threads.
+    fn search_all(&self, skins: &[Skin], pairs: &mut [Pair], span: f64) -> Vec<f64> {
+        let threads = workers(pairs.len());
+        if threads < 2 {
+            return (pairs.iter_mut())
+                .map(|p| self.search(skins, p, span))
+                .collect();
+        }
+        let size = pairs.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            let mut chunks = pairs.chunks_mut(size);
+            let first = chunks.next();
+            let rest: Vec<_> = chunks
+                .map(|chunk| {
+                    scope.spawn(move || -> Vec<f64> {
+                        (chunk.iter_mut())
+                            .map(|p| self.search(skins, p, span))
+                            .collect()
+                    })
+                })
+                .collect();
+            let mut out: Vec<f64> = (first.into_iter().flatten())
+                .map(|p| self.search(skins, p, span))
+                .collect();
+            for h in rest {
+                out.extend(h.join().expect("a search does not panic"));
+            }
+            out
+        })
+    }
     /// Lists the points of one soft piece that could touch another over the next `span` seconds,
     /// each with the nearest surface point of that one. Returns how far the deepest is inside.
     fn search(&self, skins: &[Skin], pair: &mut Pair, span: f64) -> f64 {
@@ -1605,9 +1655,9 @@ impl Soften {
                     true => vec![],
                     false => self.soft.iter().map(|s| Skin::new(&s.body)).collect(),
                 };
-                for p in &mut pairs {
-                    let deep = self.search(&skins, p, h * SEARCH as f64);
-                    if k == 0 {
+                let deep = self.search_all(&skins, &mut pairs, h * SEARCH as f64);
+                if k == 0 {
+                    for (p, deep) in pairs.iter_mut().zip(deep) {
                         p.overlap = deep;
                     }
                 }
