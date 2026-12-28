@@ -1332,7 +1332,7 @@
    "source": "Y-S4",
    "status": "Automatic",
    "required": true,
-   "impact": "A robot fully inside its parking pad at the end of the endgame is 4 points."
+   "impact": "A robot whose centre is over its parking pad at the end of the endgame is 4 points."
   },
   {
    "source": "Y-S5",

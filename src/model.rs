@@ -39,8 +39,11 @@ choice!(Action {
 // nothing itself; rules judge it (OnBlock, Level, Inside). Bots go there in its bot phases.
 choice!(Task { Place, Climb, Park });
 record!(Assessment {
+    /// Phase at whose end (or `assess_at_rest`) a latched climb is judged and credited.
     phase: String,
+    /// How far the lowest point of the chassis must be above the floor to earn this station, m.
     clearance: f32,
+    /// Most robots credited at this station in one assessment.
     slots: usize
 });
 choice!(Restore { Slot, Group });
@@ -56,12 +59,17 @@ record!(Socket {
 record!(Station {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Phases in which bots use this station. Absent means `phases`.
     #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
+    /// Place only: id of a source that receives the placed piece instead of it being seated (a processor that feeds a human player).
     #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
     /// Climb stations a robot must be latched on to place here; it cannot be reached from the floor.
     #[serde(default, skip_serializing_if="Option::is_none")] from_climb:Option<Vec<String>>,
+    /// Place only: an oriented seat for a tube piece.
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
+    /// Points by phase id for a placement made in that phase. A phase not listed earns `points`.
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
+    /// Name shared by related stations, for `Group` rule conditions and grouped removal.
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
     /// Climb stations sharing a ladder id are one structure whose bars may stand apart in plan
     /// (staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one
@@ -70,26 +78,40 @@ record!(Station {
     #[serde(default, skip_serializing_if="Option::is_none")] ladder:Option<String>,
     /// Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.
     #[serde(default, skip_serializing_if="Option::is_none")] spots:Option<Vec<[f32;2]>>,
+    /// Piece id this station takes. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// Climb only: when and how a latched robot is judged. Absent credits the climb when the lift completes.
     assessment:Option<Assessment>,
+    /// Unique id (letters, digits, - and _). Shown only when there is no label.
     id: String,
+    /// Alliance that uses it: 0 or 1.
     side: usize,
+    /// Place (a piece is put here), Climb (a robot hangs here) or Park (a robot drives here and rules judge it).
     kind:Task,
+    /// Where the piece rests, or the bar a climber grabs, m (x, y, z).
     center:V,
+    /// How far in plan the robot may be from the ideal pose and still use the station, m. With a socket, also the heading error allowed, rad.
     tolerance: f32,
+    /// Climb: how far the robot is pulled up, m; the arm needs at least this much `lift`. Place and Park: 0.
     lift: f32,
+    /// Points for a placement or a credited climb. 0 for Park.
     points: i32,
+    /// Phase ids in which the station can be used.
     phases: Vec<String>
 });
 record!(Arm {
+    /// How far from the centre of the robot the arm reaches in plan, m. A bot stands with its front against a structure, so this must cover half the chassis plus the depth of the station inside the structure.
     reach: f32,
+    /// How far above or below the middle of the robot the arm reaches, m.
     height: f32,
+    /// Greatest climb `lift` this arm can pull, m.
     lift: f32,
     /// How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`
     /// can stay legal; absent means it goes from the floor to the station in one lift.
     #[serde(default, skip_serializing_if="Option::is_none")] stroke:Option<f32>,
     /// Ticks one placement takes. Absent means `ticks`, the time for a climb.
     #[serde(default, skip_serializing_if="Option::is_none")] place_ticks:Option<u32>,
+    /// Ticks one climb takes, and one placement when `place_ticks` is absent.
     ticks: u32
 });
 choice!(Status {
@@ -99,9 +121,13 @@ choice!(Status {
     Unsupported
 });
 record!(Coverage {
+    /// Manual section or rule number, the same text as the `source` of the rules it covers.
     source: String,
+    /// Automatic (matches the manual exactly), Approximate (an estimate, say which), Manual (a person must apply it) or Unsupported.
     status: Status,
+    /// What the difference from the manual does to a match, in a sentence.
     impact: String,
+    /// True when the game cannot be played as the manual describes without it. Required and Unsupported fails validation.
     required: bool
 });
 record!(RestAssessment {
@@ -112,34 +138,60 @@ record!(RestAssessment {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Phase {
+    /// Coast phases only: credit stations assessed in this phase as soon as every robot has
+    /// been this still for this long, instead of at the end of the phase.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assess_at_rest: Option<RestAssessment>,
+    /// Unique id, used by rules, stations and sources.
     pub id: String,
+    /// Length in ticks. One tick is 0.01 s.
     pub ticks: u32,
+    /// Auto: authored routes and bots, no human driving. Drive: people and bots drive. Coast:
+    /// robots are disabled, as after the final buzzer; use it for the settle time and nothing
+    /// else.
     pub control: Control,
+    /// Whose goals score in this phase: Both, None, or Leader or Trailer, the alliance with more
+    /// or fewer entries counted so far (a tie is drawn from the seed).
     pub active: Active,
+    /// Entries scored in this phase count toward that lead and toward the entry totals rules
+    /// read (`EntriesAtLeast`).
     pub count_entries: bool,
 }
 record!(Throw {
+    /// Where a thrown piece leaves, m.
     outlet: V,
+    /// Velocity of the throw, m/s.
     velocity: V,
+    /// Ticks between throws.
     interval: u32,
+    /// Greatest random change of the throw direction, rad.
     spread: f32
 });
 record!(Source {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Piece id this source holds. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// A human player's throw onto the field. With it an open source starts by throwing on its own;
+    /// without it an open source drops its pieces at `outlet`.
     throw: Option<Throw>,
     /// Only this source's alliance can collect a piece it released, until one of its robots has.
     #[serde(default, skip_serializing_if="Option::is_none")] reserved:Option<bool>,
+    /// Unique id.
     id: String,
+    /// Alliance whose human player runs it: 0 or 1.
     side: usize,
+    /// Pieces it holds at the start, beyond those on the field and preloaded.
     stock: usize,
+    /// Where a fed piece appears, m.
     outlet: V,
+    /// Velocity of a fed piece, m/s.
     velocity: V,
+    /// Ticks between fed pieces.
     interval: u32,
+    /// Phase ids in which it feeds.
     phases: Vec<String>,
+    /// True when it feeds from the start. A rule can open or close it later.
     open: bool
 });
 record!(Hinge {
@@ -173,6 +225,7 @@ record!(Block {
     /// Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or
     /// structure that grows. It starts at its declared place and carries its `part_of` blocks.
     #[serde(default, skip_serializing_if="Option::is_none")] slide:Option<Slide>,
+    /// Turn about the vertical axis, rad. Absent means none.
     #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
     /// Makes this block a body that turns about a pivot at its centre, along its local Y axis
     /// (a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around.
@@ -180,55 +233,96 @@ record!(Block {
     /// Id of a hinged or sliding block this block is fixed to: it moves with it (a ramp on a
     /// tilting deck).
     #[serde(default, skip_serializing_if="Option::is_none")] part_of:Option<String>,
+    /// Alliance it belongs to, for display only: 0, 1 or null.
     side: Option<usize>,
+    /// Unique id, used by rules (`OpponentTouching`, `OnBlock`) and by `part_of`.
     id: String,
+    /// Centre of the box, m.
     center: V,
+    /// Length, width and height of the box, m.
     size: V,
+    /// Tilt about the local Y axis, rad: a ramp. 0 for a level box.
     pitch: f32
 });
 record!(Outlet {
+    /// Where a scored piece comes back out, m.
     position: V,
+    /// Its velocity there, m/s.
     velocity: V
 });
 record!(Shuttle {
+    /// A bot lobs pieces home only from more than this far beyond the goal, m.
     margin: f32,
+    /// Where the lob lands, as a share of the distance from the alliance wall to the goal.
     landing_fraction: f32
 });
 record!(Target {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Lets bots lob full hoppers toward their own end while they cannot score (MECHANICS.md, intermediate delivery).
     #[serde(skip_serializing_if="Option::is_none")] shuttle:Option<Shuttle>,
+    /// A rectangular opening [x width, y length], m, instead of the disc of `radius`.
     #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
+    /// Piece id that scores here. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// Sides of a regular polygon opening whose inner radius (centre to the middle of a side) is
+    /// `radius`, first corner on +X. Absent means a disc.
     sides:Option<u8>,
+    /// Where scored pieces come back onto the field, used in turn. Absent uses `return_to`.
     outlets:Option<Vec<Outlet>>,
+    /// Ticks between a piece crossing the opening and its score being assessed. Absent means at once.
     sensor_ticks: Option<u32>,
+    /// Ticks after the goal turns inactive in which a piece already on its way still scores.
     grace_ticks: Option<u32>,
+    /// Headings, rad, from which bots shoot at this goal: robot k uses entry k modulo the count, and stands on that side of it. Give ones inside the legal shooting area. Absent lets a bot shoot from wherever it is.
     approach: Option<Vec<f32>>,
+    /// Unique id. Shown only when there is no label.
     id: String,
+    /// Alliance that scores here: 0 or 1.
     side: usize,
+    /// Centre of the opening, m. A piece scores when its centre passes down through the opening. Keep every structure top at least one piece radius below it.
     center:V,
+    /// Radius of the opening, m.
     radius: f32,
+    /// Points for each piece while the goal is active.
     points: i32,
+    /// Where a scored piece reappears, m. Null with `outlets` or when pieces are not returned.
     return_to: Option<V>,
+    /// Velocity of a returned piece, m/s.
     return_velocity: Option<V>,
+    /// Ticks from the score to the piece coming back.
     delay: u32
 });
 record!(Profile {
+    /// Swerve moves in any direction; Differential (tank) only along its heading.
     drive: Drive,
+    /// Length (along the heading), width and height of the chassis box with bumpers, m.
     size: V,
+    /// Mass, kg.
     mass: f32,
+    /// Top speed, m/s.
     speed: f32,
+    /// Greatest acceleration, m/s².
     accel: f32,
+    /// Greatest turn rate, rad/s.
     yaw_rate: f32,
+    /// Tyre friction coefficient, about 1.
     grip: f32,
+    /// Most pieces held at once.
     capacity: usize,
+    /// How far the intake reaches out from its edge, m.
     intake: f32,
+    /// Ticks between pickups.
     pickup_ticks: u32,
+    /// Where a shot leaves, m from the centre of the chassis in its own frame (x forward, z up). Its z must be at least half the chassis height plus the farthest reach of the largest accepted piece.
     outlet: V,
+    /// Greatest exit speed, m/s.
     launch: f32,
+    /// Shot angle above horizontal, rad.
     elevation: f32,
+    /// Ticks between shots of one lane.
     fire_ticks: u32,
+    /// Centre of mass, m from the centre of the box. Real robots sit low: about [0, 0, -0.05] or lower, or they tip on ramps.
     com: Option<V>,
     /// Balls released side by side per shot (wide drum shooters). Absent means one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,11 +332,17 @@ record!(Profile {
     pickup_batch: Option<u32>
 });
 record!(Waypoint {
+    /// m.
     x: f32,
+    /// m.
     y: f32,
+    /// rad.
     heading: f32,
+    /// Speed limit on the way there, m/s.
     speed: f32,
+    /// Ticks to stay once there.
     wait: u32,
+    /// What to do there: Idle, Intake, Fire, Place or Climb.
     action: Action
 });
 choice!(Role {
@@ -251,9 +351,13 @@ choice!(Role {
     Hybrid
 });
 record!(Bot {
+    /// Scorer collects and scores, Defender shadows opponents, Hybrid does both.
     role: Role,
+    /// Share of top speed the bot drives at, 0 to 1.
     speed_scale: f32,
+    /// Ticks between decisions; the command is held in between.
     reaction_ticks: u32,
+    /// Random turn added while driving, as a share of the turn rate.
     steering_noise: f32
 });
 choice!(Edge {
@@ -263,14 +367,23 @@ choice!(Edge {
     Right
 });
 record!(Equipment {
+    /// Highest piece the intake can take, m above the floor. Absent means floor pieces only.
     #[serde(skip_serializing_if="Option::is_none")] intake_height:Option<f32>,
+    /// Has an intake.
     intake:bool,
+    /// Has a shooter.
     shooter:bool,
+    /// Can place (needs `arm`).
     place:bool,
+    /// Can climb (needs `arm`).
     climb:bool,
+    /// Edge of the chassis the intake is on.
     intake_edge:Edge,
+    /// Width of the intake centred on its edge, m. Null means the whole edge.
     intake_width:Option<f32>,
+    /// Ticks from a pickup until that piece can be shot or placed.
     transfer_ticks:u32,
+    /// Greatest random change of the shot angle, rad.
     elevation_spread:f32,
     /// Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.
     #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>,
@@ -560,18 +673,30 @@ record!(Robot {
     /// The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by
     /// the app's CAD import, never by hand. Absent means a plain box.
     #[serde(default, skip_serializing_if="Option::is_none")] cad:Option<crate::cad::RobotCad>,
+    /// Which mechanisms the robot has. Absent means a front intake, a shooter and whatever `arm` allows.
     equipment:Option<Equipment>,
+    /// Piece ids this robot takes. Absent or null means the PRIMARY PIECE ONLY: list every type the robot handles.
     allowed_pieces: Option<Vec<String>>,
+    /// Piece id of the preload. Absent or null means the primary piece.
     preload_type: Option<String>,
+    /// How a bot drives this robot when no person does. Absent means it stands still outside its route.
     bot:Option<Bot>,
+    /// False turns off automatic aiming for a human driver. Leave out to keep it on.
     auto_aim: Option<bool>,
     #[serde(default, skip_serializing_if="Option::is_none")] auto_align:Option<bool>,
+    /// Arm for placing and climbing. Absent means neither.
     arm: Option<Arm>,
+    /// Unique id, shown to people.
     id: String,
+    /// Alliance: 0 or 1.
     side: usize,
+    /// Starting x, y in m and heading in rad.
     start:V,
+    /// Chassis, drive and shooter figures.
     profile:Profile,
+    /// Pieces held at the start.
     preload: usize,
+    /// Authored autonomous waypoints. Empty lets the bot play autonomous itself.
     route: Vec<Waypoint>
 });
 record!(Tube {
@@ -631,6 +756,7 @@ impl PieceShape {
     }
 }
 record!(Piece {
+    /// Makes the piece a hollow tube or flat ring of outer `radius` (MECHANICS.md, "Hollow tubes").
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
     /// A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the
     /// size intakes, goals and stations see (about half the piece's width); for a Frustum it is
@@ -645,16 +771,25 @@ record!(Piece {
     /// How the piece squashes. Absent means rigid. Used by the test bench, and in matches when
     /// the season sets `soft_pieces`.
     #[serde(default, skip_serializing_if="Option::is_none")] soft:Option<crate::bench::SoftPiece>,
+    /// Unique id.
     id: String,
+    /// Radius of a ball, or the half width intakes, goals and stations see for another shape, m.
     radius: f32,
+    /// kg.
     mass: f32,
+    /// Friction coefficient.
     friction: f32,
+    /// Restitution, 0 (dead) to 1.
     bounce: f32,
+    /// Where each piece of this type starts on the field, m (x, y, z of its centre).
     spawns: Vec<V>
 });
 record!(Avoid {
+    /// Id of a foul rule with a positive zone box.
     rule: String,
+    /// Alliance whose bots stay out of that zone: 0 or 1.
     side: usize,
+    /// Phase ids in which they stay out. Absent means every phase.
     #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
 });
 record!(Button {
@@ -688,14 +823,18 @@ record!(Season {
     #[serde(skip_serializing_if="Option::is_none")] robot_limits:Option<crate::limits::RobotLimits>,
     /// How pins are counted for `Pin` rules. Absent means pins are not watched.
     #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
+    /// Foul zones bots stay out of. Every RobotEnter foul needs an entry for each alliance it can penalize, or bots drive in (advice code A_AVOID).
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
     /// Buttons a human player presses during a match (a game-specific action). A `Button` rule
     /// says what a press does. Absent means none.
     #[serde(default, skip_serializing_if="Option::is_none")] buttons:Option<Vec<Button>>,
     /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
     #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,
+    /// Friction coefficient of the carpet for pieces and structures. Absent means the default.
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
+    /// Height of the field wall, m. Absent means 0.6.
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
+    /// Sources, hashes and CAD registration of an official game. Absent for synthetic games.
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
     /// Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season
     /// can make its stock bots miss, hesitate and misjudge like people instead of playing
@@ -709,25 +848,45 @@ record!(Season {
     /// floor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed
     /// back up instead of out underneath. Every new game should set 2.
     #[serde(default, skip_serializing_if="Option::is_none")] engine_rules:Option<u32>,
+    /// Always 1.
     version: u32,
+    /// Unique id of the game (letters, digits, - and _).
     id: String,
+    /// Revision of this draft. An installed revision is never overwritten.
     revision: String,
+    /// Which manual and updates this was made from, or a statement that the game is synthetic.
     manual: String,
+    /// Event level or other variant the values are for.
     variant: String,
+    /// Length (x) and width (y) of the field inside the walls, m. Alliance 0 is at x = 0.
     field:[f32;2],
+    /// Translation that puts the field CAD into field coordinates, m.
     cad_offset:V,
+    /// Rotation of the field CAD, rad about x, y and z.
     cad_rotation:V,
+    /// For each alliance, the y of its three driver stations, m. Null when not known.
     driver_station_y: Option<[[f32;3];2]>,
+    /// Human player feeds.
     sources: Option<Vec<Source>>,
+    /// Places to put pieces, climb or park.
     stations: Option<Vec<Station>>,
+    /// Exact names of CAD parts not drawn: the game pieces staged in the model.
     hidden_parts: Option<Vec<String>>,
+    /// Fouls, bonuses, counters and ranking points, in the order they are applied.
     rules: Option<Vec<crate::rules::Rule>>,
+    /// Collision boxes of the field structures.
     blocks: Vec<Block>,
+    /// Goals a piece scores in by passing through an opening.
     targets: Vec<Target>,
+    /// The periods of a match, in order. One tick is 0.01 s.
     phases: Vec<Phase>,
+    /// The default robots. Each needs the mechanisms for every scoring action of the game.
     robots: Vec<Robot>,
+    /// The primary piece type.
     piece:Piece,
+    /// Further piece types.
     extra_pieces:Option<Vec<Piece>>,
+    /// What of the manual is modelled, how well, and what is not. At most 128 entries.
     coverage: Vec<Coverage>
 });
 record!(Layout {

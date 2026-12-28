@@ -10,26 +10,39 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Trigger {
+    /// A robot starts to meet the condition (checked for every robot every tick): entering a zone.
     RobotEnter,
+    /// A robot touches an opposing robot chassis.
     OpponentContact,
+    /// A robot touches an opposing robot, directly or through a loose piece both touch.
     OpponentInteraction,
     /// A robot has held an opponent against the field for another full period of `pinning.ticks`.
     Pin,
     /// A robot took a piece a target released before it touched anything else.
     Catch,
+    /// A phase begins, once per alliance.
     PhaseStart,
+    /// A phase ends, once per alliance.
     PhaseEnd,
+    /// A phase ends, once per robot: where a robot is at the buzzer.
     RobotPhaseEnd,
     /// Every `every` ticks of a phase, once per alliance: points for time held.
     Interval,
     /// The same, once per robot: points or fouls for time a robot spends somewhere.
     RobotInterval,
+    /// A robot takes a piece.
     Pickup,
+    /// A robot shoots or drops a piece.
     Release,
+    /// A piece scores in a target.
     Entry,
+    /// A piece is placed at a station.
     Placement,
+    /// A placed piece is removed.
     Dislodged,
+    /// A climb is credited.
     Climb,
+    /// The match is over. Only `Rank` effects are allowed.
     Finish,
     /// A human player pressed one of the season's `buttons` (or the game pressed it for them).
     Button,
@@ -37,109 +50,111 @@ pub enum Trigger {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Condition {
+    /// Always true.
     Always,
+    /// The event's alliance is ahead on points.
     Winning,
+    /// Both alliances have the same points.
     Tied,
+    /// The event's alliance may score in this phase (`phase.active`).
     Active,
+    /// The named target has not been closed by a rule.
     TargetEnabled(String),
+    /// The robot has a credited climb in this match.
     Climbed,
+    /// The station of the event is in this group.
     Group(String),
-    OpponentCounterAtLeast {
-        key: String,
-        value: i32,
-    },
+    /// The other alliance's counter is at least this.
+    OpponentCounterAtLeast { key: String, value: i32 },
+    /// The entry earned points (the goal was active).
     Credited,
+    /// The current phase has this id.
     Phase(String),
+    /// The target or station of the event has this id.
     Objective(String),
+    /// The piece of the event is of this type.
     PieceType(String),
+    /// On a contact trigger: the other robot touches one of these blocks.
     OpponentTouching(Vec<String>),
+    /// On a contact trigger: the other robot is using one of these climb stations.
     OpponentAttached(Vec<String>),
+    /// On a contact trigger: the lowest point of the other robot is above this height, m.
     OpponentAbove(f32),
+    /// The event's alliance: for a robot trigger, the acting robot's.
     Side(usize),
+    /// The acting robot's alliance.
     RobotSide(usize),
-    Overlaps {
-        min: V,
-        max: V,
-    },
+    /// The robot's chassis box touches this box at all, m: partly inside counts. For "fully inside a zone" use Not Overlaps of the area around it. Bots can only stay out of a box given this way or with Inside, not one that is only negated.
+    Overlaps { min: V, max: V },
+    /// The robot holds at least this many pieces.
     HeldAtLeast(usize),
     /// On Pin: full periods counted so far, 1 on the first.
     PinPeriodsAtLeast(u32),
+    /// The event's alliance has at least this many counted entries.
     EntriesAtLeast(u32),
+    /// The event's alliance has at least this many points.
     ScoreAtLeast(i32),
-    CounterAtLeast {
-        key: String,
-        value: i32,
-    },
+    /// The event's alliance's counter is at least this.
+    CounterAtLeast { key: String, value: i32 },
     /// This alliance's counter is higher than the opponent's: who owns, holds or leads something.
     CounterLeads(String),
     /// The acting robot's own counter (`RobotAdd`, `RobotSet`): laps, one award per robot.
-    RobotCounterAtLeast {
-        key: String,
-        value: i32,
-    },
+    RobotCounterAtLeast { key: String, value: i32 },
     /// At least this many different robots of the event's alliance have held the piece since
     /// it last entered play: assists and passes.
     HandledByAtLeast(u32),
     /// On Button: the button that was pressed.
     Button(String),
-    Inside {
-        min: V,
-        max: V,
-    },
+    /// The point of the event, the robot's centre or the piece, is in this box, m.
+    Inside { min: V, max: V },
     /// The robot rests on this block (or a block that is part_of it) and touches neither the
     /// carpet nor the perimeter: fully up on a platform or deck.
     OnBlock(String),
     /// A hinged block's top is within `within` rad of horizontal.
-    Level {
-        block: String,
-        within: f32,
-    },
+    Level { block: String, within: f32 },
+    /// Every one holds.
     All(Vec<Condition>),
+    /// At least one holds.
     Any(Vec<Condition>),
+    /// The condition does not hold.
     Not(Box<Condition>),
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Change {
-    Target {
-        id: String,
-        enabled: bool,
-    },
-    Source {
-        id: String,
-        open: bool,
-    },
+    /// Opens or closes a target.
+    Target { id: String, enabled: bool },
+    /// Opens or closes a source.
+    Source { id: String, open: bool },
     /// Closes or opens a station: a level that unlocks, a node that is only there later.
-    Station {
-        id: String,
-        enabled: bool,
-    },
+    Station { id: String, enabled: bool },
     /// Sends a sliding block to a fraction of its travel: 0 its declared place, 1 fully out.
-    Block {
-        id: String,
-        at: f32,
-    },
+    Block { id: String, at: f32 },
     /// Sets the scheduling alliance's counter: with a delay, a timer or a switch that turns itself off.
-    Counter {
-        key: String,
-        value: i32,
-    },
+    Counter { key: String, value: i32 },
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub enum Effect {
+    /// Makes a change now (`after` 0) or that many ticks later.
     Transition {
         after: u32,
         change: Change,
     },
+    /// Points for the event's alliance.
     Award(i32),
+    /// Points taken from the event's alliance.
     Penalty(i32),
+    /// Points given to the other alliance: the usual form of a foul.
     OpponentAward(i32),
+    /// Credits the other robot with this climb station at its assessment (a foul on a climbing robot).
     CreditOpponentClimb(String),
+    /// Adds to a counter of the event's alliance.
     Add {
         key: String,
         value: i32,
     },
+    /// Sets a counter of the event's alliance.
     Set {
         key: String,
         value: i32,
@@ -170,6 +185,7 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<String>,
     },
+    /// Ranking points, on Finish only.
     Rank(u32),
     /// Counts runs of `length` neighbouring occupied Place stations along each row, left to
     /// right without overlap (a row of 9 holds at most 3 runs of 3), awards `points` for each
@@ -187,10 +203,16 @@ pub enum Effect {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
+    /// Unique id, named in the ledger, in `fouls` and by `bot_avoid`.
     pub id: String,
+    /// Manual section or rule number. Give it a coverage entry with the same text.
     pub source: String,
+    /// The event that makes the rule look at its condition.
     pub on: Trigger,
+    /// What must hold for the effects to apply.
     pub when: Condition,
+    /// What happens, in order. A foul zone (RobotEnter with Penalty or OpponentAward) also needs
+    /// a `bot_avoid` entry for each alliance it can penalize, or bots drive into it.
     pub effects: Vec<Effect>,
     /// Ticks the condition must stay false before this robot (and opponent) can trigger the rule
     /// again. For RobotEnter and the opponent triggers; absent means 1.

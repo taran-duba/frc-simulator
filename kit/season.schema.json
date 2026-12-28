@@ -23,10 +23,12 @@
       "additionalProperties": false,
       "properties": {
         "height": {
+          "description": "How far above or below the middle of the robot the arm reaches, m.",
           "format": "float",
           "type": "number"
         },
         "lift": {
+          "description": "Greatest climb `lift` this arm can pull, m.",
           "format": "float",
           "type": "number"
         },
@@ -40,6 +42,7 @@
           ]
         },
         "reach": {
+          "description": "How far from the centre of the robot the arm reaches in plan, m. A bot stands with its front against a structure, so this must cover half the chassis plus the depth of the station inside the structure.",
           "format": "float",
           "type": "number"
         },
@@ -52,6 +55,7 @@
           ]
         },
         "ticks": {
+          "description": "Ticks one climb takes, and one placement when `place_ticks` is absent.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -69,13 +73,16 @@
       "additionalProperties": false,
       "properties": {
         "clearance": {
+          "description": "How far the lowest point of the chassis must be above the floor to earn this station, m.",
           "format": "float",
           "type": "number"
         },
         "phase": {
+          "description": "Phase at whose end (or `assess_at_rest`) a latched climb is judged and credited.",
           "type": "string"
         },
         "slots": {
+          "description": "Most robots credited at this station in one assessment.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -92,6 +99,7 @@
       "additionalProperties": false,
       "properties": {
         "phases": {
+          "description": "Phase ids in which they stay out. Absent means every phase.",
           "items": {
             "type": "string"
           },
@@ -101,9 +109,11 @@
           ]
         },
         "rule": {
+          "description": "Id of a foul rule with a positive zone box.",
           "type": "string"
         },
         "side": {
+          "description": "Alliance whose bots stay out of that zone: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -119,6 +129,7 @@
       "additionalProperties": false,
       "properties": {
         "center": {
+          "description": "Centre of the box, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -139,6 +150,7 @@
           "description": "Makes this block a body that turns about a pivot at its centre, along its local Y axis\n(a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around."
         },
         "id": {
+          "description": "Unique id, used by rules (`OpponentTouching`, `OnBlock`) and by `part_of`.",
           "type": "string"
         },
         "part_of": {
@@ -149,10 +161,12 @@
           ]
         },
         "pitch": {
+          "description": "Tilt about the local Y axis, rad: a ramp. 0 for a level box.",
           "format": "float",
           "type": "number"
         },
         "side": {
+          "description": "Alliance it belongs to, for display only: 0, 1 or null.",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -161,6 +175,7 @@
           ]
         },
         "size": {
+          "description": "Length, width and height of the box, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -181,6 +196,7 @@
           "description": "Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or\nstructure that grows. It starts at its declared place and carries its `part_of` blocks."
         },
         "yaw": {
+          "description": "Turn about the vertical axis, rad. Absent means none.",
           "format": "float",
           "type": [
             "number",
@@ -200,18 +216,22 @@
       "additionalProperties": false,
       "properties": {
         "reaction_ticks": {
+          "description": "Ticks between decisions; the command is held in between.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role",
+          "description": "Scorer collects and scores, Defender shadows opponents, Hybrid does both."
         },
         "speed_scale": {
+          "description": "Share of top speed the bot drives at, 0 to 1.",
           "format": "float",
           "type": "number"
         },
         "steering_noise": {
+          "description": "Random turn added while driving, as a share of the turn rate.",
           "format": "float",
           "type": "number"
         }
@@ -437,6 +457,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Opens or closes a target.",
           "properties": {
             "Target": {
               "additionalProperties": false,
@@ -462,6 +483,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Opens or closes a source.",
           "properties": {
             "Source": {
               "additionalProperties": false,
@@ -570,18 +592,28 @@
     "Condition": {
       "oneOf": [
         {
-          "enum": [
-            "Always",
-            "Winning",
-            "Tied",
-            "Active",
-            "Climbed",
-            "Credited"
-          ],
+          "const": "Always",
+          "description": "Always true.",
+          "type": "string"
+        },
+        {
+          "const": "Winning",
+          "description": "The event's alliance is ahead on points.",
+          "type": "string"
+        },
+        {
+          "const": "Tied",
+          "description": "Both alliances have the same points.",
+          "type": "string"
+        },
+        {
+          "const": "Active",
+          "description": "The event's alliance may score in this phase (`phase.active`).",
           "type": "string"
         },
         {
           "additionalProperties": false,
+          "description": "The named target has not been closed by a rule.",
           "properties": {
             "TargetEnabled": {
               "type": "string"
@@ -593,7 +625,13 @@
           "type": "object"
         },
         {
+          "const": "Climbed",
+          "description": "The robot has a credited climb in this match.",
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
+          "description": "The station of the event is in this group.",
           "properties": {
             "Group": {
               "type": "string"
@@ -606,6 +644,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The other alliance's counter is at least this.",
           "properties": {
             "OpponentCounterAtLeast": {
               "additionalProperties": false,
@@ -631,7 +670,13 @@
           "type": "object"
         },
         {
+          "const": "Credited",
+          "description": "The entry earned points (the goal was active).",
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
+          "description": "The current phase has this id.",
           "properties": {
             "Phase": {
               "type": "string"
@@ -644,6 +689,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The target or station of the event has this id.",
           "properties": {
             "Objective": {
               "type": "string"
@@ -656,6 +702,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The piece of the event is of this type.",
           "properties": {
             "PieceType": {
               "type": "string"
@@ -668,6 +715,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the other robot touches one of these blocks.",
           "properties": {
             "OpponentTouching": {
               "items": {
@@ -683,6 +731,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the other robot is using one of these climb stations.",
           "properties": {
             "OpponentAttached": {
               "items": {
@@ -698,6 +747,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the lowest point of the other robot is above this height, m.",
           "properties": {
             "OpponentAbove": {
               "format": "float",
@@ -711,6 +761,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance: for a robot trigger, the acting robot's.",
           "properties": {
             "Side": {
               "format": "uint",
@@ -725,6 +776,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The acting robot's alliance.",
           "properties": {
             "RobotSide": {
               "format": "uint",
@@ -739,6 +791,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot's chassis box touches this box at all, m: partly inside counts. For \"fully inside a zone\" use Not Overlaps of the area around it. Bots can only stay out of a box given this way or with Inside, not one that is only negated.",
           "properties": {
             "Overlaps": {
               "additionalProperties": false,
@@ -776,6 +829,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot holds at least this many pieces.",
           "properties": {
             "HeldAtLeast": {
               "format": "uint",
@@ -805,6 +859,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance has at least this many counted entries.",
           "properties": {
             "EntriesAtLeast": {
               "format": "uint32",
@@ -819,6 +874,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance has at least this many points.",
           "properties": {
             "ScoreAtLeast": {
               "format": "int32",
@@ -832,6 +888,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance's counter is at least this.",
           "properties": {
             "CounterAtLeast": {
               "additionalProperties": false,
@@ -926,6 +983,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The point of the event, the robot's centre or the piece, is in this box, m.",
           "properties": {
             "Inside": {
               "additionalProperties": false,
@@ -1003,6 +1061,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Every one holds.",
           "properties": {
             "All": {
               "items": {
@@ -1018,6 +1077,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "At least one holds.",
           "properties": {
             "Any": {
               "items": {
@@ -1033,6 +1093,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The condition does not hold.",
           "properties": {
             "Not": {
               "$ref": "#/$defs/Condition"
@@ -1057,16 +1118,20 @@
       "additionalProperties": false,
       "properties": {
         "impact": {
+          "description": "What the difference from the manual does to a match, in a sentence.",
           "type": "string"
         },
         "required": {
+          "description": "True when the game cannot be played as the manual describes without it. Required and Unsupported fails validation.",
           "type": "boolean"
         },
         "source": {
+          "description": "Manual section or rule number, the same text as the `source` of the rules it covers.",
           "type": "string"
         },
         "status": {
-          "$ref": "#/$defs/Status"
+          "$ref": "#/$defs/Status",
+          "description": "Automatic (matches the manual exactly), Approximate (an estimate, say which), Manual (a person must apply it) or Unsupported."
         }
       },
       "required": [
@@ -1293,6 +1358,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Makes a change now (`after` 0) or that many ticks later.",
           "properties": {
             "Transition": {
               "additionalProperties": false,
@@ -1320,6 +1386,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points for the event's alliance.",
           "properties": {
             "Award": {
               "format": "int32",
@@ -1333,6 +1400,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points taken from the event's alliance.",
           "properties": {
             "Penalty": {
               "format": "int32",
@@ -1346,6 +1414,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points given to the other alliance: the usual form of a foul.",
           "properties": {
             "OpponentAward": {
               "format": "int32",
@@ -1359,6 +1428,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Credits the other robot with this climb station at its assessment (a foul on a climbing robot).",
           "properties": {
             "CreditOpponentClimb": {
               "type": "string"
@@ -1371,6 +1441,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Adds to a counter of the event's alliance.",
           "properties": {
             "Add": {
               "additionalProperties": false,
@@ -1397,6 +1468,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Sets a counter of the event's alliance.",
           "properties": {
             "Set": {
               "additionalProperties": false,
@@ -1559,6 +1631,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Ranking points, on Finish only.",
           "properties": {
             "Rank": {
               "format": "uint32",
@@ -1622,19 +1695,24 @@
       "additionalProperties": false,
       "properties": {
         "climb": {
+          "description": "Can climb (needs `arm`).",
           "type": "boolean"
         },
         "elevation_spread": {
+          "description": "Greatest random change of the shot angle, rad.",
           "format": "float",
           "type": "number"
         },
         "intake": {
+          "description": "Has an intake.",
           "type": "boolean"
         },
         "intake_edge": {
-          "$ref": "#/$defs/Edge"
+          "$ref": "#/$defs/Edge",
+          "description": "Edge of the chassis the intake is on."
         },
         "intake_height": {
+          "description": "Highest piece the intake can take, m above the floor. Absent means floor pieces only.",
           "format": "float",
           "type": [
             "number",
@@ -1642,6 +1720,7 @@
           ]
         },
         "intake_width": {
+          "description": "Width of the intake centred on its edge, m. Null means the whole edge.",
           "format": "float",
           "type": [
             "number",
@@ -1649,6 +1728,7 @@
           ]
         },
         "place": {
+          "description": "Can place (needs `arm`).",
           "type": "boolean"
         },
         "shoot_on_move": {
@@ -1659,6 +1739,7 @@
           ]
         },
         "shooter": {
+          "description": "Has a shooter.",
           "type": "boolean"
         },
         "spinup_ticks": {
@@ -1671,6 +1752,7 @@
           ]
         },
         "transfer_ticks": {
+          "description": "Ticks from a pickup until that piece can be shot or placed.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -1896,6 +1978,7 @@
       "additionalProperties": false,
       "properties": {
         "position": {
+          "description": "Where a scored piece comes back out, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -1905,6 +1988,7 @@
           "type": "array"
         },
         "velocity": {
+          "description": "Its velocity there, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -1924,7 +2008,8 @@
       "additionalProperties": false,
       "properties": {
         "active": {
-          "$ref": "#/$defs/Active"
+          "$ref": "#/$defs/Active",
+          "description": "Whose goals score in this phase: Both, None, or Leader or Trailer, the alliance with more\nor fewer entries counted so far (a tie is drawn from the seed)."
         },
         "assess_at_rest": {
           "anyOf": [
@@ -1934,18 +2019,23 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Coast phases only: credit stations assessed in this phase as soon as every robot has\nbeen this still for this long, instead of at the end of the phase."
         },
         "control": {
-          "$ref": "#/$defs/Control"
+          "$ref": "#/$defs/Control",
+          "description": "Auto: authored routes and bots, no human driving. Drive: people and bots drive. Coast:\nrobots are disabled, as after the final buzzer; use it for the settle time and nothing\nelse."
         },
         "count_entries": {
+          "description": "Entries scored in this phase count toward that lead and toward the entry totals rules\nread (`EntriesAtLeast`).",
           "type": "boolean"
         },
         "id": {
+          "description": "Unique id, used by rules, stations and sources.",
           "type": "string"
         },
         "ticks": {
+          "description": "Length in ticks. One tick is 0.01 s.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -1972,6 +2062,7 @@
           ]
         },
         "bounce": {
+          "description": "Restitution, 0 (dead) to 1.",
           "format": "float",
           "type": "number"
         },
@@ -1983,10 +2074,12 @@
           ]
         },
         "friction": {
+          "description": "Friction coefficient.",
           "format": "float",
           "type": "number"
         },
         "id": {
+          "description": "Unique id.",
           "type": "string"
         },
         "linear_damping": {
@@ -1998,10 +2091,12 @@
           ]
         },
         "mass": {
+          "description": "kg.",
           "format": "float",
           "type": "number"
         },
         "radius": {
+          "description": "Radius of a ball, or the half width intakes, goals and stations see for another shape, m.",
           "format": "float",
           "type": "number"
         },
@@ -2028,6 +2123,7 @@
           "description": "How the piece squashes. Absent means rigid. Used by the test bench, and in matches when\nthe season sets `soft_pieces`."
         },
         "spawns": {
+          "description": "Where each piece of this type starts on the field, m (x, y, z of its centre).",
           "items": {
             "items": {
               "format": "float",
@@ -2047,7 +2143,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Makes the piece a hollow tube or flat ring of outer `radius` (MECHANICS.md, \"Hollow tubes\")."
         }
       },
       "required": [
@@ -2237,15 +2334,18 @@
       "additionalProperties": false,
       "properties": {
         "accel": {
+          "description": "Greatest acceleration, m/s².",
           "format": "float",
           "type": "number"
         },
         "capacity": {
+          "description": "Most pieces held at once.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "com": {
+          "description": "Centre of mass, m from the centre of the box. Real robots sit low: about [0, 0, -0.05] or lower, or they tip on ramps.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2258,22 +2358,27 @@
           ]
         },
         "drive": {
-          "$ref": "#/$defs/Drive"
+          "$ref": "#/$defs/Drive",
+          "description": "Swerve moves in any direction; Differential (tank) only along its heading."
         },
         "elevation": {
+          "description": "Shot angle above horizontal, rad.",
           "format": "float",
           "type": "number"
         },
         "fire_ticks": {
+          "description": "Ticks between shots of one lane.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "grip": {
+          "description": "Tyre friction coefficient, about 1.",
           "format": "float",
           "type": "number"
         },
         "intake": {
+          "description": "How far the intake reaches out from its edge, m.",
           "format": "float",
           "type": "number"
         },
@@ -2287,14 +2392,17 @@
           ]
         },
         "launch": {
+          "description": "Greatest exit speed, m/s.",
           "format": "float",
           "type": "number"
         },
         "mass": {
+          "description": "Mass, kg.",
           "format": "float",
           "type": "number"
         },
         "outlet": {
+          "description": "Where a shot leaves, m from the centre of the chassis in its own frame (x forward, z up). Its z must be at least half the chassis height plus the farthest reach of the largest accepted piece.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2313,11 +2421,13 @@
           ]
         },
         "pickup_ticks": {
+          "description": "Ticks between pickups.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "size": {
+          "description": "Length (along the heading), width and height of the chassis box with bumpers, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2327,10 +2437,12 @@
           "type": "array"
         },
         "speed": {
+          "description": "Top speed, m/s.",
           "format": "float",
           "type": "number"
         },
         "yaw_rate": {
+          "description": "Greatest turn rate, rad/s.",
           "format": "float",
           "type": "number"
         }
@@ -2533,6 +2645,7 @@
       "additionalProperties": false,
       "properties": {
         "allowed_pieces": {
+          "description": "Piece ids this robot takes. Absent or null means the PRIMARY PIECE ONLY: list every type the robot handles.",
           "items": {
             "type": "string"
           },
@@ -2549,9 +2662,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Arm for placing and climbing. Absent means neither."
         },
         "auto_aim": {
+          "description": "False turns off automatic aiming for a human driver. Leave out to keep it on.",
           "type": [
             "boolean",
             "null"
@@ -2571,7 +2686,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "How a bot drives this robot when no person does. Absent means it stands still outside its route."
         },
         "build": {
           "anyOf": [
@@ -2633,24 +2749,29 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Which mechanisms the robot has. Absent means a front intake, a shooter and whatever `arm` allows."
         },
         "id": {
+          "description": "Unique id, shown to people.",
           "type": "string"
         },
         "preload": {
+          "description": "Pieces held at the start.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "preload_type": {
+          "description": "Piece id of the preload. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "profile": {
-          "$ref": "#/$defs/Profile"
+          "$ref": "#/$defs/Profile",
+          "description": "Chassis, drive and shooter figures."
         },
         "reliability": {
           "anyOf": [
@@ -2663,17 +2784,20 @@
           ]
         },
         "route": {
+          "description": "Authored autonomous waypoints. Empty lets the bot play autonomous itself.",
           "items": {
             "$ref": "#/$defs/Waypoint"
           },
           "type": "array"
         },
         "side": {
+          "description": "Alliance: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "start": {
+          "description": "Starting x, y in m and heading in rad.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2885,6 +3009,7 @@
       "additionalProperties": false,
       "properties": {
         "effects": {
+          "description": "What happens, in order. A foul zone (RobotEnter with Penalty or OpponentAward) also needs\na `bot_avoid` entry for each alliance it can penalize, or bots drive into it.",
           "items": {
             "$ref": "#/$defs/Effect"
           },
@@ -2900,10 +3025,12 @@
           ]
         },
         "id": {
+          "description": "Unique id, named in the ledger, in `fouls` and by `bot_avoid`.",
           "type": "string"
         },
         "on": {
-          "$ref": "#/$defs/Trigger"
+          "$ref": "#/$defs/Trigger",
+          "description": "The event that makes the rule look at its condition."
         },
         "rearm": {
           "description": "Ticks the condition must stay false before this robot (and opponent) can trigger the rule\nagain. For RobotEnter and the opponent triggers; absent means 1.",
@@ -2915,10 +3042,12 @@
           ]
         },
         "source": {
+          "description": "Manual section or rule number. Give it a coverage entry with the same text.",
           "type": "string"
         },
         "when": {
-          "$ref": "#/$defs/Condition"
+          "$ref": "#/$defs/Condition",
+          "description": "What must hold for the effects to apply."
         }
       },
       "required": [
@@ -2934,10 +3063,12 @@
       "additionalProperties": false,
       "properties": {
         "landing_fraction": {
+          "description": "Where the lob lands, as a share of the distance from the alliance wall to the goal.",
           "format": "float",
           "type": "number"
         },
         "margin": {
+          "description": "A bot lobs pieces home only from more than this far beyond the goal, m.",
           "format": "float",
           "type": "number"
         }
@@ -3051,9 +3182,11 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "description": "Unique id.",
           "type": "string"
         },
         "interval": {
+          "description": "Ticks between fed pieces.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -3066,9 +3199,11 @@
           ]
         },
         "open": {
+          "description": "True when it feeds from the start. A rule can open or close it later.",
           "type": "boolean"
         },
         "outlet": {
+          "description": "Where a fed piece appears, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3078,12 +3213,14 @@
           "type": "array"
         },
         "phases": {
+          "description": "Phase ids in which it feeds.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "piece_type": {
+          "description": "Piece id this source holds. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
@@ -3097,11 +3234,13 @@
           ]
         },
         "side": {
+          "description": "Alliance whose human player runs it: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "stock": {
+          "description": "Pieces it holds at the start, beyond those on the field and preloaded.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -3114,9 +3253,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A human player's throw onto the field. With it an open source starts by throwing on its own;\nwithout it an open source drops its pieces at `outlet`."
         },
         "velocity": {
+          "description": "Velocity of a fed piece, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3188,9 +3329,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Climb only: when and how a latched robot is judged. Absent credits the climb when the lift completes."
         },
         "bot_phases": {
+          "description": "Phases in which bots use this station. Absent means `phases`.",
           "items": {
             "type": "string"
           },
@@ -3200,6 +3343,7 @@
           ]
         },
         "center": {
+          "description": "Where the piece rests, or the bar a climber grabs, m (x, y, z).",
           "items": {
             "format": "float",
             "type": "number"
@@ -3219,16 +3363,19 @@
           ]
         },
         "group": {
+          "description": "Name shared by related stations, for `Group` rule conditions and grouped removal.",
           "type": [
             "string",
             "null"
           ]
         },
         "id": {
+          "description": "Unique id (letters, digits, - and _). Shown only when there is no label.",
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/Task"
+          "$ref": "#/$defs/Task",
+          "description": "Place (a piece is put here), Climb (a robot hangs here) or Park (a robot drives here and rules judge it)."
         },
         "label": {
           "description": "Name shown to the user instead of the id.",
@@ -3245,6 +3392,7 @@
           ]
         },
         "lift": {
+          "description": "Climb: how far the robot is pulled up, m; the arm needs at least this much `lift`. Place and Park: 0.",
           "format": "float",
           "type": "number"
         },
@@ -3253,28 +3401,33 @@
             "format": "int32",
             "type": "integer"
           },
+          "description": "Points by phase id for a placement made in that phase. A phase not listed earns `points`.",
           "type": [
             "object",
             "null"
           ]
         },
         "phases": {
+          "description": "Phase ids in which the station can be used.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "piece_type": {
+          "description": "Piece id this station takes. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "points": {
+          "description": "Points for a placement or a credited climb. 0 for Park.",
           "format": "int32",
           "type": "integer"
         },
         "side": {
+          "description": "Alliance that uses it: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -3287,7 +3440,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Place only: an oriented seat for a tube piece."
         },
         "spots": {
           "description": "Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.",
@@ -3306,10 +3460,12 @@
           ]
         },
         "tolerance": {
+          "description": "How far in plan the robot may be from the ideal pose and still use the station, m. With a socket, also the heading error allowed, rad.",
           "format": "float",
           "type": "number"
         },
         "transfer_to": {
+          "description": "Place only: id of a source that receives the placed piece instead of it being seated (a processor that feeds a human player).",
           "type": [
             "string",
             "null"
@@ -3341,6 +3497,7 @@
       "additionalProperties": false,
       "properties": {
         "approach": {
+          "description": "Headings, rad, from which bots shoot at this goal: robot k uses entry k modulo the count, and stands on that side of it. Give ones inside the legal shooting area. Absent lets a bot shoot from wherever it is.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3351,6 +3508,7 @@
           ]
         },
         "center": {
+          "description": "Centre of the opening, m. A piece scores when its centre passes down through the opening. Keep every structure top at least one piece radius below it.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3360,11 +3518,13 @@
           "type": "array"
         },
         "delay": {
+          "description": "Ticks from the score to the piece coming back.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "grace_ticks": {
+          "description": "Ticks after the goal turns inactive in which a piece already on its way still scores.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -3373,6 +3533,7 @@
           ]
         },
         "id": {
+          "description": "Unique id. Shown only when there is no label.",
           "type": "string"
         },
         "label": {
@@ -3383,6 +3544,7 @@
           ]
         },
         "outlets": {
+          "description": "Where scored pieces come back onto the field, used in turn. Absent uses `return_to`.",
           "items": {
             "$ref": "#/$defs/Outlet"
           },
@@ -3392,20 +3554,24 @@
           ]
         },
         "piece_type": {
+          "description": "Piece id that scores here. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "points": {
+          "description": "Points for each piece while the goal is active.",
           "format": "int32",
           "type": "integer"
         },
         "radius": {
+          "description": "Radius of the opening, m.",
           "format": "float",
           "type": "number"
         },
         "rectangle": {
+          "description": "A rectangular opening [x width, y length], m, instead of the disc of `radius`.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3418,6 +3584,7 @@
           ]
         },
         "return_to": {
+          "description": "Where a scored piece reappears, m. Null with `outlets` or when pieces are not returned.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3430,6 +3597,7 @@
           ]
         },
         "return_velocity": {
+          "description": "Velocity of a returned piece, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3442,6 +3610,7 @@
           ]
         },
         "sensor_ticks": {
+          "description": "Ticks between a piece crossing the opening and its score being assessed. Absent means at once.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -3457,14 +3626,17 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Lets bots lob full hoppers toward their own end while they cannot score (MECHANICS.md, intermediate delivery)."
         },
         "side": {
+          "description": "Alliance that scores here: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "sides": {
+          "description": "Sides of a regular polygon opening whose inner radius (centre to the middle of a side) is\n`radius`, first corner on +X. Absent means a disc.",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
@@ -3496,11 +3668,13 @@
       "additionalProperties": false,
       "properties": {
         "interval": {
+          "description": "Ticks between throws.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "outlet": {
+          "description": "Where a thrown piece leaves, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3510,10 +3684,12 @@
           "type": "array"
         },
         "spread": {
+          "description": "Greatest random change of the throw direction, rad.",
           "format": "float",
           "type": "number"
         },
         "velocity": {
+          "description": "Velocity of the throw, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3534,21 +3710,18 @@
     "Trigger": {
       "oneOf": [
         {
-          "enum": [
-            "RobotEnter",
-            "OpponentContact",
-            "OpponentInteraction",
-            "PhaseStart",
-            "PhaseEnd",
-            "RobotPhaseEnd",
-            "Pickup",
-            "Release",
-            "Entry",
-            "Placement",
-            "Dislodged",
-            "Climb",
-            "Finish"
-          ],
+          "const": "RobotEnter",
+          "description": "A robot starts to meet the condition (checked for every robot every tick): entering a zone.",
+          "type": "string"
+        },
+        {
+          "const": "OpponentContact",
+          "description": "A robot touches an opposing robot chassis.",
+          "type": "string"
+        },
+        {
+          "const": "OpponentInteraction",
+          "description": "A robot touches an opposing robot, directly or through a loose piece both touch.",
           "type": "string"
         },
         {
@@ -3562,6 +3735,21 @@
           "type": "string"
         },
         {
+          "const": "PhaseStart",
+          "description": "A phase begins, once per alliance.",
+          "type": "string"
+        },
+        {
+          "const": "PhaseEnd",
+          "description": "A phase ends, once per alliance.",
+          "type": "string"
+        },
+        {
+          "const": "RobotPhaseEnd",
+          "description": "A phase ends, once per robot: where a robot is at the buzzer.",
+          "type": "string"
+        },
+        {
           "const": "Interval",
           "description": "Every `every` ticks of a phase, once per alliance: points for time held.",
           "type": "string"
@@ -3569,6 +3757,41 @@
         {
           "const": "RobotInterval",
           "description": "The same, once per robot: points or fouls for time a robot spends somewhere.",
+          "type": "string"
+        },
+        {
+          "const": "Pickup",
+          "description": "A robot takes a piece.",
+          "type": "string"
+        },
+        {
+          "const": "Release",
+          "description": "A robot shoots or drops a piece.",
+          "type": "string"
+        },
+        {
+          "const": "Entry",
+          "description": "A piece scores in a target.",
+          "type": "string"
+        },
+        {
+          "const": "Placement",
+          "description": "A piece is placed at a station.",
+          "type": "string"
+        },
+        {
+          "const": "Dislodged",
+          "description": "A placed piece is removed.",
+          "type": "string"
+        },
+        {
+          "const": "Climb",
+          "description": "A climb is credited.",
+          "type": "string"
+        },
+        {
+          "const": "Finish",
+          "description": "The match is over. Only `Rank` effects are allowed.",
           "type": "string"
         },
         {
@@ -3692,26 +3915,32 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "$ref": "#/$defs/Action"
+          "$ref": "#/$defs/Action",
+          "description": "What to do there: Idle, Intake, Fire, Place or Climb."
         },
         "heading": {
+          "description": "rad.",
           "format": "float",
           "type": "number"
         },
         "speed": {
+          "description": "Speed limit on the way there, m/s.",
           "format": "float",
           "type": "number"
         },
         "wait": {
+          "description": "Ticks to stay once there.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "x": {
+          "description": "m.",
           "format": "float",
           "type": "number"
         },
         "y": {
+          "description": "m.",
           "format": "float",
           "type": "number"
         }
@@ -3731,12 +3960,14 @@
   "additionalProperties": false,
   "properties": {
     "blocks": {
+      "description": "Collision boxes of the field structures.",
       "items": {
         "$ref": "#/$defs/Block"
       },
       "type": "array"
     },
     "bot_avoid": {
+      "description": "Foul zones bots stay out of. Every RobotEnter foul needs an entry for each alliance it can penalize, or bots drive in (advice code A_AVOID).",
       "items": {
         "$ref": "#/$defs/Avoid"
       },
@@ -3767,6 +3998,7 @@
       ]
     },
     "cad_offset": {
+      "description": "Translation that puts the field CAD into field coordinates, m.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3776,6 +4008,7 @@
       "type": "array"
     },
     "cad_rotation": {
+      "description": "Rotation of the field CAD, rad about x, y and z.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3785,12 +4018,14 @@
       "type": "array"
     },
     "coverage": {
+      "description": "What of the manual is modelled, how well, and what is not. At most 128 entries.",
       "items": {
         "$ref": "#/$defs/Coverage"
       },
       "type": "array"
     },
     "driver_station_y": {
+      "description": "For each alliance, the y of its three driver stations, m. Null when not known.",
       "items": {
         "items": {
           "format": "float",
@@ -3824,9 +4059,11 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Sources, hashes and CAD registration of an official game. Absent for synthetic games."
     },
     "extra_pieces": {
+      "description": "Further piece types.",
       "items": {
         "$ref": "#/$defs/Piece"
       },
@@ -3836,6 +4073,7 @@
       ]
     },
     "field": {
+      "description": "Length (x) and width (y) of the field inside the walls, m. Alliance 0 is at x = 0.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3845,6 +4083,7 @@
       "type": "array"
     },
     "floor_friction": {
+      "description": "Friction coefficient of the carpet for pieces and structures. Absent means the default.",
       "format": "float",
       "type": [
         "number",
@@ -3852,6 +4091,7 @@
       ]
     },
     "hidden_parts": {
+      "description": "Exact names of CAD parts not drawn: the game pieces staged in the model.",
       "items": {
         "type": "string"
       },
@@ -3861,12 +4101,15 @@
       ]
     },
     "id": {
+      "description": "Unique id of the game (letters, digits, - and _).",
       "type": "string"
     },
     "manual": {
+      "description": "Which manual and updates this was made from, or a statement that the game is synthetic.",
       "type": "string"
     },
     "perimeter_height": {
+      "description": "Height of the field wall, m. Absent means 0.6.",
       "format": "float",
       "type": [
         "number",
@@ -3874,13 +4117,15 @@
       ]
     },
     "phases": {
+      "description": "The periods of a match, in order. One tick is 0.01 s.",
       "items": {
         "$ref": "#/$defs/Phase"
       },
       "type": "array"
     },
     "piece": {
-      "$ref": "#/$defs/Piece"
+      "$ref": "#/$defs/Piece",
+      "description": "The primary piece type."
     },
     "pinning": {
       "anyOf": [
@@ -3894,6 +4139,7 @@
       "description": "How pins are counted for `Pin` rules. Absent means pins are not watched."
     },
     "revision": {
+      "description": "Revision of this draft. An installed revision is never overwritten.",
       "type": "string"
     },
     "robot_limits": {
@@ -3908,12 +4154,14 @@
       "description": "Construction limits every robot must meet. Absent means none are checked."
     },
     "robots": {
+      "description": "The default robots. Each needs the mechanisms for every scoring action of the game.",
       "items": {
         "$ref": "#/$defs/Robot"
       },
       "type": "array"
     },
     "rules": {
+      "description": "Fouls, bonuses, counters and ranking points, in the order they are applied.",
       "items": {
         "$ref": "#/$defs/Rule"
       },
@@ -3930,6 +4178,7 @@
       ]
     },
     "sources": {
+      "description": "Human player feeds.",
       "items": {
         "$ref": "#/$defs/Source"
       },
@@ -3949,6 +4198,7 @@
       ]
     },
     "stations": {
+      "description": "Places to put pieces, climb or park.",
       "items": {
         "$ref": "#/$defs/Station"
       },
@@ -3966,15 +4216,18 @@
       ]
     },
     "targets": {
+      "description": "Goals a piece scores in by passing through an opening.",
       "items": {
         "$ref": "#/$defs/Target"
       },
       "type": "array"
     },
     "variant": {
+      "description": "Event level or other variant the values are for.",
       "type": "string"
     },
     "version": {
+      "description": "Always 1.",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
