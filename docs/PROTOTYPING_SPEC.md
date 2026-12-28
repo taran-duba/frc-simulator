@@ -27,7 +27,10 @@ screen that shows a result says so.
    wall clock, or thread-order dependence in results.
 6. **Keys stay private.** Onshape keys live in the system keychain (app) or environment variables
    (CLI). They are never logged, stored in a project, put in an error message or written to a
-   `Source`. Requests go only to the Onshape host the user entered, over HTTPS.
+   `Source`. Requests go only to the Onshape host the user entered, over HTTPS. When that host
+   passes a read on to another `onshape.com` server, as Onshape's API guide says some do, that
+   server gets a request signature and never the secret key. A redirect anywhere else stops the
+   import with `E_ONSHAPE_REDIRECT`.
 
 Types: `src/cad.rs`, `src/bench.rs`. SI units; bench angles are radians, counter-clockwise in the
 side view.
@@ -50,8 +53,21 @@ folder anywhere.
 | SolidWorks exporter file (`.fieldlab-robot`, a zip of `robot.json` = `Definition` and `robot.step`) | the same as Onshape | `tools/solidworks` runs beside SolidWorks on Windows |
 | SolidWorks Pack and Go zip | geometry and names; mates are lost | uploaded to the user's Onshape account, converted there, then as Onshape |
 
+The converter reads the one STEP file it is given. A STEP file that keeps parts in other files is
+refused, and a drawing or data sheet it names is not opened.
+
 `import` pairs STEP leaves with components by name and placement; both must agree for repeated
 parts. An unpaired component or leaf is counted in `notes`, never guessed.
+
+The converter shapes and meshes the distinct parts in several processes, as many as the cores and
+the memory allow, and in one process where there is no fork (Windows) or a fork does not answer. The result does not depend on
+how many. It writes `PROGRESS` lines, which reach the CLI's stderr and `robot_progress`.
+
+Masses in a STEP file without a definition follow these rules:
+- A catalog product counts its vendor weight once, however many solids it is drawn as. The solids share
+  it and each is marked `Catalog`. There is no note about this.
+- Bumpers drawn as solid blocks count as a typical set (6.8 kg), marked `Assumed`, with a note.
+- One material on nearly every part is pointed out in a note, because a CAD system may have filled it in.
 
 ### 3.3 Rust interface
 
@@ -60,6 +76,7 @@ parts. An unpaired component or leaf is counted in `notes`, never guessed.
 pub fn converter() -> String;                       // identity hash of the robot converter
 pub fn import(step:&Path, def:Option<Definition>, out:&Path, cancel:&AtomicBool) -> Result<Assembly>;
 pub fn import_bundle(zip:&Path, out_parent:&Path, cancel:&AtomicBool) -> Result<Assembly>; // .fieldlab-robot
+// import_saying, import_into_saying and import_bundle_saying also take say:&dyn Fn(&str) for progress
 pub fn open(dir:&Path) -> Result<(Assembly, Setup)>; // verifies hashes
 pub fn save_setup(dir:&Path, s:&Setup) -> Result<()>;
 pub fn mesh(dir:&Path, indices:bool) -> Result<Vec<u8>>;
@@ -88,7 +105,12 @@ pub fn from_cad(dir:&Path, a:&Assembly, s:&Setup, parts:&[u32], piece:BenchPiece
 A robot with `cad` collides as one compound: the footprint box up to `base`, then `solids`. It is
 collider 0 of the body, so contact, drive and support logic are unchanged. `profile.size` stays the
 outer box (height included) and everything measured from it keeps its meaning. `inertia` replaces
-the box inertia. Bots still plan with the footprint.
+the box inertia. Bots still plan with the footprint. A bot leaves a piece alone that lies in the
+open top of a CAD robot, its own or another's, because no intake reaches it.
+
+A CAD robot is often larger than the box it replaces. When it does not fit its start, applying the
+CAD moves the start by up to 0.5 m and says by how much. If that is not enough it ends in `E_PLACE`.
+Parts that stand clear of the robot, such as a game piece drawn next to it, start out ignored.
 
 ## 4. Parts catalog
 
@@ -146,7 +168,7 @@ and labels them estimates.
 | `cad_open` | `{id}` | `{assembly, setup, derived}` (`derived` null with `error` when setup is invalid) |
 | `cad_setup` | `{id, setup}` | saves, returns `{derived, error?}` |
 | `cad_suggest` | `{id}` | a fresh `Setup` |
-| `cad_apply` | `{id, slot, skip:[field]}` | applies to the robot and resets, returns `info` |
+| `cad_apply` | `{id, slot, skip:[field]}` | applies to the robot and resets, returns `info`, with `moved` (a sentence) when the start had to move |
 | `cad_clear` | `{slot}` | takes the CAD off the robot, keeps its settings, resets, returns `info` |
 | `cad_parts` | `{query, kind?, limit?}` | matching catalog parts, best first, 50 at most by default |
 | `cad_remove` | `{id}` | deletes the installed CAD |

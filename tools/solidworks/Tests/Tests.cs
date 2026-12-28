@@ -491,16 +491,33 @@ namespace Fieldlab.SolidWorks.Tests
             var r = Assert.Single(def.Relations);
             Assert.Equal((RelationKind.RackPinion, MateKind.Revolute, MateKind.Slider), (r.Kind, def.Mates[r.A].Kind, def.Mates[r.B].Kind));
             Assert.Equal(0.02, r.Ratio, 6);
+            // The help names no unit. The same pinion given in millimetres, or as travel per turn, comes out the same.
+            foreach (var data in new[] { new RackData { DiameterVal = 40 }, new RackData { DiameterVal = 40 * Math.PI, DiameterType = 1 } })
+            {
+                top.Mates.RemoveAt(top.Mates.Count - 1);
+                top.Mate("Rack1", 13, data, E.Line("Rack-1", P(0.3, 0, 0.02), -X), E.Cylinder("G-1", O, Y, 0.02));
+                Assert.Equal(0.02, Assert.Single(Read(top).def.Relations).Ratio, 6);
+            }
         }
 
         [Fact]
         public void Screws_and_couplers()
         {
             var top = Assembly("top").Add("Base-1", Part("Base"), Frame.Identity, p => p.Fixed = true).Add("Nut-1", Part("Nut"), Frame.Identity)
-                .Mate("Screw1", 17, new ScrewData { RevolutionVal = 0.005, RevolutionType = 1 }, E.Cylinder("Nut-1", O, Z), E.Cylinder("Base-1", O, Z));
+                .Mate("Screw1", 17, new ScrewData { RevolutionVal = 5, RevolutionType = 1 }, E.Cylinder("Nut-1", O, Z), E.Cylinder("Base-1", O, Z));
             var def = Read(top).def;
             Assert.Equal(MateKind.Cylindrical, def.Mates.Single().Kind);
             Assert.Equal((0, 0, 0.005 / (2 * Math.PI)), (def.Relations[0].A, def.Relations[0].B, def.Relations[0].Ratio));
+
+            // The same thread as turns per length, in an inch document.
+            top.Unit = 3;
+            var data = new ScrewData { RevolutionVal = 5.08, RevolutionType = 0 };
+            top.Mates.Clear();
+            top.Mate("Screw1", 17, data, E.Cylinder("Nut-1", O, Z), E.Cylinder("Base-1", O, Z));
+            Assert.Equal(0.005 / (2 * Math.PI), Read(top).def.Relations[0].Ratio, 12);
+            // A unit nobody has heard of gives no ratio instead of a wrong one.
+            top.Unit = 99;
+            Assert.Empty(Read(top).def.Relations);
 
             var lift = Assembly("top").Add("Base-1", Part("Base"), Frame.Identity, p => p.Fixed = true);
             foreach (var n in new[] { "S-1", "S-2" })
@@ -596,6 +613,30 @@ namespace Fieldlab.SolidWorks.Tests
             Assert.Equal(1, top.Components().Single(c => c.Name2 == "Pinion-1").State);
             Assert.Equal(Exporter.NotWritten, Code(Robot(folder).App, Path.Combine(folder, "missing", "a.fieldlab-robot")));
             Assert.Empty(Directory.GetFiles(folder));
+        }
+
+        [Fact]
+        public void Step_settings_that_would_lose_the_shapes_are_set_and_put_back()
+        {
+            var top = Robot(Fresh()); top.App.Integers[142] = 1; top.App.SeparateFiles = true;
+            Exporter.Run(top.App, null, _ => { });
+            Assert.Equal((0, false), Assert.Single(top.App.StepAtSave));
+            Assert.Equal((1, true), (top.App.Integers[142], top.App.SeparateFiles));
+            top.SaveFails = true;
+            Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }));
+            Assert.Equal((1, true), (top.App.Integers[142], top.App.SeparateFiles));
+            // An older SolidWorks does not know the second setting.
+            var old = Robot(Fresh()); old.App.NoSeparateFiles = true;
+            Exporter.Run(old.App, null, _ => { });
+        }
+
+        [Fact]
+        public void Parts_that_stay_loaded_are_mentioned()
+        {
+            var top = Robot(Fresh()); top.Components().Single(c => c.Name2 == "Pinion-1").Stuck = true;
+            var said = new List<string>();
+            Exporter.Run(top.App, null, said.Add);
+            Assert.Contains(said, l => l.Contains("still loaded"));
         }
 
         [Fact]

@@ -553,6 +553,53 @@ fn a_heap_against_the_wall_stays_on_the_field() {
         assert!(squash < 0.8 && gain < 0.02, "{k}: {squash} {gain}");
     }
 }
+/// `cargo test --release --locked -p frc-sim --lib -- --ignored --nocapture bench_a_heap`
+#[test]
+#[ignore = "benchmark, run on demand"]
+fn bench_a_heap_against_the_wall() {
+    let s = season();
+    for count in [72, 96] {
+        let (mut n, mut late, mut worst, mut sum, mut most) = (0, 0, 0f64, 0., 0);
+        let mut behind = 0f64;
+        for k in 3..18 {
+            // Each step at its fastest of three runs, as something else may be using the machine.
+            let mut best = vec![(f64::INFINITY, 0); 45];
+            for _ in 0..3 {
+                let mut w = Physics::field(&s);
+                for n in 0..count {
+                    let [x, z, y] = [n / 24, n / 6 % 4, n % 6].map(|v| 0.077 + 0.154 * v as f32);
+                    w.ball(&s.piece, [x, 3.538 + y, z], [0.; 3]);
+                }
+                let from = 0.5 + 0.154 * (count / 24 - 3) as f32 + 0.01 * k as f32;
+                charge(&mut w, &s.robots[0], from, 2.5 + 0.15 * k as f32);
+                for b in &mut best {
+                    let start = std::time::Instant::now();
+                    w.step();
+                    let ms = start.elapsed().as_secs_f64() * 1e3;
+                    *b = (b.0.min(ms), w.deformed().count());
+                }
+            }
+            // What a clock that never stops would be ahead by.
+            let mut lag = 0f64;
+            for (ms, _) in &best {
+                lag = (lag + ms - 10.).max(0.);
+                behind = behind.max(lag);
+            }
+            for (ms, soft) in best.into_iter().filter(|b| b.1 > 0) {
+                n += 1;
+                late += usize::from(ms > 10.);
+                worst = worst.max(ms);
+                sum += ms;
+                most = most.max(soft);
+            }
+        }
+        println!(
+            "{count} balls: {n} steps with something soft, most {most}, mean {:.1} ms, worst \
+             {worst:.1} ms, {late} over 10 ms, at most {behind:.0} ms behind a steady clock",
+            sum / n as f64
+        );
+    }
+}
 #[test]
 fn a_soft_piece_does_not_pass_a_thin_plate() {
     let mut s = season();
@@ -602,4 +649,37 @@ fn a_piece_too_soft_for_its_weight_stays_rigid() {
     assert!(body(&p).err().unwrap().contains("under its own weight"));
     p.mass = 0.2;
     assert!(body(&p).is_ok());
+}
+/// Most points are passed over because one plane of a part shows them to be clear. That has to be so.
+#[test]
+fn a_point_that_one_plane_shows_to_be_clear_is_clear() {
+    let mut seed = 7u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1 << 24) * 2. - 1.
+    };
+    let (mut clear, mut through) = (0, 0);
+    for _ in 0..200 {
+        let mut planes = vec![];
+        while planes.len() < 24 {
+            let n = V3::new(next(), next(), next());
+            planes.extend((n.norm() > 0.1).then(|| (n.normalize(), 0.03 + 0.05 * next().abs())));
+        }
+        let form = Form::Planes(planes);
+        for _ in 0..200 {
+            let [p, m] = [0; 2].map(|_| V3::new(next(), next(), next()) * 0.2);
+            let gap = form.gap(&p).0;
+            assert_eq!(form.beyond(form.clearest(&p, None), &p, None), gap);
+            for k in 0..24 {
+                assert!(form.beyond(k, &p, None) <= gap);
+                assert!(form.beyond(k, &p, Some(&m)) <= gap);
+            }
+            let passes = form.between(&p, &m).is_some();
+            let shown = form.beyond(form.clearest(&p, Some(&m)), &p, Some(&m)) >= 0.;
+            assert!(!(passes && shown), "{p:?} {m:?}");
+            clear += usize::from(shown);
+            through += usize::from(passes);
+        }
+    }
+    assert!(clear > 5000 && through > 1000, "{clear} {through}");
 }

@@ -4,8 +4,11 @@
 """
 import json
 import math
+import os
 from pathlib import Path
 import re
+import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -310,8 +313,8 @@ def damaged(folder):
     w.write(folder / 'damaged.step')
     mesh = r.mesh
     for number in (np.nan, np.inf, 1e12):
-        def broken(shape, size, level):
-            xyz, tri, missing = mesh(shape, size, level)
+        def broken(shape, *rest):
+            xyz, tri, missing = mesh(shape, *rest)
             if xyz.max(0)[0] == 11:
                 xyz[0, 0] = number
             return xyz, tri, missing
@@ -330,6 +333,81 @@ def damaged(folder):
     print('Parts with impossible numbers are left out')
 
 
+def crew(folder):
+    """Every way of sharing the work gives the same robot, and a part that Open CASCADE crashes on
+    or never finishes costs that part alone."""
+    import robot as r
+    if not hasattr(os, 'fork'):
+        return print('NOT TESTED on Windows: sharing the work')
+    keep = r.mesh, r.Crew.__init__, r.PATIENCE
+    names = 'geometry.json', 'positions.bin', 'indices.bin'
+    size, alone = 3, False
+
+    def staffed(self, parts, *rest):
+        keep[1](self, parts, *rest)
+        self.size, self.alone = size, alone
+    r.Crew.__init__ = staffed
+
+    def run(name):
+        out = folder / f'crew {name}'
+        out.mkdir()
+        r.convert(folder / 'robot.step', out)
+        return [(out / n).read_bytes() for n in names]
+    shared = run('shared')
+    assert 1 <= r.room(folder / 'robot.step') and r.room(folder / 'robot.step') >= r.CREW, 'a small file needs little memory'
+    alone = True
+    assert run('alone') == shared, 'other processes give another robot'
+    alone = False
+
+    def heavy(shape):
+        return sum(1 for _ in r.faces(shape)) == 12  # only the part made of two blocks
+
+    tries = folder / 'tries'
+
+    def falls(shape, *rest):
+        """Dies the first time, as when the system runs out of memory."""
+        if heavy(shape) and not tries.exists():
+            tries.touch()
+            os.kill(os.getpid(), signal.SIGKILL)
+        return keep[0](shape, *rest)
+    r.mesh = falls
+    assert run('killed once') == shared and tries.exists()
+
+    def crashes(shape, *rest):
+        if heavy(shape):
+            os.kill(os.getpid(), signal.SIGSEGV)
+        return keep[0](shape, *rest)
+
+    def hangs(shape, *rest):
+        while heavy(shape):
+            pass
+        return keep[0](shape, *rest)
+    full = json.loads(shared[0])
+    for name, way in (('crash', crashes), ('hang', hangs)):
+        r.mesh, r.PATIENCE = way, 1 if way is hangs else keep[2]
+        got = json.loads(run(name)[0])
+        assert len(got['parts']) == len(full['parts'])
+        other = [p['name'] for p, f in zip(got['parts'], full['parts']) if p['volume'] != f['volume']]
+        assert other and len(set(other)) == 1, other
+        assert any('drawn as a box' in n and other[0] in n for n in got['notes']), got['notes']
+        solid = next(p for p in got['parts'] if p['name'] == other[0])
+        assert solid['count'] == 12 and solid['volume'] > 0
+
+    # Where no fork survives, this process does the work itself.
+    me, mesh_part = os.getpid(), r.Parts.mesh
+    r.Parts.mesh = lambda self, *a: mesh_part(self, *a) if os.getpid() == me else os._exit(1)
+    r.mesh, r.PATIENCE = keep[0], keep[2]
+    assert run('no forks') == shared
+    r.Parts.mesh = mesh_part
+    # Nor where one hangs without using the processor, as can happen on macOS.
+    probe, answer, began = r.Parts.probe, r.ANSWER, time.monotonic()
+    r.Parts.probe, r.ANSWER = lambda *_: time.sleep(1000), .5
+    assert run('forks hang') == shared and time.monotonic() - began < 60
+    r.Parts.probe, r.ANSWER = probe, answer
+    r.mesh, r.Crew.__init__, r.PATIENCE = keep
+    print('Shared work gives the same robot, and a part that crashes the reader costs only itself')
+
+
 def orphan(folder):
     """Killing the loader of a one-file build stops the converter, even inside Open CASCADE, and
     removes what the loader unpacked."""
@@ -338,8 +416,8 @@ def orphan(folder):
     tools, unpacked = str(ROOT / 'tools'), folder / '_MEI test'
     (unpacked / 'lib').mkdir(parents=True)
     # PyDLL keeps the interpreter lock, as the STEP reader does.
-    child = f'import ctypes, sys; sys.path.insert(0, {tools!r}); import robot; ' \
-            f'sys._MEIPASS = {str(unpacked)!r}; robot.follow(); ' \
+    child = f'import ctypes, sys; sys.path.insert(0, {tools!r}); from follow import follow; ' \
+            f'sys._MEIPASS = {str(unpacked)!r}; follow(); ' \
             'print("up", flush=True); ctypes.PyDLL(None).sleep(20)'
     loader = subprocess.Popen(
         [sys.executable, '-c', 'import subprocess, sys; p = subprocess.Popen([sys.executable, "-c", '
@@ -352,6 +430,37 @@ def orphan(folder):
     while unpacked.exists() and time.monotonic() - began < 5:
         time.sleep(.05)
     assert time.monotonic() - began < 5, 'the converter outlived its loader'
+    # The processes that share the work go with it, also when a damaged part never lets go of them.
+    w = Writer()
+    w.group('R', [(f'P{i}-1', w.part(f'P{i}', box(10 + i, 20, 30)), place((50 * i, 0, 0), 'Z', 0)) for i in range(4)])
+    w.write(folder / 'four.step')
+    (folder / 'four').mkdir()
+    child = f"""import os, sys; sys.path.insert(0, {tools!r}); from follow import follow; follow()
+import pathlib, robot
+def stuck(*_):
+    os.write(1, b'%d ' % os.getpid())
+    while True:
+        pass
+def staffed(self, *a, plain=robot.Crew.__init__):
+    plain(self, *a)
+    self.size, self.alone = 2, False
+robot.mesh, robot.Crew.__init__ = stuck, staffed
+robot.convert({str(folder / 'four.step')!r}, pathlib.Path({str(folder / 'four')!r}))"""
+    main = subprocess.Popen([sys.executable, '-c', child], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    pipe, stuck = main.stdout.fileno(), []
+    while len(stuck) < 2:
+        text = os.read(pipe, 64)
+        assert text, 'the converter ended by itself'
+        stuck += [int(n) for n in text.split()]
+    main.kill()
+    main.wait()
+    # The pipe ends with the last process that holds it.
+    gone = select.select([pipe], [], [], 10)[0]
+    if not gone:
+        for n in stuck:
+            os.kill(n, signal.SIGKILL)
+    assert gone and not os.read(pipe, 1), 'processes that share the work outlived the converter'
+    main.stdout.close()
     print('The converter stops with its loader')
 
 
@@ -390,6 +499,58 @@ def fields(folder):
     print('Field conversion is the same through both entry points')
 
 
+def links(folder):
+    """A STEP file can name other files as the home of its parts. None of them is ever opened."""
+    away = folder / 'links'
+    away.mkdir()
+    w = Writer()
+    w.group('R', [('Near-1', w.part('Near', box(10, 20, 30)), place((0, 0, 0), 'Z', 0)),
+                  ('Far-1', w.part('Far', box(10, 20, 40)), place((50, 0, 0), 'Z', 0))])
+    w.write(away / 'whole.step')
+    # The form that keeps each part in a file of its own, written beside the assembly.
+    w.shapes.UpdateAssemblies()
+    writer, back = STEPCAFControl_Writer(), os.getcwd()
+    os.chdir(away)
+    try:
+        assert writer.Transfer(w.doc, STEPControl_AsIs, 'part_')
+        assert writer.Write('split.step') == IFSelect_RetDone
+    finally:
+        os.chdir(back)
+    split = (away / 'split.step').read_text(encoding='utf-8')
+    assert (away / 'part_Near.stp').exists() and "'part_Near.stp'" in split
+
+    def run(step, *form):
+        out = away / f'out {step.stem} {len(form)}'
+        out.mkdir()
+        done = subprocess.run([sys.executable, '-I', str(ROOT / 'tools/cad.py'), *form, str(step), str(out)],
+                              capture_output=True)
+        why = out / 'error.txt'
+        return done.returncode, why.read_text(encoding='utf-8') if why.exists() else ''
+    for form in ((), ('--robot',)):
+        code, why = run(away / 'split.step', *form)
+        assert code and why.startswith('E_CAD this STEP file keeps 2 of its parts in other files'), why
+    # The same link under a whole robot's part: a drawing is passed over, a part is not. A pipe
+    # that nobody writes to would hold up anything that opened it.
+    whole = (away / 'whole.step').read_text(encoding='utf-8')
+    near = re.search(r"#(\d+) = PRODUCT_DEFINITION\('design','',#\d+,#\d+\);", whole[whole.index("PRODUCT('Near'") - 400:])
+    links = split[split.index('= DOCUMENT_PRODUCT_EQUIVALENCE') - 5:split.index('ENDSEC', split.index('DATA;'))]
+    links = re.sub(r'#(\d+)', lambda m: f'#{int(m[1]) + 100000}', links[links.index('#'):])
+    links = re.sub(r"(APPLIED_DOCUMENT_REFERENCE\(#\d+,'',\()#\d+", rf'\1#{near[1]}', links)
+    for name, fine in (('drawing.pdf', True), ('private.stp', False), ('PRIVATE.STEP ', False), ('private', False)):
+        pipe = away / name
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(pipe)
+        named = links.replace('part_Near.stp', str(pipe).replace('\\', '\\\\')).replace('part_Far.stp', str(pipe).replace('\\', '\\\\'))
+        step = away / f'to {name.strip()}.step'
+        step.write_text(whole.replace('ENDSEC;\nEND-ISO', named + 'ENDSEC;\nEND-ISO'), encoding='utf-8')
+        code, why = run(step, '--robot')
+        assert (code == 0) == fine and (fine or 'in other files' in why), (name, code, why)
+        if fine:
+            got = json.loads((away / f'out {step.stem} 1' / 'geometry.json').read_text(encoding='utf-8'))
+            assert [p['name'] for p in got['parts']] == ['Near', 'Far'], got['parts']
+    print('A STEP file opens no other file')
+
+
 def pieces():
     """The fallbacks a clean assembly never reaches."""
     import robot as r
@@ -425,5 +586,7 @@ if __name__ == '__main__':
             damaged(Path(tmp))
             budget(Path(tmp))
             fields(Path(tmp))
+            crew(Path(tmp))
+            links(Path(tmp))
             orphan(Path(tmp))
         pieces()

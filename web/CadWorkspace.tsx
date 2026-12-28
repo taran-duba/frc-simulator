@@ -117,7 +117,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   tabs: ReactNode;
   command: Command;
   /** Runs an operation that returns a new `info` and restarts the match. Throws the message when refused. */
-  load: (op: string, data: unknown) => Promise<void>;
+  load: (op: string, data: unknown) => Promise<unknown>;
   /** Asks before unapplied robot edits are lost; false means stay. */
   leave: () => Promise<boolean>;
   /** Starts practice with this robot, on the field in 3D. */
@@ -332,8 +332,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
     try {
       await flush();
       const before = findingRows(derived.findings, season.robots[robot], units);
-      await load("cad_apply", { id: open.assembly.id, slot: robot, skip: [...skip] });
-      setApplied({ slot: robot, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
+      const { moved } = (await load("cad_apply", { id: open.assembly.id, slot: robot, skip: [...skip] })) as { moved?: string | null };
+      setApplied({ slot: robot, moved, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
     } catch (e) {
       setProblem(trouble(e));
     } finally {

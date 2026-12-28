@@ -1,6 +1,7 @@
 //! The element solve, four at a time. Elements in a batch share no node, so solving them together
-//! is the same as solving them one after another. Positions are taken about the body's centre in
-//! single precision, which resolves nanometres on a game piece.
+//! is the same as solving them one after another. A hub is the exception, see `Elements::new`.
+//! Positions are taken about the body's centre in single precision, which resolves nanometres on a
+//! game piece.
 use super::{Tet, CRUSHED, LAMBDA, V3};
 use rapier3d::{
     na::{SimdComplexField, SimdPartialOrd},
@@ -20,6 +21,8 @@ struct Batch {
     determinant: F,
     /// Inverse of rest volume times shear modulus.
     soft: F,
+    /// How many of these elements have the hub as their first node, or 0 without one.
+    hub: usize,
 }
 #[derive(Debug, Clone, Default)]
 pub struct Elements(Vec<Batch>);
@@ -49,15 +52,20 @@ fn minus(a: &F3, b: &F3, c: &F3) -> F3 {
 }
 
 impl Elements {
+    /// A node that every element has as its first, such as the middle of the light ball, would leave
+    /// each batch with one element. Such a hub is split instead: every element of a batch gets an
+    /// equal share of its mass, moves that, and the hub ends up at their middle. No momentum is made
+    /// or lost, and a share is never moved further than the element wants.
     pub(super) fn new(tets: &[Tet], inverse: &[f64]) -> Self {
         let spare = inverse.len() as u32;
+        let hub = (tets.first().map(|t| t.n[0])).filter(|n| tets.iter().all(|t| t.n[0] == *n));
         let mut left: Vec<&Tet> = tets.iter().collect();
         let mut out = vec![];
         while !left.is_empty() {
             let mut pick: Vec<&Tet> = vec![];
             left.retain(|t| {
-                let free =
-                    pick.len() < LANES && pick.iter().all(|p| p.n.iter().all(|n| !t.n.contains(n)));
+                let apart = |p: &Tet| (p.n.iter()).all(|n| Some(*n) == hub || !t.n.contains(n));
+                let free = pick.len() < LANES && pick.iter().all(|p| apart(p));
                 if free {
                     pick.push(t);
                 }
@@ -72,10 +80,18 @@ impl Elements {
                 nodes: std::array::from_fn(|k| {
                     std::array::from_fn(|l| pick.get(l).map_or(spare, |t| t.n[k]))
                 }),
-                weight: std::array::from_fn(|k| lane(&|t| inverse[t.n[k] as usize], 0.)),
+                weight: std::array::from_fn(|k| {
+                    let split = if hub.is_some() && k == 0 {
+                        pick.len()
+                    } else {
+                        1
+                    };
+                    lane(&|t| inverse[t.n[k] as usize] * split as f64, 0.)
+                }),
                 metric: std::array::from_fn(|k| lane(&|t| t.metric[k], 0.)),
                 determinant: lane(&|t| t.determinant, 0.),
                 soft: lane(&|t| 1. / (t.shear * t.volume), 1.),
+                hub: hub.map_or(0, |_| pick.len()),
             });
         }
         Self(out)
@@ -157,6 +173,11 @@ impl Batch {
             let (fs, fv) = (ls * w[k], lv * w[k]);
             let moved: [[f32; LANES]; 3] =
                 [0, 1, 2].map(|c| (nodes[k][c] + s[c] * fs + v[c] * fv).0.to_array());
+            if k == 0 && self.hub > 0 {
+                let mean = |c: usize| moved[c][..self.hub].iter().sum::<f32>() / self.hub as f32;
+                x[self.nodes[0][0] as usize] = [mean(0), mean(1), mean(2)];
+                continue;
+            }
             for l in 0..LANES {
                 x[self.nodes[k][l] as usize] = [moved[0][l], moved[1][l], moved[2][l]];
             }

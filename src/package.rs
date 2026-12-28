@@ -187,9 +187,15 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     }
     let tmp = TempDir::new_in(parent(out))?;
     eprintln!("Converting {source}");
-    let mut command = converter_command("convert.py")?;
+    // cad.py runs convert.py after it has made sure that the file opens no other.
+    let mut command = converter_command("cad.py")?;
     command.arg(step).arg(tmp.path());
-    run_converter(command, 600, cancel)?;
+    if let Err(e) = run_converter(command, 600, cancel, &|_| ()) {
+        if let Ok(text) = read(&tmp.path().join("error.txt"), 4096) {
+            bail!(String::from_utf8_lossy(&text).into_owned())
+        }
+        return Err(e);
+    }
     ensure!(
         source == hash(&read(step, 512 << 20)?),
         "E_STALE source changed while reading"
@@ -250,14 +256,50 @@ pub(crate) fn converter_command(script: &str) -> Result<Command> {
         dev
     })
 }
-/// Runs a converter to its end, killing it when cancelled or after `seconds`.
-pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicBool) -> Result<()> {
+/// Runs a converter to its end, killing it when cancelled or after `seconds`. What it writes
+/// after the word PROGRESS goes to `say`, the rest to our own error output.
+pub(crate) fn run_converter(
+    mut command: Command,
+    seconds: u64,
+    cancel: &AtomicBool,
+    say: &dyn Fn(&str),
+) -> Result<()> {
+    // The packaged converter unpacks itself, about 300 MB, and cleans up only when it ends by itself.
+    let unpacked = TempDir::new()?;
     let mut child = command
+        .env("TMPDIR", unpacked.path())
+        .env("TEMP", unpacked.path())
+        .env("TMP", unpacked.path())
+        // It reads files from anywhere, so it is not given what the command line reads keys from.
+        .env_remove("ONSHAPE_ACCESS_KEY")
+        .env_remove("ONSHAPE_SECRET_KEY")
         .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .context("Run npm run cad first")?;
+    let (send, lines) = std::sync::mpsc::channel();
+    if let Some(text) = child.stderr.take() {
+        // Ends with the pipe. Nobody waits for it: a process the converter started can hold the
+        // pipe for a while after the converter was killed.
+        thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(text)
+                .split(b'\n')
+                .map_while(Result::ok)
+            {
+                let line = String::from_utf8_lossy(&line);
+                match line.trim_end().strip_prefix("PROGRESS ") {
+                    Some(text) => drop(send.send(text.to_owned())),
+                    None => eprintln!("{}", line.trim_end()),
+                }
+            }
+        });
+    }
     let start = Instant::now();
     loop {
+        for text in lines.try_iter() {
+            say(&text);
+        }
         if let Some(status) = child.try_wait()? {
             ensure!(status.success(), "E_CAD {status}");
             return Ok(());
@@ -265,7 +307,12 @@ pub(crate) fn run_converter(mut command: Command, seconds: u64, cancel: &AtomicB
         if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > seconds {
             let _ = child.kill();
             child.wait()?;
-            bail!("E_STOP cancelled or timed out")
+            ensure!(
+                cancel.load(Ordering::Relaxed),
+                "E_STOP reading the CAD took longer than {} minutes, so it was stopped",
+                seconds / 60
+            );
+            bail!("E_STOP cancelled")
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -500,4 +547,36 @@ pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<Stri
             ))
         })
         .collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    /// What the packaged converter unpacked goes away however it ended, and it gets no keys.
+    #[test]
+    fn a_stopped_converter_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        for (wait, stop) in [("0", false), ("30", true)] {
+            let said = dir.path().join(format!("said{wait}"));
+            let mut c = Command::new("/bin/sh");
+            c.arg("-c")
+                .arg(format!("mkdir \"$TMPDIR/_MEI1\"; echo \"$TMPDIR|$ONSHAPE_SECRET_KEY\" > \"$0.new\"; mv \"$0.new\" \"$0\"; exec sleep {wait}"))
+                .arg(&said)
+                .env("ONSHAPE_SECRET_KEY", "not for you");
+            let cancel = AtomicBool::new(false);
+            let ended = thread::scope(|s| {
+                let run = s.spawn(|| run_converter(c, 60, &cancel, &|_| ()));
+                while !said.exists() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                cancel.store(stop, Ordering::Relaxed);
+                run.join().unwrap()
+            });
+            assert_eq!(ended.is_err(), stop);
+            let text = fs::read_to_string(&said).unwrap();
+            let (place, key) = text.trim_end().split_once('|').unwrap();
+            assert_eq!(key, "");
+            assert!(place.len() > 1 && !Path::new(place).exists(), "{place}");
+        }
+    }
 }

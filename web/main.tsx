@@ -271,6 +271,7 @@ function App() {
     const first = await invoke<Frame>("frame", { epoch: v.epoch, input, sample: null }).catch(() => undefined);
     if (first?.epoch === v.epoch) setFrame(first);
     init(v, slot);
+    return v;
   }
   // Files dropped on the window feed the same ingest command as the pickers.
   useEffect(() => {

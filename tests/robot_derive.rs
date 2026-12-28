@@ -676,6 +676,183 @@ fn a_robot_without_bumpers_battery_or_joints_still_becomes_one() {
     assert!((number(&d, "/profile/mass") - mass - 6.8 - 5.85).abs() < 0.001);
     derive::apply_in(&range(), 0, &d, &[]).unwrap();
 }
+/// The shape of real files from SolidWorks and Creo: Y is up, parts carry only numbers, and what
+/// they are is in the names of the subassemblies around them.
+fn numbered(to: fn(V) -> V, modules: bool, bumpers: bool) -> Cad {
+    let mut c = Cad::new(SourceKind::Step, to);
+    c.brick("Bot/Drivetrain/P-01", [0., 0., 0.12], [0.6, 0.6, 0.05], 8.);
+    for (k, (x, y)) in [(0.25, 0.25), (0.25, -0.25), (-0.25, 0.25), (-0.25, -0.25)]
+        .into_iter()
+        .enumerate()
+    {
+        let of = if modules {
+            format!("Bot/Drivetrain/WCP-2091 Rev1 - Swerve X2c (Tube Mount, Left) <{k}>")
+        } else {
+            format!("Bot/Drivetrain/Corner <{k}>")
+        };
+        // Steered half way, so the wheel's box is square and does not show its axle.
+        c.brick(
+            &format!("{of}/Wheel Module <1>/WCP-1728"),
+            [x, y, 0.05],
+            [0.1, 0.1, 0.1],
+            0.3,
+        );
+        c.brick(
+            &format!("{of}/WCP-1533"),
+            [x, y, 0.12],
+            [0.1, 0.1, 0.04],
+            0.6,
+        );
+        c.brick(
+            &format!("{of}/WCP-0077"),
+            [x, y, 0.18],
+            [0.12, 0.12, 0.01],
+            0.2,
+        );
+    }
+    if bumpers {
+        for (n, y) in [(4, 0.36), (5, -0.36)] {
+            let name = format!("Bot/CC2026 - Bumpers <1>/CC2026-02-00{n}");
+            c.brick(&name, [0., y, 0.1], [0.84, 0.06, 0.12], 2.);
+        }
+        for (n, x) in [(6, 0.39), (7, -0.39)] {
+            let name = format!("Bot/CC2026 - Bumpers <1>/CC2026-02-00{n}");
+            c.brick(&name, [x, 0., 0.1], [0.06, 0.78, 0.12], 2.);
+        }
+    }
+    c.brick(
+        "Bot/CC2026 - Intake <1>/P-05",
+        [0.45, 0., 0.3],
+        [0.2, 0.5, 0.05],
+        2.,
+    );
+    c.brick("Bot/Column <1>/P-06", [-0.1, 0., 0.4], [0.2, 0.4, 0.5], 9.);
+    c
+}
+#[test]
+fn a_robot_named_by_its_subassemblies_stands_the_right_way_up() {
+    for (modules, bumpers) in [(true, true), (true, false), (false, true)] {
+        for (to, up) in [(y_up as fn(V) -> V, Axis::YPlus), (same, Axis::ZPlus)] {
+            let dir = tempfile::tempdir().unwrap();
+            let a = numbered(to, modules, bumpers).write(dir.path());
+            let s = links::suggest(&a);
+            assert_eq!((s.up, s.front), (up, Axis::XPlus), "{modules} {bumpers}");
+            let d = derive::derive(dir.path(), &a, &s).unwrap();
+            let size = numbers(&d, "/profile/size");
+            assert!((size[2] - 0.65).abs() < 0.001, "{size:?}");
+            if bumpers {
+                close(size, [0.84, 0.78, 0.65], 0.001);
+            }
+            let drive = d.findings.iter().find(|f| f.field == "/profile/drive");
+            assert_eq!(drive.map(|f| f.value == "Swerve"), modules.then_some(true));
+        }
+    }
+    // Nothing named at all: the file says which system wrote it, and each has its habit.
+    let bare = |by: Option<&str>| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut a = numbered(same, false, false).write(dir.path());
+        a.source.exporter = by.map(Into::into);
+        links::suggest(&a).up
+    };
+    assert_eq!(bare(None), Axis::ZPlus);
+    assert_eq!(
+        bare(Some("Autodesk Translation Framework v11")),
+        Axis::ZPlus
+    );
+    assert_eq!(bare(Some("SolidWorks 2025")), Axis::YPlus);
+}
+/// The robot turned by 20 degrees about up, as when it was placed on a field.
+fn askew([x, y, z]: V) -> V {
+    let (sin, cos) = 20f32.to_radians().sin_cos();
+    [x * cos - y * sin, x * sin + y * cos, z]
+}
+#[test]
+fn a_robot_turned_in_the_cad_is_pointed_out() {
+    let said = |to: fn(V) -> V| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = numbered(same, true, true);
+        // Only the places turn: enough for the check, and the boxes stay boxes.
+        for p in &mut c.parts {
+            let mid: V = std::array::from_fn(|k| (p.r#box[0][k] + p.r#box[1][k]) / 2.);
+            let by = to(mid);
+            for corner in &mut p.r#box {
+                *corner = std::array::from_fn(|k| corner[k] + by[k] - mid[k]);
+            }
+        }
+        let a = c.write(dir.path());
+        let d = derive::derive(dir.path(), &a, &links::suggest(&a)).unwrap();
+        d.notes
+            .iter()
+            .find(|n| n.contains("stands turned"))
+            .cloned()
+    };
+    assert_eq!(said(same), None);
+    assert!(said(askew).unwrap().contains("by 20 degrees"));
+}
+#[test]
+fn a_game_piece_drawn_next_to_the_robot_is_left_out_and_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = robot(SourceKind::Step, same);
+    c.mates.clear();
+    // The heaviest thing in the file, as a solid block.
+    c.brick(
+        "Shooterbot/Cube v3",
+        [1.2, 0., 0.12],
+        [0.24, 0.24, 0.24],
+        40.,
+    );
+    let cube = c.parts.len() as u32 - 1;
+    let a = c.write(dir.path());
+    let s = links::suggest(&a);
+    let out: Vec<u32> = (s.parts.iter())
+        .filter(|p| p.ignored)
+        .map(|p| p.part)
+        .collect();
+    assert_eq!(out, [cube]);
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    assert_eq!(d.cad.hidden, vec![[cube, cube]]);
+    assert!(
+        (number(&d, "/profile/mass") - a.parts.iter().map(|p| p.mass).sum::<f32>() + 40.).abs()
+            < 0.001
+    );
+    assert!(
+        d.notes
+            .iter()
+            .any(|n| n.contains("apart from the robot") && n.contains("Cube v3")),
+        "{:?}",
+        d.notes
+    );
+    // Taken back in by the user, it is a part like any other.
+    let mut all = s.clone();
+    all.parts.clear();
+    let d = derive::derive(dir.path(), &a, &all).unwrap();
+    assert!(d.notes.iter().all(|n| !n.contains("apart from the robot")));
+}
+#[test]
+fn a_robot_too_large_for_its_starting_place_is_moved_a_little_and_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = robot(SourceKind::Onshape, same).write(dir.path());
+    let d = derive::derive(dir.path(), &a, &links::suggest(&a)).unwrap();
+    let mut s = range();
+    let r = &s.robots[0];
+    let ([x, y, h], [l, ..]) = (r.start, r.profile.size);
+    // A wall a centimetre in front of the smaller robot that was there.
+    assert!(l < 0.86, "{l}");
+    assert_eq!(h, 0.);
+    let wall = serde_json::json!({"id": "wall", "side": null, "pitch": 0,
+        "center": [x + l / 2. + 0.03, y, 0.2], "size": [0.04, 0.5, 0.4]});
+    let wall = serde_json::from_value(wall).unwrap();
+    s.blocks.push(wall);
+    s.validate().unwrap();
+    let out = derive::apply_in(&s, 0, &d, &[]).unwrap();
+    let start = out.robots[0].start;
+    let by = (start[0] - x).hypot(start[1] - y);
+    assert!(by > 0.01 && by <= 0.5, "{by}");
+    assert_eq!(start[2], h);
+    let said = derive::moved(&s, &out, 0).unwrap();
+    assert!(said.contains("too large"), "{said}");
+    assert!(derive::moved(&s, &s, 0).is_none());
+}
 #[test]
 fn one_solid_part_is_a_robot_too() {
     let dir = tempfile::tempdir().unwrap();
@@ -927,6 +1104,44 @@ fn lane(r: Robot) -> Season {
     s.validate().unwrap();
     s
 }
+/// A piece that falls into the robot's open top stays there and no intake can reach it. A bot
+/// that took it for the nearest piece stood still, turning after something it carried.
+#[test]
+fn a_bot_leaves_the_piece_in_its_own_open_top_and_fetches_the_next() {
+    let mut s = range();
+    s.blocks.clear();
+    // Four walls round a hollow, 0.35 m deep.
+    s.robots[0] = topped(&[
+        ([0.2, -0.3, -0.27], [0.25, 0.3, 0.1]),
+        ([-0.25, -0.3, -0.27], [-0.2, 0.3, 0.1]),
+        ([-0.25, 0.25, -0.27], [0.25, 0.3, 0.1]),
+        ([-0.25, -0.3, -0.27], [0.25, -0.25, 0.1]),
+    ]);
+    s.robots[0].bot = serde_json::from_value(serde_json::json!(
+        {"role": "Scorer", "speed_scale": 1, "reaction_ticks": 1, "steering_noise": 0}
+    ))
+    .unwrap();
+    // Time for the piece to fall in before the robot moves off.
+    let mut still = s.phases[0].clone();
+    (still.id, still.ticks, still.control) = ("still".into(), 100, Control::Coast);
+    s.phases.insert(0, still);
+    let [x, y, _] = s.robots[0].start;
+    s.piece.spawns = vec![[x, y, 1.], [6., 1., 0.091]];
+    s.validate().unwrap();
+    let mut g = Game::new(s, 1, None).unwrap();
+    for _ in 0..250 {
+        g.step(Input::default());
+        assert!(g.conserved());
+    }
+    let v = g.snapshot();
+    let (robot, inside) = (v.robots[0].pose.pos, v.pieces[0].unwrap());
+    let off = (inside[0] - robot[0]).hypot(inside[1] - robot[1]);
+    assert!(off < 0.3 && inside[2] > 0.25, "{inside:?} {robot:?}");
+    assert!(
+        robot[0] > 4.,
+        "it went for the piece on the floor: {robot:?}"
+    );
+}
 #[test]
 fn an_open_top_passes_under_a_bar_that_stops_a_box_and_a_mast() {
     assert!(x_of(&drive(&lane(two_masts()), 2.5)) > 5.);
@@ -1064,7 +1279,7 @@ fn an_arena_match_with_cad_robots_repeats_and_loses_no_piece() {
 #[test]
 fn a_cad_block_that_cannot_collide_is_refused() {
     type Break = fn(&mut RobotCad);
-    let cases: [(&str, Break); 9] = [
+    let cases: [(&str, Break); 12] = [
         ("base", |c| c.base = 0.02),
         ("base", |c| c.base = 1.5),
         ("solids/0 needs", |c| c.solids[0].truncate(3)),
@@ -1085,6 +1300,21 @@ fn a_cad_block_that_cannot_collide_is_refused() {
                 limits: None,
                 parent: Some(0),
                 parts: vec![],
+            })
+        }),
+        // The app writes these out part by part, so one that never ends would freeze it.
+        ("part ranges", |c| c.hidden = vec![[0, u32::MAX]]),
+        ("part ranges", |c| c.hidden = vec![[0, 9]; 2]),
+        ("joints/0", |c| {
+            c.joints.push(CadJoint {
+                name: "j".into(),
+                kind: JointKind::Revolute,
+                role: JointRole::Other,
+                origin: [0.; 3],
+                axis: Z,
+                limits: None,
+                parent: None,
+                parts: vec![[0, 20_000]],
             })
         }),
     ];

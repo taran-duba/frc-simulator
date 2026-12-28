@@ -892,7 +892,13 @@ fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
         return fail("inertia is not possible for this mass and size".into());
     }
     let unit = |v: &V| finite(v) && (v.iter().map(|x| x * x).sum::<f32>().sqrt() - 1.).abs() < 0.01;
-    let ranges = |r: &[[u32; 2]]| r.len() <= 8192 && r.iter().all(|[a, b]| a <= b);
+    // In order and within what an import can hold, so that a viewer can write them out.
+    let ranges = |r: &[[u32; 2]]| {
+        r.len() <= 8192
+            && r.iter()
+                .all(|[a, b]| a <= b && (*b as usize) < crate::cad::import::PARTS)
+            && r.windows(2).all(|w| w[0][1] < w[1][0])
+    };
     if c.joints.len() > 64 {
         return fail("at most 64 joints".into());
     }
@@ -909,7 +915,7 @@ fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
                 .is_none_or(|[a, b]| a <= b && a.abs() <= 1000. && b.abs() <= 1000.)
         {
             return fail(format!(
-                "joints/{k} needs a finite origin, a unit axis, limits in order and part ranges"
+                "joints/{k} needs a finite origin, a unit axis, limits in order and part ranges in order"
             ));
         }
     }
@@ -920,7 +926,7 @@ fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
             .lt(&0.01)
         || !ranges(&c.hidden)
     {
-        return fail("placement needs a finite position and a unit rotation".into());
+        return fail("placement needs a finite position and a unit rotation, and hidden needs part ranges in order".into());
     }
     Ok(())
 }
