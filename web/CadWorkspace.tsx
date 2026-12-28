@@ -1,7 +1,9 @@
 /** Import a robot from CAD, say what moves, and put it on a robot. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { MotorOption } from "./bench";
-import type { CadEntry, CadOpen, CadSaved, CatalogPart, Derived, JointRole, OnshapeStatus, Setup } from "./cad";
+import type { CadEntry, CadOpen, CadSaved, CatalogPart, Derived, ExporterInfo, JointRole, OnshapeStatus, Setup, TeamApplied, TeamStatus } from "./cad";
+import { CutList } from "./CadCut";
+import { Earlier, Revision } from "./CadRevision";
 import { ask } from "./confirm";
 import { changesOf, Done, Findings, type Applied } from "./CadApply";
 import { Facing, Weight } from "./CadCheck";
@@ -21,12 +23,22 @@ import { show, type UnitSystem } from "./units";
 import "./cad.css";
 
 export type Command = <T>(op: string, data?: unknown) => Promise<T>;
-type Step = "get" | "check" | "put";
+type Step = "get" | "check" | "put" | "cut";
 const steps: { id: Step; label: string; says: string }[] = [
-  { id: "get", label: "1. Get the robot", says: "Import or open" },
+  { id: "get", label: "1. Get it", says: "Import or open" },
   { id: "check", label: "2. Check it", says: "Front, joints, mass" },
   { id: "put", label: "3. Put it on", says: "Review and apply" },
+  { id: "cut", label: "4. Cut list", says: "What is proven" },
 ];
+/** What the team catalog did to the open robot, in one or two sentences. */
+export function appliedText(a: TeamApplied, units: UnitSystem): string {
+  const parts = `${a.parts} ${a.parts === 1 ? "part follows" : "parts follow"} your team catalog`;
+  const guess = a.guessed_before - a.guessed_after > 0.005 ? ` ${show(a.guessed_before - a.guessed_after, "mass", units)} less is a guess now.` : "";
+  const kept = a.kept ? ` ${a.kept} kept the value you set by hand.` : "";
+  const unclear = a.unclear.length ? ` Left alone because two rows claim them: ${a.unclear.slice(0, 4).map((u) => `${u.part} (${u.rows.join(" and ")})`).join(", ")}.` : "";
+  const hollow = a.hollow.length ? ` No mass from a material for parts without a solid: ${a.hollow.slice(0, 4).join(", ")}.` : "";
+  return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}` : `No part of this robot is in your team catalog.${unclear}`;
+}
 const none: ReadonlySet<number> = new Set();
 const saveAfter = 500;
 
@@ -110,7 +122,9 @@ export function Selection({ open, setup, selected, joint, units, edit, clear, fo
   );
 }
 
-export function CadWorkspace({ info, slot, locked, units, tabs, command, load, leave, drive, tune, drop }: {
+export function CadWorkspace({ info, slot, locked, units, tabs, command, load, leave, drive, tune, drop, toPrototype }: {
+  /** Opens the Prototype page, where mechanisms are tested. */
+  toPrototype?: () => void;
   info: Info;
   slot: number;
   locked: boolean;
@@ -141,6 +155,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   const [problem, setProblem] = useState<Trouble | null>(null);
   const [saving, setSaving] = useState(false);
   const [motors, setMotors] = useState<MotorOption[]>([]);
+  const [materials, setMaterials] = useState<{ label: string; density: number }[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<number>>(none);
   const [joint, setJoint] = useState<number | null>(null);
   const [guesses, showGuesses] = useState(0);
@@ -152,6 +167,11 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   const [applied, setApplied] = useState<Applied | null>(null);
   const [applying, setApplying] = useState(false);
   const [zip, setZip] = useState<string | null>(null);
+  const [exporter, setExporter] = useState<ExporterInfo | null>(null);
+  const [team, setTeam] = useState<TeamStatus | undefined>(undefined);
+  const [teamSaid, sayTeam] = useState("");
+  const [working, setWorking] = useState(false);
+  const [version, bump] = useState(0);
   const run = useSyncExternalStore(importing.subscribe, importing.get, importing.get);
   const live = useRef(true);
   const partsCard = useRef<HTMLDivElement>(null);
@@ -181,6 +201,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       if (!live.current || mine !== turn.current || pending.current) return;
       setDerived(saved.derived);
       refuse(saved.error ? trouble(saved.error) : null);
+      bump((n) => n + 1);
     } catch (e) {
       if (live.current && mine === turn.current) refuse(trouble(e));
     } finally {
@@ -194,6 +215,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       setSaving(true);
       setApplied(null);
       pending.current = { id: open.assembly.id, setup: next };
+      // The first save answers the question whether this is a revision: no.
+      if (open.earlier?.length) setOpen({ ...open, earlier: [] });
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), saveAfter);
       // Joints and parts can have changed places; drop a focus that no longer exists.
@@ -214,6 +237,20 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       return [];
     }
   }, [command]);
+  /** Puts a freshly read robot on the page. */
+  const show1 = useCallback((v: CadOpen) => {
+    setOpen(v);
+    setSetup(v.setup);
+    setDerived(v.derived);
+    refuse(v.error ? trouble(v.error) : null);
+    setSaving(false);
+    setSelected(none);
+    setJoint(null);
+    setSkip(new Set());
+    setApplied(null);
+    sayTeam(v.applied ? appliedText(v.applied, units) : "");
+    bump((n) => n + 1);
+  }, [units]);
   const openRobot = useCallback(
     async (id: string, then: Step) => {
       await flush();
@@ -222,15 +259,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       try {
         const v = await command<CadOpen>("cad_open", { id });
         if (!live.current) return;
-        setOpen(v);
-        setSetup(v.setup);
-        setDerived(v.derived);
-        refuse(v.error ? trouble(v.error) : null);
-        setSaving(false);
-        setSelected(none);
-        setJoint(null);
-        setSkip(new Set());
-        setApplied(null);
+        show1(v);
         lastOpen.set(id);
         go(then);
       } catch (e) {
@@ -242,11 +271,57 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
         if (live.current) setOpening(false);
       }
     },
-    [command, flush],
+    [command, flush, show1],
   );
+  /** An operation that changes the saved setup of the open robot and returns it whole. */
+  const rework = useCallback(
+    async (op: string, data: Record<string, unknown> = {}) => {
+      if (!open) return;
+      await flush();
+      setWorking(true);
+      setProblem(null);
+      try {
+        const v = await command<CadOpen>(op, { id: open.assembly.id, ...data });
+        if (live.current) show1(v);
+      } catch (e) {
+        if (live.current) setProblem(trouble(e));
+      } finally {
+        if (live.current) setWorking(false);
+      }
+    },
+    [open, command, flush, show1],
+  );
+  /** Runs a file operation and answers the name it wrote; a closed file dialog is not a problem. */
+  const file = useCallback(
+    async (op: string, data?: unknown): Promise<string | null> => {
+      try {
+        const v = await command<string | { saved: string }>(op, data);
+        return typeof v === "string" ? v : v.saved;
+      } catch (e) {
+        if (!/Cancelled/.test(String(e)) && live.current) setProblem(trouble(e));
+        return null;
+      }
+    },
+    [command],
+  );
+  const loadTeam = useCallback(async () => {
+    try {
+      const t = await command<TeamStatus>("cad_team_load", {});
+      if (!live.current) return;
+      setTeam(t);
+      setProblem(null);
+      // The open robot follows the new file at once.
+      if (open) await rework("cad_team_apply");
+    } catch (e) {
+      if (!/Cancelled/.test(String(e)) && live.current) setProblem(trouble(e));
+    }
+  }, [command, open, rework]);
   useEffect(() => {
     live.current = true;
+    void command<ExporterInfo>("cad_exporter").then((x) => live.current && setExporter(x), () => {});
+    void command<TeamStatus>("cad_team").then((t) => live.current && setTeam(t), (e) => live.current && (setTeam(null), setProblem(trouble(e))));
     void command<OnshapeStatus>("onshape_status").then((k) => live.current && setKeys(k), () => {});
+    void command<{ label: string; density: number }[]>("cad_materials").then((m) => live.current && setMaterials(m), () => {});
     // Without the motor list a joint keeps the motor it has; nothing else depends on it.
     void command<{ motors: MotorOption[] }>("bench_presets").then((p) => live.current && setMotors(p.motors), () => {});
     void refresh().then((list) => {
@@ -473,6 +548,12 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             importing={run}
             units={units}
             zip={zip}
+            exporter={exporter}
+            saveExporter={() => file("cad_exporter_save")}
+            team={team}
+            loadTeam={() => void loadTeam()}
+            forgetTeam={() => void command("cad_team_forget").then(() => live.current && setTeam(null), (e) => setProblem(trouble(e)))}
+            teamTemplate={() => file("cad_team_template")}
             choose={(id) => (id === open?.assembly.id ? go("check") : void openRobot(id, "check"))}
             remove={(e) => void remove(e)}
             start={(s) => {
@@ -502,6 +583,13 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
         )}
         {step === "check" && open && setup && (
           <>
+            {!!open.earlier?.length && <Earlier earlier={open.earlier} busy={working} carry={(from) => void rework("cad_revise", { from })} fresh={() => edit(setup)} />}
+            {open.revision && <Revision carried={open.revision} number={setup.revises?.number ?? 2} units={units} />}
+            {teamSaid && (
+              <p className="note cad-team-said" role="status">
+                {teamSaid}
+              </p>
+            )}
             <Facing
               setup={setup}
               edit={(s) => {
@@ -520,10 +608,15 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
                 showGuesses((n) => n + 1);
                 partsCard.current?.scrollIntoView({ block: "start" });
               }}
+              team={team ?? null}
+              applyTeam={() => void rework("cad_team_apply")}
+              loadTeam={() => void loadTeam()}
+              saveUnknown={() => file("cad_unknown", { id: open.assembly.id, save: true })}
+              busy={working}
             />
             <Joints a={open.assembly} setup={setup} active={joint} selected={selected} motors={motors} units={units} focus={focus} edit={edit} />
             <div ref={partsCard}>
-              <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={choose} edit={edit} />
+              <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={choose} edit={edit} materials={materials} />
             </div>
             {open.assembly.notes.length > 0 && (
               <details className="cad-notes">
@@ -548,6 +641,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             </div>
           </>
         )}
+        {step === "cut" && open && <CutList id={open.assembly.id} version={version} units={units} command={command} toPrototype={toPrototype} />}
         {step === "put" && open && (
           <>
             {applied ? (

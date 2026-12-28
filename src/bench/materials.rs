@@ -169,7 +169,8 @@ pub fn of_season(s: &Season) -> Vec<PiecePreset> {
                 id: format!("game:{}", p.id),
                 season: s.id.clone(),
                 piece: BenchPiece {
-                    name: p.id.clone(),
+                    // Told apart from the pieces on file, which carry their year.
+                    name: format!("{} ({})", p.id, s.id),
                     radius: p.radius,
                     mass: p.mass,
                     friction: p.friction,

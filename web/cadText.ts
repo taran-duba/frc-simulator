@@ -1,3 +1,4 @@
+import { inUnits } from "./engineText";
 // How robot CAD reads on screen: roles, directions, findings and errors in plain words.
 import type { Finding } from "./bench";
 import type { Assembly, Axis, CadPart, JointRole, Setup, SetupJoint, SourceKind } from "./cad";
@@ -185,3 +186,9 @@ export function trouble(e: unknown): Trouble {
   const text = line[0].toUpperCase() + line.slice(1);
   return { code, text: /[.!?]$/.test(text) ? text : text + ".", next: next.find(([k]) => k.test(raw))?.[1] };
 }
+
+/**
+ * A sentence about the drawing, in the units a CAD program is set to: millimetres as the engine
+ * writes them, or inches. The app's own centimetres would be one more thing to convert.
+ */
+export const inCad = (text: string, units: UnitSystem): string => (units === "metric" ? text.replace(/(\d) %/g, "$1%") : inUnits(text, units));

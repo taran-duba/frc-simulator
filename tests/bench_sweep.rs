@@ -40,7 +40,7 @@ fn a_voltage_sweep_finds_where_the_low_roof_indexer_stops_stalling() {
     // The example stalls at 2.5 V. More voltage is more torque at a standstill.
     let b = example("too low");
     let out = swept(&b, "belt", Knob::Volts, vec![-12., -9., -6., -4., -2.5], 6);
-    assert_eq!(out.current, -2.5);
+    assert_eq!(out.current, Some(-2.5));
     let last = out.points.last().unwrap();
     assert_eq!(last.verdict, Verdict::Stalls);
     assert_eq!(out.points[0].verdict, Verdict::Feeds);
@@ -111,7 +111,7 @@ fn a_value_the_sketch_cannot_be_built_at_is_a_point_not_an_error() {
     assert!(out.points[2].report.is_none());
     assert!(out.points[0].report.is_some());
     assert!(out.points[0].gap.is_some());
-    assert_eq!(out.current, 0.03);
+    assert_eq!(out.current, Some(0.03));
     // Few tries are called few.
     assert!(
         out.says.iter().any(|l| l.contains("Only 2 tries")),

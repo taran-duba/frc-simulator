@@ -151,11 +151,38 @@ fn team_apply(dir: &Path, fresh: bool) -> Result<Option<team::Applied>> {
     import::save_setup(dir, &setup)?;
     Ok(Some(done))
 }
+/// Robots here that share at least half their parts with `a`, most alike first. Only a hint: the
+/// user decides whether one of them is the revision before.
+fn earlier(a: &Assembly) -> Vec<Value> {
+    let Ok(lib) = library() else { return vec![] };
+    let mut found: Vec<(f32, Value)> = fs::read_dir(lib)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let id = e.file_name().into_string().ok().filter(|n| valid(n))?;
+            if id == a.id {
+                return None;
+            }
+            let (old, _) = import::open(&folder(&id).ok()?).ok()?;
+            let same = revise::pair(&old, a).iter().flatten().count();
+            let share = same as f32 / a.parts.len().max(old.parts.len()) as f32;
+            (share >= 0.5 && same >= 3)
+                .then(|| (share, json!({"id": id, "name": old.source.name, "share": share})))
+        })
+        .collect();
+    found.sort_by(|x, y| y.0.total_cmp(&x.0));
+    found.into_iter().take(3).map(|x| x.1).collect()
+}
 /// Everything `cad_open` returns.
 fn opened(dir: &Path) -> Result<Value> {
     let (a, s) = read(dir)?;
     let mut out = outcome(dir, &a, &s);
     out["revision"] = json!(revise::record(dir));
+    // A robot nobody has set up yet may be the next revision of one that is.
+    if !dir.join("setup.json").exists() {
+        out["earlier"] = json!(earlier(&a));
+    }
     out["assembly"] = json!(a);
     out["setup"] = json!(s);
     Ok(out)

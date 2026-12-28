@@ -166,7 +166,8 @@ it("opens on the first step with the later ones shut", () => {
     <CadWorkspace info={info} slot={0} locked={false} units="metric" tabs={null} command={() => never()} load={async () => {}} leave={async () => true} drive={nothing} tune={nothing} drop={{ current: null }} />,
   );
   expect(html).toContain("See your own robot here");
-  expect(html.match(/role="tab"[^>]*disabled/g)).toHaveLength(2);
+  // Check it, Put it on and the cut list all wait for a robot.
+  expect(html.match(/role="tab"[^>]*disabled/g)).toHaveLength(3);
 });
 
 describe("a robot drawn from CAD in the builder", () => {

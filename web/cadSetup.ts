@@ -24,7 +24,7 @@ export function turnUp(s: Setup, up: Axis): Setup {
 }
 
 /** Same name, box and mass source: copies of one part, edited together. */
-export type PartRow = { key: string; ids: number[]; part: CadPart; mass: number; set: boolean; catalog?: string; ignored: boolean };
+export type PartRow = { key: string; ids: number[]; part: CadPart; mass: number; set: boolean; catalog?: string; ignored: boolean; /** The team catalog row that set it. */ team?: string };
 const size = (p: CadPart) => p.box[1].map((v, i) => Math.round((v - p.box[0][i]) * 1000)).sort((a, b) => a - b).join("x");
 export function partRows(a: Assembly, s: Setup): PartRow[] {
   const said = new Map(s.parts.map((p) => [p.part, p]));
@@ -35,10 +35,10 @@ export function partRows(a: Assembly, s: Setup): PartRow[] {
       catalog = o?.catalog ?? part.catalog,
       ignored = !!o?.ignored;
     // Copies turned another way have the same sorted size; a different override splits them.
-    const key = [part.name.replace(/[ _-]?(?:<\d+>|\(\d+\)|:\d+)$/, ""), size(part), part.mass_from, mass.toFixed(4), catalog, ignored].join("|");
+    const key = [part.name.replace(/[ _-]?(?:<\d+>|\(\d+\)|:\d+)$/, ""), size(part), part.mass_from, mass.toFixed(4), catalog, ignored, o?.team].join("|");
     const row = rows.get(key);
     if (row) row.ids.push(part.id);
-    else rows.set(key, { key, ids: [part.id], part, mass, set: o?.mass !== undefined, catalog, ignored });
+    else rows.set(key, { key, ids: [part.id], part, mass, set: o?.mass !== undefined, catalog, ignored, team: o?.team });
   }
   return [...rows.values()];
 }
@@ -58,7 +58,8 @@ export function override(s: Setup, ids: number[], change: Override): Setup {
   const kept = s.parts.filter((p) => !mine.has(p.part));
   const old = new Map(s.parts.map((p) => [p.part, p]));
   const next = ids
-    .map((part) => ({ ...old.get(part), ...change, part }))
+    // A mass or a part chosen by hand is no longer the team catalog's.
+    .map((part) => ({ ...old.get(part), ...change, part, ...("mass" in change || "catalog" in change ? { team: undefined } : {}) }))
     .map((p) => Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== undefined && !(k === "ignored" && !v))) as Setup["parts"][number])
     .filter((p) => Object.keys(p).length > 1);
   return { ...s, parts: [...kept, ...next].sort((a, b) => a.part - b.part) };

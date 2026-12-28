@@ -40,7 +40,7 @@ export function SketchPanel({ session, units }: { session: Session; units: UnitS
       {r ? (
         <>
           <PartHead key={r.kind + r.id} b={b} r={r} session={session} back={() => select(null)} />
-          {r.kind === "roller" && <RollerPanel {...common} r={r} x={K.roller(b, r.id)!} />}
+          {r.kind === "roller" && <RollerPanel {...common} r={r} x={K.roller(b, r.id)!} split={(id, spans) => void session.wheels(id, spans)} />}
           {r.kind === "belt" && <BeltPanel {...common} r={r} x={K.belt(b, r.id)!} />}
           {r.kind === "wall" && <WallPanel {...common} r={r} x={b.walls.find((w) => w.id === r.id)!} />}
           {r.kind === "pivot" && <PivotPanel {...common} r={r} x={b.pivots.find((p) => p.id === r.id)!} />}
@@ -347,7 +347,42 @@ function Inertia({ r, value, units, edit }: { r: Ref; value: number; units: Unit
   // Shown in g m², which keeps a small roller above two decimals.
   return <NumberRow label="Spin inertia" tip="How hard it is to spin up, without the motor. A flywheel has more, and slows down less. Your CAD can tell you." value={value * 1000} kind="ratio" units={units} min={1e-4} max={10000} suffix="g m²" set={(v) => edit((b) => K.patched(b, r, { inertia: v / 1000 }), r.id + "inertia")} />;
 }
-function RollerPanel(p: Part<Roller>) {
+/** Splits a roller into evenly spaced wheels of one width, edge to edge of what it covers now. */
+export function wheelSpans(span: [number, number], count: number, width: number): [number, number][] {
+  const [low, high] = span,
+    room = high - low,
+    w = Math.min(width, room / count),
+    gap = count > 1 ? (room - count * w) / (count - 1) : 0;
+  return Array.from({ length: count }, (_, k) => {
+    const a = low + k * (w + gap);
+    return [Math.round(a * 1e5) / 1e5, Math.round((a + w) * 1e5) / 1e5] as [number, number];
+  });
+}
+function Wheels({ b, x, units, split }: { b: Sketch; x: Roller; units: UnitSystem; split: (spans: [number, number][]) => void }) {
+  const [count, setCount] = useState(3),
+    [width, setWidth] = useState(0.025),
+    span = x.span ?? [-b.width / 2, b.width / 2],
+    fits = count * width < span[1] - span[0] - 0.002;
+  return (
+    <Row label="Separate wheels" tip="Wheels on a shaft with gaps between them. A piece that meets a gap touches no wheel, which a full roller hides. Each wheel becomes its own roller on the same shaft.">
+      <span className="bench-pair">
+        <span>
+          <small>Wheels</small>
+          <Amount label="Number of wheels" value={count} kind="count" units={units} min={2} max={8} step={1} suffix="×" set={(v) => setCount(Math.round(v))} />
+        </span>
+        <span>
+          <small>Each</small>
+          <Amount label="Width of each wheel" value={width} kind="length" units={units} min={0.005} max={1} set={setWidth} />
+        </span>
+      </span>
+      <button disabled={!fits} onClick={() => split(wheelSpans(span, count, width))}>
+        Split into {count} wheels
+      </button>
+      {!fits && <p className="explain">That many wheels of that width leave no gaps. A roller without gaps is what you have now.</p>}
+    </Row>
+  );
+}
+function RollerPanel(p: Part<Roller> & { split?: (id: string, spans: [number, number][]) => void }) {
   const { b, r, x, units, edit } = p,
     half = b.width / 2;
   return (
@@ -374,12 +409,20 @@ function RollerPanel(p: Part<Roller>) {
             </span>
           )}
         </Row>
+        {p.split && !x.follows && <Wheels b={b} x={x} units={units} split={(spans) => p.split!(r.id, spans)} />}
         <Inertia r={r} value={x.inertia} units={units} edit={edit} />
         {x.drive && <Efficiency r={r} drive={x.drive} units={units} edit={edit} />}
+        {x.drive && x.on && <OnArm r={r} drive={x.drive} on={x.on} edit={edit} />}
       </details>
     </>
   );
 }
+/** Whether the motor rides on the arm, which then feels its torque the other way round. */
+const OnArm = ({ r, drive, on, edit }: { r: Ref; drive: Motor; on: string; edit: Edit }) => (
+  <Row label="Motor sits on" tip={`A motor bolted to ${on} pushes back on it when it turns the roller, so a loaded roller lifts or presses its own arm. A motor on the frame does not.`}>
+    <Pick label="Motor sits on" value={drive.on_arm ? "arm" : "frame"} options={[["frame", "The frame"], ["arm", on]]} set={(v) => edit((q) => K.patched(q, r, { drive: { ...drive, on_arm: v === "arm" ? true : undefined } }), r.id + "on arm")} />
+  </Row>
+);
 const Efficiency = ({ r, drive, units, edit }: { r: Ref; drive: Motor; units: UnitSystem; edit: Edit }) => (
   <NumberRow label="Gear efficiency" tip="Share of the motor's power that gets through the gears and belts. 90% is a fair guess." value={drive.efficiency ?? 0.9} kind="percent" units={units} min={0.3} max={1} step={1} set={(v) => edit((q) => K.patched(q, r, { drive: { ...drive, efficiency: v } }), r.id + "efficiency")} />
 );
@@ -397,6 +440,7 @@ function BeltPanel(p: Part<Belt>) {
         <summary>More about this belt</summary>
         <Inertia r={r} value={x.inertia} units={units} edit={edit} />
         {x.drive && <Efficiency r={r} drive={x.drive} units={units} edit={edit} />}
+        {x.drive && x.on && <OnArm r={r} drive={x.drive} on={x.on} edit={edit} />}
       </details>
     </>
   );

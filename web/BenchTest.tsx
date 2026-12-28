@@ -3,6 +3,7 @@ import type { Report, RollerLoad, Spread } from "./bench";
 import { useStore, sameDesign, type Session, type Tested } from "./benchSession";
 import { compare, counts, differences, failures, outcomeName, OUTCOMES, sentence, verdict } from "./benchWords";
 import { num, show, type Kind, type UnitSystem } from "./parameters";
+import { SweepPanel } from "./BenchSweep";
 import { Bars, Icon, Tip } from "./ui";
 
 export const TRIALS = [10, 20, 50];
@@ -43,7 +44,7 @@ export function TestPanel({ session, units, blocked, reason }: { session: Sessio
               </button>
             ))}
           </div>
-          <button className="primary with-icon" disabled={blocked} onClick={() => void session.test()}>
+          <button className="primary with-icon" disabled={blocked || !!s.sweepJob} onClick={() => void session.test()}>
             <Icon name="chart" />
             Test it
           </button>
@@ -63,6 +64,7 @@ export function TestPanel({ session, units, blocked, reason }: { session: Sessio
       )}
       {last && <ReportView report={last.report} units={units} replay={(seed) => void session.run(seed, last.bench)} busy={blocked || !!s.job} />}
       {before && last && <CompareView a={before} b={last} units={units} restore={() => session.edit({ ...before.bench, name: now.name })} />}
+      <SweepPanel session={session} units={units} blocked={blocked} />
     </div>
   );
 }

@@ -707,7 +707,7 @@ pub fn checklist(
             let inside = w
                 .works
                 .as_ref()
-                .is_some_and(|r| (r.from..=r.to).contains(&w.current));
+                .is_some_and(|r| w.current.is_some_and(|c| (r.from..=r.to).contains(&c)));
             let thin = w.margin.is_some_and(|m| m < sweep::MARGIN);
             let everywhere = w.points.iter().all(|x| x.verdict == sweep::Verdict::Feeds);
             let state = if everywhere || inside && !thin {

@@ -1,7 +1,7 @@
 // Everything the Prototype page remembers. It lives outside React, so leaving the page and coming
 // back keeps the unsaved sketch, its undo steps, the last run and the last reports.
 import { useSyncExternalStore } from "react";
-import type { Bench, BenchFrames, BenchPresets, BenchShape, Report, ReportStatus, SavedBench, Stage, Trial } from "./bench";
+import type { Bench, BenchFrames, BenchPresets, BenchShape, Followed, Origin, Report, ReportStatus, SavedBench, Stage, Sweep, SweepStatus, Swept, Trial } from "./bench";
 import { edgesOf, keep, tick, type Clock, type Edges, type Kept } from "./benchFrame";
 import { push, redo, seal, start, undo, type History } from "./benchHistory";
 import { blank, exists, filled, type Ref, type Sketch } from "./benchSketch";
@@ -36,6 +36,8 @@ export type Run = {
 };
 export type Job = { bench: Sketch; done: number; total: number; stopping: boolean };
 export type Tested = { bench: Sketch; report: Report };
+/** A sweep and the design it was run on. */
+export type SweptOn = { bench: Sketch; swept: Swept };
 export type Tool = "select" | "roller" | "belt" | "wall" | "pivot" | "feed" | "goal";
 export type Tab = "sketch" | "test" | "robot";
 export type State = {
@@ -70,6 +72,11 @@ export type State = {
   jobNote: string;
   /** The last two different designs tested, oldest first. */
   tests: Tested[];
+  /** Where the open bench came from, when it was made from a robot's CAD. */
+  origin: Origin | null;
+  /** Sweeps of the open design, newest last, one for each setting. */
+  sweeps: SweptOn[];
+  sweepJob: { done: number; total: number; stopping: boolean } | null;
   /** What the robot tab is set to. A null robot is the one selected in the app. */
   robot: number | null;
   stage: Stage;
@@ -99,6 +106,9 @@ const empty: State = {
   job: null,
   jobNote: "",
   tests: [],
+  origin: null,
+  sweeps: [],
+  sweepJob: null,
   robot: null,
   stage: "Intake",
   sent: null,
@@ -129,14 +139,18 @@ export class Session {
     return !!doc && !!kept && !sameSketch(doc.now, kept);
   }
   /** Called when the page opens. */
-  async open(command: Command) {
+  async open(command: Command, game?: string) {
     this.command = command;
-    if (!this.state.get().presets) await this.reload();
+    // The pieces of the open game come with the presets, so another game means asking again.
+    const { presets } = this.state.get();
+    if (!presets || (game !== undefined && presets.game_name !== game)) await this.reload();
   }
   async reload() {
     this.state.set({ startError: "" });
     try {
-      const [presets, saves] = await Promise.all([this.command<BenchPresets>("bench_presets"), this.command<SavedBench[]>("bench_list")]);
+      const [got, saves] = await Promise.all([this.command<BenchPresets>("bench_presets"), this.command<SavedBench[]>("bench_list")]);
+      // The open game's own pieces first: that is what a mechanism is for.
+      const presets = { ...got, pieces: [...(got.game ?? []), ...got.pieces] };
       this.state.set({ presets, saves });
     } catch (e) {
       this.state.set({ startError: sentence(e) });
@@ -145,10 +159,12 @@ export class Session {
 
   // --- The sketch ---------------------------------------------------------------------------
   /** Opens another bench. The page has already asked about unsaved changes. */
-  begin(bench: Bench, from: { file?: string; notes?: string[] } = {}) {
+  begin(bench: Bench, from: { file?: string; notes?: string[]; origin?: Origin; report?: Report; sweeps?: Swept[] } = {}) {
     this.clear();
     const b = filled(bench);
-    this.state.set({ doc: start(b), kept: b, file: from.file ?? null, notes: from.notes ?? [], choosing: false, selected: null, tool: "select", tab: "sketch", view: null, error: "", problem: null });
+    // A saved test and its sweeps are of exactly this design, so they open with it.
+    const tests = from.report ? [...this.state.get().tests.filter((t) => !sameDesign(t.bench, b)).slice(-1), { bench: b, report: from.report }] : this.state.get().tests;
+    this.state.set({ doc: start(b), kept: b, file: from.file ?? null, notes: from.notes ?? [], origin: from.origin ?? null, tests, sweeps: (from.sweeps ?? []).map((swept) => ({ bench: b, swept })), choosing: false, selected: null, tool: "select", tab: "sketch", view: null, error: "", problem: null });
     this.check();
   }
   beginBlank() {
@@ -208,8 +224,12 @@ export class Session {
     if (!doc) return false;
     const bench = doc.now,
       name = bench.name.trim();
+    // The test and the sweeps go along when they are of this very design: the cut list reads them.
+    const { origin, tests, sweeps } = this.state.get();
+    const report = [...tests].reverse().find((t) => sameDesign(t.bench, bench))?.report;
+    const swept = sweeps.filter((w) => sameDesign(w.bench, bench)).map((w) => w.swept);
     try {
-      await this.command("bench_save", { name, bench: { ...bench, name }, replace: true });
+      await this.command("bench_save", { name, bench: { ...bench, name }, replace: true, origin: origin ?? undefined, report, sweeps: swept.length ? swept : undefined });
       const saves = await this.command<SavedBench[]>("bench_list");
       this.state.set({ saves, file: name, kept: bench, error: "" });
       return true;
@@ -322,6 +342,68 @@ export class Session {
     if (!job) return;
     this.state.set({ job: { ...job, stopping: true } });
     await this.command("bench_stop").catch((e) => this.state.set({ error: sentence(e) }));
+  }
+
+  // --- One setting at several values --------------------------------------------------------
+  /** Tries `sweep` on the open design, with as many tries for each value as a test has. */
+  async sweep(sweep: Sweep) {
+    const { doc, trials, job, sweepJob } = this.state.get();
+    if (!doc || job || sweepJob) return;
+    const bench = doc.now;
+    this.state.set({ sweepJob: { done: 0, total: trials * sweep.values.length, stopping: false }, jobNote: "", error: "" });
+    const end = (patch: Partial<State>) => this.state.set({ sweepJob: null, ...patch });
+    try {
+      await this.command("bench_sweep", { bench, sweep, seeds: Array.from({ length: trials }, (_, k) => k + 1) });
+      for (;;) {
+        const s = await this.command<SweepStatus>("bench_sweep_status");
+        if (s.error) throw new Error(s.error);
+        if (s.swept) {
+          const same = (w: SweptOn) => w.swept.sweep.part === sweep.part && w.swept.sweep.knob === sweep.knob;
+          return end({ sweeps: [...this.state.get().sweeps.filter((w) => sameDesign(w.bench, bench) && !same(w)), { bench, swept: s.swept }] });
+        }
+        this.state.set({ sweepJob: { ...this.state.get().sweepJob!, done: s.done, total: s.total || 1 } });
+        await wait(this.pause.report);
+      }
+    } catch (e) {
+      const text = String(e instanceof Error ? e.message : e);
+      end(cancelled(text) ? { jobNote: "Stopped. Nothing was kept from this sweep." } : { error: sentence(e) });
+    }
+  }
+  async cancelSweep() {
+    const { sweepJob } = this.state.get();
+    if (!sweepJob) return;
+    this.state.set({ sweepJob: { ...sweepJob, stopping: true } });
+    await this.command("bench_sweep_stop").catch((e) => this.state.set({ error: sentence(e) }));
+  }
+  /** Sets the sketch to one value of a sweep. The engine makes the change, so it is the one that was tried. */
+  async use(sweep: Sweep, value: number) {
+    const bench = this.now;
+    if (!bench) return;
+    try {
+      const next = await this.command<Bench>("bench_sweep_set", { bench, sweep, value });
+      this.edit(filled({ ...next, name: bench.name }));
+    } catch (e) {
+      this.state.set({ error: sentence(e) });
+    }
+  }
+  /** Splits a roller into separate wheels across the width. */
+  async wheels(id: string, spans: [number, number][]) {
+    const bench = this.now;
+    if (!bench) return;
+    try {
+      this.edit(filled(await this.command<Bench>("bench_wheels", { bench, id, spans })));
+    } catch (e) {
+      this.state.set({ error: sentence(e) });
+    }
+  }
+  /** Brings a saved bench up to the next revision of its robot and opens the result. */
+  async follow(name: string): Promise<Followed | null> {
+    try {
+      return await this.command<Followed>("bench_follow", { name });
+    } catch (e) {
+      this.state.set({ startError: "", error: sentence(e) });
+      return null;
+    }
   }
 }
 /** The one session of this app window. */

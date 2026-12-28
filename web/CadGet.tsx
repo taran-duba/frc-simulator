@@ -1,6 +1,7 @@
 /** Step 1 of From CAD: the robots on this computer, and four ways to bring one in. */
 import { useEffect, useState, type FormEvent } from "react";
-import type { CadEntry, OnshapeStatus, RobotSource } from "./cad";
+import type { CadEntry, ExporterInfo, OnshapeStatus, RobotSource, TeamStatus } from "./cad";
+import { Select } from "./Select";
 import { sources, type Trouble } from "./cadText";
 import { inUnits } from "./engineText";
 import { stopping, type Importing } from "./cadImport";
@@ -11,7 +12,7 @@ export type Way = "onshape" | "solidworks" | "pack" | "step";
 /** Each way in, with what survives it. Order is from most kept to least. */
 export const ways: { id: Way; title: string; keeps: string }[] = [
   { id: "onshape", title: "Onshape link", keeps: "Keeps moving joints, masses and colors." },
-  { id: "solidworks", title: "SolidWorks file", keeps: "Keeps moving joints and masses. Needs the file our exporter makes on a computer with SolidWorks." },
+  { id: "solidworks", title: "SolidWorks file", keeps: "Keeps moving joints, masses and your part numbers. Made by the Fieldlab exporter on the PC that has SolidWorks." },
   { id: "pack", title: "SolidWorks zip through Onshape", keeps: "Shape and part names only. For a Pack and Go zip when nobody near you has SolidWorks." },
   { id: "step", title: "STEP file", keeps: "Shape and part names only. Every CAD program can save one." },
 ];
@@ -114,7 +115,123 @@ export function Progress({ importing, cancel }: { importing: Importing; cancel: 
   );
 }
 
-export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first }: {
+/** How to get a robot out of SolidWorks from this computer: one click on Windows, three steps elsewhere. */
+export function SolidWorksPanel({ exporter, start, saveExporter }: { exporter: ExporterInfo | null; start: (source: "exporter" | "solidworks") => void; saveExporter: () => Promise<string | null> }) {
+  const [saved, setSaved] = useState("");
+  const here = exporter?.system === "windows" && exporter.bundled;
+  return (
+    <div className="cad-panel" data-testid="cad-solidworks">
+      {here ? (
+        <>
+          <ol className="cad-steps-list">
+            <li>In SolidWorks, open the robot's top assembly, posed the way it starts a match.</li>
+            <li>Press the button. Leave SolidWorks alone until it is done: a whole robot takes a few minutes.</li>
+          </ol>
+          <div className="action-row">
+            <button type="button" className="primary" onClick={() => start("exporter")}>
+              Read the open assembly
+            </button>
+            <button type="button" onClick={() => start("solidworks")}>
+              Choose a .fieldlab-robot file
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>{exporter?.system === "mac" ? "SolidWorks runs on Windows only, so this takes a trip to the PC that has it." : "The exporter runs on the Windows PC that has SolidWorks."}</p>
+          <ol className="cad-steps-list">
+            <li>
+              {exporter?.bundled ? (
+                <>
+                  Save the exporter to a USB stick or a shared folder.{" "}
+                  <button type="button" className="quiet" onClick={() => void saveExporter().then((name) => name && setSaved(name))}>
+                    Save fieldlab-solidworks.exe
+                  </button>
+                  {saved && <span role="status"> Saved {saved}.</span>}
+                </>
+              ) : (
+                <>
+                  Get <b>fieldlab-solidworks.exe</b> from the Fieldlab release page, where you got this app.
+                </>
+              )}
+            </li>
+            <li>On the PC, open the robot's top assembly in SolidWorks and double-click the exporter. Nothing is installed and it never changes your model.</li>
+            <li>
+              Bring <b>YourRobot.fieldlab-robot</b> back here. It is saved beside the assembly.
+            </li>
+          </ol>
+          <div className="action-row">
+            <button type="button" className="primary" onClick={() => start("solidworks")}>
+              Choose the .fieldlab-robot file
+            </button>
+            <small className="note">Or drop it on this page.</small>
+          </div>
+        </>
+      )}
+      <p className="note">
+        The exporter has not been tried in a real SolidWorks yet. If it stops, it writes <b>fieldlab-export-log.txt</b> beside the assembly: send us that file. It holds no folder names.
+      </p>
+    </div>
+  );
+}
+
+/** The team's own parts list: loaded once, applied to every robot that is imported. */
+export function TeamCard({ team, load, forget, template }: { team: TeamStatus | undefined; load: () => void; forget: () => void; template: () => Promise<string | null> }) {
+  const [saved, setSaved] = useState("");
+  return (
+    <div className="card" data-testid="cad-team">
+      <div className="card-head">
+        <h3>Your team's parts</h3>
+        <Tip label="About a team catalog">A plain list, made in Excel or Sheets, that says what each of your own part numbers or names is: a motor from the built-in catalog, or its own mass, material, wheel size or hardness. Fieldlab then knows your library the way it knows vendor parts.</Tip>
+      </div>
+      {team ? (
+        <>
+          <p className="cad-keys">
+            <Icon name="check" size={14} />
+            <span>
+              <b>{team.name}</b>, {team.rows} {team.rows === 1 ? "row" : "rows"}. Used for every robot you bring in.
+            </span>
+          </p>
+          <div className="action-row">
+            <button type="button" onClick={load}>
+              Load a newer file
+            </button>
+            <button type="button" className="quiet" onClick={forget}>
+              Stop using it
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="note">If your team names parts its own way, load a list that says what each one is. Without one, Fieldlab knows vendor parts by name and guesses the rest from their volume.</p>
+          <div className="action-row">
+            <button type="button" onClick={load}>
+              Load a team catalog
+            </button>
+            <button type="button" className="quiet" onClick={() => void template().then((name) => name && setSaved(name))}>
+              Save an empty one to fill in
+            </button>
+          </div>
+          {saved && (
+            <p className="note" role="status">
+              Saved {saved}. Open it in Excel or Sheets, add your parts, save it as CSV and load it here.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function GetRobot({ entries, open, keys, importing, units, choose, remove, start, cancel, dismiss, saveKeys, forgetKeys, zip, first, exporter, saveExporter, team, loadTeam, forgetTeam, teamTemplate }: {
+  /** What this computer can do about SolidWorks. Null until known. */
+  exporter?: ExporterInfo | null;
+  saveExporter?: () => Promise<string | null>;
+  /** The loaded team catalog; undefined hides the card. */
+  team?: TeamStatus;
+  loadTeam?: () => void;
+  forgetTeam?: () => void;
+  teamTemplate?: () => Promise<string | null>;
   /** Null while the list is loading. */
   entries: CadEntry[] | null;
   /** The id that is open now. */
@@ -137,14 +254,17 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
   const [way, setWay] = useState<Way | null>(first ?? null);
   const [openly, allowPublic] = useState(false);
   const [keep, setKeep] = useState(false);
+  // Which robot the next import is a later revision of. Never chosen for the user.
+  const [revises, setRevises] = useState("");
+  const earlier = entries?.some((e) => e.id === revises) ? { revises } : {};
   useEffect(() => {
     if (zip) setWay("pack");
   }, [zip]);
   const pick = (w: Way) => {
     dismiss();
-    if (w === "step" || w === "solidworks") {
+    if (w === "step") {
       setWay(null);
-      start({ source: w });
+      start({ source: w, ...earlier });
     } else setWay(way === w ? null : w);
   };
   return (
@@ -159,9 +279,24 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
         ) : (
           <>
             {importing.trouble && <Problem t={importing.trouble} units={units} close={dismiss} />}
+            {!!entries?.length && (
+              <label className="cad-revises">
+                <span>
+                  This is <Tip label="About revisions">Choose the robot you set up before, and its directions, joints, motors and masses come over to the new file. Fieldlab then shows what changed in the CAD and what it could not carry over.</Tip>
+                </span>
+                <Select aria-label="What the next import is" value={earlier.revises ?? ""} onValueChange={setRevises}>
+                  <option value="">a new robot</option>
+                  {entries.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      a new revision of {e.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
             <ul className="cad-ways">
               {ways.map((w) => {
-                const form = w.id === "onshape" || w.id === "pack";
+                const form = w.id !== "step";
                 return (
                   <li key={w.id}>
                     <button type="button" className="choice" aria-expanded={form ? way === w.id : undefined} onClick={() => pick(w.id)}>
@@ -169,6 +304,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
                       <span>{w.keeps}</span>
                       <Icon name={form ? (way === w.id ? "close" : "arrow") : "upload"} />
                     </button>
+                    {way === w.id && w.id === "solidworks" && <SolidWorksPanel exporter={exporter ?? null} start={(source) => start({ source, ...earlier })} saveExporter={saveExporter ?? (async () => null)} />}
                     {way === w.id && w.id === "onshape" && (
                       <div className="cad-panel">
                         {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}
@@ -176,7 +312,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
                           className="cad-form"
                           onSubmit={(e) => {
                             e.preventDefault();
-                            start({ source: "onshape", link: String(new FormData(e.currentTarget).get("link")).trim() });
+                            start({ source: "onshape", link: String(new FormData(e.currentTarget).get("link")).trim(), ...earlier });
                           }}
                         >
                           <label className="cad-tall">
@@ -211,7 +347,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
                         </label>
                         <div className="action-row">
                           <button type="button" className="primary" disabled={!keys?.saved} onClick={() => {
-                              start({ source: "pack", keep, public: openly, ...(zip ? { paths: [zip] } : {}) });
+                              start({ source: "pack", keep, public: openly, ...(zip ? { paths: [zip] } : {}), ...earlier });
                               // The yes was for this upload only.
                               allowPublic(false);
                             }}>
@@ -257,6 +393,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
           <p className="empty">No robots yet. Bring one in above.</p>
         )}
       </div>
+      {team !== undefined && loadTeam && forgetTeam && teamTemplate && <TeamCard team={team} load={loadTeam} forget={forgetTeam} template={teamTemplate} />}
     </>
   );
 }

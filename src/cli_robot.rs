@@ -259,12 +259,9 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                 Some(list) => list.iter().collect(),
                 None => materials::pieces().iter().collect(),
             };
+            // A game's piece goes by its own id, a piece on file by its preset id.
             let named = |p: &materials::PiecePreset| {
-                if of_game.is_some() {
-                    p.piece.name.clone()
-                } else {
-                    p.id.clone()
-                }
+                p.id.strip_prefix("game:").unwrap_or(&p.id).to_string()
             };
             let preset = match &piece {
                 None if of_game.is_some() => all.first().copied(),

@@ -453,6 +453,13 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             Value::Null
         }
         "bench_sweep_status" => sweep_status(),
+        "bench_sweep_set" => {
+            let (b, s, value): (Bench, Sweep, f32) =
+                (field(&data, "bench")?, field(&data, "sweep")?, field(&data, "value")?);
+            let next = sweep::set(&b, &s, value)?;
+            solve::check(&next)?;
+            json!(next)
+        }
         "bench_sweep_stop" => {
             if let Some(job) = lock(&SWEEP).as_ref() {
                 job.cancel.store(true, Ordering::Relaxed);

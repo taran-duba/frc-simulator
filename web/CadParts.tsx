@@ -4,6 +4,7 @@ import type { Assembly, CatalogPart, Setup } from "./cad";
 import { MaybeNumber } from "./CadBoxes";
 import { findParts, guessed, override, partRows, type PartRow } from "./cadSetup";
 import { massFrom, trouble } from "./cadText";
+import { Select } from "./Select";
 import { Icon, Switch, Tip } from "./ui";
 import { show, unit, type UnitSystem } from "./units";
 
@@ -56,11 +57,14 @@ function Catalog({ name, find, choose, units }: { name: string; find: Find; choo
 
 export function massLabel(r: PartRow): { label: string; says: string; guess: boolean } {
   if (r.ignored) return { label: "Left out", says: "Not counted, not drawn in a match.", guess: false };
+  if (r.team) return { label: "Team catalog", says: `From your team catalog: ${r.team}.`, guess: false };
   if (r.set) return { label: "You set it", says: r.catalog ? "The weight of the part you picked." : "The mass you typed.", guess: false };
   return { ...massFrom[r.part.mass_from], guess: guessed(r) };
 }
 
-export function Parts({ a, setup, selected, units, find, select, edit, onlyGuesses }: {
+export function Parts({ a, setup, selected, units, find, select, edit, onlyGuesses, materials = [] }: {
+  /** Materials the engine knows, for a part whose mass is its volume times a density. */
+  materials?: { label: string; density: number }[];
   a: Assembly;
   setup: Setup;
   selected: ReadonlySet<number>;
@@ -149,6 +153,31 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
                     <label>
                       <span>Mass{r.ids.length > 1 && <small>each of {r.ids.length}</small>}</span>
                       <MaybeNumber label={"Mass of " + r.part.name} value={r.mass * mass.k} min={0} max={200 * mass.k} digits={3} suffix={mass.label} set={(v) => edit(override(setup, r.ids, { mass: v === undefined ? undefined : v / mass.k }))} />
+                    </label>
+                  )}
+                  {!r.ignored && materials.length > 0 && r.part.volume > 0 && (
+                    <label>
+                      <span>
+                        Made of <small>sets the mass from its shape</small>
+                      </span>
+                      <Select
+                        release
+                        aria-label={"Material of " + r.part.name}
+                        value="pick"
+                        onValueChange={(v) => {
+                          const m = materials.find((x) => x.label === v);
+                          if (m) edit(override(setup, r.ids, { mass: Math.round(m.density * r.part.volume * 1e5) / 1e5 }));
+                        }}
+                      >
+                        <option value="pick" disabled>
+                          Choose a material
+                        </option>
+                        {materials.map((m) => (
+                          <option key={m.label} value={m.label}>
+                            {m.label} ({show(m.density * r.part.volume, "mass", units)})
+                          </option>
+                        ))}
+                      </Select>
                     </label>
                   )}
                   <div className="action-row">

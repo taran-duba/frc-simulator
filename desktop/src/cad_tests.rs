@@ -542,6 +542,7 @@ fn ingest(source: &str, paths: Option<Vec<PathBuf>>, link: Option<&str>) -> Resu
         link.map(Into::into),
         None,
         None,
+        None,
     ))
 }
 #[test]

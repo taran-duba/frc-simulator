@@ -85,8 +85,10 @@ pub struct Works {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Swept {
     pub sweep: Sweep,
-    /// What the bench has now, in the sweep's own terms: 0 for a move.
-    pub current: f32,
+    /// What the bench has now, in the sweep's own terms: 0 for a move. Absent when the sketch has
+    /// no such value, as with a current limit that is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<f32>,
     pub trials: u32,
     pub points: Vec<Point>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -552,7 +554,7 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
     );
     Swept {
         sweep,
-        current,
+        current: (!current.is_nan()).then_some(current),
         trials,
         points,
         works,

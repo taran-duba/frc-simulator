@@ -518,3 +518,151 @@ button.cad-part .m {
 .cad-locked .numbox {
   opacity: 0.55;
 }
+
+/* SolidWorks help, revisions and the team's own parts */
+.cad-steps-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-steps-list button.quiet {
+  padding: 0;
+}
+.cad-revises {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-revision {
+  border-left: 3px solid var(--ink);
+}
+.cad-revision.offer {
+  border-left-color: var(--hl);
+}
+.cad-revision p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-revision details summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.cad-carried {
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-carried ul,
+.cad-changes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cad-carried.check ul {
+  color: var(--warn);
+}
+.cad-carried.lost ul {
+  color: var(--err);
+}
+.cad-carried li + li,
+.cad-changes li + li {
+  margin-top: 4px;
+}
+.cad-team-said {
+  padding: 8px 12px;
+  border-radius: 3px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.cad-guess {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-guess.much {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.cad-guess p {
+  margin: 0;
+  color: inherit;
+}
+.cad-edit label > span small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Step 4: the list for the cut */
+.cut-head.ready {
+  border-left: 3px solid var(--ok);
+}
+.cut-head.open {
+  border-left: 3px solid var(--warn);
+}
+.cut-says {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.cut-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cut-items li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 8px;
+  font-size: 13px;
+}
+.cut-items b {
+  color: var(--ink);
+}
+.cut-items p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.cut-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+}
+.cut-done .cut-mark {
+  background: var(--ok);
+  color: var(--sheet);
+}
+.cut-open .cut-mark {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+.cut-failed .cut-mark {
+  background: var(--err);
+  color: var(--sheet);
+}
+.cut-open p,
+.cut-failed p {
+  color: var(--ink);
+}
