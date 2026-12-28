@@ -1090,21 +1090,18 @@ impl Game {
                                 Life::Free(h) => {
                                     Some(self.world.bodies[h].rotation().coords.into())
                                 }
-                                Life::Placed(j, _) => Some(
-                                    self.season.stations.as_ref()?[j]
-                                        .socket
-                                        .as_ref()
-                                        .map_or_else(
-                                            || [0., 0., 0., 1.],
-                                            |a| {
-                                                rapier3d::na::UnitQuaternion::from_euler_angles(
-                                                    0., a.tilt, a.yaw,
-                                                )
-                                                .coords
-                                                .into()
-                                            },
-                                        ),
-                                ),
+                                Life::Placed(j, _) => {
+                                    Some(self.season.stations.as_ref()?[j].socket.as_ref().map_or(
+                                        [0., 0., 0., 1.],
+                                        |a| {
+                                            rapier3d::na::UnitQuaternion::from_euler_angles(
+                                                0., a.tilt, a.yaw,
+                                            )
+                                            .coords
+                                            .into()
+                                        },
+                                    ))
+                                }
                                 _ => None,
                             }
                         })
