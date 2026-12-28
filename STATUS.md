@@ -43,7 +43,8 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 
 **Checks, on the final commit (Linux, shared machine)**
 
-CHECKS_PLACEHOLDER
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (754 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 704 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (the triangle count above).
 
 **Not done**
 
