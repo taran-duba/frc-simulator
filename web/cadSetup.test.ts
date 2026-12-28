@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { Assembly, CadPart, Setup } from "./cad";
 import type { XYZ } from "./geometry";
-import { addJoint, axes, carried, changeJoint, cross, findParts, groupOf, jointOf, opposite, override, partRows, removeJoint, rides, roundAxis, sameDrive, toFrame, toJoint, totals, turnUp, vector } from "./cadSetup";
+import { addJoint, axes, carried, changeJoint, cross, findParts, groupOf, jointOf, opposite, override, partRows, removeJoint, rides, roundAxis, sameDrive, toFrame, toggled, toJoint, totals, turnUp, vector } from "./cadSetup";
 
 const part = (id: number, name: string, box: [XYZ, XYZ], more: Partial<CadPart> = {}): CadPart => ({
   id, name, path: ["Robot", name], box, first: id * 12, count: 12, volume: 0.001, mass: 1, mass_from: "Cad", com: [0, 0, 0], inertia: [1, 1, 1, 0, 0, 0], ...more,
@@ -125,4 +125,10 @@ describe("joints", () => {
     expect(sameDrive(two, 1).joints[0].motor).toBeUndefined();
     expect("motor" in changeJoint(setup, 1, { motor: undefined }).joints[1]).toBe(false);
   });
+});
+
+it("adds a row's copies to a selection, and takes them off again", () => {
+  expect([...toggled(new Set([1]), [4, 5])]).toEqual([1, 4, 5]);
+  expect([...toggled(new Set([1, 4]), [4, 5])]).toEqual([1, 4, 5]);
+  expect([...toggled(new Set([1, 4, 5]), [4, 5])]).toEqual([1]);
 });

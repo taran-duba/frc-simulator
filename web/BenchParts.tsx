@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Belt, BenchPiece, BenchPresets, Motor, Pivot, Roller, Tread, Wall } from "./bench";
 import { Amount, NumberRow, PairRow, Row } from "./BenchFields";
+import { inUnits } from "./engineText";
 import { leaders, motorOf, surfaceSpeed } from "./benchDrive";
 import { useStore, type Session } from "./benchSession";
 import * as K from "./benchSketch";
@@ -25,10 +26,10 @@ export function SketchPanel({ session, units }: { session: Session; units: UnitS
     <div className="bench-sheet stacked">
       {s.notes.length > 0 && !r && (
         <div className="review bench-notes" role="note">
-          <b>From the CAD</b>
+          <b>What the CAD does not say</b>
           <ul>
             {s.notes.map((n) => (
-              <li key={n}>{n}</li>
+              <li key={n}>{inUnits(n, units)}</li>
             ))}
           </ul>
           <button className="quiet" onClick={() => session.state.set({ notes: [] })}>
@@ -123,7 +124,7 @@ export function PiecePanel({ b, presets, units, edit }: Common) {
       <Row
         label="Piece"
         note={preset ? (own ? "you changed its numbers" : "squash force and grip are estimates") : "your own numbers"}
-        tip={preset && (<><b>Measured.</b> {preset.measured} <b>Estimated.</b> {preset.estimated}</>)}
+        tip={preset && (<><b>Measured.</b> {inUnits(preset.measured, units)} <b>Estimated.</b> {inUnits(preset.estimated, units)}</>)}
       >
         <Select aria-label="Game piece" value={preset?.id ?? "own"} onValueChange={(id) => { const made = presets.pieces.find((x) => x.id === id); if (made) edit((x) => fitted(x, made.piece), "piece"); }}>
           {!preset && <option value="own">{p.name}</option>}
@@ -139,10 +140,10 @@ export function PiecePanel({ b, presets, units, edit }: Common) {
         {preset && (
           <div className="bench-source">
             <p>
-              <b>Measured</b> {preset.measured}
+              <b>Measured</b> {inUnits(preset.measured, units)}
             </p>
             <p>
-              <b>Estimated</b> {preset.estimated}
+              <b>Estimated</b> {inUnits(preset.estimated, units)}
             </p>
             {own && (
               <button className="quiet" onClick={() => edit((x) => ({ ...x, piece: preset.piece }), "piece reset")}>
@@ -242,7 +243,7 @@ function TreadRows({ x, r, presets, units, edit }: Part<Roller | Belt>) {
     }, r.id + tag);
   return (
     <>
-      <Row label="Tread" tip={known?.note} note="grip and softness are estimates">
+      <Row label="Tread" tip={known && inUnits(known.note, units)} note="grip and softness are estimates">
         <Select aria-label="Tread material" value={known ? known.name : "own"} onValueChange={(v) => { const m = presets.treads.find((q) => q.name === v); if (m) set((_, radius) => K.treadOf(m, radius), "material"); }}>
           {!known && <option value="own">{t.material}</option>}
           {presets.treads.map((m) => (
@@ -314,7 +315,7 @@ function DriveRows({ b, r, x, presets, units, edit }: Part<Roller | Belt>) {
           </Row>
           <NumberRow label="Gear ratio" tip="Motor turns for one turn of the roller. Higher is slower and stronger." value={m.ratio} kind="ratio" units={units} min={0.05} max={1000} suffix=": 1" set={(v) => set({ ratio: v }, "gearing")} />
           <Row label="Direction" tip="A roller above the piece pulls it to the left when it turns clockwise.">
-            <Pick label="Direction" value={m.volts > 0 ? "ccw" : "cw"} options={[["cw", "Clockwise"], ["ccw", "Counter"]]} set={(v) => set({ volts: Math.abs(m.volts) * (v === "ccw" ? 1 : -1) }, "way")} />
+            <Pick label="Direction" value={m.volts > 0 ? "ccw" : "cw"} options={[["cw", "Clockwise"], ["ccw", "Counterclockwise"]]} set={(v) => set({ volts: Math.abs(m.volts) * (v === "ccw" ? 1 : -1) }, "way")} />
           </Row>
           <NumberRow label="Voltage" tip="What the robot code sends the motor. 12 V is full power." value={Math.abs(m.volts)} kind="ratio" units={units} min={0} max={12} step={0.1} suffix="V" set={(v) => set({ volts: v * (m.volts > 0 ? 1 : -1) }, "volts")} />
           <Row label="Current limit" tip="Per motor, stator current. It caps the torque so a stalled motor does not burn out.">

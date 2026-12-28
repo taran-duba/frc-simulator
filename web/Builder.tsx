@@ -173,9 +173,10 @@ export function Builder({
     (id === "endgame" && !armRows && edited.has("arm")) ||
     (id === "frame" && (["length", "width", "height", "mass", "mass_auto"] as const).some((k) => spec[k] !== base[k])) ||
     (id !== "driver" && id !== "frame" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
-  const inch = (v: number) => Math.round(v / 0.0254);
+  const { k, label: long } = unit("length", units),
+    size = `${Math.round(spec.length * k)}×${Math.round(spec.width * k)} ${long}`;
   const subtitle = (id: Area) =>
-    id === "frame" ? (broken.length ? "Over limit" : `${inch(spec.length)}×${inch(spec.width)} in`) : id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
+    id === "frame" ? (broken.length ? "Over limit" : size) : id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
   return (
     <div className="builder bleed">
       <div className="slots" role="group" aria-label="Robot slot">
@@ -201,7 +202,7 @@ export function Builder({
           <p>{label || "Custom build"}</p>
           <small className="m">
             {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · <span title={`Without bumpers and battery. The simulator drives ${show(built.profile.mass as number, "mass", units)} with both on.`}>{show(bare, "mass", units).toUpperCase()}</span> ·{" "}
-            {Math.round(spec.length * unit("length", units).k)}×{Math.round(spec.width * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
+            {size.toUpperCase()}
           </small>
           <Provenance robot={draft} calibration={r.calibration} modified={modifiedSince(engineLabel)} />
         </div>
@@ -227,6 +228,11 @@ export function Builder({
         {!browsing && (
           <button className="quiet" onClick={() => browse("builds")} disabled={locked}>
             Famous robots
+          </button>
+        )}
+        {!browsing && cad && !r.cad && (
+          <button className="quiet" onClick={cad.change}>
+            Use your own CAD
           </button>
         )}
         {!browsing && command && load && (

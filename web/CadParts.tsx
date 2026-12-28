@@ -31,7 +31,7 @@ function Catalog({ name, find, choose, units }: { name: string; find: Find; choo
   }, [query, find]);
   return (
     <div className="cad-catalog">
-      <input aria-label="Search the parts list" value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
+      <input aria-label="Search the parts catalog" value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
       {error && <p className="alert">{error}</p>}
       {found && !found.length && <p className="note">No match. Try fewer words, such as "kraken" or "battery", or type the mass.</p>}
       {found && found.length > 0 && (
@@ -66,7 +66,8 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
   selected: ReadonlySet<number>;
   units: UnitSystem;
   find: Find;
-  select: (parts: number[]) => void;
+  /** `add` keeps what is selected already, and the joint that is open. */
+  select: (parts: number[], add?: boolean) => void;
   edit: (s: Setup) => void;
   /** Starts with the guessed parts only. */
   onlyGuesses?: boolean;
@@ -78,7 +79,7 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
   const [looking, look] = useState<string | null>(null);
   const rows = useMemo(() => partRows(a, setup), [a, setup]);
   const list = useMemo(() => findParts(rows, query, sort, only), [rows, query, sort, only]);
-  const guesses = useMemo(() => rows.filter(guessed).length, [rows]);
+  const guesses = useMemo(() => rows.filter(guessed).reduce((n, r) => n + r.ids.length, 0), [rows]);
   // A row is open when exactly its copies are selected, so picking in the model opens it too.
   const opened = selected.size ? rows.find((r) => (selected.size === 1 ? r.ids.includes([...selected][0]) : r.ids.length === selected.size && r.ids.every((i) => selected.has(i)))) : undefined;
   const mass = unit("mass", units);
@@ -110,7 +111,7 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
       </div>
       <label>
         <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />
-        Only guessed masses ({guesses})
+        Only guessed masses ({guesses} {guesses === 1 ? "part" : "parts"})
       </label>
       {!list.length && <p className="empty">{only && !query ? "No guesses left. Every mass has a source." : "No part matches that."}</p>}
       <ul className="cad-parts">
@@ -118,13 +119,15 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
           const from = massLabel(r),
             open = r === opened;
           return (
-            <li key={r.part.id} className={open ? "open" : ""}>
+            <li key={r.part.id} className={open ? "open" : r.ids.every((i) => selected.has(i)) ? "picked" : ""}>
               <button
                 type="button"
                 className="cad-part"
                 aria-expanded={open}
-                onClick={() => {
+                onClick={(e) => {
                   look(null);
+                  // Enter with Shift held arrives here as a click with Shift held.
+                  if (e.shiftKey) return select(r.ids, true);
                   select(open ? [] : r.ids);
                 }}
               >
@@ -151,7 +154,7 @@ export function Parts({ a, setup, selected, units, find, select, edit, onlyGuess
                   <div className="action-row">
                     {!r.ignored && (
                       <button type="button" aria-expanded={looking === r.key} onClick={() => look(looking === r.key ? null : r.key)}>
-                        {looking === r.key ? "Close the parts list" : "Pick the real part"}
+                        {looking === r.key ? "Close the catalog" : "Pick the real part"}
                       </button>
                     )}
                     {(r.set || (r.catalog !== undefined && r.catalog !== r.part.catalog)) && (

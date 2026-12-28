@@ -881,7 +881,7 @@ fn drive(v: &View, findings: &mut Vec<Finding>, notes: &mut Vec<String>) {
             num(free * REACHED),
             Basis::Parts,
             format!(
-                "{} % of the {free:.2} m/s the drive would reach without load: {from}",
+                "{}% of the {free:.2} m/s the drive would reach without load: {from}",
                 (REACHED * 100.) as u32
             ),
         )),

@@ -35,6 +35,12 @@ describe("the home lesson card", () => {
   });
 });
 
+it("offers robot CAD and the mechanism bench from the home page", () => {
+  const html = renderToStaticMarkup(<Home game="Range" manual="Practice" cad="" bots={0} locked={false} lesson={false} progress={0} imported={false} go={() => {}} learn={() => {}} match={() => {}} />);
+  expect(html).toContain("Bring in your CAD");
+  expect(html).toContain("Test a mechanism");
+});
+
 describe("the coding-agent prompt", async () => {
   const { agentPrompt } = await import("./agentPrompt");
   it("carries the full kit instructions and asks for an importable export, not an install", () => {

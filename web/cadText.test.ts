@@ -61,3 +61,24 @@ describe("errors", () => {
 it("says everything without em dashes", () => {
   expect(roles.map((r) => r.label + r.many + r.does).join("")).not.toMatch(/[\u2013\u2014]/);
 });
+
+it("does not say the CAD gave a mass the person typed", () => {
+  const mass: Finding = { field: "/profile/mass", value: 60, basis: "Cad", from: "The weight you entered. The CAD alone adds up to 41.0 kg." };
+  expect(findingRows([mass], robot, "metric")[0].source).toBe("From the CAD");
+  expect(findingRows([mass], robot, "metric", true)[0].source).toBe("You weighed it");
+});
+
+it("puts the engine's shorthand in plain words with a next step", () => {
+  const damaged = trouble("E_MESH part 12");
+  expect(damaged.text).toBe("The files of this robot are damaged or not complete.");
+  expect(damaged.next).toContain("Import the robot again.");
+  // A sentence that already says what to do gets no second, different advice.
+  expect(trouble("E_ONSHAPE_REPLY Onshape finished the export but did not give one file. Export a STEP file from Onshape and import that").next).toBeUndefined();
+  expect(trouble("E_ONSHAPE_REPLY Onshape made a document without a workspace").next).toContain("Wait a minute");
+  expect(trouble("E_FILE expected a file: /home/me/robot")).toMatchObject({ text: "That is a folder or a shortcut, not a file.", next: "Choose the file again." });
+  expect(trouble("E_DEFINITION robot.json").next).toContain("SolidWorks exporter");
+  expect(trouble("E_CAD the assembly has more than 20000 parts").next).toContain("Leave out screws");
+  const crash = trouble("E_CAD signal: 11 (SIGSEGV): the STEP reader crashed on this file. Export it again.");
+  expect(crash.text).toBe("The STEP reader crashed on this file. Export it again.");
+  expect(crash.next).toBeUndefined();
+});

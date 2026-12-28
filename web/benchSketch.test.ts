@@ -92,3 +92,15 @@ it("turns riders about their pivot", () => {
   expect(r[1]).toBeCloseTo(p.at[1] + x);
   expect(K.posed(roof, [])).toBe(roof);
 });
+
+it("places every kind of part without a pointer, centred on the point", () => {
+  const at: [number, number] = [0.4, 0.3];
+  for (const tool of ["roller", "belt", "wall", "pivot", "feed", "goal"] as const) {
+    const [b, ref] = K.placed(tool, intake, at, engine.presets);
+    const p = tool === "goal" ? [b.goal.from, b.goal.to] : K.anchors(b, ref);
+    expect(ref.kind).toBe(tool);
+    const mean = (k: 0 | 1) => p.reduce((n, q) => n + q[k], 0) / p.length;
+    expect(mean(0)).toBeCloseTo(0.4, 5);
+    expect(mean(1)).toBeCloseTo(0.3, 5);
+  }
+});

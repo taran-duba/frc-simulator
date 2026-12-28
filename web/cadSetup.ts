@@ -196,3 +196,10 @@ export function totals(a: Assembly, s: Setup) {
   const add = (list: PartRow[]) => list.reduce((n, r) => n + r.mass * r.ids.length, 0);
   return { mass: add(rows), guess: add(rows.filter(guessed)), guesses: rows.filter(guessed).reduce((n, r) => n + r.ids.length, 0) };
 }
+/** A selection with these parts added, or taken away when it has them all already. */
+export function toggled(selected: ReadonlySet<number>, parts: readonly number[]): Set<number> {
+  const next = new Set(selected),
+    all = parts.every((p) => selected.has(p));
+  parts.forEach((p) => (all ? next.delete(p) : next.add(p)));
+  return next;
+}

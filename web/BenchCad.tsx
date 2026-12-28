@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import type { Bench, BenchPiece, PiecePreset } from "./bench";
 import type { CadEntry, CadOpen } from "./cad";
 import { sentence } from "./benchWords";
+import type { UnitSystem } from "./parameters";
 import type { Command } from "./CadWorkspace";
 import { Select } from "./Select";
-import { Modal, Tip } from "./ui";
+import { Icon, Modal, Tip } from "./ui";
 
 export type CadBench = { bench: Bench; notes: string[] };
 /** The setup's groups, and the parts in none of them, which belong to the frame. */
@@ -18,7 +19,7 @@ export function groupsOf({ assembly, setup }: Pick<CadOpen, "assembly" | "setup"
 /** Parts drawn in an open group; a whole robot can have thousands. */
 const SHOWN = 60;
 
-export function CadImport({ open, close, pieces, piece, command, made }: { open: boolean; close: () => void; pieces: PiecePreset[]; /** The piece of the open sketch, offered first. */ piece?: BenchPiece; command: Command; made: (b: CadBench) => void }) {
+export function CadImport({ open, close, pieces, piece, command, units, toCad, made }: { open: boolean; close: () => void; pieces: PiecePreset[]; /** The piece of the open sketch, offered first. */ piece?: BenchPiece; command: Command; units: UnitSystem; /** Opens the page that imports robot CAD. */ toCad: () => void; made: (b: CadBench) => void }) {
   const [robots, setRobots] = useState<CadEntry[] | null>(null),
     [id, setId] = useState(""),
     [cad, setCad] = useState<CadOpen | null>(null),
@@ -64,7 +65,7 @@ export function CadImport({ open, close, pieces, piece, command, made }: { open:
       made(await command<CadBench>("cad_bench", { id, parts: [...picked].sort((a, b) => a - b), piece: chosen }));
       close();
     } catch (e) {
-      setError(sentence(e));
+      setError(sentence(e, units));
     }
     setBusy(false);
   };
@@ -94,7 +95,17 @@ export function CadImport({ open, close, pieces, piece, command, made }: { open:
         </p>
       )}
       {!robots && !error && <p className="note">Looking for imported robots…</p>}
-      {robots?.length === 0 && <p>No robot CAD is imported yet. Bring one in under Build, From CAD, then come back here.</p>}
+      {robots?.length === 0 && (
+        <>
+          <p>No robot CAD is imported yet. Bring one in under Build, From CAD, then come back here. Your sketch stays open.</p>
+          <div className="action-row">
+            <button className="with-icon" onClick={() => (close(), toCad())}>
+              <Icon name="upload" />
+              Go to From CAD
+            </button>
+          </div>
+        </>
+      )}
       {robots && robots.length > 0 && (
         <>
           <label>

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Finding, Stage } from "./bench";
 import { useStore, sameDesign, type Session } from "./benchSession";
+import { inUnits } from "./engineText";
 import { FEWEST, findingName, sentence, setting, settingText, stageDoes, stageName } from "./benchWords";
 import type { Command } from "./CadWorkspace";
 import { Select } from "./Select";
@@ -29,7 +30,7 @@ export function SendPanel({ session, info, slot, units, locked, command, load, t
     setSkip([]);
     command<Finding[]>("bench_findings", { bench: last.bench, report: last.report, slot: on, stage })
       .then((f) => current && setFound(f))
-      .catch((e) => current && setError(sentence(e)));
+      .catch((e) => current && setError(sentence(e, units)));
     return () => {
       current = false;
     };
@@ -42,7 +43,7 @@ export function SendPanel({ session, info, slot, units, locked, command, load, t
       await load("bench_apply", { bench: last!.bench, report: last!.report, slot: on, stage, skip });
       session.state.set({ sent: { test: last!, robot: on, stage, text: `${robot.id} now uses these numbers. The match was reset.` } });
     } catch (e) {
-      setError(sentence(e));
+      setError(sentence(e, units));
     }
     setBusy(false);
   };
@@ -119,11 +120,8 @@ export function Findings({ found, robot, units, skip, set }: { found: Finding[];
               <input type="checkbox" checked={on} onChange={() => set(on ? [...skip, f.field] : skip.filter((x) => x !== f.field))} />
               <span>
                 <b>{findingName(f)}</b>
-                <span className="m">{was === now ? now : `${was} → ${now}`}</span>
-                <small>
-                  {f.basis === "Assumed" && !/^assumed/i.test(f.from) ? "A guess. " : ""}
-                  {f.from}
-                </small>
+                <span className="m">{was === now ? now : `${was} → ${now}`}</span> <span className={"cad-from" + (f.basis === "Assumed" ? " guess" : "")}>{f.basis === "Assumed" ? "Guess" : "From your test"}</span>
+                <small>{inUnits(f.from, units)}</small>
               </span>
             </label>
           </li>

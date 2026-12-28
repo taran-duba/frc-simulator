@@ -148,7 +148,7 @@ pub fn fill_soft(s: &mut Season) -> Vec<String> {
             Err(why) => format!(" In matches {why}."),
         };
         notes.push(format!(
-            "{}: it takes about {squash} N to squash it by 10 %. This is an estimate, scaled from {}, the most similar piece on file.{rigid}",
+            "{}: it takes about {squash} N to squash it by 10%. This is an estimate, scaled from {}, the most similar piece on file.{rigid}",
             p.id, q.name
         ));
     }

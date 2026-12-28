@@ -119,7 +119,7 @@ pub fn run(
         .into_iter()
         .collect::<Option<Vec<_>>>()
     else {
-        bail!("E_BENCH_CANCELLED the trials were stopped before they finished")
+        bail!("E_BENCH_CANCELLED the tries were stopped before they finished")
     };
     Ok(sum_up(b, runs, body.held as f32))
 }
@@ -215,7 +215,7 @@ fn driven<'a>(b: &'a Bench, id: &str) -> Vec<&'a Motor> {
 }
 fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
     let mut out = vec![];
-    let percent = |x: f32| format!("{:.0} %", x * 100.);
+    let percent = |x: f32| format!("{:.0}%", x * 100.);
     if let Some(most) = b.piece.soft.max_squash.filter(|m| r.squash > *m) {
         out.push(format!(
             "Pieces reach {} squash, above the {} this piece is rated for.",
@@ -225,7 +225,7 @@ fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
     }
     if held < 0.9 * b.piece.soft.squash {
         out.push(format!(
-            "This piece is stiffer for its weight than the bench can follow. It is run at {held:.0} N for 10 % squash instead of {:.0} N, so real forces will be higher.",
+            "This piece is stiffer for its weight than the bench can follow. It is run at {held:.0} N for 10% squash instead of {:.0} N, so real forces will be higher.",
             b.piece.soft.squash
         ));
     }
@@ -248,7 +248,7 @@ fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
         }
         if !motors.is_empty() && l.slowest < 0.5 {
             out.push(if l.slowest < solve::STOPPED as f32 {
-                format!("{id} is stopped by a piece in at least one trial.")
+                format!("{id} is stopped by a piece in at least one try.")
             } else {
                 format!(
                     "{id} slows to {} of its free speed under a piece.",
@@ -278,7 +278,7 @@ fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
     }
     if (r.trials as usize) < FEWEST {
         out.push(format!(
-            "Only {} trials were run. Use at least {FEWEST} before trusting the success rate.",
+            "Only {} tries were run. Use at least {FEWEST} before trusting the success rate.",
             r.trials
         ));
     }
@@ -289,16 +289,16 @@ fn warnings(b: &Bench, r: &Report, held: f32) -> Vec<String> {
 pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result<Vec<Finding>> {
     ensure!(
         r.name == b.name && r.pieces == r.trials * b.feed.count,
-        "E_BENCH_REPORT this report is from another bench; run the trials again"
+        "E_BENCH_REPORT this report is from another bench; run the tries again"
     );
     ensure!(
         r.trials as usize >= FEWEST,
-        "E_BENCH_TRIALS {} trials are too few to set a robot from; run at least {FEWEST}",
+        "E_BENCH_TRIALS {} tries are too few to set a robot from; run at least {FEWEST}",
         r.trials
     );
     let from = |what: &str| {
         format!(
-            "{what}, from {} pieces in {} trials of the bench \"{}\".",
+            "{what}, from {} pieces in {} tries of the bench \"{}\".",
             r.pieces, r.trials, b.name
         )
     };
@@ -313,7 +313,7 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
     let through = |s: &Option<Spread>| {
         s.clone().ok_or_else(|| {
             anyhow::anyhow!(
-                "E_BENCH_NONE no piece got through this bench{}, so it says nothing about the robot's {}",
+                "E_BENCH_NONE no piece got through this bench{}, so it says nothing about the robot's {}. Change the sketch until some pieces get through, then test it again",
                 if r.fed > 0 {
                     " by way of a roller or belt"
                 } else {
@@ -336,7 +336,7 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
                 json!(tidy(r.success)),
                 Basis::Parts,
                 from(&format!(
-                    "{:.0} % of pieces were taken in (95 % interval {:.0} to {:.0} %)",
+                    "{:.0}% of pieces were taken in (95% range {:.0}% to {:.0}%)",
                     r.success * 100.,
                     r.low * 100.,
                     r.high * 100.
@@ -391,10 +391,10 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
                 json!(chance),
                 Basis::Parts,
                 from(&format!(
-                    "{:.0} % of pieces did not feed{}",
+                    "{:.0}% of pieces did not feed{}",
                     stuck * 100.,
                     if stuck > 0.5 {
-                        " (the most a robot can carry is 50 %)"
+                        " (the most a robot can carry is 50%)"
                     } else {
                         ""
                     }
@@ -411,7 +411,7 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
                     json!({"Fixed": {"value": JAM}}),
                     Basis::Assumed,
                     format!(
-                        "Assumed: clearing a jam takes {:.0} s. A bench cannot tell.",
+                        "Clearing a jam is taken to last {:.0} s, because the bench cannot tell.",
                         JAM * crate::DT
                     ),
                 ));
@@ -450,7 +450,7 @@ pub fn robot_patch(b: &Bench, r: &Report, robot: &Robot, stage: Stage) -> Result
                 json!(tidy(sd.min(0.2))),
                 Basis::Parts,
                 from(&format!(
-                    "Exit speed varied by {:.1} % (one standard deviation)",
+                    "Exit speed varied by {:.1}% (one standard deviation)",
                     sd * 100.
                 )),
             ));

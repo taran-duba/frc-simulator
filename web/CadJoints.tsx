@@ -151,7 +151,7 @@ function Editor({ a, setup, index, selected, motors, units, edit }: {
         </Select>
       </label>
       <p className="note">
-        Moves {setup.groups[j.group].parts.length} {setup.groups[j.group].parts.length === 1 ? "part" : "parts"}. Click parts in the model to add more or take some off.
+        Moves {setup.groups[j.group].parts.length} {setup.groups[j.group].parts.length === 1 ? "part" : "parts"}. Click parts in the model, or shift-click them in the list below, to add more or take some off.
       </p>
       <button type="button" className="quiet" onClick={() => edit(removeJoint(setup, index))}>
         Remove this joint. Its parts stay on the robot
@@ -202,7 +202,7 @@ export function Joints({ a, setup, active, selected, motors, units, focus, edit 
         <p className="empty">Nothing moves yet. This kind of file does not say what turns or slides.</p>
       )}
       <p className="note">
-        <b>To add one:</b> click its parts in the model, shift-click for more than one, then choose what they are in the bar under the model.
+        <b>To add one:</b> click its parts in the model or in the list below, shift-click for more than one, then choose what they are in the bar under the model.
       </p>
     </div>
   );

@@ -9,7 +9,9 @@ import { GetRobot, Problem } from "./CadGet";
 import { dropped, importing, lastOpen } from "./cadImport";
 import { Joints } from "./CadJoints";
 import { Parts } from "./CadParts";
-import { addJoint, carried, groupOf, jointOf, override, toFrame, toJoint } from "./cadSetup";
+import { addJoint, carried, groupOf, jointOf, override, toFrame, toggled, toJoint } from "./cadSetup";
+import { inUnits } from "./engineText";
+import { afterCad, fitting, remember } from "./robots";
 import { findingRows, roleOf, roles, sources, trouble, type Trouble } from "./cadText";
 import { CadView, type Layers, type Side } from "./CadView";
 import { Select } from "./Select";
@@ -153,6 +155,15 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   const run = useSyncExternalStore(importing.subscribe, importing.get, importing.get);
   const live = useRef(true);
   const partsCard = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  // Each step opens at its top. The button that led here is gone, so the keyboard goes on from the step's tab.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    void panel.current?.scrollTo?.({ top: 0 });
+    if (document.activeElement === document.body || !document.activeElement) document.getElementById("cad-tab-" + step)?.focus({ preventScroll: true });
+  }, [step]);
 
   // --- Saving. Edits are written half a second after the last one; `flush` writes them now.
   const pending = useRef<{ id: string; setup: Setup } | null>(null);
@@ -289,6 +300,15 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       return next;
     });
   };
+  /** From the parts list: one row, or with Shift one more row, which also works for adding to the open joint. */
+  const choose = (parts: number[], add = false) => {
+    if (!add) {
+      setJoint(null);
+      return setSelected(new Set(parts));
+    }
+    setSelected((old) => toggled(old, parts));
+  };
+  const names = useMemo(() => (open ? [...new Set(open.assembly.parts.map((p) => p.name)), ...(setup?.joints.map((j) => j.name) ?? [])] : []), [open, setup]);
   const name = open?.assembly.source.name ?? "";
   const mass = derived?.findings.find((f) => f.field === "/profile/mass")?.value as number | undefined;
   const robot = season.robots[target] ? target : 0;
@@ -331,8 +351,11 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
     setProblem(null);
     try {
       await flush();
-      const before = findingRows(derived.findings, season.robots[robot], units);
+      const before = findingRows(derived.findings, season.robots[robot], units, setup?.weighed !== undefined);
       const { moved } = (await load("cad_apply", { id: open.assembly.id, slot: robot, skip: [...skip] })) as { moved?: string | null };
+      const known = fitting(season.id, season.robots[robot].id),
+        drive = skip.has("/profile/drive") ? undefined : derived.findings.find((x) => x.field === "/profile/drive")?.value;
+      remember(season.id, season.robots[robot].id, { ...known, parts: afterCad(known.parts, drive) });
       setApplied({ slot: robot, moved, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
     } catch (e) {
       setProblem(trouble(e));
@@ -356,7 +379,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             <>
               <span className="pill">{sources[open.assembly.source.kind]}</span>
               <span className="pill">{open.assembly.parts.length} parts</span>
-              {mass !== undefined && <span className="pill">{show(mass, "mass", units)}</span>}
+              {mass !== undefined && <span className="pill">{show(mass, "mass", units)} ready to play</span>}
               <span className="grow" />
               <span role="status">{saving ? "Saving" : refused ? "" : "Saved"}</span>
             </>
@@ -409,7 +432,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
         </div>
         {open && setup && <Selection open={open} setup={setup} selected={selected} joint={joint} units={units} edit={edit} clear={() => setSelected(none)} focus={focus} />}
       </section>
-      <aside>
+      <aside ref={panel}>
         {tabs}
         <div
           className="steps cad-steps"
@@ -425,14 +448,15 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
           }}
         >
           {steps.map((s) => (
-            <button key={s.id} type="button" role="tab" className="lower" tabIndex={step === s.id ? 0 : -1} aria-selected={step === s.id} disabled={s.id !== "get" && !open} onClick={() => go(s.id)}>
+            <button key={s.id} id={"cad-tab-" + s.id} type="button" role="tab" className="lower" tabIndex={step === s.id ? 0 : -1} aria-selected={step === s.id} disabled={s.id !== "get" && !open} onClick={() => go(s.id)}>
               <b>{s.label}</b>
               <i>{s.says}</i>
             </button>
           ))}
         </div>
-        {problem && <Problem t={problem} close={() => setProblem(null)} />}
-        {step !== "get" && refused && <Problem t={refused} />}
+        <div role="tabpanel" className="cad-step" aria-labelledby={"cad-tab-" + step}>
+        {problem && <Problem t={problem} units={units} close={() => setProblem(null)} />}
+        {step !== "get" && refused && <Problem t={refused} units={units} />}
         {run.busy && step !== "get" && (
           <p className="note">
             Importing another robot. {run.progress}{" "}
@@ -499,7 +523,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             />
             <Joints a={open.assembly} setup={setup} active={joint} selected={selected} motors={motors} units={units} focus={focus} edit={edit} />
             <div ref={partsCard}>
-              <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={(p) => (setJoint(null), setSelected(new Set(p)))} edit={edit} />
+              <Parts key={guesses} onlyGuesses={guesses > 0} a={open.assembly} setup={setup} selected={selected} units={units} find={find} select={choose} edit={edit} />
             </div>
             {open.assembly.notes.length > 0 && (
               <details className="cad-notes">
@@ -508,7 +532,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
                 </summary>
                 <ul>
                   {open.assembly.notes.map((n) => (
-                    <li key={n}>{n}</li>
+                    <li key={n}>{inUnits(n, units, names)}</li>
                   ))}
                 </ul>
               </details>
@@ -536,6 +560,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
                   slot={robot}
                   skip={skip}
                   units={units}
+                  names={names}
+                  weighed={setup?.weighed !== undefined}
                   choose={setTarget}
                   toggle={(f) => {
                     const next = new Set(skip);
@@ -565,6 +591,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             )}
           </>
         )}
+        </div>
       </aside>
     </>
   );

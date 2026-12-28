@@ -1115,7 +1115,7 @@ impl Maker<'_> {
             }
         }
         if !turners.is_empty() {
-            self.notes.push("Which way the rollers turn, where pieces start and where the goal line is were worked out from the gap between the parts. Check them. To run a roller the other way, change the sign of its voltage.".into());
+            self.notes.push("Which way the rollers turn, where pieces start and where the goal line is were worked out from the gap between the parts. Check them. To run a roller the other way, change its direction.".into());
         }
 
         let mut b = self.sheet(

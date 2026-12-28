@@ -32,6 +32,7 @@ export function Prototype({
   units,
   command,
   load,
+  toCad,
   session = shared,
 }: {
   info: Info;
@@ -41,6 +42,8 @@ export function Prototype({
   command: Command;
   /** Runs an operation that returns a new `info` and restarts the match. Throws the message when refused. */
   load: (op: string, data: unknown) => Promise<unknown>;
+  /** Opens the page that imports robot CAD. */
+  toCad: () => void;
   /** Tests bring their own. */
   session?: Session;
 }) {
@@ -177,13 +180,13 @@ export function Prototype({
       </section>
       <aside onKeyDown={keys}>
         {!picking && (
-          <div className="subtabs bleed">
+          <nav className="subtabs bleed" aria-label="Prototype">
             {TABS.map(([id, label]) => (
               <button key={id} aria-current={s.tab === id ? "page" : undefined} onClick={() => session.state.set({ tab: id })}>
                 {label}
               </button>
             ))}
-          </div>
+          </nav>
         )}
         {picking ? (
           <StartPanel session={session} open={(x, file) => void open(x, file)} remove={(n) => void remove(n)} fromCad={() => setImporting(true)} />
@@ -202,6 +205,8 @@ export function Prototype({
             pieces={s.presets.pieces}
             piece={b?.piece}
             command={command}
+            units={units}
+            toCad={toCad}
             made={async ({ bench, notes }) => {
               if (await leave("Opening the one from CAD")) session.begin(bench, { notes });
             }}
