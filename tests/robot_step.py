@@ -399,6 +399,11 @@ def crew(folder):
     r.mesh, r.PATIENCE = keep[0], keep[2]
     assert run('no forks') == shared
     r.Parts.mesh = mesh_part
+    # Nor where one hangs without using the processor, as can happen on macOS.
+    probe, answer, began = r.Parts.probe, r.ANSWER, time.monotonic()
+    r.Parts.probe, r.ANSWER = lambda *_: time.sleep(1000), .5
+    assert run('forks hang') == shared and time.monotonic() - began < 60
+    r.Parts.probe, r.ANSWER = probe, answer
     r.mesh, r.Crew.__init__, r.PATIENCE = keep
     print('Shared work gives the same robot, and a part that crashes the reader costs only itself')
 

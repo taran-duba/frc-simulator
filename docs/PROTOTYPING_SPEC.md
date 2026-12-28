@@ -60,7 +60,7 @@ refused, and a drawing or data sheet it names is not opened.
 parts. An unpaired component or leaf is counted in `notes`, never guessed.
 
 The converter shapes and meshes the distinct parts in several processes, as many as the cores and
-the memory allow, and in one process where there is no fork (Windows). The result does not depend on
+the memory allow, and in one process where there is no fork (Windows) or a fork does not answer. The result does not depend on
 how many. It writes `PROGRESS` lines, which reach the CLI's stderr and `robot_progress`.
 
 Masses in a STEP file without a definition follow these rules:

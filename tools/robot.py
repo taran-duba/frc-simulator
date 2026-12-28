@@ -30,6 +30,7 @@ from shapely import MultiPoint
 from OCP.BRep import BRep_Tool
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.BRepTools import BRepTools
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
@@ -61,6 +62,8 @@ LEVELS = ((1, .5), (3, .8), (8, 1.3))
 # needs a few; on a damaged one Open CASCADE can loop forever.
 CREW = 8
 PATIENCE = 600
+# Seconds a new process gets for its first small task before we do without any.
+ANSWER = 20
 # mm. Nothing on a robot is a kilometre away: a number in the file is damaged.
 AWAY = 1e6
 
@@ -372,6 +375,13 @@ class Parts:
         self.forget(n)
         return (xyz, tri, found, extent(xyz)), said
 
+    def probe(self, _):
+        """A little of everything the work needs."""
+        cube = BRepPrimAPI_MakeBox(1., 2., 3.).Shape()
+        BRepMesh_IncrementalMesh(cube, .1, False, .5, False)
+        corners = np.array([[x, y, z] for x in (0., 1.) for y in (0., 2.) for z in (0., 3.)])
+        return abs(solid(cube)[0] - 6) < 1e-6 and abs(extent(corners).prod() - 6) < 1e-6
+
     def forget(self, n):
         self.ready.pop(n, None)
         for level in range(len(LEVELS)):
@@ -446,10 +456,24 @@ class Crew:
         self.owner = {n: w for n, w in self.owner.items() if w is not worker}
         return os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGPROF
 
+    def lives(self):
+        """Whether a fork can work here. On macOS one can hang instead of dying, when a system
+        library was in use before, and nothing would ever come back from it."""
+        try:
+            worker = self.hire()
+            worker.send(('probe', 0, ()))
+            return worker.poll(ANSWER) and worker.recv() == (True, True)
+        except (EOFError, OSError):
+            return False
+
     def run(self, task, jobs):
         """Yields (part, answer) for jobs of (part, *arguments), in no fixed order. The answer is
         None for a part that Open CASCADE cannot take."""
         waiting, busy = collections.deque(jobs), {}
+        if not self.alone and not self.staff and not self.lives():
+            print('Working without other processes', file=sys.stderr)
+            self.alone = True
+            self.dismiss()
         while waiting or busy:
             if self.alone:
                 n, *args = waiting.popleft()
