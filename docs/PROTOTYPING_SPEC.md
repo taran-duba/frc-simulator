@@ -149,8 +149,8 @@ counts by no more than the seed-to-seed spread.
 ## 6. Deforming pieces in matches
 
 With `soft_pieces: true`, a piece that has a `soft` block is replaced by a soft body while it is
-squeezed between two things, and becomes rigid again once it relaxes. At most 24 are soft at once;
-the rest stay rigid. The rigid body stays the piece's identity, so scoring, possession and events
+squeezed between two things, and becomes rigid again once it relaxes. At most 24 are soft at once,
+or 12 when one of them needs the finer step; the rest stay rigid. The rigid body stays the piece's identity, so scoring, possession and events
 do not change meaning. `Snapshot.deformed` lists `[piece, matrix]` for drawing: a
 3x3 matrix, row by row in world axes, that takes the resting shape to the squashed one with its turn
 included. It is omitted when nothing deforms. `Info.soft` says whether any piece of the open season
@@ -186,11 +186,12 @@ and labels them estimates.
 | `bench_findings` | `{bench, report, slot, stage}` | the findings `bench_apply` would write |
 | `bench_apply` | `{bench, report, slot, stage, skip}` | applies findings and resets, returns `info` |
 | `bench_list` / `bench_save` / `bench_delete` | null / `{name,bench,replace}` / `{name}` | `[{name, bench}]`, in `~/.fieldlab-frc/benches` |
-| `soft` | `{enabled}` | sets `season.soft_pieces`, returns `info` |
+| `soft` | `{enabled}` | sets `season.soft_pieces`, returns `info`, with `soft_notes` naming the stiffnesses that are estimates |
 
 ## 8. CLI
 
-`frc-sim robot import --step F | --bundle F | --onshape LINK | --pack ZIP --out DIR`,
+`frc-sim robot import --step F | --bundle F | --onshape LINK | --pack ZIP --out DIR`
+(`--host` for another Onshape host; `--pack` also takes `--keep` and `--allow-public`),
 `robot inspect --cad DIR`, `robot derive --cad DIR [--setup F]`,
 `robot apply --cad DIR --definition SEASON --slot N --out F`,
 `bench run --bench F --seeds 1-20 [--frames F]`, `bench examples --out DIR`. Onshape keys come from
@@ -198,4 +199,25 @@ and labels them estimates.
 
 ## 9. Implementation record
 
-Not implemented yet.
+December 28, 2026. Everything above is implemented. "Tested" means automated tests plus the runs named here, on Linux.
+
+| Part | State | Evidence |
+|---|---|---|
+| STEP import | Tested on real files | Five public full robots and one swerve chassis, 105 to 317 MB, 367 to 2,577 parts |
+| SolidWorks exporter | **Never run in SolidWorks** | Builds; 48 tests against a stand-in; names and enum numbers checked against the public interop packages |
+| Onshape link, Pack and Go zip | **Never run against Onshape** | Mock servers and Onshape's public API description |
+| Setup, catalog, `derive` | Tested on the same six files | Most weights in them are guesses, because the files carry no materials |
+| CAD robot in a match | Tested | Arena and official draft14, six CAD robots each; `tests/cad_walkthrough.py` in the real window |
+| Bench | Tested against theory only | Closed forms, mirror images, finer steps and meshes, 300 random sketches; no real mechanism |
+| Deforming pieces in matches | Tested | Speeds and limits in docs/BENCH_MODEL.md |
+| macOS and Windows | **Not run by hand** | CI builds and tests only; keychain, file pickers, packaged import and cancelling are open |
+
+Known limits:
+
+- Parts outside the footprint-and-solids shape do not collide, and bots plan with the outer box.
+- `max_squash` is used on the bench, not in matches.
+- A robot drawn turned in the CAD is pointed out, not corrected.
+- Stopping the CLI with Ctrl-C during `--pack` can leave the temporary document in the user's Onshape account.
+- A match with six CAD robots takes about 1.5 to 6 times as long to simulate as with boxes.
+- A project or `results.json` contains a CAD robot's name, simplified collision solids and joint names. It contains no mesh and no keys.
+- A project folder that carries robot CAD does not open in app versions before this one.

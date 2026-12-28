@@ -53,6 +53,21 @@ Status words: **PASS (automated)** means the named tests and commands pass here;
 | F21 | Automated regression of the whole workspace after the extension | fmt, strict clippy, Rust and frontend tests, schema equality, build, CLI integration | PASS (automated) on Linux except `tests/cli.sh`, which stops at `import-season` for lack of the official inputs (its asset-free part passed). Mac run with assets pending | evidence/fidelity/final/*.log |
 | F22 | First real calibration of a team robot with a holdout dataset | Real logs, fitted profile, holdout validation | NOT STARTED · needs the team's robot and logs (docs/CALIBRATION_GUIDE.md) | n/a |
 
+## December 28, 2026 · robot CAD, mechanism bench and soft pieces
+
+An extension after V1. It does not change the 15 gates. Contract: docs/PROTOTYPING_SPEC.md. Platform for all evidence: Linux container.
+
+| ID | Criterion | State | Evidence |
+|---|---|---|---|
+| P1 | Seasons and robots without the new fields play exactly as before | PASS (automated) | Seeds 1-12 and 42 of all six bundled seasons byte-identical to v1.1.0; draft14 seeds 1-3 and 42 identical; pins untouched |
+| P2 | A real robot STEP file imports, gets a sane pose, size and weight, and plays a match | PASS on six public files, which are not in the repository | tests/robot_step.py, tests/robot_cad.rs, tests/robot_derive.rs |
+| P3 | Onshape link and Pack and Go import | NOT VERIFIED against Onshape · mock servers only | tests/onshape.rs |
+| P4 | SolidWorks exporter keeps mates and masses | NOT VERIFIED in SolidWorks · 48 tests against a stand-in | tools/solidworks/Tests |
+| P5 | The bench obeys known physics and repeats per seed | PASS (automated) · NOT VERIFIED on hardware | tests/bench.rs, docs/BENCH_MODEL.md |
+| P6 | Six robots with soft pieces run in real time | PASS in ordinary play with box robots; brief lag with six real CAD robots or a wall pile-up; NOT VERIFIED on a Mac | tests/soft_match.rs, docs/BENCH_MODEL.md |
+| P7 | The whole path works in the real window | PASS on Linux; macOS and Windows pending | tests/cad_walkthrough.py |
+| P8 | Onshape keys never reach errors, projects or logs | PASS (automated); real keychains pending | tests/onshape.rs, desktop tests |
+
 ## December 15, 2026 · release candidate closure
 
 Follows the kickoff readiness audit supplied by the owner. Candidate source 51f5529 (bot avoidance 0b70c95 and 5f51b4c, checker 58faa6b and 4254bd2, drag and drop 5440571 and c58f783, Windows 6bf181e and f0cc244). Mac16,12 Apple M4, 16 GiB, macOS 27.0.1. Bundle hashes in [bundle.txt](evidence/final/bundle.txt). Files below are in evidence/final/. Owner decisions today: 60 FPS minimum in both views judged as mean ≥ min(60, 0.99 × display refresh), bots avoid declared penalty zones, Windows prepared in code and CI but not verified.

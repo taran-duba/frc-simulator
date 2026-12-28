@@ -14,7 +14,7 @@ cargo build --release --locked --workspace
 npm run desktop
 ```
 
-For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The local bundle is unsigned for distribution. See NOTICES.md.
+For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed; only importing a robot from Onshape needs the internet. Development CLI and desktop use the workspace virtual environment. The local bundle is unsigned for distribution. See NOTICES.md.
 
 ## Start with a task
 
@@ -23,6 +23,26 @@ Home shows the active season and its review status. **Learn the simulator** open
 Robots can opt in to engineering fidelity in the builder: a mass-aware force-limited drivetrain, seeded mechanism reliability (misses, jams, failed placements and climbs) and bot driver profiles with uncalibrated presets. The **Calibration and model validation** panel imports, applies and exports calibration profiles and compares a robot with measured datasets; see [docs/CALIBRATION_GUIDE.md](docs/CALIBRATION_GUIDE.md). Robots and seasons without these fields behave exactly as before. The contract is [docs/FIDELITY_SPEC.md](docs/FIDELITY_SPEC.md) and the implementation and verification report [docs/FIDELITY_REPORT.md](docs/FIDELITY_REPORT.md). No calibration has been made with real robot data yet.
 
 See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direct STEP workflow, recovery and human review. A hand-authored REEFSCAPE scoring study (2025) exercises the tube, placement and removal primitives; see [REEFSCAPE study](docs/REEFSCAPE.md). It is not the independent kickoff rehearsal.
+
+## Your own robot, and testing a mechanism
+
+**Build → From CAD** imports the robot your team is drawing. It accepts a STEP file, an Onshape link, a file from the SolidWorks exporter in [tools/solidworks](tools/solidworks), or a SolidWorks Pack and Go zip. Onshape and SolidWorks exporter files keep mates and masses. A zip is converted in your own Onshape account and loses its mates. STEP carries shapes and names only. Check the front, joints, motors and weight, then put the CAD on any robot. It collides with its real shape, and each number is labelled From the CAD, Parts catalog, Material or Guess. See [Onshape](docs/ROBOT_CAD_ONSHAPE.md) and [SolidWorks](docs/ROBOT_CAD_SOLIDWORKS.md). Nobody has yet run the Onshape import against a live account or the exporter inside SolidWorks.
+
+Set materials in your CAD, or weigh the robot and type the weight in. Otherwise most of its mass is a guess, and the app says so.
+
+**Prototype** tests one mechanism from the side: sketch rollers, belts, plates and pivots, or start from an example or your CAD. Pieces and soft wheels squash, slip, stall and jam. Run repeated tries, compare two versions, and send the result to a robot. Use it to compare designs, not to predict exact times: wheel and piece properties are estimates until you measure them. How it works and how far to trust it: [docs/BENCH_MODEL.md](docs/BENCH_MODEL.md).
+
+**Squishy pieces** in match setup lets squeezed pieces deform in matches. It is off by default.
+
+The same work from the command line:
+
+```sh
+target/release/frc-sim robot import --step ROBOT.step --out work/robot
+target/release/frc-sim robot apply --cad work/robot --definition seasons/arena.json --slot 0 --out work/mine.json
+target/release/frc-sim bench examples --out work/bench
+```
+
+`robot import` also takes `--bundle`, `--onshape` and `--pack`. The CLI reads Onshape keys from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`; the app keeps them in the system keychain. If you share a project or results file, it includes the CAD robot's name, simplified shape and joint names, but no mesh and no keys.
 
 ## Controller check
 
@@ -81,6 +101,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release --features reference -- -D warnings
 cargo test --workspace --release --features reference,reefscape
 work/venv/bin/python tests/cube.py
+work/venv/bin/python tests/robot_step.py
 sh tests/cli.sh
 ```
 
@@ -106,6 +127,8 @@ In **Robots → Driver**, turn the bot policy on, choose Scorer, Defender or Hyb
 **Projects** stores named copies of applied setups in ~/.fieldlab-frc/projects. Save under a fresh name to duplicate a project. Existing local copies require a separate confirmation to replace or delete. The top Quick save button uses its own separate slot. With a season installed, **Edit season → Save as a new season revision** validates the applied definition with a new revision, copies the original processed assets and opens the new draft. Existing revisions are never replaced.
 
 To run the automated WebView walkthrough, prepare the reference fixtures, then run `npm run build`, `cargo build --release -p desktop --features walkthrough` and `python3 tests/walkthrough.py`. The test configures six robots, plays a complete match, reopens the setup and compares every exported event with a CLI replay. Allow several minutes. It launches a separate instance in a temporary home, redirects file selection for routine, project, portable folder and report operations to local test paths and keeps that test WebView active in the background. It does not measure sustained performance. Use the normal packaged build for benchmarking.
+
+`tests/cad_walkthrough.py` does the same for robot CAD, the bench and squishy pieces. It uses only made-up data and a private home and takes about three minutes. Build it with `cargo build --release -p desktop -p frc-sim --features desktop/walkthrough` after `npm run cad` and `npm run build`. On Linux it needs Xvfb.
 
 ## Drag and drop, bot avoidance and Windows
 

@@ -28,6 +28,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release --features reference -- -D warnings
 cargo test --workspace --release --features reference,reefscape
 work/venv/bin/python tests/cube.py
+work/venv/bin/python tests/robot_step.py
 sh tests/cli.sh
 ```
 
@@ -36,7 +37,7 @@ sh tests/cli.sh
 - `web/engine-parity.test.ts` shells out to `target/release/frc-sim`; it reports *skipped* (not passed) if that binary is missing or older than src/model.rs. Rebuild the CLI before trusting it.
 - `kit/season.schema.json` is generated: after changing doc comments or types in src/model.rs, run `target/release/frc-sim schema > kit/season.schema.json`. tests/cli.sh and tests/fidelity_review.rs compare against it.
 - Pinned seed ledgers (tests/fidelity_contract.rs, tests/arena_baseline.rs) catch engine behaviour drift. Re-recording pins is an owner decision; don't regenerate them to make tests pass.
-- GUI walkthrough: `cargo build --release -p desktop --features walkthrough && python3 tests/walkthrough.py`. That binary is overwritten by `npm run bundle` (see memory).
+- GUI walkthrough: `cargo build --release -p desktop --features walkthrough && python3 tests/walkthrough.py`. Robot CAD, bench and soft pieces: `cargo build --release -p desktop -p frc-sim --features desktop/walkthrough && python3 tests/cad_walkthrough.py`. That binary is overwritten by `npm run bundle` (see memory).
 
 ## Architecture
 

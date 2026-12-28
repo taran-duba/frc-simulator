@@ -1,5 +1,56 @@
 # Implementation handoff · December 16, 2026
 
+## December 28: robot CAD, a mechanism bench and squishy pieces
+
+Contract and implementation record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md). Scope change approved by the owner on December 27: PRD.md, PRODUCT.md, AGENTS.md. All new season and robot fields are optional, and matches without them are byte-identical to before.
+
+**Built**
+
+- **Robot CAD import** (src/cad/, tools/robot.py, tools/cad.py, tools/solidworks): STEP, an Onshape link, the SolidWorks exporter's file, or a SolidWorks Pack and Go zip converted in the user's own Onshape account. tools/convert.py is unchanged, so installed field packages keep their identity.
+- **Parts catalog** (data/parts.json, docs/PARTS_CATALOG.md): recognizes FRC parts by name, size and volume, with a source for every vendor number.
+- **CAD robots in matches** (src/cad/derive.rs, `Robot.cad`): one compound collider with the drawn mesh. A robot too big for its start moves up to 0.5 m and says so, or ends in `E_PLACE`.
+- **Mechanism bench** (src/soft.rs, src/bench/, the Prototype page): 2D sketching, deforming pieces and treads, motors that stall, repeated tries, A against B, results sent to a robot.
+- **Squishy pieces in matches** (src/physics/soften.rs, `season.soft_pieces`, off by default).
+
+**Findings from trying it on real things**
+
+- Six public FRC CAD files (five full robots, one swerve chassis, 105 to 317 MB) import and play. At first two lay on their side and weights reached 151 kg, from solid-drawn bumpers, products counted twice and false catalog matches. Fixed. Most weights in those files are still guesses, because they carry no materials.
+- A hostile STEP file could make the converter open any path. It now reads only the file it is given.
+- Cancelling an import left converter processes and about 300 MB behind. Fixed, shown on Linux only.
+- Bots chased pieces lying in a CAD robot's open top. Fixed for robots with CAD only (src/sim/bot.rs).
+- A buried corner on the bench could throw a piece with energy from nowhere. Fixed.
+- `E_OVERLAP` stopped every full-size robot on draft14, and Compare failed with `E_CAD` when only one build had CAD. Fixed.
+
+**Speed** (engine only, one core of a shared 2.1 GHz Linux cloud machine; no Mac has been timed)
+
+| draft14, soft pieces on | Mean step | Worst step | Steps over 10 ms |
+|---|---|---|---|
+| Six box robots, 3 seeds | 1.2 ms | 8.6 ms | 0 of 49,800 |
+| Six real CAD robots, 5 designs, 1 seed each | 1.8 ms | 14.4 ms | 133 of 83,000, at most 63 ms behind |
+
+A robot ramming 72 to 96 balls stacked against a wall is slower than real time for a moment: worst step 29 to 48 ms, 62 to 101 ms behind.
+
+**Checks on the merged code (Linux)**
+
+- Passed: fmt; clippy on the workspace with the reference feature; schema equality; seeds 1-12 and 42 of the six bundled seasons identical to v1.1.0; `npm run build`; 738 frontend tests.
+- The full Rust suite, tests/robot_step.py, tests/cube.py, tests/cli.sh and tests/cad_walkthrough.py passed on the parts before they were merged. The rerun on the merged code was in progress when this was written.
+- Known failures: 2 of 19 in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`). v1.1.0 fails both with the same values on this machine. Cause not found.
+- Not run: tests/reefscape.rs, whose input work/reef/study1 is not here.
+
+**Not verified**
+
+- The Onshape import against a live account, and the exporter inside SolidWorks. Neither has ever been run for real.
+- macOS and Windows by hand: keychain, file pickers, packaged import, cancelling, 3D drawing speed.
+- The bench against a real mechanism, wheel or measured game piece. Compare designs with it; do not quote its times.
+
+**Owner decisions**
+
+- A limit of 12 soft pieces instead of 24 cuts the wall pile-up lag to 5 to 17 ms but leaves more squeezed balls rigid. Left at 24.
+- `results.json` and projects contain a CAD robot's name, simplified collision solids and joint names, with no mesh and no keys. No document forbids it. Say so if it should be left out.
+- With squishy pieces off, a flying piece sometimes falls through the floor in crowded stress runs (10 of 3,600). This is older than this work, and a fix would move the pinned ledgers.
+
+**Next:** import one real robot through Onshape and one through the SolidWorks exporter, then measure one wheel and one game piece for the bench.
+
 ## December 22: the copied agent prompt works on its own
 
 - The prompt from Add a game → Make a new game with a coding agent (web/agentPrompt.ts) told the agent to ask for missing team updates and a missing tag layout, which would stop it on kickoff day before either exists. It now carries on without updates, uses the kit's provisional layout when there is no tag file, defaults to district event values when no level is named, looks for its files in the current folder and does not search the computer for a finished version of the game.
