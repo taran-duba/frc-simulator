@@ -49,6 +49,20 @@ export function guessText(p: Pick<Power, "guessed">) {
   return `Typical values, not measured on this robot: ${list}.`;
 }
 
+/**
+ * The current limits a drive runs with when the robot's code sets none, A per motor: what its motor
+ * controller does by itself. Talon FX (Kraken and Falcon): 120 A stator, 70 A supply, 40 A after a
+ * second at the limit, in place since Phoenix 6 of 2025
+ * (v6.docs.ctr-electronics.com/en/2025/docs/yearly-changes/yearly-changelog.html). SPARK MAX: 80 A
+ * (docs.revrobotics.com/brushless/spark-max/parameters), taken as motor current and, as an
+ * estimate, for SPARK Flex too. Any other motor: none.
+ */
+export function controllerLimits(motor: string): Pick<Power["drive"], "stator_limit" | "supply_limit" | "sustained_limit"> {
+  const none = { stator_limit: undefined, supply_limit: undefined, sustained_limit: undefined };
+  if (/^(kraken|falcon)/.test(motor)) return { stator_limit: 120, supply_limit: 70, sustained_limit: 40 };
+  return /^neo/.test(motor) ? { ...none, stator_limit: 80 } : none;
+}
+
 /** Holds a sign on screen long enough to read, in match ticks. */
 export class Linger {
   private until = -1;

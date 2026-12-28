@@ -190,7 +190,7 @@ const order: Record<"drivetrain" | "reliability" | "driver" | "bot", string[]> =
   bot: ["role", "speed_scale", "reaction_ticks", "steering_noise"],
   drivetrain: ["max_force", "free_speed", "accel_curve", "reference_mass", "brake_decel", "yaw_accel", "response_ticks", "yaw_response_ticks"],
   reliability: ["intake_success", "intake_retry_ticks", "transfer_delay", "jam_chance", "jam_ticks", "shot_speed_sd", "shot_yaw_sd", "place_success", "arm_delay", "climb_success", "recovery_ticks"],
-  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk", "pacing"],
+  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk", "pacing", "rules"],
 };
 const blocks = ["bot", "drivetrain", "reliability", "driver"] as const;
 /** The block with unset keys dropped and keys in the engine's own order, or undefined when nothing is left. */
@@ -497,12 +497,15 @@ export function presetState(d: Draft): { preset: DriverPreset | null; edited: bo
   return { preset, edited: !bot || behavior(d.driver) !== behavior(preset.driver) };
 }
 /**
- * A profile saved from a preset before the preset gained `pacing` takes the preset's value. One
- * that says either way keeps its own, so the builder stores "off" as false, never as unset.
+ * A profile saved from a preset before the preset gained `pacing` or `rules` takes the preset's
+ * value. One that says either way keeps its own, so the builder stores "off" as false, never as
+ * unset. Only the builder does this: a saved match or comparison replays the profile it has.
  */
 export function current<T extends DriverProfile | undefined>(p: T): T {
   const preset = p && driverPresets.find((x) => x.label === plain(p.label));
-  return preset?.driver.pacing !== undefined && p!.pacing === undefined ? { ...p!, pacing: preset.driver.pacing } : p;
+  if (!preset) return p;
+  const missing = (["pacing", "rules"] as const).filter((k) => p![k] === undefined && preset.driver[k] !== undefined);
+  return missing.length ? { ...p!, ...Object.fromEntries(missing.map((k) => [k, preset.driver[k]])) } : p;
 }
 /** The draft with its profile label saying whether the preset's values were edited. */
 export function relabel(d: Draft): Draft {
@@ -523,7 +526,7 @@ export function withPreset(d: Draft, id: string): Draft {
 
 /** Nominal (neither reliability nor a driver profile; one that only sets pacing has no chance in it) or uncertain, with what is switched on (docs/FIDELITY_SPEC.md 2.2). */
 export function certainty(r: Pick<Robot, "reliability" | "driver">): { label: "Nominal" | "Uncertain"; on: string[] } {
-  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver && behavior({ ...r.driver, pacing: undefined }) !== "{}" || r.driver?.label ? ["driver profile"] : [])];
+  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver && behavior({ ...r.driver, pacing: undefined, rules: undefined }) !== "{}" || r.driver?.label ? ["driver profile"] : [])];
   return { label: on.length ? "Uncertain" : "Nominal", on };
 }
 export const certaintyText = (r: Pick<Robot, "reliability" | "driver">) => {

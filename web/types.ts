@@ -65,6 +65,8 @@ export type DriverProfile = {
   risk?: number;
   /** True: tops up before shooting while the goal is open, and climbs only when time requires. */
   pacing?: boolean;
+  /** Which driver rules the bot follows. Absent plays as before 2, whose fixes stop it stalling (src/model.rs). */
+  rules?: number;
 };
 export type CalibrationStatus = "Uncalibrated" | "Estimated" | "Partial" | "Calibrated";
 /** Where a robot's numbers came from (CalibrationRef in src/model.rs, docs/FIDELITY_SPEC.md 2.4). */

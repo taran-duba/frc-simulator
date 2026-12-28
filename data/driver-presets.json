@@ -10,6 +10,7 @@
       "bot": { "speed_scale": 0.7, "reaction_ticks": 35, "steering_noise": 0.12 },
       "driver": {
         "label": "Developing (uncalibrated)",
+        "rules": 2,
         "reaction_jitter": 20,
         "throttle_variation": 0.25,
         "aim_error": 0.06,
@@ -30,6 +31,7 @@
       "bot": { "speed_scale": 0.88, "reaction_ticks": 22, "steering_noise": 0.06 },
       "driver": {
         "label": "Experienced (uncalibrated)",
+        "rules": 2,
         "reaction_jitter": 10,
         "throttle_variation": 0.12,
         "aim_error": 0.03,
@@ -50,6 +52,7 @@
       "bot": { "speed_scale": 1.0, "reaction_ticks": 14, "steering_noise": 0.02 },
       "driver": {
         "label": "Elite (uncalibrated)",
+        "rules": 2,
         "reaction_jitter": 4,
         "throttle_variation": 0.04,
         "aim_error": 0.012,

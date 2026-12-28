@@ -121,7 +121,9 @@ preset, and in one match collected nothing between 20 s and 120 s. Two faults:
 Both are corrected under `driver.rules: 2`: the dodge turns the bot and never speeds it up, and
 fades as the bot slows; waiting for a closed goal or lining up within 0.75 m of the spot is not a
 stall. A profile without `rules` plays exactly as before, so saved robots and records replay. The
-range command always uses rules 2.
+range command always uses rules 2, and since December 28 so do the driver presets (owner decision):
+a robot saved with a preset before then takes them when it is opened in the builder, and a
+comparison rerun after that gives other numbers than its old record.
 
 Arena, slot 0, seeds 1 to 8, points of the robot:
 

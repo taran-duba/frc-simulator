@@ -1,5 +1,12 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (integration): two owner decisions
+
+Branch agent/integration, on top of agent/engine c603abd.
+
+- **The driver presets use `driver.rules: 2`** (data/driver-presets.json; owner decision). Arena, Experienced preset: 118 before, 191 after. A robot saved from a preset before this takes the new rules when it is opened in the builder and is not marked as edited (`current` in web/fidelity.ts). Saved matches and records keep the profile they hold; a comparison rerun with a preset gives new numbers.
+- **"My code sets no limits"** under Build, Drive (web/Battery.tsx, `controllerLimits` in web/driving.ts): a drive whose code sets no current limit gets those its motor controller has by itself, 120 A stator, 70 A supply and 40 A after a second on a Kraken or Falcon, 80 A on a NEO. The guess for an unknown drive stays 40 A.
+
 ## December 28 (engine agent): a range instead of one number, advice for new games, engine rules 2
 
 Branch agent/engine. Every change to match behaviour is behind a new optional field. Seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
@@ -55,7 +62,6 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 
 **Owner decisions**
 
-- Make `driver.rules: 2` part of data/driver-presets.json (and the builder's presets)? Arena, Experienced preset: 118 before, 191 after. It moves every saved comparison that uses a preset.
 - Make engine rules 2 the default? Arena seeds 1 to 3 change in the last digits of the arithmetic (total score within 5 %); games where a piece type runs out of stations change a lot.
 - tests/reference.rs pins a triangle count that only the Mac's mesher gives. Keep it Mac only, or accept both counts?
 - Should the app show advice next to the validation result, and the range in Compare?

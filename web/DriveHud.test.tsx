@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { BatterySwitch, PowerControls } from "./Battery";
+import { controllerLimits } from "./driving";
 import { DriverOverlay, DriveSigns, DriveStrip } from "./DriveHud";
 import { SummaryView } from "./RunSummary";
 import type { Frame, Power, RunReport, Season } from "./types";
@@ -65,6 +66,18 @@ test("the battery switch and the builder say what is a guess", () => {
   expect(rows).not.toContain('aria-label="shooter motor"');
   const cad = { ...r, power: { ...power, guessed: ["battery", "limits"] } };
   expect(text(renderToStaticMarkup(<BatterySwitch r={cad} locked={false} set={() => {}} />))).toContain("drive current limits");
+});
+
+test("code without current limits still gets the motor controller's own", () => {
+  expect(controllerLimits("kraken-x60-foc")).toEqual({ stator_limit: 120, supply_limit: 70, sustained_limit: 40 });
+  expect(controllerLimits("neo-vortex")).toEqual({ stator_limit: 80, supply_limit: undefined, sustained_limit: undefined });
+  expect(controllerLimits("cim").stator_limit).toBeUndefined();
+  const rows = (p: Power) => text(renderToStaticMarkup(<PowerControls power={p} was={p} speed={4} units="metric" set={() => {}} />));
+  const kraken = (more: object, guessed: string[] = []) => ({ ...power, guessed, drive: { ...power.drive, motor: "kraken-x60", ...more } }) as Power;
+  expect(rows(kraken({ stator_limit: 120, supply_limit: 40 }))).toContain("My code sets no limits");
+  // Nothing left to press once it has them, unless they are still a guess.
+  expect(rows(kraken(controllerLimits("kraken-x60")))).not.toContain("My code sets no limits");
+  expect(rows(kraken(controllerLimits("kraken-x60"), ["limits"]))).toContain("My code sets no limits");
 });
 
 test("the summary draws a voltage line only for a robot with a battery", () => {

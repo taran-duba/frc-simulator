@@ -2,7 +2,7 @@
 // tab. The numbers are the robot's own `power` block; the engine checks and uses them.
 import partsFile from "../data/parts.json";
 import { useState, type ReactNode } from "react";
-import { guessText } from "./driving";
+import { controllerLimits, guessText } from "./driving";
 import { NumberBox } from "./Fields";
 import { Select } from "./Select";
 import { Icon, Switch, Tip } from "./ui";
@@ -186,11 +186,16 @@ export function PowerControls({
             title="Drive current limits"
             guessed={guessed("limits") || guessed("drive")}
             changed={limits.some((k) => drive[k] !== was?.drive[k])}
-            tip="Per motor, as set in the robot's code. Stator current sets how hard the robot pushes. Supply current is what the battery feels, so a high limit can brown the robot out."
+            tip="Per motor, as set in the robot's code. Stator current sets how hard the robot pushes. Supply current is what the battery feels, so a high limit can brown the robot out. If your code sets no limit, the motor controller still has its own: since 2025 a Kraken or Falcon stops at 120 A stator and 70 A supply, and drops to 40 A supply after a second."
           >
             {amps("stator_limit", "stator", 120)}
             {amps("supply_limit", "supply", 40)}
             {amps("sustained_limit", "after 1 s", 40)}
+            {(guessed("limits") || guessed("drive") || limits.some((k) => drive[k] !== controllerLimits(drive.motor)[k])) && (
+              <button type="button" className="quiet" onClick={() => edit("drive", controllerLimits(drive.motor), "limits")}>
+                My code sets no limits
+              </button>
+            )}
           </Row>
           {power.shooter && (
             <Row title="Shooter motors" guessed={guessed("shooter")} changed={differs("shooter")} tip="A heavier wheel loses less speed with each piece and takes longer to spin up.">

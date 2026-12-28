@@ -47,6 +47,8 @@ After 200 A for a while the bus reads 8.94 V. With the load gone it reads 12.00 
 
 A CAD file shows the motors, not the limits set in code. The motor controller's own default is 70 A of supply current, falling to 40 A after a second. With that on all four drive motors, six typical robots on fresh batteries spent 4 to 28 s of a 166 s match browned out (2026 field, seeds 1 to 3) and scored about 20% less. Teams tune until that stops, so an unknown drive gets 40 A. With 40 A none of these six robots browned out in those matches. The app names the limit as a guess until you set your own under Build, Drive.
 
+**If your code sets no limit, the robot still has one.** A Talon FX (Kraken, Falcon) has used the 120 A stator, 70 A supply and 40 A after a second defaults since the 2025 release of Phoenix 6, and a SPARK MAX ships at 80 A. The button "My code sets no limits" under Build, Drive fills in those of the drive motor, so the simulated robot browns out as often as such a robot would in this model. The SPARK figure is taken as motor current, and as an estimate for SPARK Flex too.
+
 ## A full match
 
 `frc-sim smoke --definition SEASON.json --seed 1 --runs out.json` writes voltage, current and speed every quarter second for every robot that has the block. This is a 42 kg swerve robot with typical parts and a fresh battery, driven by a bot in the synthetic arena season, seed 1. Each point is the lowest voltage in its quarter second. In the two quiet stretches, 1:06 to 1:21 and 1:45 to 2:01, the bot waits for its goal to open.

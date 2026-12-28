@@ -516,6 +516,17 @@ group("bot policy and driver presets", () => {
     expect(off.driver!.pacing).toBe(false);
     expect(readDraft({ driver: settled(off).driver } as Robot).driver!.pacing).toBe(false);
   });
+  test("presets use the corrected driver rules, and a robot saved from one before that takes them without counting as edited", () => {
+    for (const p of presetFile.presets) expect(p.driver.rules).toBe(2);
+    const filed = presetFile.presets[1];
+    const { rules: _, ...old } = filed.driver;
+    expect(current(old as DriverProfile)).toEqual(filed.driver);
+    expect(current({ ...old, rules: 1 } as DriverProfile)!.rules).toBe(1);
+    const saved = readDraft({ ...robot, bot: { ...robot.bot!, ...filed.bot }, driver: old } as Robot);
+    expect(saved.driver!.rules).toBe(2);
+    expect(presetState(saved)).toMatchObject({ edited: false });
+    expect(current<DriverProfile>({ risk: 0.4 }).rules).toBeUndefined();
+  });
   test("editing a value marks the label, and restoring it clears the mark", () => {
     const d = withPreset(readDraft(robot), "experienced"),
       filed = presetFile.presets[1];
