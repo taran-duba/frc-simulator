@@ -336,7 +336,7 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
         around.says
     );
     proof.sweeps.push(around);
-    let list = cut::checklist(&dir_a, &a, &setup, None, &[proof.clone()], None);
+    let list = cut::checklist(&dir_a, &a, &setup, None, std::slice::from_ref(&proof), None);
     println!("{}", cut::text(&list));
     assert!(!list.ready);
     let change = find(&list.mechanisms[0].items, "1 change to make in CAD");
@@ -395,6 +395,12 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     assert!(n == 1 && left < 0.2, "{left} kg in {n} parts");
     assert_eq!(team::unknown(&b, &setup_b)[0].name, "Camera");
     let derived_b = derive::derive(&dir_b, &b, &setup_b).unwrap();
+    // The drive motor is the team's own part number, mapped to a motor the engine knows, so the
+    // battery model gets it too.
+    let power = (derived_b.findings.iter().find(|f| f.field == "/power"))
+        .expect("the CAD proposes the drive's motors");
+    assert_eq!(power.value["drive"]["motor"], "kraken-x60");
+    assert_eq!(power.value["drive"]["count"], 4);
 
     // ---- 6. The cut: the CAD is now the sketch that passed.
     let followed = cut::follow(&proof, &carried, &dir_b, &b, &setup_b).unwrap();
@@ -404,7 +410,7 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
         &b,
         &setup_b,
         None,
-        &[followed.proof.clone()],
+        std::slice::from_ref(&followed.proof),
         Some(&carried),
     );
     println!("{}", cut::text(&list));
@@ -464,8 +470,36 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
 
     // ---- 8. On the field before it is built, in two different games.
     for (game, slot) in [(&arena, 0), (&stack, 0)] {
-        let with = derive::apply_in(game, slot, &derived_b, &[]).unwrap();
+        // Revision A went on this robot first, and the team then set its drive current limit.
+        let mut first = derive::apply_in(game, slot, &derived, &[]).unwrap();
+        let p = first.robots[slot]
+            .power
+            .as_mut()
+            .expect("the CAD set the power block");
+        assert!(
+            p.guessed.iter().any(|g| g == "limits") && p.guessed.iter().any(|g| g == "battery")
+        );
+        p.drive.supply_limit = Some(55.);
+        p.guessed.retain(|g| g != "limits");
+        // Revision B keeps what was set in software, and the battery is still called a guess.
+        let with = derive::apply_in(&first, slot, &derived_b, &[]).unwrap();
         with.validate().unwrap();
+        let p = with.robots[slot].power.as_ref().unwrap();
+        assert_eq!(
+            (p.drive.supply_limit, p.drive.motor.as_str()),
+            (Some(55.), "kraken-x60")
+        );
+        assert!(
+            p.guessed.iter().any(|g| g == "battery") && p.guessed.iter().all(|g| g != "limits"),
+            "{:?}",
+            p.guessed
+        );
+        let said = cut::power_item(&with.robots[slot].id, Some(&p.guessed));
+        assert!(
+            said.state == State::Note && said.title.contains("still guesses: battery"),
+            "{}",
+            said.title
+        );
         let robot = &with.robots[slot];
         assert_eq!(robot.cad.as_ref().unwrap().id, b.id);
         assert!(!robot.cad.as_ref().unwrap().solids.is_empty());

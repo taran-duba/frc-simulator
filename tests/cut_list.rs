@@ -61,7 +61,7 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
 
     // Made from CAD, not tested yet.
     let mut proof = intake(&dir, &a, &s);
-    let list = cut::checklist(&dir, &a, &s, None, &[proof.clone()], None);
+    let list = cut::checklist(&dir, &a, &s, None, std::slice::from_ref(&proof), None);
     let m = &list.mechanisms[0];
     assert_eq!(find(&m.items, "Tested on this revision").state, State::Done);
     assert_eq!(find(&m.items, "Not tested yet").state, State::Open);
@@ -70,7 +70,7 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
 
     // Tested as drawn: it passes, and the list is ready. Guesses are named, not hidden.
     proof.report = Some(tested(&proof.bench));
-    let list = cut::checklist(&dir, &a, &s, None, &[proof.clone()], None);
+    let list = cut::checklist(&dir, &a, &s, None, std::slice::from_ref(&proof), None);
     let m = &list.mechanisms[0];
     assert_eq!(
         find(&m.items, "Passed").state,
@@ -116,7 +116,7 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
     .unwrap();
     println!("{:#?}", swept.says);
     proof.sweeps.push(swept);
-    let list = cut::checklist(&dir, &a, &s, None, &[proof.clone()], None);
+    let list = cut::checklist(&dir, &a, &s, None, std::slice::from_ref(&proof), None);
     println!("{}", cut::text(&list));
     let m = &list.mechanisms[0];
     let change = find(&m.items, "1 change to make in CAD");
@@ -136,7 +136,14 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
     let (s_b, carried) = revise::carry(&a, &s, &b);
     links::check(&b, &s_b).unwrap();
     // Before the proof is brought over, the list already sees that the drawing arrived.
-    let list = cut::checklist(&dir_b, &b, &s_b, None, &[proof.clone()], Some(&carried));
+    let list = cut::checklist(
+        &dir_b,
+        &b,
+        &s_b,
+        None,
+        std::slice::from_ref(&proof),
+        Some(&carried),
+    );
     println!("{}", cut::text(&list));
     assert_eq!(list.revision, 2);
     let m = &list.mechanisms[0];
@@ -163,7 +170,14 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
     // Revision C moves it somewhere nobody tested: the old test does not count there.
     let (dir_c, c) = robot_at("Test robot rev C", [0.48, 0., 0.345]).write(tmp.path());
     let (s_c, carried_c) = revise::carry(&a, &s, &c);
-    let list = cut::checklist(&dir_c, &c, &s_c, None, &[proof.clone()], Some(&carried_c));
+    let list = cut::checklist(
+        &dir_c,
+        &c,
+        &s_c,
+        None,
+        std::slice::from_ref(&proof),
+        Some(&carried_c),
+    );
     let m = &list.mechanisms[0];
     let changed = find(&m.items, "changed since it was tested");
     assert_eq!(changed.state, State::Open);

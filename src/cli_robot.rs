@@ -336,7 +336,7 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                 .and_then(|()| derive::derive(&cad, &a, &s).map(|_| ()))
                 .err()
                 .map(|e| format!("{e:#}"));
-            let list = cut::checklist(
+            let mut list = cut::checklist(
                 &cad,
                 &a,
                 &s,
@@ -344,6 +344,14 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                 &proofs,
                 revise::record(&cad).as_ref(),
             );
+            // What applying this CAD would set for the battery and motors, guesses named.
+            if let Ok(d) = derive::derive(&cad, &a, &s) {
+                if let Some(f) = d.findings.iter().find(|f| f.field == "/power") {
+                    let guessed: Vec<String> =
+                        serde_json::from_value(f.value["guessed"].clone()).unwrap_or_default();
+                    list.items.push(cut::power_item("", Some(&guessed)));
+                }
+            }
             if let Some(file) = &text {
                 place(file)?;
                 std::fs::write(file, cut::text(&list))

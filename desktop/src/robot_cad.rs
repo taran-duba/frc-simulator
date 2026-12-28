@@ -219,6 +219,11 @@ fn checklist(shared: &Shared, dir: &Path) -> Result<Value> {
         })
         .map(|r| r.id.as_str())
         .collect();
+    // The battery and motors of each robot that drives this revision, guesses named.
+    for r in season.robots.iter().filter(|r| on.contains(&r.id.as_str())) {
+        let guessed = frc_sim::power::Power::of(r).map(|p| p.guessed.as_slice());
+        list.items.push(cut::power_item(&r.id, guessed));
+    }
     let item = |state, title: String, lines: Vec<String>| cut::Item {
         state,
         title,

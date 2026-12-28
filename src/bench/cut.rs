@@ -831,6 +831,31 @@ pub fn checklist(
         mechanisms,
     }
 }
+/// What the list says about a robot's battery and motors: which of those figures are typical
+/// values and not this robot's own (`Power.guessed`). `who` names the robot, or is empty for
+/// what the CAD alone would set. Absent power is said too: the robot then never runs low.
+pub fn power_item(who: &str, guessed: Option<&[String]>) -> Item {
+    let of = if who.is_empty() {
+        String::new()
+    } else {
+        format!(" of {who}")
+    };
+    match guessed {
+        None => item(
+            State::Note,
+            format!("The battery and motors{of} are not modelled"),
+            vec!["Without them the robot never slows down as its battery drains. Apply the CAD to a robot, or set them in the Robot tab.".into()],
+        ),
+        Some([]) => item(State::Done, format!("Battery and motor figures{of} are the robot's own"), vec![]),
+        Some(list) => item(
+            State::Note,
+            format!("Battery and motor figures{of} that are still guesses: {}", list.join(", ")),
+            vec![
+                "They decide how fast the battery sags and when the robot cuts out. Set the battery you use and the current limits from your robot code in the Robot tab.".into(),
+            ],
+        ),
+    }
+}
 fn title(s: &sweep::Sweep) -> String {
     use sweep::Knob::*;
     match s.knob {

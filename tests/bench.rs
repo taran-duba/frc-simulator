@@ -679,6 +679,7 @@ fn absurd(n: u32) -> Bench {
             volts: if i % 2 == 0 { 12. } else { -12. },
             current_limit: None,
             efficiency: None,
+            on_arm: None,
         });
         if i == 3 {
             one.drive = None;

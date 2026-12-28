@@ -20,6 +20,27 @@ SolidWorks that is already running. Nothing has to be installed. It does not use
 5. In Fieldlab, import the `.fieldlab-robot` file. It is beside your assembly, or on your Desktop if
    that folder could not be written.
 
+On a Windows PC that has both SolidWorks and Fieldlab, the app can do steps 2 to 5 itself: Build,
+From CAD, SolidWorks file, **Read the open assembly**. It starts the exporter that came with the
+app, waits, and imports what it wrote. On a Mac the same panel says what to do and saves the
+exporter to a USB stick for the PC. Both need an app bundle that was built with the .NET SDK
+present (the release builds are); otherwise the panel says where to download the exporter. Neither
+has been tried on a real Windows PC or Mac.
+
+**Your own part numbers.** The exporter looks for a part number in the custom properties `PartNo`,
+`Part Number`, `PartNumber`, `Part No`, `Part No.` and `Number`, first in the configuration the
+part is shown in, then in the file. If your team keeps it somewhere else, name the property: put a
+text file `fieldlab-solidworks.txt` beside the exe with the line `part-number = Our Property Name`
+(one line for each name), or pass `--part-number "Our Property Name"`. Yours are asked first. A
+property that is a formula, such as the file name, is read as SolidWorks shows it. When no property
+has a number, the name typed for the bill of materials is used (Configuration Properties, "Part
+number displayed when used in a bill of materials", User Specified Name).
+
+**The log.** Every run writes `fieldlab-export-log.txt` beside the robot file: the SolidWorks
+version, each step with its time, every note, and the calls SolidWorks did not answer. Every path
+in it is cut down to the file's own name and it holds no user or computer name, so it can be sent
+as it is. `--log FILE` puts it elsewhere.
+
 From a terminal: `fieldlab-solidworks.exe --out D:\robot.fieldlab-robot --no-wait`. Exit codes: 0
 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is
 open, 4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be
@@ -55,6 +76,18 @@ subassembly is set to rigid.
 When the exporter cannot tell what motion is left, it writes the pair as fastened and names it. Set
 that joint in Fieldlab.
 
+## A later revision
+
+Export again after a change in SolidWorks and import the new file. Fieldlab sees that most parts
+are the same as in a robot you already set up and offers to carry the setup over (or choose "a new
+revision of ..." before you import). Directions, joints, motors, ratios, masses, catalog choices
+and parts left out come over. Parts are told to be the same by their place in the assembly tree,
+then by part number or name and nearest position, then by shape and position under another name.
+A card says what was kept, what moved or changed shape, what is new and what could not be carried
+over. A joint value you never touched follows the new CAD; one you set stays, and the card says
+when the CAD now disagrees. Nothing is decided between two equally good answers: such a part
+counts as new. Saved mechanisms follow with "Bring to new revision" on the Prototype page.
+
 ## What is lost
 
 - Suppressed parts and envelope parts.
@@ -71,6 +104,12 @@ that joint in Fieldlab.
 - Weight of parts that have no material. They are written without one, and Fieldlab then uses its
   parts catalog or a labelled guess.
 - Mirrored components that SolidWorks keeps as a mirrored position instead of a new part. This is rare.
+  The exporter names them. To keep one, make it a part of its own with Mirror Part and place that.
+- Toolbox parts are written as ordinary parts, and the exporter says how many there are.
+- An assembly open view-only (Large Design Review) has no parts loaded: the exporter says so. Open
+  it as Resolved.
+- In SolidWorks 2019 and earlier a part shown in a configuration that is not its file's active one
+  has no mass. The exporter says that the version is older than it was written for and goes on.
 
 Hidden parts are written with their weight. We do not know yet whether SolidWorks puts their shape in
 the STEP file; show them first if you need them.
@@ -121,7 +160,10 @@ dotnet test tools/solidworks/Tests           # any system with the .NET 8 SDK
 dotnet build tools/solidworks/App -c Release # App/bin/Release/net48/fieldlab-solidworks.exe
 ```
 
-`Core` holds the logic and is tested against a stand-in for the SolidWorks API. `App` connects to
+`Core` holds the logic and is tested against a stand-in for the SolidWorks API (60 tests). Two of
+them build the made-up team robot of `tests/workflow_robot.py` in the stand-in, with part numbers
+in a property of the team's own, and run the whole exporter over it; `tests/workflow.rs` imports
+what that wrote. `App` connects to
 SolidWorks and compiles the same files into one exe for .NET Framework 4.8, which Windows already has.
 No SolidWorks file is referenced or shipped. After a wanted change to the output, rewrite the sample
 that the Rust test reads with `FIELDLAB_WRITE_FIXTURE=1 dotnet test tools/solidworks/Tests`.
