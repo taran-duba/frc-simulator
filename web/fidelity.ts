@@ -9,7 +9,7 @@
 //   - preset numbers are read from data/driver-presets.json at run time, never copied here
 import presetFile from "../data/driver-presets.json";
 import { DEFAULT_JAM_TICKS, FIDELITY_RANGE, FIDELITY_TICKS, G, LEGACY_YAW_ACCEL, TICK, num, show, standstillAccel, unit, type Kind, type UnitSystem } from "./parameters";
-import type { Bot, CalibrationRef, DriverReport, Drivetrain, DriverProfile, Frame, Reliability, Robot, Variation } from "./types";
+import type { Bot, CalibrationRef, DriverReport, Drivetrain, DriverProfile, Frame, Power, Reliability, Robot, Variation } from "./types";
 
 // --- Variation ---------------------------------------------------------------------------
 
@@ -183,6 +183,8 @@ export type Draft = {
   driver?: DriverProfile;
   /** equipment.spinup_ticks */
   spinup_ticks?: number;
+  /** Battery and motors, written whole. The engine checks it. */
+  power?: Power;
 };
 const order: Record<"drivetrain" | "reliability" | "driver" | "bot", string[]> = {
   bot: ["role", "speed_scale", "reaction_ticks", "steering_noise"],
@@ -209,6 +211,7 @@ export function readDraft(r: Robot): Draft {
   if (r.reliability) d.reliability = r.reliability;
   if (r.driver) d.driver = current(r.driver);
   if (typeof r.equipment?.spinup_ticks === "number") d.spinup_ticks = r.equipment.spinup_ticks;
+  if (r.power) d.power = r.power;
   return d;
 }
 /** The draft as it would be stored: unset keys dropped, empty blocks removed, keys in the engine's order. */
@@ -219,6 +222,7 @@ export function settled(d: Draft): Draft {
     if (x) (out as Record<string, unknown>)[b] = x;
   }
   if (d.spinup_ticks !== undefined) out.spinup_ticks = d.spinup_ticks;
+  if (d.power) out.power = d.power;
   return out;
 }
 /**
@@ -253,12 +257,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * robot's. A removed block is listed with the value undefined, which `merge` in robots.ts turns
  * into an absent key. Spin-up time lives in the equipment block and is handled there.
  */
-export function fidelityPatch(r: Robot, d: Draft): Partial<Pick<Robot, (typeof blocks)[number]>> {
+export function fidelityPatch(r: Robot, d: Draft): Partial<Pick<Robot, (typeof blocks)[number] | "power">> {
   // Both sides are put in the engine's key order first, so a block is never rewritten for its order alone.
   const was = settled(readDraft(r)),
     now = settled(d),
     out: Record<string, unknown> = {};
   for (const b of blocks) if (!same(was[b], now[b])) out[b] = now[b];
+  if (!same(was.power, now.power)) out.power = now.power;
   return out;
 }
 /** JSON pointers of every fidelity field whose stored value the draft changes. */
@@ -272,11 +277,12 @@ export function changedPaths(r: Robot, d: Draft): string[] {
     for (const k of order[b]) if (!same(x[k], y[k])) out.push(`/${b}/${k}`);
   }
   if (was.spinup_ticks !== now.spinup_ticks) out.push("/equipment/spinup_ticks");
+  if (!same(was.power, now.power)) out.push("/power");
   return out;
 }
 const areaOf = (path: string): Area => {
   const [, block, key] = path.split("/");
-  if (block === "drivetrain") return "drive";
+  if (block === "drivetrain" || block === "power") return "drive";
   if (block === "bot" || block === "driver") return "driver";
   return fields.find((f) => f.block === block && f.key === key)?.area ?? variations.find((v) => v.block === block && v.key === key)?.area ?? "storage";
 };

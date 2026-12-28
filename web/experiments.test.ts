@@ -40,7 +40,8 @@ import {
   type Plan,
   type Row,
 } from "./experiments";
-import type { Season } from "./types";
+import type { Robot, Season } from "./types";
+import { fidelityParameters, parameters } from "./parameters";
 
 const load = (raw: string) => JSON.parse(raw) as ExperimentRecord;
 const records = {
@@ -391,6 +392,22 @@ describe("final-review fixes (docs/fidelity/final-review-fixes.md, fix-experimen
     expect(there.profile.com).toEqual([0, 0, -0.2]);
     expect(there.start[0]).toBeCloseTo(robots[0].start[0] + (robots[0].profile.size[0] - 0.9) / 2, 3);
     expect([there.id, there.side]).toEqual([robots[0].id, robots[0].side]);
+  });
+  it("a battery goes with the robot it was set for, and a build that keeps one says so", () => {
+    const robots = structuredClone(arena.robots) as Robot[];
+    const power = { battery: { charge: "Fresh" }, drive: { motor: "neo", count: 4, ratio: 6, wheel_diameter: 0.1 } } as NonNullable<Robot["power"]>;
+    robots[1].power = power;
+    expect(rebuild(robots, [], 0, "robot:1")!.robot.power).toEqual(power);
+    expect(rebuild(robots, [], 1, "robot:0")!.robot.power).toBeUndefined();
+    const kept = rebuild(robots, [], 1, "library:254-2026")!;
+    expect(kept.robot.power).toEqual(power);
+    expect(kept.notices.join(" ")).toContain("keeps its battery and motors");
+    // The settings those motors replace are refused with the reason, as the engine does.
+    for (const id of ["accel", "max_force", "spinup"]) {
+      const r = id === "spinup" ? { ...robots[1], power: { ...power, shooter: { motor: "neo", count: 1, ratio: 1, wheel_diameter: 0.1, inertia: 0.001 } } } : robots[1];
+      const said = [...parameters, ...fidelityParameters].find((p) => p.id === id)!.available(r);
+      expect(JSON.stringify(said), id).toMatch(/motors/);
+    }
   });
   it("a tie for the best mean names no best value (experiment-7)", () => {
     const point = (effective: number, mean: number) => ({ entered: effective, effective, config: "", trials: [], stats: { n: 5, mean, median: mean, min: mean, max: mean, sd: 0 }, paired: null });

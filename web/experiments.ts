@@ -21,6 +21,7 @@ import {
   type Parameter,
   type ProfileParameter,
   type UnitSystem,
+  powered,
 } from "./parameters";
 import { flush, fromSpec, merge, onField, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
 import { illegal } from "./limits";
@@ -771,6 +772,7 @@ export function keptBlocks(r: Robot, built: Robot, u: UnitSystem = "metric"): st
     notes.push(
       `${r.id} keeps its force-limited drivetrain (${d.accel_curve ? "a fitted acceleration curve" : `peak force ${num(d.max_force)} N`} with ${r.id}'s settings), so B accelerates by that model, not by the build's acceleration of ${text({ kind: "accel" }, Number(built.profile.accel), u)}.`,
     );
+  if (powered(r) && JSON.stringify(built.power) === JSON.stringify(r.power)) notes.push(`${r.id} keeps its battery and motors, which were not set for this build.`);
   if (r.reliability) notes.push(`${r.id} keeps its mechanism reliability settings, which were not set for the build's mechanisms.`);
   if (r.driver) notes.push(`${r.id} keeps its driver profile${r.driver.label ? " " + r.driver.label : ""}.`);
   if (r.calibration)
@@ -793,9 +795,10 @@ export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: 
   if (!made) return null;
   const { blocks, notices } = review(r, made.spec, units);
   const base = framed(r, other, season?.field),
-    robot = merge(base, fromSpec(base, made.spec, season?.field));
+    // Another robot on the field brings its own battery and motors, or its lack of them.
+    robot = merge(base, { ...fromSpec(base, made.spec, season?.field), ...(other ? { power: other.power } : {}) });
   if (r.cad && !robot.cad) notices.push(`${r.id} is drawn from CAD. This build has a size of its own, so it plays as a plain box.`);
-  return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(r, robot, units)] };
+  return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(other ? { ...r, power: undefined } : r, robot, units)] };
 }
 /**
  * The slot's robot with the frame a build has to be written on. A CAD shape fits one size only, so

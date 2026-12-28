@@ -1,0 +1,269 @@
+/* The driving view: numbers under the field, and over it in the driver view. */
+.hud-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.hud-entry {
+  flex: 1 1 92px;
+  background: var(--sheet);
+  padding: 6px 10px 7px;
+  min-width: 0;
+}
+.hud-entry.wide {
+  flex-basis: 150px;
+}
+.hud-entry dt {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hud-entry dd {
+  margin: 0;
+}
+.hud-entry b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.hud-entry small {
+  display: block;
+  /* Reserved, so a note that comes and goes never moves the field. */
+  min-height: 1.4em;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-entry .meter {
+  margin-top: 7px;
+}
+.hud-entry.alarm {
+  background: var(--warn-bg);
+}
+.hud-entry.alarm b,
+.hud-entry.alarm small,
+.hud-entry.alarm dt {
+  color: var(--warn);
+}
+.hud-signs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 78px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-sign {
+  background: var(--warn-bg);
+  color: var(--warn);
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hud-sign.brownout {
+  background: #9c1c17;
+  color: #fff;
+  font-size: 16px;
+}
+.hud-sign.brownout b {
+  font-size: 20px;
+  margin-right: 8px;
+}
+.hud-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #17171a;
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.hud-pill > div {
+  min-width: 210px;
+  padding: 5px 16px 7px;
+}
+.hud-pill > div b {
+  display: block;
+  font-size: 26px;
+  line-height: 1.1;
+}
+.hud-pill > div span {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hud-score {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  padding: 0 12px;
+  font-size: 22px;
+  font-weight: 600;
+}
+.hud-score.blue {
+  background: #1f5fb5;
+}
+.hud-score.red {
+  background: #c8232a;
+}
+.hud-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+}
+.hud-tools button {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.hud-tools .segmented button.on {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.hud-summary {
+  position: absolute;
+  left: 50%;
+  top: 92px;
+  bottom: 12px;
+  width: min(560px, 92%);
+  transform: translateX(-50%);
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  align-self: start;
+  max-height: max-content;
+  background: var(--sheet);
+  border-radius: 6px;
+  padding: 14px 16px;
+}
+/* The driver view: the field takes the window. */
+main.driving {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+main.driving > .top,
+main.driving > aside,
+main.driving .status,
+main.driving .scoreboard,
+main.driving .toolbar,
+main.driving .transport,
+main.driving .review {
+  display: none;
+}
+main.driving > .work {
+  padding: 0;
+  gap: 0;
+}
+main.driving .stage {
+  border-radius: 0;
+}
+main.driving .hud-strip {
+  border-radius: 0;
+  border-width: 1px 0 0;
+}
+main.driving .keys {
+  padding: 6px 12px 8px;
+}
+@container (max-width: 900px) {
+  /* The clock and the buttons no longer fit side by side. */
+  .hud-tools {
+    top: 74px;
+  }
+  .hud-signs {
+    top: 122px;
+  }
+}
+.run-summary {
+  display: grid;
+  gap: 12px;
+}
+.run-summary .stats {
+  flex-wrap: wrap;
+}
+.run-summary .facts {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.run-summary .facts li + li {
+  margin-top: 4px;
+}
+.volts {
+  margin: 0;
+}
+.volts figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.volts figcaption .m {
+  font-size: 12px;
+  font-weight: 400;
+}
+.volts svg {
+  display: block;
+  width: 100%;
+  touch-action: none;
+}
+.volts text {
+  font: 10px var(--mono);
+  fill: var(--muted);
+}
+.volts .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.volts .cut {
+  stroke: var(--err);
+  stroke-width: 1.5;
+}
+.volts .cut-label {
+  fill: var(--err);
+}
+.volts .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.volts .cross {
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.volts .dot {
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.power-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.power-row > .explain {
+  flex-basis: 100%;
+}
