@@ -166,6 +166,7 @@ fn reliability(r: &mut Robot) -> &mut Reliability {
         arm_delay: None,
         climb_success: None,
         recovery_ticks: None,
+        aim_latency_ticks: None,
     })
 }
 fn driver(r: &mut Robot) -> &mut DriverProfile {

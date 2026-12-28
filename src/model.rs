@@ -396,7 +396,13 @@ record!(Reliability {
     /// Chance a climb attempt latches.
     #[serde(default, skip_serializing_if="Option::is_none")] climb_success:Option<f32>,
     /// Ticks the affected mechanism is unavailable after a failed attempt.
-    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>,
+    /// Turret only (`shoot_on_move`): ticks between the chassis velocity the aim is worked out
+    /// from and the piece leaving, the sum of sensing, tracking and feed delay. The lead is then
+    /// right at a steady speed and wrong while the robot speeds up, brakes or turns, by that much
+    /// change in velocity. Absent means none: the turret leads with the exact velocity at release
+    /// and shoots as well on the move as standing, which no real turret does. 0 to 50.
+    #[serde(default, skip_serializing_if="Option::is_none")] aim_latency_ticks:Option<u32>
 });
 impl Reliability {
     pub fn valid(&self) -> bool {
@@ -409,6 +415,7 @@ impl Reliability {
             && chance(self.shot_yaw_sd, 0.2)
             && self.intake_retry_ticks.is_none_or(|n| n <= 600)
             && self.recovery_ticks.is_none_or(|n| n <= 1000)
+            && self.aim_latency_ticks.is_none_or(|n| n <= 50)
             && self
                 .transfer_delay
                 .as_ref()

@@ -2387,6 +2387,15 @@
     "Reliability": {
       "additionalProperties": false,
       "properties": {
+        "aim_latency_ticks": {
+          "description": "Turret only (`shoot_on_move`): ticks between the chassis velocity the aim is worked out\nfrom and the piece leaving, the sum of sensing, tracking and feed delay. The lead is then\nright at a steady speed and wrong while the robot speeds up, brakes or turns, by that much\nchange in velocity. Absent means none: the turret leads with the exact velocity at release\nand shoots as well on the move as standing, which no real turret does. 0 to 50.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "arm_delay": {
           "anyOf": [
             {

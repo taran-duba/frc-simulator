@@ -178,6 +178,9 @@ struct Driver {
     aim_speed: Option<f32>,
     /// World yaw a turret fires along this tick; None fires along the chassis.
     aim_yaw: Option<f32>,
+    /// Chassis velocities of the last reliability.aim_latency_ticks ticks, oldest first. Empty
+    /// without that setting.
+    past: VecDeque<Vector<f32>>,
     waypoint: usize,
     arrived: Option<u32>,
     mode: String,
@@ -348,6 +351,7 @@ impl Game {
                 shot: 0,
                 aim_speed: None,
                 aim_yaw: None,
+                past: VecDeque::new(),
                 waypoint: 0,
                 arrived: None,
                 mode: "Ready".into(),
@@ -1342,6 +1346,13 @@ impl Game {
         d.aim_speed = None;
         d.aim_yaw = None;
         let turret = shoots_on_move(r);
+        // The chassis velocity a turret leads with: the current one, or with
+        // reliability.aim_latency_ticks the one it had that many ticks ago.
+        let lead = d
+            .past
+            .front()
+            .copied()
+            .unwrap_or_else(|| *self.world.bodies[d.body].linvel());
         let previous_piece = d.memory.piece.take();
         let held = d.inventory.front().map(|&id| self.balls[id].kind);
         let compatible = |name: &Option<String>| {
@@ -1399,7 +1410,7 @@ impl Game {
                 let mut cmd = input;
                 cmd.fire = false;
                 let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
-                let drift = if turret { *b.linvel() } else { Vector::zeros() };
+                let drift = if turret { lead } else { Vector::zeros() };
                 d.mode = "Out of range".into();
                 if let Some((yaw, elevation, speed)) =
                     ballistic(origin, aim, drift, p.launch, p.elevation, lob)
@@ -1564,7 +1575,7 @@ impl Game {
                     let target = Vector::from(t.center);
                     if turret {
                         if let Some((yaw, elevation, speed)) =
-                            ballistic(outlet, target, *b.linvel(), p.launch, p.elevation, false)
+                            ballistic(outlet, target, lead, p.launch, p.elevation, false)
                         {
                             d.aim_yaw = Some(yaw);
                             d.aim_angle = Some(elevation);
@@ -1939,7 +1950,7 @@ impl Game {
             d.memory.shuttling = true;
             d.mode = "Shuttle".into();
             let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
-            let drift = if turret { *b.linvel() } else { Vector::zeros() };
+            let drift = if turret { lead } else { Vector::zeros() };
             if let Some((aim, elevation, speed)) =
                 ballistic(origin, land, drift, p.launch, p.elevation, true)
             {
@@ -2208,7 +2219,7 @@ impl Game {
                     if let Some((aim, elevation, speed)) = ballistic(
                         origin,
                         Vector::from(t.center),
-                        *b.linvel(),
+                        lead,
                         p.launch,
                         p.elevation,
                         false,
@@ -2656,6 +2667,17 @@ impl Game {
         };
         for i in 0..self.drivers.len() {
             self.load_drivetrain(i);
+            if let Some(n) = (self.season.robots[i].reliability.as_ref())
+                .and_then(|e| e.aim_latency_ticks)
+                .filter(|n| *n > 0)
+            {
+                let d = &mut self.drivers[i];
+                let v = *self.world.bodies[d.body].linvel();
+                d.past.push_back(v);
+                while d.past.len() > n as usize + 1 {
+                    d.past.pop_front();
+                }
+            }
             let before = self.drivers[i].inventory.len();
             self.drivers[i].placing = self.human == Some(i) && input.place;
             let mut cmd = self.control(i, input);

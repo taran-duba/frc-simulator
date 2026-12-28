@@ -290,6 +290,17 @@ pub fn season(s: &Season) -> Vec<Advice> {
             ));
         }
     }
+    for (n, r) in s.robots.iter().enumerate() {
+        let turret = (r.equipment.as_ref()).is_some_and(|e| e.shoot_on_move == Some(true));
+        let late = (r.reliability.as_ref()).and_then(|x| x.aim_latency_ticks);
+        if turret && late.is_none() {
+            out.push(advice(
+                "A_LEAD",
+                format!("/robots/{n}"),
+                format!("Robot {} shoots on the move with an exact lead, so it shoots as well driving as standing. Give it reliability.aim_latency_ticks (an estimate; MECHANICS.md, Mechanisms) and compare it with shoot_on_move off before trusting what the turret is worth.", r.id),
+            ));
+        }
+    }
     // A structure whose top is less than a piece radius under a goal's opening stops every shot
     // on its roof before the piece crosses the opening.
     for (n, t) in s.targets.iter().enumerate() {
