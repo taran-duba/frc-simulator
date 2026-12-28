@@ -361,6 +361,35 @@ fn the_battery_matches_its_data_sheet() {
     assert!(minutes(Charge::Used) < minutes(Charge::Fresh));
 }
 #[test]
+fn a_match_long_load_leaves_the_voltage_a_real_robot_showed() {
+    // One 2026 swerve robot, from its log: 136 A on average for 127 s, then 2 A. It read 9.1 V on
+    // average over the last 30 s of driving, and 12.21 V and 12.28 V 10 s and 28 s after.
+    let mut b = Battery::new(&block(true).battery);
+    let mut read = |amps: f32, seconds: f32| {
+        let mut sum = 0.;
+        let ticks = (seconds / DT) as usize;
+        for _ in 0..ticks {
+            let (open, ohm) = b.line();
+            sum += open - amps * ohm;
+            b.draw(amps);
+        }
+        let (open, ohm) = b.line();
+        (sum / ticks as f32, open - amps * ohm)
+    };
+    read(136., 97.);
+    close("last 30 s", read(136., 30.).0, 9.1, 0.05);
+    close("10 s after", read(2., 10.).1, 12.21, 0.015);
+    close("28 s after", read(2., 18.).1, 12.28, 0.015);
+}
+#[test]
+fn steering_takes_what_a_real_robot_logged() {
+    // Same log: current of the four steering motors by the rate of the wheel turning fastest.
+    let w = wheels(&block(true).drive);
+    for (rate, amps) in [(3.9, 14.1), (8.4, 21.7), (16.4, 33.3)] {
+        close("steering", STEERING * w.steering(rate * DT), amps, 0.12);
+    }
+}
+#[test]
 fn voltage_comes_back_after_a_load() {
     let mut b = Battery::new(&block(true).battery);
     let at_rest = b.line().0;

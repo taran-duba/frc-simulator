@@ -161,9 +161,11 @@ impl Wheels {
             accel: [0.; 2],
         }
     }
-    /// How hard the steering works when a wheel turned by `angle` this tick, 0 to 1.
+    /// How hard the steering works when a wheel turned by `angle` this tick, 0 to 1. Turning a tyre
+    /// on carpet takes most of its torque however slow it goes: in a robot's log the current grows
+    /// with about the square root of the rate.
     pub fn steering(&self, angle: f32) -> f32 {
-        (angle / (STEER * DT)).min(1.)
+        (angle / (STEER * DT)).min(1.).sqrt()
     }
     /// Supply limit now, A per motor.
     fn supply(&self) -> f32 {

@@ -295,7 +295,8 @@ impl Power {
                 supply_limit: Some(SUPPLY),
             }
         });
-        // 20 A is the intake limit in CTRE's worked example of current limits.
+        // 20 A is the intake limit in CTRE's worked example of current limits. One 2026 robot's log
+        // shows 12 A for each of its two intake motors and 20 A for each of its two feed motors.
         let load = |amps| LoadMotors {
             motor: MOTOR.into(),
             count: 1,
@@ -311,7 +312,7 @@ impl Power {
             drive,
             shooter,
             intake: have("intake", r.can(Action::Intake)).then(|| load(20.)),
-            feeder: have("feeder", r.can(Action::Fire)).then(|| load(15.)),
+            feeder: have("feeder", r.can(Action::Fire)).then(|| load(20.)),
             arm: have("arm", r.can(Action::Place)).then(|| load(20.)),
             climber: have("climber", r.can(Action::Climb)).then(|| ClimbMotors {
                 motor: MOTOR.into(),

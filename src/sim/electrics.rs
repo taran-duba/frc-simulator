@@ -30,8 +30,9 @@ const NOMINAL: f32 = 12.;
 /// Controller, radio, sensors and motor controllers at rest, A. Estimate: FRC team 2619's log of a
 /// robot waiting for a match shows 1 A, and swerve encoders and cameras came since.
 const BASE: f32 = 3.;
-/// Current of the four steering motors together while they turn the wheels, A. Estimate.
-const STEERING: f32 = 20.;
+/// Current of the four steering motors together at their fastest, A. Measured on one 2026 swerve
+/// robot: fitted to the first half of a match, it gives the mean of the second half within 8%.
+pub const STEERING: f32 = 35.;
 /// A shot leaves once the wheel is within this share of its target speed. Estimate, typical of
 /// team code.
 const READY: f32 = 0.02;
