@@ -323,7 +323,7 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
 - A piece too hard for its weight stays rigid. Of the pieces on file that is the 2025 coral.
 - A piece that would squash 10 % under less than four times its own weight stays rigid: it could not
   hold its shape on the floor.
-- Beyond 55 % squash nothing gives. A real piece might be damaged there; `max_squash` is ignored.
+- Beyond 55 % squash nothing gives. A real piece might be damaged there. In a game with `engine_rules: 2` a piece squashed past its `max_squash` is written to the ledger as `Crushed`; otherwise `max_squash` is ignored in matches.
 - Robots, bumpers, field and mechanisms stay rigid. Bumper foam does not add its own give.
 - A robot's intake takes a piece as it did before. Rollers do not grip or squash it here; that is what
   the bench is for.

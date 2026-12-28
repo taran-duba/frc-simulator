@@ -247,6 +247,9 @@ pub struct Game {
     score: [i32; 2],
     rules: [State; 2],
     fault: Option<String>,
+    /// Pieces squashed past their `max_squash` right now (engine rules 2), so each squeeze is
+    /// logged once.
+    crushed: Vec<usize>,
     entries: [u32; 2],
     count: [u32; 2],
     disabled: BTreeSet<String>,
@@ -398,6 +401,7 @@ impl Game {
             score: [0; 2],
             rules: Default::default(),
             fault: None,
+            crushed: vec![],
             entries: [0; 2],
             count: [0; 2],
             disabled: Default::default(),
@@ -2650,6 +2654,42 @@ impl Game {
         );
         self.dispatch(Trigger::Entry, side, robot, Some(i), Some(j));
     }
+    /// Engine rules 2 with soft pieces: a piece squashed past the `max_squash` it declares is
+    /// logged as `Crushed ID` once per squeeze, with the robot that last held it. Nothing else
+    /// changes: the piece stays in play. The squash is one minus the smallest stretch of the
+    /// piece's deformation, the share by which its thinnest direction has closed up.
+    fn note_crushed(&mut self) {
+        if self.season.engine_rules < Some(2) || self.season.soft_pieces != Some(true) {
+            return;
+        }
+        let mut now = vec![];
+        let mut fresh = vec![];
+        for (handle, m) in self.world.deformed() {
+            let Some(k) =
+                (self.balls.iter()).position(|b| matches!(b.life, Life::Free(o) if o == handle))
+            else {
+                continue;
+            };
+            let piece = self.season.piece_at(self.balls[k].kind);
+            let Some(most) = piece.soft.as_ref().and_then(|s| s.max_squash) else {
+                continue;
+            };
+            let stretch = rapier3d::na::Matrix3::from_row_slice(&m)
+                .singular_values()
+                .min();
+            if 1. - stretch > most {
+                now.push(k);
+                if !self.crushed.contains(&k) {
+                    fresh.push((k, piece.id.clone(), self.balls[k].last));
+                }
+            }
+        }
+        self.crushed = now;
+        for (k, id, last) in fresh {
+            let side = last.map_or(0, |i| self.season.robots[i].side);
+            self.log(format!("Crushed {id}"), last, Some(k), side, 0);
+        }
+    }
     pub fn step(&mut self, input: Input) {
         if self.done() {
             return;
@@ -2763,6 +2803,7 @@ impl Game {
         let before = sliding(&self.world);
         self.world.step();
         self.tick += 1;
+        self.note_crushed();
         if sliding(&self.world) != before {
             self.survey();
         }

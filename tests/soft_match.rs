@@ -322,3 +322,48 @@ fn bench_soft_pieces_in_matches() {
         time("with CAD bodies", &with_cad(&s));
     }
 }
+
+/// `max_squash` in matches: under engine rules 2 a piece squashed past it is logged as
+/// `Crushed`, once per squeeze, and stays in play. Without engine rules 2 the ledger has no
+/// such line. Shown on two bundled seasons with different pieces.
+#[test]
+fn a_piece_squashed_past_its_limit_is_logged_under_engine_rules_2() {
+    for name in ["arena", "sorting"] {
+        let mut s = with_soft(season(name), Some(true));
+        for p in std::iter::once(&mut s.piece).chain(s.extra_pieces.iter_mut().flatten()) {
+            // A limit low enough that any real squeeze passes it.
+            p.soft.as_mut().unwrap().max_squash = Some(0.02);
+        }
+        let crushed = |s: &Season| {
+            let mut g = Game::new(s.clone(), 1, None).unwrap();
+            let mut squeezed = false;
+            // Sorting has one robot and no bot: push it into its piece by hand.
+            while !g.done() {
+                g.step(Input {
+                    x: if name == "sorting" { 1. } else { 0. },
+                    ..Default::default()
+                });
+                squeezed |= !g.snapshot().deformed.is_empty();
+            }
+            assert!(g.conserved());
+            let n = (g.ledger.iter())
+                .filter(|e| e.kind.starts_with("Crushed "))
+                .count();
+            (n, squeezed)
+        };
+        let (first, _) = crushed(&s);
+        assert_eq!(first, 0, "{name}: the first rules log nothing");
+        s.engine_rules = Some(2);
+        s.validate().unwrap();
+        let (second, squeezed) = crushed(&s);
+        if squeezed {
+            assert!(
+                second > 0,
+                "{name}: something was squeezed and nothing logged"
+            );
+        } else {
+            assert_eq!(name, "sorting", "arena squeezes a ball in every match");
+            assert_eq!(second, 0);
+        }
+    }
+}
