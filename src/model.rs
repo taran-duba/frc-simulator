@@ -446,7 +446,15 @@ record!(DriverProfile {
     /// Unset or true paces the match: the bot fills its hopper before shooting while its goal
     /// stays open, empties it once it starts, and leaves for a climb only when the time left
     /// requires it. False shoots each piece as it is collected.
-    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
+    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>,
+    /// Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved
+    /// robots and records replay exactly. 2 corrects two faults of the first rules: a dodge
+    /// changes the bot's direction and never raises its speed (the first rules add the push to
+    /// the command, which with `congestion_awareness` above about 0.5 carries a bot past its
+    /// shooting spot at full speed), and a bot waiting at its spot for a goal that is closed is
+    /// not counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep
+    /// it banned after it opens). New work should set 2.
+    #[serde(default, skip_serializing_if="Option::is_none")] rules:Option<u32>
 });
 impl DriverProfile {
     /// This profile with every field it leaves unset taken from `base`.
@@ -464,6 +472,7 @@ impl DriverProfile {
     pub fn only_paces(&self) -> bool {
         let rest = Self {
             pacing: None,
+            rules: None,
             ..self.clone()
         };
         serde_json::to_value(rest).is_ok_and(|v| v.as_object().is_some_and(|o| o.is_empty()))
@@ -485,6 +494,7 @@ impl DriverProfile {
             && self.recovery_ticks.is_none_or(|n| n <= 600)
             && unit(self.congestion_awareness)
             && unit(self.risk)
+            && self.rules.is_none_or(|n| (1..=2).contains(&n))
     }
 }
 choice!(CalibrationStatus {
@@ -684,6 +694,12 @@ record!(Season {
     /// can make its stock bots miss, hesitate and misjudge like people instead of playing
     /// perfectly. Same fields and limits as `robot.driver`; a robot's own profile wins.
     #[serde(default, skip_serializing_if="Option::is_none")] bot_driver:Option<DriverProfile>,
+    /// Which decision rules bots follow. Absent or 1 keeps the first rules, so games made before
+    /// this setting replay exactly. 2 adds: a bot leaves a piece on the floor when its alliance
+    /// has nowhere open to score that type (every place station for it is taken or spoken for
+    /// by a piece a teammate already holds, and no goal takes it), instead of filling its hopper
+    /// with pieces that then block it. Every new game should set 2.
+    #[serde(default, skip_serializing_if="Option::is_none")] bot_rules:Option<u32>,
     version: u32,
     id: String,
     revision: String,
@@ -1652,6 +1668,10 @@ impl Season {
                 "E_DRIVER /bot_driver in-range values"
             );
             ensure!(
+                self.bot_rules.is_none_or(|n| (1..=2).contains(&n)),
+                "E_BOT /bot_rules is 1 or 2"
+            );
+            ensure!(
                 a.driver
                     .as_ref()
                     .is_none_or(|d| a.bot.is_some() && d.valid()),
@@ -1703,6 +1723,21 @@ impl Season {
                 .fold(0., f32::max);
             let [x, y, h] = a.start;
             let radius = q.size[0].hypot(q.size[1]) / 2.;
+            // The one cause, named, after the general sentence older tools match on.
+            let why = if !inside([x, y, 2.], radius) {
+                format!("the start {x}, {y} is closer than {radius:.3} m (the chassis half-diagonal) to the perimeter")
+            } else if a.preload > q.capacity {
+                format!("preload {} is more than capacity {}", a.preload, q.capacity)
+            } else if a.can(Action::Fire) && q.outlet[2] < q.size[2] / 2. + r {
+                format!(
+                    "outlet z {} is under {:.3}: half the chassis height {} plus {r:.3}, the farthest reach from its centre of the largest piece this robot accepts (a box's corner, not half its width). Raise the outlet, or take that piece out of allowed_pieces or the shooter off",
+                    q.outlet[2],
+                    q.size[2] / 2. + r,
+                    q.size[2] / 2.
+                )
+            } else {
+                "a profile value is out of its range".to_string()
+            };
             ensure!(
                 a.side < 2
                     && inside([x, y, 2.], radius)
@@ -1728,7 +1763,7 @@ impl Season {
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
                     && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
-                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
+                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center. Here: {why}.",
                 a.id
             );
             if let Some(cad) = &a.cad {

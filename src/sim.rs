@@ -1965,6 +1965,35 @@ impl Game {
                 return cmd;
             }
         }
+        // Bot rules 2: the piece at the front of the hopper has nowhere left to go (every place
+        // station for it is taken and no goal takes it), and it blocks the pieces behind it. The
+        // bot puts it back on the floor a little way ahead, toward the middle of the field.
+        if let (Some(&front), true) = (
+            d.inventory.front(),
+            self.season.bot_rules >= Some(2) && r.bot.is_some() && !human && r.can(Action::Fire),
+        ) {
+            if self.free_places(r.side, self.balls[front].kind) == Some(0) {
+                let [l, w] = self.season.field;
+                let middle = vector![l / 2., w / 2., 0.];
+                let way = (middle - pos)
+                    .try_normalize(0.001)
+                    .unwrap_or_else(Vector::x);
+                let land = pos + way * DUMP;
+                let origin = b.translation() + b.rotation() * Vector::from(p.outlet);
+                if let Some((aim, elevation, speed)) =
+                    ballistic(origin, land, Vector::zeros(), p.launch, p.elevation, true)
+                {
+                    let d = &mut self.drivers[i];
+                    d.mode = "Dump".into();
+                    d.aim_angle = Some(elevation);
+                    d.aim_speed = Some(speed);
+                    let mut cmd = steer(Vector::zeros(), aim, p.speed);
+                    cmd.fire = angle(aim - yaw).abs() < 0.2 && b.angvel().z.abs() < 0.35;
+                    return cmd;
+                }
+            }
+        }
+        let d = &mut self.drivers[i];
         d.memory.emptying = enabled && !stockpile && !d.inventory.is_empty();
         'aim: {
             if !d.inventory.is_empty() && !stockpile && r.can(Action::Fire) {
@@ -2156,6 +2185,13 @@ impl Game {
                     let error = angle(heading - yaw);
                     d.drive
                         .propose(driver::Goal::Target(j), driver::remaining(travel, error));
+                    // Rules 2: waiting at the spot for a closed goal, or lining up on it, is
+                    // not a stalled objective.
+                    if (!enabled || travel.norm() < LINE_UP)
+                        && profile.as_ref().and_then(|p| p.rules) >= Some(2)
+                    {
+                        d.drive.wait();
+                    }
                 }
                 let nav = d.grid.steer(self.tick, pos, travel);
                 let mut cmd = steer(
@@ -2951,6 +2987,12 @@ mod resting_tests {
 
 /// How long a bot carrying a piece may stand still short of its station before it backs out.
 const JAM_TICKS: u32 = 160;
+/// How far ahead a bot puts down a piece it has nowhere to score, m: clear of its own bumper
+/// and intake. A choice, not a measurement.
+const DUMP: f32 = 1.5;
+/// Within this distance of its shooting spot a bot is lining up, not travelling, m: about one
+/// chassis length. A choice, not a measurement.
+const LINE_UP: f32 = 0.75;
 /// Backing out of a stall: reverse and swing aside for a moment, keeping the objective (and its
 /// abandon clock). Backing out is a controller move too: it does not wiggle into a barred zone.
 fn back_out(d: &mut Driver, profiled: bool, parity: usize, pos: Vector<f32>, yaw: f32) -> Input {

@@ -43,6 +43,12 @@ pub fn report(s: &Season) -> Value {
         "Legacy · evidence missing"
     });
     v["registration"] = json!({"state":"missing"});
+    // Not errors: what a valid season can still get wrong, each with what to add.
+    v["advice"] = json!(if v["valid"] == json!(true) {
+        crate::advice::season(s)
+    } else {
+        vec![]
+    });
     v["evidence"] = json!(s.evidence);
     for row in v["coverage"].as_array_mut().unwrap() {
         let builtin = s

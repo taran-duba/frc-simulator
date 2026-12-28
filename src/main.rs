@@ -296,6 +296,27 @@ enum ExperimentCmd {
         #[arg(long)]
         question: Option<String>,
     },
+    /// Run one design, or two, at every execution level (as designed, then each driver preset)
+    /// on the same seeds: the range of the focus robot's points, and whether the order of two
+    /// designs holds at every level.
+    Range {
+        #[command(flatten)]
+        source: Source,
+        /// A second design (season definition file) to compare at every level.
+        #[arg(long)]
+        variant: Option<PathBuf>,
+        #[arg(long)]
+        slot: usize,
+        /// A count (10 means seeds 1 to 10) or a comma list. At most 30 seeds.
+        #[arg(long)]
+        seeds: String,
+        #[arg(long)]
+        out: PathBuf,
+        #[command(flatten)]
+        workers: Workers,
+        #[arg(long)]
+        name: Option<String>,
+    },
     /// Check a stored record: version 2 experiment or sweep, or a version 1 comparison.
     Verify {
         #[arg(long)]
@@ -519,6 +540,44 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
                 question,
             )?;
             run(spec, out, options(workers, keep_events)?)
+        }
+        ExperimentCmd::Range {
+            source,
+            variant,
+            slot,
+            seeds,
+            out,
+            workers,
+            name,
+        } => {
+            fresh(&out)?;
+            let baseline = source.get()?;
+            let variant = variant.map(|p| load::<Season>(&p)).transpose()?;
+            let spec = experiment::range::RangeSpec {
+                name: name.unwrap_or_else(|| "Execution range".into()),
+                slot,
+                baseline,
+                variant,
+                seeds: seed_list(&seeds)?,
+            };
+            let options = options(workers, None)?;
+            let start = Instant::now();
+            let record = experiment::range::run_range(&spec, &options)?;
+            let seconds = start.elapsed().as_secs_f64();
+            save_new(&out, &record)?;
+            let levels: Vec<_> = record
+                .levels
+                .iter()
+                .map(|l| json!({"level":l.level.label,
+                    "baseline":{"mean":l.baseline.stats.mean,"ci95":l.baseline.ci95},
+                    "variant":l.variant.as_ref().map(|v| json!({"mean":v.stats.mean,"ci95":v.ci95})),
+                    "difference":l.paired.as_ref().map(|p| json!({"mean":p.mean,"ci95":p.ci95,"verdict":p.verdict}))}))
+                .collect();
+            Ok(
+                json!({"out":out,"format":record.format,"robot":record.robot,"order":record.order,
+                "statements":record.statements,"levels":levels,"range":record.range,
+                "limitations":record.limitations,"seconds":seconds}),
+            )
         }
         ExperimentCmd::Sweep {
             source,
@@ -1129,12 +1188,21 @@ fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<
         .map(|(k, _)| *k)
         .collect();
     let n = seeds.len() as f64;
+    let played: Vec<_> = games
+        .iter()
+        .map(|(game, _)| frc_sim::advice::Played {
+            ledger: &game.ledger,
+        })
+        .collect();
+    let mut advice = frc_sim::advice::season(&season);
+    advice.extend(frc_sim::advice::matches(&season, &played));
     Ok(json!({
         "matches":rows,
         "summary":{
             "seeds":seeds,"wins":{"blue":wins[0],"red":wins[1],"tie":wins[2]},
             "mean_score":[sum[0] as f64 / n, sum[1] as f64 / n],
             "fouls":totals,
+            "advice":advice,
             "idle_robots":idle,
             "tipped_robots":tipped,
             "repeated_seeds":repeated,

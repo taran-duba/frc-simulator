@@ -1,0 +1,215 @@
+//! A game made from the kit text alone (kit/AGENT_PROMPT.md, kit/MECHANICS.md and the schema), as
+//! a coding agent would on kickoff day: SYNTHETIC "Crate Yard", two piece types (a ball that is
+//! shot and a foam crate that is placed), a parking pad, an autonomous centre line foul and a
+//! protected zone. tests/fixtures/kit/crate-yard.json is the final draft. Every mistake made on
+//! the way is replayed here and must be named by the advice list with what to add.
+use frc_sim::advice::{self, Advice, Played};
+use frc_sim::model::Season;
+use frc_sim::sim::{Game, Input};
+use serde_json::{json, Value};
+
+fn yard() -> Value {
+    serde_json::from_str(include_str!("fixtures/kit/crate-yard.json")).unwrap()
+}
+fn season(v: &Value) -> Season {
+    serde_json::from_value(v.clone()).unwrap()
+}
+fn play(s: &Season, seed: u32) -> Game {
+    let mut g = Game::new(s.clone(), seed, None).unwrap();
+    while !g.done() {
+        g.step(Input::default());
+        assert!(g.conserved());
+    }
+    g
+}
+fn after(s: &Season, seeds: std::ops::RangeInclusive<u32>) -> (Vec<Game>, Vec<Advice>) {
+    let games: Vec<Game> = seeds.map(|seed| play(s, seed)).collect();
+    let played: Vec<Played> = (games.iter())
+        .map(|g| Played { ledger: &g.ledger })
+        .collect();
+    let found = advice::matches(s, &played);
+    (games, found)
+}
+fn codes(a: &[Advice]) -> Vec<&'static str> {
+    a.iter().map(|a| a.code).collect()
+}
+/// Ticks of the last pickup, release or placement of each robot.
+fn last_action(g: &Game) -> Vec<u32> {
+    (0..g.season.robots.len())
+        .map(|i| {
+            (g.ledger.iter())
+                .filter(|e| {
+                    e.robot == Some(i)
+                        && ["Pickup", "Release", "Place"]
+                            .contains(&e.kind.split(' ').next().unwrap_or(""))
+                })
+                .map(|e| e.tick)
+                .max()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+#[test]
+fn the_final_draft_validates_with_no_advice_and_every_robot_plays_to_the_end() {
+    let s = season(&yard());
+    s.validate().unwrap();
+    assert_eq!(advice::season(&s), vec![], "advice from the data");
+    let (games, found) = after(&s, 1..=3);
+    assert_eq!(found, vec![], "advice from the matches");
+    let duration = s.duration();
+    for g in &games {
+        let snap = g.snapshot();
+        assert!(snap.fault.is_none());
+        // Everybody still works in the last third, both pieces score, the pads fill.
+        assert!(
+            last_action(g).iter().all(|&t| t > duration - duration / 3),
+            "{:?}",
+            last_action(g)
+        );
+        let count = |prefix: &str| {
+            g.ledger
+                .iter()
+                .filter(|e| e.kind.starts_with(prefix))
+                .count()
+        };
+        assert!(
+            count("Entry goal_") > 100 && count("Place dock_") == 6,
+            "{}",
+            count("Place dock_")
+        );
+        assert_eq!(
+            count("Rule parked_"),
+            12,
+            "an award and a counter for each of six robots"
+        );
+        assert_eq!(
+            count("Rule cross_") + count("Rule dockzone_"),
+            0,
+            "no bot fouls"
+        );
+        // Point-symmetric field and robots: neither alliance runs away with it.
+        let [a, b] = snap.score;
+        assert!((a - b).abs() * 4 < a + b, "{a} {b}");
+    }
+    // Same seed, same match.
+    let again = play(&s, 1);
+    assert_eq!(
+        serde_json::to_string(&again.ledger).unwrap(),
+        serde_json::to_string(&games[0].ledger).unwrap()
+    );
+}
+
+/// Each mistake of the drafts before the final one, put back one at a time.
+#[test]
+fn every_mistake_made_on_the_way_is_named_with_what_to_add() {
+    let good = yard();
+    let with = |edit: &dyn Fn(&mut Value)| {
+        let mut v = good.clone();
+        edit(&mut v);
+        v
+    };
+    let has = |v: &Value, code: &str, needle: &str| {
+        let s = season(v);
+        s.validate().unwrap();
+        let found = advice::season(&s);
+        assert!(
+            found
+                .iter()
+                .any(|a| a.code == code && a.text.contains(needle)),
+            "{code} with {needle:?}: {found:?}"
+        );
+    };
+    // 1. The 2026 mistake: a centre line foul bots were never told about.
+    let v = with(&|v| {
+        let all = v["bot_avoid"].as_array().unwrap().clone();
+        v["bot_avoid"] = all
+            .into_iter()
+            .filter(|a| a["rule"] != "cross_blue")
+            .collect();
+    });
+    has(
+        &v,
+        "A_AVOID",
+        r#"{"rule":"cross_blue","side":0,"phases":["auto"]}"#,
+    );
+    // ... and written the way 2026 wrote it, as "not on my own half".
+    let v = with(&|v| {
+        v["bot_avoid"] = json!([]);
+        for r in v["rules"].as_array_mut().unwrap() {
+            if r["id"] == "cross_blue" {
+                r["when"] = json!({"All":[{"Side":0},{"Phase":"auto"},
+                    {"Not":{"Overlaps":{"min":[0,0,0],"max":[8.4,8,2]}}}]});
+            }
+        }
+    });
+    has(&v, "A_AVOID", "Add a positive Overlaps or Inside box");
+    // 2. Robots that never took the second piece: allowed_pieces left out.
+    let v = with(&|v| {
+        for r in v["robots"].as_array_mut().unwrap() {
+            r.as_object_mut().unwrap().remove("allowed_pieces");
+        }
+    });
+    has(&v, "A_PIECE", "accepts piece crate");
+    let (_, found) = after(&season(&v), 1..=1);
+    assert!(codes(&found).contains(&"D_UNUSED"), "{found:?}");
+    // 3. Dock bays set back farther than the arm reaches.
+    let v = with(&|v| {
+        for r in v["robots"].as_array_mut().unwrap() {
+            r["arm"]["reach"] = json!(0.7);
+        }
+    });
+    has(&v, "A_REACH", "arm.reach of at least 0.82 m");
+    // 4. The first bot rules: hoppers fill with crates that have no bay left.
+    let v = with(&|v| {
+        v.as_object_mut().unwrap().remove("bot_rules");
+    });
+    has(&v, "A_BOT_RULES", "\"bot_rules\": 2");
+    let first = play(&season(&v), 1);
+    let duration = first.season.duration();
+    assert!(
+        last_action(&first).iter().all(|&t| t < duration / 3),
+        "under the first rules every robot stops early: {:?}",
+        last_action(&first)
+    );
+    // 5. Labels, colors, limits and starting zones left out.
+    let v = with(&|v| {
+        let o = v.as_object_mut().unwrap();
+        o.remove("robot_limits");
+        o.remove("start_zones");
+        v["targets"][0].as_object_mut().unwrap().remove("label");
+        v["piece"].as_object_mut().unwrap().remove("color");
+    });
+    for (code, needle) in [
+        ("A_LIMITS", "robot_limits"),
+        ("A_START", "start_zones"),
+        ("A_LABEL", "goal_blue"),
+        ("A_COLOR", "ball"),
+    ] {
+        has(&v, code, needle);
+    }
+    // 6. A shooter outlet too low for the crate: the error says which number and why.
+    let v = with(&|v| v["robots"][0]["profile"]["outlet"] = json!([0.2, 0, 0.45]));
+    let e = season(&v).validate().unwrap_err().to_string();
+    assert!(
+        e.starts_with("E_PROFILE /robots/0 (B1)") && e.contains("outlet z 0.45 is under 0.510"),
+        "{e}"
+    );
+}
+
+/// Bot rules 2 change nothing where every piece always has a goal: the arena plays the same.
+#[test]
+fn bot_rules_2_leave_a_game_whose_pieces_always_have_a_goal_alone() {
+    let arena: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    let mut second = arena.clone();
+    second.bot_rules = Some(2);
+    let ledger = |s: &Season| serde_json::to_string(&play(s, 2).ledger).unwrap();
+    assert_eq!(ledger(&arena), ledger(&second));
+    let mut bad = arena;
+    bad.bot_rules = Some(3);
+    assert!(bad
+        .validate()
+        .unwrap_err()
+        .to_string()
+        .starts_with("E_BOT /bot_rules"));
+}

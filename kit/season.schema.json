@@ -1180,6 +1180,15 @@
             "null"
           ]
         },
+        "rules": {
+          "description": "Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved\nrobots and records replay exactly. 2 corrects two faults of the first rules: a dodge\nchanges the bot's direction and never raises its speed (the first rules add the push to\nthe command, which with `congestion_awareness` above about 0.5 carries a bot past its\nshooting spot at full speed), and a bot waiting at its spot for a goal that is closed is\nnot counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep\nit banned after it opens). New work should set 2.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "throttle_variation": {
           "description": "Per decision the speed scale is multiplied by 1 minus a uniform draw up to this fraction.",
           "format": "float",
@@ -3737,6 +3746,15 @@
         }
       ],
       "description": "Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season\ncan make its stock bots miss, hesitate and misjudge like people instead of playing\nperfectly. Same fields and limits as `robot.driver`; a robot's own profile wins."
+    },
+    "bot_rules": {
+      "description": "Which decision rules bots follow. Absent or 1 keeps the first rules, so games made before\nthis setting replay exactly. 2 adds: a bot leaves a piece on the floor when its alliance\nhas nowhere open to score that type (every place station for it is taken or spoken for\nby a piece a teammate already holds, and no goal takes it), instead of filling its hopper\nwith pieces that then block it. Every new game should set 2.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "buttons": {
       "description": "Buttons a human player presses during a match (a game-specific action). A `Button` rule\nsays what a press does. Absent means none.",

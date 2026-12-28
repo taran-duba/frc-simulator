@@ -11,6 +11,7 @@
 pub mod legacy;
 pub mod metrics;
 pub mod parameters;
+pub mod range;
 pub mod sweep;
 
 use crate::calibration;

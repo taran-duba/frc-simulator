@@ -1,0 +1,1440 @@
+{
+ "version": 1,
+ "id": "synthetic-crate-yard",
+ "revision": "r1",
+ "manual": "SYNTHETIC test game 'Crate Yard', invented to try the season kit on a game with two piece types. It is not an FRC season and has no official manual, field or rules.",
+ "variant": "synthetic (no CAD, no AprilTag layout, illustrative robots)",
+ "field": [
+  16.0,
+  8.0
+ ],
+ "cad_offset": [
+  0,
+  0,
+  0
+ ],
+ "cad_rotation": [
+  0,
+  0,
+  0
+ ],
+ "blocks": [
+  {
+   "id": "goal_body_blue",
+   "side": 0,
+   "center": [
+    4.0,
+    4.0,
+    0.6
+   ],
+   "size": [
+    0.8,
+    0.8,
+    1.2
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "dock_blue",
+   "side": 0,
+   "center": [
+    2.0,
+    7.6,
+    0.2
+   ],
+   "size": [
+    3.0,
+    0.8,
+    0.4
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "goal_body_red",
+   "side": 1,
+   "center": [
+    12.0,
+    4.0,
+    0.6
+   ],
+   "size": [
+    0.8,
+    0.8,
+    1.2
+   ],
+   "pitch": 0
+  },
+  {
+   "id": "dock_red",
+   "side": 1,
+   "center": [
+    14.0,
+    0.4,
+    0.2
+   ],
+   "size": [
+    3.0,
+    0.8,
+    0.4
+   ],
+   "pitch": 0
+  }
+ ],
+ "targets": [
+  {
+   "id": "goal_blue",
+   "label": "Blue hopper goal",
+   "side": 0,
+   "piece_type": "ball",
+   "center": [
+    4.0,
+    4.0,
+    1.6
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 100,
+   "return_to": [
+    5.2,
+    4.0,
+    0.3
+   ],
+   "return_velocity": [
+    1.5,
+    0,
+    0.2
+   ]
+  },
+  {
+   "id": "goal_red",
+   "label": "Red hopper goal",
+   "side": 1,
+   "piece_type": "ball",
+   "center": [
+    12.0,
+    4.0,
+    1.6
+   ],
+   "radius": 0.45,
+   "points": 2,
+   "delay": 100,
+   "return_to": [
+    10.8,
+    4.0,
+    0.3
+   ],
+   "return_velocity": [
+    -1.5,
+    0,
+    0.2
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "feeder_blue",
+   "label": "Blue feeder",
+   "side": 0,
+   "piece_type": "ball",
+   "stock": 10,
+   "outlet": [
+    0.3,
+    1.0,
+    0.8
+   ],
+   "velocity": [
+    1.5,
+    0,
+    0.3
+   ],
+   "interval": 300,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  },
+  {
+   "id": "feeder_red",
+   "label": "Red feeder",
+   "side": 1,
+   "piece_type": "ball",
+   "stock": 10,
+   "outlet": [
+    15.7,
+    7.0,
+    0.8
+   ],
+   "velocity": [
+    -1.5,
+    0,
+    0.3
+   ],
+   "interval": 300,
+   "phases": [
+    "teleop",
+    "endgame"
+   ],
+   "open": true
+  }
+ ],
+ "stations": [
+  {
+   "id": "dock_blue_1",
+   "label": "Blue dock bay 1",
+   "side": 0,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    1.0,
+    7.6,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "dock_blue_2",
+   "label": "Blue dock bay 2",
+   "side": 0,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    2.0,
+    7.6,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "dock_blue_3",
+   "label": "Blue dock bay 3",
+   "side": 0,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    3.0,
+    7.6,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "pad_blue",
+   "label": "Blue parking pad",
+   "side": 0,
+   "kind": "Park",
+   "center": [
+    1.2,
+    2.0,
+    0
+   ],
+   "tolerance": 0.6,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "endgame"
+   ],
+   "spots": [
+    [
+     0.8,
+     1.6
+    ],
+    [
+     1.6,
+     1.6
+    ],
+    [
+     1.2,
+     2.6
+    ]
+   ]
+  },
+  {
+   "id": "dock_red_1",
+   "label": "Red dock bay 1",
+   "side": 1,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    15.0,
+    0.4,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "dock_red_2",
+   "label": "Red dock bay 2",
+   "side": 1,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    14.0,
+    0.4,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "dock_red_3",
+   "label": "Red dock bay 3",
+   "side": 1,
+   "kind": "Place",
+   "group": "dock",
+   "piece_type": "crate",
+   "center": [
+    13.0,
+    0.4,
+    0.55
+   ],
+   "tolerance": 0.5,
+   "lift": 0,
+   "points": 3,
+   "phase_points": {
+    "auto": 5
+   },
+   "phases": [
+    "auto",
+    "teleop",
+    "endgame"
+   ]
+  },
+  {
+   "id": "pad_red",
+   "label": "Red parking pad",
+   "side": 1,
+   "kind": "Park",
+   "center": [
+    14.8,
+    6.0,
+    0
+   ],
+   "tolerance": 0.6,
+   "lift": 0,
+   "points": 0,
+   "phases": [
+    "endgame"
+   ],
+   "spots": [
+    [
+     15.2,
+     6.4
+    ],
+    [
+     14.4,
+     6.4
+    ],
+    [
+     14.8,
+     5.4
+    ]
+   ]
+  }
+ ],
+ "robots": [
+  {
+   "id": "B1",
+   "side": 0,
+   "start": [
+    1.5,
+    2.0,
+    0
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "B2",
+   "side": 0,
+   "start": [
+    1.5,
+    4.0,
+    0
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "B3",
+   "side": 0,
+   "start": [
+    1.5,
+    6.0,
+    0
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "R1",
+   "side": 1,
+   "start": [
+    14.5,
+    6.0,
+    3.14159
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "R2",
+   "side": 1,
+   "start": [
+    14.5,
+    4.0,
+    3.14159
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Scorer",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  },
+  {
+   "id": "R3",
+   "side": 1,
+   "start": [
+    14.5,
+    2.0,
+    3.14159
+   ],
+   "preload": 2,
+   "preload_type": "ball",
+   "allowed_pieces": [
+    "ball",
+    "crate"
+   ],
+   "route": [],
+   "profile": {
+    "drive": "Swerve",
+    "size": [
+     0.75,
+     0.75,
+     0.5
+    ],
+    "mass": 48,
+    "speed": 3.8,
+    "accel": 6,
+    "yaw_rate": 5,
+    "grip": 1,
+    "capacity": 6,
+    "intake": 0.3,
+    "pickup_ticks": 15,
+    "outlet": [
+     0.2,
+     0,
+     0.55
+    ],
+    "launch": 7.0,
+    "elevation": 1.05,
+    "fire_ticks": 25
+   },
+   "equipment": {
+    "intake": true,
+    "shooter": true,
+    "place": true,
+    "climb": false,
+    "intake_edge": "Front",
+    "intake_width": null,
+    "transfer_ticks": 10,
+    "elevation_spread": 0.05
+   },
+   "arm": {
+    "reach": 0.9,
+    "height": 1.0,
+    "lift": 0.2,
+    "ticks": 120
+   },
+   "build": {
+    "bumper": 0.0826,
+    "bumper_mass": 6.8,
+    "battery_mass": 5.85
+   },
+   "bot": {
+    "role": "Hybrid",
+    "speed_scale": 0.9,
+    "reaction_ticks": 8,
+    "steering_noise": 0.02
+   }
+  }
+ ],
+ "rules": [
+  {
+   "id": "cross_blue",
+   "source": "Y-G2",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Side": 0
+     },
+     {
+      "Phase": "auto"
+     },
+     {
+      "Overlaps": {
+       "min": [
+        8.4,
+        0,
+        0
+       ],
+       "max": [
+        16.0,
+        8.0,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "OpponentAward": 6
+    }
+   ]
+  },
+  {
+   "id": "dockzone_blue",
+   "source": "Y-G3",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Side": 1
+     },
+     {
+      "Overlaps": {
+       "min": [
+        0,
+        6.6,
+        0
+       ],
+       "max": [
+        3.6,
+        8.0,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "OpponentAward": 4
+    }
+   ]
+  },
+  {
+   "id": "parked_blue",
+   "source": "Y-S4",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Side": 0
+     },
+     {
+      "Phase": "endgame"
+     },
+     {
+      "Inside": {
+       "min": [
+        0.2,
+        1.0,
+        0
+       ],
+       "max": [
+        2.2,
+        3.2,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 4
+    },
+    {
+     "Add": {
+      "key": "parked",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "cross_red",
+   "source": "Y-G2",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Side": 1
+     },
+     {
+      "Phase": "auto"
+     },
+     {
+      "Overlaps": {
+       "min": [
+        0.0,
+        0.0,
+        0
+       ],
+       "max": [
+        7.6,
+        8.0,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "OpponentAward": 6
+    }
+   ]
+  },
+  {
+   "id": "dockzone_red",
+   "source": "Y-G3",
+   "on": "RobotEnter",
+   "when": {
+    "All": [
+     {
+      "Side": 0
+     },
+     {
+      "Overlaps": {
+       "min": [
+        12.4,
+        0.0,
+        0
+       ],
+       "max": [
+        16.0,
+        1.4,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "OpponentAward": 4
+    }
+   ]
+  },
+  {
+   "id": "parked_red",
+   "source": "Y-S4",
+   "on": "RobotPhaseEnd",
+   "when": {
+    "All": [
+     {
+      "Side": 1
+     },
+     {
+      "Phase": "endgame"
+     },
+     {
+      "Inside": {
+       "min": [
+        13.8,
+        4.8,
+        0
+       ],
+       "max": [
+        15.8,
+        7.0,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "effects": [
+    {
+     "Award": 4
+    },
+    {
+     "Add": {
+      "key": "parked",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "docked",
+   "source": "Y-S3",
+   "on": "Placement",
+   "when": {
+    "Group": "dock"
+   },
+   "effects": [
+    {
+     "Add": {
+      "key": "docked",
+      "value": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "rp_dock",
+   "source": "Y-S5",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "docked",
+     "value": 3
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_park",
+   "source": "Y-S5",
+   "on": "Finish",
+   "when": {
+    "CounterAtLeast": {
+     "key": "parked",
+     "value": 2
+    }
+   },
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  },
+  {
+   "id": "rp_win",
+   "source": "Y-S5",
+   "on": "Finish",
+   "when": "Winning",
+   "effects": [
+    {
+     "Rank": 2
+    }
+   ]
+  },
+  {
+   "id": "rp_tie",
+   "source": "Y-S5",
+   "on": "Finish",
+   "when": "Tied",
+   "effects": [
+    {
+     "Rank": 1
+    }
+   ]
+  }
+ ],
+ "phases": [
+  {
+   "id": "auto",
+   "ticks": 1500,
+   "control": "Auto",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "teleop",
+   "ticks": 9000,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "endgame",
+   "ticks": 2000,
+   "control": "Drive",
+   "active": "Both",
+   "count_entries": true
+  },
+  {
+   "id": "settle",
+   "ticks": 300,
+   "control": "Coast",
+   "active": "Both",
+   "count_entries": false
+  }
+ ],
+ "piece": {
+  "id": "ball",
+  "radius": 0.09,
+  "mass": 0.2,
+  "friction": 0.6,
+  "bounce": 0.4,
+  "color": "#E8B020",
+  "soft": {
+   "squash": 70,
+   "damping": 0.1,
+   "max_squash": 0.5
+  },
+  "spawns": [
+   [
+    7.7,
+    1.2,
+    0.09
+   ],
+   [
+    7.7,
+    2.0,
+    0.09
+   ],
+   [
+    7.7,
+    2.8,
+    0.09
+   ],
+   [
+    7.7,
+    3.6,
+    0.09
+   ],
+   [
+    7.7,
+    4.4,
+    0.09
+   ],
+   [
+    7.7,
+    5.2,
+    0.09
+   ],
+   [
+    7.7,
+    6.0,
+    0.09
+   ],
+   [
+    7.7,
+    6.8,
+    0.09
+   ],
+   [
+    8.3,
+    1.2,
+    0.09
+   ],
+   [
+    8.3,
+    2.0,
+    0.09
+   ],
+   [
+    8.3,
+    2.8,
+    0.09
+   ],
+   [
+    8.3,
+    3.6,
+    0.09
+   ],
+   [
+    8.3,
+    4.4,
+    0.09
+   ],
+   [
+    8.3,
+    5.2,
+    0.09
+   ],
+   [
+    8.3,
+    6.0,
+    0.09
+   ],
+   [
+    8.3,
+    6.8,
+    0.09
+   ]
+  ]
+ },
+ "extra_pieces": [
+  {
+   "id": "crate",
+   "radius": 0.15,
+   "mass": 0.8,
+   "friction": 0.8,
+   "bounce": 0.1,
+   "color": "#3A7D44",
+   "shape": {
+    "Box": {
+     "size": [
+      0.3,
+      0.3,
+      0.3
+     ]
+    }
+   },
+   "soft": {
+    "squash": 40,
+    "damping": 0.2,
+    "max_squash": 0.4
+   },
+   "spawns": [
+    [
+     6.2,
+     1.0,
+     0.15
+    ],
+    [
+     6.2,
+     2.2,
+     0.15
+    ],
+    [
+     6.2,
+     3.4,
+     0.15
+    ],
+    [
+     6.2,
+     4.6,
+     0.15
+    ],
+    [
+     6.2,
+     5.8,
+     0.15
+    ],
+    [
+     6.2,
+     7.0,
+     0.15
+    ],
+    [
+     9.8,
+     7.0,
+     0.15
+    ],
+    [
+     9.8,
+     5.8,
+     0.15
+    ],
+    [
+     9.8,
+     4.6,
+     0.15
+    ],
+    [
+     9.8,
+     3.4,
+     0.15
+    ],
+    [
+     9.8,
+     2.2,
+     0.15
+    ],
+    [
+     9.8,
+     1.0,
+     0.15
+    ]
+   ]
+  }
+ ],
+ "soft_pieces": true,
+ "bot_rules": 2,
+ "robot_limits": {
+  "weight": {
+   "max": 52,
+   "source": "Y-R1"
+  },
+  "perimeter": {
+   "max": 3.3,
+   "source": "Y-R2"
+  },
+  "height": {
+   "max": 1.3,
+   "source": "Y-R3"
+  },
+  "pieces": {
+   "max": 6,
+   "source": "Y-G5"
+  }
+ },
+ "coverage": [
+  {
+   "source": "Y-1 Field",
+   "status": "Approximate",
+   "required": true,
+   "impact": "Invented 16 x 8 m field, point-symmetric. Each alliance has a goal on a 1.2 m body, a dock platform on a side wall and a parking pad. No CAD, no tags."
+  },
+  {
+   "source": "Y-2 Pieces",
+   "status": "Approximate",
+   "required": true,
+   "impact": "16 balls and 12 foam crates (0.3 m cubes) on the floor, 12 balls preloaded, 10 balls per feeder. Ball and crate stiffness are invented values."
+  },
+  {
+   "source": "Y-S1",
+   "status": "Automatic",
+   "required": true,
+   "impact": "A ball in the hopper goal is 2 points in every period."
+  },
+  {
+   "source": "Y-S3",
+   "status": "Automatic",
+   "required": true,
+   "impact": "A crate in a dock bay is 3 points, 5 in auto. One crate per bay."
+  },
+  {
+   "source": "Y-S4",
+   "status": "Automatic",
+   "required": true,
+   "impact": "A robot fully inside its parking pad at the end of the endgame is 4 points."
+  },
+  {
+   "source": "Y-S5",
+   "status": "Automatic",
+   "required": true,
+   "impact": "Ranking points: win 2, tie 1, 3 docked crates 1, 2 parked robots 1."
+  },
+  {
+   "source": "Y-G1",
+   "status": "Approximate",
+   "required": false,
+   "impact": "Robots start overlapping their starting band."
+  },
+  {
+   "source": "Y-G2",
+   "status": "Automatic",
+   "required": true,
+   "impact": "Crossing the centre line by more than 0.4 m in auto gives the opponent 6 points."
+  },
+  {
+   "source": "Y-G3",
+   "status": "Automatic",
+   "required": true,
+   "impact": "Entering the opposing dock zone gives the opponent 4 points each time."
+  },
+  {
+   "source": "Y-G5",
+   "status": "Automatic",
+   "required": true,
+   "impact": "A robot holds at most 6 pieces."
+  },
+  {
+   "source": "Y-R1",
+   "status": "Automatic",
+   "required": false,
+   "impact": "Weight limit 52 kg."
+  },
+  {
+   "source": "Y-R2",
+   "status": "Automatic",
+   "required": false,
+   "impact": "Frame perimeter limit 3.3 m."
+  },
+  {
+   "source": "Y-R3",
+   "status": "Automatic",
+   "required": false,
+   "impact": "Height limit 1.3 m."
+  }
+ ],
+ "start_zones": [
+  {
+   "side": 0,
+   "source": "Y-G1",
+   "min": [
+    0.9,
+    0,
+    0
+   ],
+   "max": [
+    2.1,
+    8.0,
+    2
+   ]
+  },
+  {
+   "side": 1,
+   "source": "Y-G1",
+   "min": [
+    13.9,
+    0.0,
+    0
+   ],
+   "max": [
+    15.1,
+    8.0,
+    2
+   ]
+  }
+ ],
+ "bot_avoid": [
+  {
+   "rule": "cross_blue",
+   "side": 0,
+   "phases": [
+    "auto"
+   ]
+  },
+  {
+   "rule": "cross_red",
+   "side": 1,
+   "phases": [
+    "auto"
+   ]
+  },
+  {
+   "rule": "dockzone_blue",
+   "side": 1
+  },
+  {
+   "rule": "dockzone_red",
+   "side": 0
+  }
+ ]
+}

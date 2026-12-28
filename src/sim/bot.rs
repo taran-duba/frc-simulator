@@ -444,6 +444,35 @@ impl Game {
         ])
     }
 
+    /// How many place stations of alliance `side` are free for piece type `kind`. None when the
+    /// type has no such limit: a goal takes it, or a station passes it on (`transfer_to`).
+    pub(super) fn free_places(&self, side: usize, kind: usize) -> Option<usize> {
+        let takes = |name: &Option<String>| self.season.piece_index(name.as_deref()) == Some(kind);
+        if self
+            .season
+            .targets
+            .iter()
+            .any(|t| t.side == side && !self.disabled.contains(&t.id) && takes(&t.piece_type))
+        {
+            return None;
+        }
+        let mut free = 0;
+        for (j, t) in self.season.stations.iter().flatten().enumerate() {
+            if t.kind != Task::Place
+                || t.side != side
+                || !takes(&t.piece_type)
+                || self.disabled.contains(&t.id)
+            {
+                continue;
+            }
+            if t.transfer_to.is_some() {
+                return None;
+            }
+            let taken = (self.balls.iter()).any(|b| matches!(b.life, Life::Placed(n, _) if n == j));
+            free += usize::from(!taken);
+        }
+        Some(free)
+    }
     /// The way to the piece a bot collects next, and the direction its intake should face when
     /// that is not simply the way it is going.
     pub(super) fn collect(
@@ -513,12 +542,32 @@ impl Game {
                 v.x.abs() < l && v.y.abs() < w && v.z > low
             })
         };
+        // Bot rules 2: piece types this alliance has somewhere open to score. A type is open
+        // while a goal takes it, or while more place stations for it are free than its robots
+        // already hold pieces of that type.
+        let open: Option<Vec<bool>> = (self.season.bot_rules >= Some(2)).then(|| {
+            (0..self.season.pieces().count())
+                .map(|kind| {
+                    self.free_places(r.side, kind).is_none_or(|free| {
+                        let held = (self.season.robots.iter().zip(&self.drivers))
+                            .filter(|(o, _)| o.side == r.side)
+                            .flat_map(|(_, d)| d.inventory.iter())
+                            .filter(|&&id| self.balls[id].kind == kind)
+                            .count();
+                        free > held
+                    })
+                })
+                .collect()
+        });
         let mut best = None;
         let mut cost = f32::INFINITY;
         let mut committed = None;
         for (k, ball) in self.balls.iter().enumerate() {
             let Life::Free(id) = ball.life else { continue };
             if ball.owner.is_some_and(|o| o != r.side) {
+                continue;
+            }
+            if open.as_ref().is_some_and(|o| !o[ball.kind]) {
                 continue;
             }
             if self.drivers[i]

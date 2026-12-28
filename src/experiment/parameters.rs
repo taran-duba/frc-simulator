@@ -182,6 +182,7 @@ fn driver(r: &mut Robot) -> &mut DriverProfile {
         congestion_awareness: None,
         risk: None,
         pacing: None,
+        rules: None,
     })
 }
 

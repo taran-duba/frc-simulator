@@ -38,7 +38,9 @@ A `Park` station is a spot a robot drives onto and holds: `spots` lists where ea
 
 `{"Runs":{"rows":[["n_0","n_1","n_2"],...],"length":3,"points":5,"key":"links"}}` counts, along each row of Place station ids, runs of `length` neighbouring stations that hold a placed piece, left to right without overlap, awards `points` for each and sets the counter `key` to the count. Use it for adjacency scoring (links, lines); fire it once, on PhaseEnd with a Phase condition for the last phase, and read the counter at Finish for a bonus.
 
-Optional top-level `bot_driver` is a driver profile (the `driver` shape, such as a preset from data/driver-presets.json) for every bot robot; a field the bot's own `driver` sets wins over it, field by field. Use it to bring idealised bots nearer a typical match instead of editing each robot. It changes commands only, is uncalibrated unless fitted from your own data, and Game never writes it into the robots.
+Set top-level `bot_rules: 2` in every new game. It selects the bots' decision rules; absent or 1 keeps the first rules so older games replay exactly. With 2 a bot leaves a piece on the floor when its alliance has nowhere open to score that type (no goal takes it, and every place station for it is taken or spoken for by a piece a teammate holds), and a bot that still ends up with such a piece at the front of its hopper puts it back on the floor 1.5 m toward the middle of the field (it needs a shooter for that). Without it, robots that handle two piece types fill up with the type whose stations are full and stand idle for the rest of the match.
+
+Optional top-level `bot_driver` is a driver profile (the `driver` shape, such as a preset from data/driver-presets.json) for every bot robot; a field the bot's own `driver` sets wins over it, field by field. Use it to bring idealised bots nearer a typical match instead of editing each robot. It changes commands only, is uncalibrated unless fitted from your own data, and Game never writes it into the robots. Any `driver` or `bot_driver` you write must set `rules: 2`. Without it a profiled bot follows the first driver rules, kept only so older saved robots replay exactly: its dodge can carry it past its shooting spot at full speed, and waiting at its spot for a goal that is closed counts as a stall that bans the goal after it opens, so the bot stands idle with a full hopper for much of a match. Stock robots without any driver profile are not affected.
 
 
 Optional robot auto_aim defaults on for a robot with a shooter; false switches it off. It affects human shooting only. The controller adjusts chassis yaw and solves for a high launch angle at fixed speed with no lead compensation. Optional driver_station_y gives two rows of three lateral camera positions in meters, blue then red, ordered from the drivers’ left to right. Unspecified rows default to evenly spaced stations. Eye height and wall inset are presentation choices. Optional robot auto_align defaults on for a robot with a placing arm; false stops the robot from being steered onto the nearest open slot while the human driver holds place. It cannot be true without a placing arm.
@@ -123,6 +125,26 @@ Reported by independent authors working only from this kit.
 Objective matches a target on Entry and a matching station kind on Placement or Climb. PieceType requires Pickup, Release, Entry, Placement or Dislodged. Objective and Group also accept Dislodged. Phase boundaries and Finish have no robot. Opponent predicates require a contact or interaction. OpponentAttached requires a completed latch. Entry is physical assessment even for zero points. Active means currently active. Credited is only valid on Entry and includes eligible grace periods. RobotSide, HeldAtLeast and release pose predicates may have no attribution on Entry. Unknown stays unknown under Not and cannot on its own trigger an award. If a piece crosses multiple matching target planes in one tick the first declared matching target wins. Use disjoint volumes wherever possible.
 
 Use `smoke --expect path.json` with a flat object containing 1–64 exact checks. Keys are JSON pointers into smoke output or event: followed by an exact event kind. For the synthetic range only, `{"/score/0":3,"event:Pickup":1,"event:Entry basket":1,"/conserved":true}` checks the default bots. Derive your own expected cases from source rules before testing. Mismatch exits nonzero with failed_checks. Smoke still checks completion and conservation without an expectation file.
+
+### Advice
+
+`validate-season --definition` and the `seeds` summary print `advice`: entries of `{code, path, text}` for mistakes that pass validation. They never stop a season from loading. Codes from the data alone:
+
+- `A_AVOID`: a RobotEnter rule (or a contact rule limited to a zone) with a Penalty or OpponentAward that `bot_avoid` does not name for an alliance that has bots. The text holds the entry to add. When the rule's condition has only negated boxes, it first asks for a positive Overlaps or Inside box, because bots can only stay out of a box they are given.
+- `A_ROOF`: a block's top is less than one piece radius under a target's opening, so shots rest on it and never score.
+- `A_LABEL`, `A_COLOR`: a target, station or source without `label`, a piece without `color`.
+- `A_LIMITS`, `A_START`: no `robot_limits`, no `start_zones`.
+- `A_PIECE`: an alliance has a goal or station for a piece type that none of its robots accepts. A robot without `allowed_pieces` takes the primary piece only.
+- `A_REACH`: a Place station set back inside a block farther than any arm of its alliance reaches. A bot stands with its front against the structure, so `arm.reach` (measured from the robot's centre) must cover half the chassis plus the depth of the station inside the block, with 5 % to spare.
+- `A_BOT`: a robot without a `bot` policy. `A_ARM`: climb stations but no robot with an arm.
+- `A_BOT_RULES`: the season has bots and `bot_rules` is not 2. `A_DRIVER_RULES`: a `driver` or `bot_driver` that sets behaviour without `rules: 2`.
+- `A_SOFT`: `soft_pieces` is on and a piece has no `soft` block, or the other way round.
+- `A_COVERAGE`: a scoring rule whose `source` has no coverage entry. `A_REQUIRED`: a required rule is Unsupported.
+
+Codes from played bot matches (`seeds` only):
+
+- `D_FOUL`: an alliance's bots took one foul more than once a match on average, or a zone foul that is not in `bot_avoid` in a quarter of the matches or more.
+- `D_UNUSED`: a target nobody scored in, or a kind of place or climb station an alliance never used.
 
 ### Driver controls come from the data
 
