@@ -150,6 +150,17 @@
     await saved();
     open = await cad();
     near(open.setup.joints.find((j) => j.name === "Elevator").limits[1], 0.6096, 1e-3, "how high the elevator goes");
+    // Switching robots once left the camera in the floor, which draws as plain bands from side to side.
+    const shown = () => {
+      const from = one(".viewport canvas"),
+        to = Object.assign(document.createElement("canvas"), { width: 64, height: 48 }).getContext("2d");
+      to.drawImage(from, 0, 0, 64, 48);
+      const { data } = to.getImageData(0, 0, 64, 48);
+      let odd = 0;
+      for (let y = 0; y < 48; y++) for (let x = 1; x < 64; x++) odd += Math.abs(data[(y * 64 + x) * 4] - data[y * 64 * 4]) > 24;
+      return odd > 100;
+    };
+    await wait("the robot in the picture", shown, 10);
     await shot("02-check");
     await pass("the front, a joint and the weight, kept on disk");
 

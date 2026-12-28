@@ -128,6 +128,7 @@ function stage(div: HTMLDivElement, a: Assembly, mesh: RawMesh, onPick: (part: n
     cam.updateProjectionMatrix();
     renderer.render(world, cam);
   };
+  size();
   const resize = new ResizeObserver(size);
   resize.observe(div);
   let hidden = new Set<number>();
@@ -281,46 +282,48 @@ function stage(div: HTMLDivElement, a: Assembly, mesh: RawMesh, onPick: (part: n
 export function CadView(props: Props) {
   const { assembly, setup, derived, selected, joint, layers, side, fit } = props;
   const host = useRef<HTMLDivElement>(null),
-    view = useRef<ReturnType<typeof stage> | null>(null),
     latest = useRef(props);
   latest.current = props;
-  const [state, setState] = useState<"loading" | "ready" | string>("loading");
+  // The drawing itself, not a "ready" flag: a second robot can load so fast that the flag never
+  // changes, and the new drawing would then never be told where to look.
+  const [view, setView] = useState<ReturnType<typeof stage> | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
-    setState("loading");
+    let live = true,
+      made: ReturnType<typeof stage> | null = null;
+    setView(null);
+    setFailed(null);
     loadMesh(assembly.id).then(
       (mesh) => {
         if (!live || !host.current) return;
         try {
-          view.current = stage(host.current, assembly, mesh, (part, add) => latest.current.pick(part, add));
-          setState("ready");
+          made = stage(host.current, assembly, mesh, (part, add) => latest.current.pick(part, add));
+          setView(made);
         } catch (e) {
-          setState(trouble(e).text);
+          setFailed(trouble(e).text);
         }
       },
-      (e) => live && setState(trouble(e).text),
+      (e) => live && setFailed(trouble(e).text),
     );
     return () => {
       live = false;
-      view.current?.stop();
-      view.current = null;
+      made?.stop();
     };
   }, [assembly]);
-  const ready = state === "ready";
-  useEffect(() => view.current?.place(setup, derived), [ready, setup.up, setup.front, derived]);
-  useEffect(() => view.current?.show(layers, ignoredParts(setup)), [ready, layers, setup.parts, derived]);
-  useEffect(() => view.current?.glow(selected), [ready, selected]);
-  useEffect(() => view.current?.joints(setup, joint, layers.joints), [ready, setup.joints, joint, layers.joints]);
+  useEffect(() => view?.place(setup, derived), [view, setup.up, setup.front, derived]);
+  useEffect(() => view?.show(layers, ignoredParts(setup)), [view, layers, setup.parts, derived]);
+  useEffect(() => view?.glow(selected), [view, selected]);
+  useEffect(() => view?.joints(setup, joint, layers.joints), [view, setup.joints, joint, layers.joints]);
   // After `place`, which measures the robot. A tip-over (new up) also deserves a fresh look.
-  useEffect(() => view.current?.look(side), [ready, side, fit, setup.up]);
+  useEffect(() => view?.look(side), [view, side, fit, setup.up]);
   return (
     <>
       <div className="viewport" ref={host} role="img" aria-label={"3D model of " + assembly.source.name} />
-      {!ready && (
-        <div className="cad-cover" role={state === "loading" ? "status" : "alert"}>
-          <b>{state === "loading" ? "Loading the model" : "The model could not be drawn"}</b>
-          <span>{state === "loading" ? "Large robots take a few seconds." : state + " You can still check the parts list."}</span>
-          {state === "loading" && <progress aria-label="Loading the model" />}
+      {!view && (
+        <div className="cad-cover" role={failed ? "alert" : "status"}>
+          <b>{failed ? "The model could not be drawn" : "Loading the model"}</b>
+          <span>{failed ? failed + " You can still check the parts list." : "Large robots take a few seconds."}</span>
+          {!failed && <progress aria-label="Loading the model" />}
         </div>
       )}
     </>

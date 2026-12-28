@@ -18,6 +18,7 @@ Contract and implementation record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_
 - A hostile STEP file could make the converter open any path. It now reads only the file it is given.
 - Cancelling an import left converter processes and about 300 MB behind. Fixed, shown on Linux only.
 - Bots chased pieces lying in a CAD robot's open top. Fixed for robots with CAD only (src/sim/bot.rs).
+- Opening a second robot in From CAD often showed bare floor instead of the model, because the new drawing was never told where to look (web/CadView.tsx). Fixed; the walkthrough now looks at the picture. It failed 5 of 8 runs before the fix and none of 8 after.
 - A buried corner on the bench could throw a piece with energy from nowhere. Fixed.
 - `E_OVERLAP` stopped every full-size robot on draft14, and Compare failed with `E_CAD` when only one build had CAD. Fixed.
 
