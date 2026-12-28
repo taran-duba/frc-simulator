@@ -273,6 +273,8 @@ struct Rest {
 }
 /// How much of an overlap from before the step is still let be: it is taken up evenly over the
 /// step, or at the most allowed.
+/// The parts of one collider, and where on its body it was when they were made.
+type Kept = (ColliderHandle, Isometry<f32>, Arc<[Part]>);
 /// Pairs each thread should have before another thread is worth starting. Estimate: starting a
 /// thread costs about as much as searching a few pairs.
 const SHARE: usize = 24;
@@ -410,7 +412,7 @@ pub(super) struct Soften {
     pieces: Vec<Option<(RigidBodyHandle, usize, u8)>>,
     soft: Vec<Soft>,
     /// Convex parts of each collider seen so far, by its index.
-    solids: Vec<Option<(ColliderHandle, Isometry<f32>, Arc<[Part]>)>>,
+    solids: Vec<Option<Kept>>,
     /// Bodies pushed last step, with what else accelerated them.
     pulls: Vec<(RigidBodyHandle, Twist)>,
     /// Speeds before Rapier, and the impulses given, of bodies pushed this step.

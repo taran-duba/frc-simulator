@@ -310,7 +310,7 @@ fn a_match_with_moving_parts_repeats_and_the_bots_keep_playing() {
         let mut out = 0f32;
         while !g.done() {
             g.step(Input::default());
-            if g.snapshot().tick % 20 == 0 {
+            if g.snapshot().tick.is_multiple_of(20) {
                 out = (g.snapshot().robots.iter()).fold(out, |m, r| m.max(r.moving[0]));
             }
         }

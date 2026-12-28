@@ -1,5 +1,50 @@
 # Implementation handoff · December 16, 2026
 
+## December 28, third pass (engine agent): parking, moving parts, soft heaps
+
+Branch agent/engine. Matches without the new data or `engine_rules: 2` are unchanged: seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
+
+**1. Crate yard: the robot that no longer parked, and a starved match** (both under `engine_rules: 2`)
+
+- Seed 6: the third blue bot came to rest behind two parked teammates and pushed against one to the end. The planning grid knows no robots. A bot that stands still short of its parking spot now backs out once and plans round the robots near it (src/sim.rs, Park).
+- Found on the way, seed 26: a crate with no dock left lay on the red goal's return outlet. The goal held back every ball that went in, and both alliances stopped at about 170 points. A bot now takes a piece with nowhere to score off an outlet, and sets pieces down clear of outlets, stations and parking spots (src/sim/reliability.rs, src/sim/bot.rs).
+- 40 seeds: parking awards 236 of 240 before and 240 after, mean score 491.6 to 500.1 before and 505.0 to 501.3 after, one starved match before and none after. Before commit 4cd0010 it was 479.7 to 488.7. Strict Charged Up probe with rules 2, seeds 1 to 10: 540 placements and 169.3 to 168.8 (533 and 166.5 to 162.4 before), nobody idle.
+- Still true: a piece pushed onto a return outlet by a robot blocks that goal in any game without rules 2, and for any robot that may not take that piece.
+- tests/kit_season.rs: two new tests.
+
+**2. Moving parts collide where they are** (docs/PROTOTYPING_SPEC.md 3.4)
+
+- `Robot.cad.moving`, optional, at most 8: joint kind, axis, origin, `stowed`, `extended`, role and convex solids. Each part is a further collider on the robot's body and is put where its joint stands every tick (src/physics.rs `move_parts`, src/sim/parts.rs).
+- An intake goes out while the robot collects, an elevator or arm while it places or climbs, a climber while it climbs. Travel time: `pickup_ticks` for an intake, half the arm's placing or climbing time for the others, slower on a low battery.
+- A part on its way out stops at floor, walls and blocks, and pushes pieces and robots. The intake collects where its front is, from half way out.
+- The validator holds the list to `profile.size` when stowed and to the season's `robot_limits.extension` and `height` when out; without them to 2 m past the box and 4 m above the floor.
+- The CAD import makes the list from joints with travel limits (src/cad/moving.rs). A joint without limits stays stowed and a note says so.
+- Bots keep the intake in until a piece is near, and under a structure only the stowed robot fits under.
+- The snapshot carries the joint positions and the 3D view draws the parts there (web/cadRobot.ts).
+- Ten seeds with made-up robots, without and with the list: arena 520.2 to 524.8 and 500.7 to 532.9; crate yard 511.2 to 507.8 and 469.8 to 466.4. No robot idle in either. Strict Charged Up probe: 133.0 to 132.5 and 138.4 to 130.6, all six idle in the last third either way.
+- tests/moving_parts.rs (range and slots, bots on the arena), tests/robot_derive.rs `an_imported_robot_gets_its_moving_parts`, a grid test in src/sim/navigation.rs.
+- Limits: the parts have no mass, so the centre of mass does not move with an arm; a rigid mast driven into a rigid bar at full speed tips the robot over, at walking pace it stops and leans; zone rules still judge the robot by its box; the solids of a moving part fill its hollows; no real CAD was imported, only made-up robots; the 3D drawing was built and type checked, not looked at.
+
+**3. Soft heaps** (src/physics/soften.rs)
+
+- Profile of the worst steps, 72 balls, 24 soft, about 110 touching pairs: searching the pairs for points that could meet about 40 % of a step, contacts between pieces 22 %, the contact solver 15 %, contacts with rigid bodies 9 %, moving the pieces 6 %.
+- The pairs are now searched on up to four threads. Same result to the bit on one thread or four (new test); crate yard and arena ledgers with soft pieces unchanged.
+- Back to back, load 4 to 6 on 4 cores, two runs each: 72 balls worst step 23.6 and 23.5 ms before, 20.3 and 19.0 ms after, steps over 10 ms 74 and 65 before, 59 and 55 after; 96 balls 41.5 and 41.1 before, 31.6 and 35.2 after.
+- **The aim of 10 ms at 72 balls is not reached.** What is left is spread over the search, the contacts and a solver that works one contact after the other. On a machine with free cores the search should gain more than it did here; that was not measured.
+
+**Checks, on the final commit (Linux, shared machine)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (755 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 717 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (3,884,174 triangles on Linux against the pinned 3,883,038), as before.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
+**Owner decisions**
+
+- A robot whose CAD has moving parts scores less with bots than the same robot as a box (crate yard 8 % less over ten seeds), because the intake must come out first and pieces are taken at its front. Keep, or let the import leave the list out until asked?
+- Travel times are taken from `pickup_ticks` and half the arm's time. Should a moving part get its own time in the data?
+- Should zone rules (parking, protected zones) judge a robot by its extended shape? They use the box today.
+- Soft heaps: accept about 20 ms worst steps in a 72 ball heap, or allow an approximation behind an opt-in (fewer soft pieces at once, or a coarser search)?
+
 ## December 28 (engine agent): a range instead of one number, advice for new games, engine rules 2
 
 Branch agent/engine. Every change to match behaviour is behind a new optional field. Seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
