@@ -198,6 +198,8 @@ struct Near {
     part: usize,
     friction: f64,
     points: Vec<u32>,
+    /// For each of the points, the plane of the part that last showed it to be clear.
+    clear: Vec<u32>,
     /// Overlap at the start of the step.
     overlap: f64,
     /// Push so far this step and its direction, weighted by it.
@@ -693,6 +695,32 @@ impl Form {
         }
         let (n, d) = face.filter(|_| enter < leave)?;
         Some((n.dot(p) - d, n))
+    }
+    /// How far plane `k` alone shows that a point stays outside, and with it the straight line to
+    /// `from` if that is given. Never more than `gap`, and above zero `between` finds nothing.
+    fn beyond(&self, k: u32, p: &V3, from: Option<&V3>) -> f64 {
+        let Self::Planes(planes) = self else {
+            return f64::NEG_INFINITY;
+        };
+        let (n, d) = &planes[k as usize];
+        let out = n.dot(p) - d;
+        match from {
+            // Far enough past it that rounding cannot matter.
+            Some(from) if n.dot(from) - d < 1e-9 || out < 1e-9 => f64::NEG_INFINITY,
+            _ => out,
+        }
+    }
+    /// The plane for which `beyond` gives the most.
+    fn clearest(&self, p: &V3, from: Option<&V3>) -> u32 {
+        let Self::Planes(planes) = self else {
+            return 0;
+        };
+        let out = |(n, d): &(V3, f64)| from.map_or(n.dot(p), |m| n.dot(p).min(n.dot(m))) - d;
+        let most = |best: (u32, f64), (k, plane)| {
+            let out = out(plane);
+            [best, (k, out)][usize::from(out > best.1)]
+        };
+        ((0..).zip(planes)).fold((0, f64::NEG_INFINITY), most).0
     }
     /// Thin enough for a fast point to pass through in a substep.
     fn thin(&self) -> bool {
@@ -1264,6 +1292,7 @@ impl Soften {
                             parts: solid.clone(),
                             part: p,
                             friction,
+                            clear: vec![0; points.len()],
                             points,
                             overlap: deep,
                             total: 0.,
@@ -1625,11 +1654,28 @@ impl Soften {
             // Only a convex piece is sure to have its middle inside.
             let middle = (self.kinds[self.soft[n.soft].kind].core > 0.).then(|| body.momentum().0);
             let thin = part.form.thin();
-            for &i in &n.points {
+            let start = middle.map(|m| turn.tr_mul(&(m - at)));
+            for (&i, clear) in n.points.iter().zip(&mut n.clear) {
                 let p = body.point(i as usize);
                 let local = turn.tr_mul(&(p - at));
-                let (mut gap, mut normal) = part.form.gap(&local);
                 let speed = body.speed(i as usize) - m.speed(&p);
+                let soon = 2. * h * speed.norm() + 1e-4;
+                // A robot from CAD has dozens of parts with dozens of planes each, and nearly every
+                // point is well clear of nearly every part. One plane is enough to show that.
+                let inner;
+                let line = match &start {
+                    _ if !thin => None,
+                    None => {
+                        inner = turn.tr_mul(&(body.inside(i as usize) - at));
+                        Some(&inner)
+                    }
+                    start => start.as_ref(),
+                };
+                let out = part.form.beyond(*clear, &local, line);
+                if out >= 0. && out + kept > soon {
+                    continue;
+                }
+                let (mut gap, mut normal) = part.form.gap(&local);
                 let from = match middle {
                     Some(m) if gap < 0. || thin => Some(m),
                     None if gap >= 0. && thin => Some(body.inside(i as usize)),
@@ -1644,7 +1690,8 @@ impl Soften {
                     };
                 } else if let Some(way) = passed {
                     (gap, normal) = way;
-                } else if gap + kept > 2. * h * speed.norm() + 1e-4 {
+                } else if gap + kept > soon {
+                    *clear = part.form.clearest(&local, line);
                     continue;
                 }
                 let normal = turn * normal;

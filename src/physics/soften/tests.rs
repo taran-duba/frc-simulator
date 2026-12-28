@@ -650,3 +650,36 @@ fn a_piece_too_soft_for_its_weight_stays_rigid() {
     p.mass = 0.2;
     assert!(body(&p).is_ok());
 }
+/// Most points are passed over because one plane of a part shows them to be clear. That has to be so.
+#[test]
+fn a_point_that_one_plane_shows_to_be_clear_is_clear() {
+    let mut seed = 7u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1 << 24) * 2. - 1.
+    };
+    let (mut clear, mut through) = (0, 0);
+    for _ in 0..200 {
+        let mut planes = vec![];
+        while planes.len() < 24 {
+            let n = V3::new(next(), next(), next());
+            planes.extend((n.norm() > 0.1).then(|| (n.normalize(), 0.03 + 0.05 * next().abs())));
+        }
+        let form = Form::Planes(planes);
+        for _ in 0..200 {
+            let [p, m] = [0; 2].map(|_| V3::new(next(), next(), next()) * 0.2);
+            let gap = form.gap(&p).0;
+            assert_eq!(form.beyond(form.clearest(&p, None), &p, None), gap);
+            for k in 0..24 {
+                assert!(form.beyond(k, &p, None) <= gap);
+                assert!(form.beyond(k, &p, Some(&m)) <= gap);
+            }
+            let passes = form.between(&p, &m).is_some();
+            let shown = form.beyond(form.clearest(&p, Some(&m)), &p, Some(&m)) >= 0.;
+            assert!(!(passes && shown), "{p:?} {m:?}");
+            clear += usize::from(shown);
+            through += usize::from(passes);
+        }
+    }
+    assert!(clear > 5000 && through > 1000, "{clear} {through}");
+}

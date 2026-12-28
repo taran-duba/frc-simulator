@@ -286,7 +286,9 @@ fn time(name: &str, base: &Season) {
 ///
 /// `SOFT_SEASON` names prepared season packages to play instead, separated as in `PATH`, such as
 /// `SOFT_SEASON=work/draft14`. `SOFT_SEEDS` is how many seeds to play (1) and `SOFT_RUNS` how often
-/// each (3). Packages are played with their own robots and again with a CAD body on all of them.
+/// each (3). Packages are played with their own robots and again with the CAD body of a small made-up
+/// robot on all of them. A real robot's CAD has many more solids and costs more: put it on the robots
+/// with `frc-sim robot apply` and give the season file it writes, which is played as it is.
 #[test]
 #[ignore = "benchmark, run on demand"]
 fn bench_soft_pieces_in_matches() {
@@ -296,6 +298,12 @@ fn bench_soft_pieces_in_matches() {
         return;
     };
     for dir in std::env::split_paths(&list) {
+        if dir.is_file() {
+            let s: Season = serde_json::from_slice(&std::fs::read(&dir).unwrap()).unwrap();
+            s.validate().unwrap();
+            time(&dir.display().to_string(), &s);
+            continue;
+        }
         let (s, _) = frc_sim::package::open(&dir).unwrap();
         println!(
             "{} {}: {} robots, {} pieces placed at the start",
