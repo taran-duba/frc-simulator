@@ -1,0 +1,615 @@
+//! Battery and motor model (`Robot.power`) against closed forms and published figures.
+//!
+//! Expectations are worked out next to the assertion from the motor's published constants, never
+//! read back from the engine. The arena is an empty synthetic floor.
+use frc_sim::{
+    cad::parts,
+    model::*,
+    power::*,
+    sim::{battery::Battery, electrics::*, wheels::*, *},
+    DT,
+};
+use serde_json::json;
+
+const G: f32 = 9.81;
+/// Constants the model states (src/sim/wheels.rs), repeated so a silent change shows here.
+const ETA: f32 = 0.9;
+const ROLL: f32 = 0.08;
+const WHEEL: f32 = 0.4;
+
+fn range() -> Season {
+    serde_json::from_str(include_str!("../seasons/range.json")).unwrap()
+}
+fn block(limits: bool) -> Power {
+    let mut v = json!({
+        "battery": {"charge": "Fresh"},
+        "drive": {"motor": "kraken-x60", "count": 4, "ratio": 6.12, "wheel_diameter": 0.1016}});
+    if limits {
+        v["drive"]["stator_limit"] = json!(120.);
+        v["drive"]["supply_limit"] = json!(70.);
+    }
+    serde_json::from_value(v).unwrap()
+}
+/// A 60 kg swerve robot on a 40 m by 20 m empty floor.
+fn arena(edit: impl FnOnce(&mut Season)) -> Game {
+    let mut s = range();
+    s.field = [40., 20.];
+    s.blocks.clear();
+    s.targets[0].center = [38., 18., 1.];
+    s.piece.spawns.clear();
+    s.robots[0].start = [3., 10., 0.];
+    s.phases[0].ticks = 20000;
+    let p = &mut s.robots[0].profile;
+    (p.mass, p.speed, p.grip) = (60., 6., 1.1);
+    (p.size[0], p.size[1]) = (0.8, 0.8);
+    s.robots[0].power = Some(block(true));
+    edit(&mut s);
+    let mut g = Game::new(s, 42, Some(0)).unwrap();
+    run(&mut g, 50, Input::default());
+    g
+}
+fn run(g: &mut Game, ticks: usize, cmd: Input) {
+    for _ in 0..ticks {
+        g.step(cmd);
+        assert!(g.conserved());
+    }
+}
+fn go(x: f32, y: f32, turn: f32) -> Input {
+    Input {
+        x,
+        y,
+        turn,
+        ..Default::default()
+    }
+}
+fn state(g: &Game) -> PowerState {
+    g.snapshot().robots[0].power.clone().unwrap()
+}
+fn speed(g: &Game) -> f32 {
+    let v = g.snapshot().robots[0].pose.vel;
+    v[0].hypot(v[1])
+}
+#[track_caller]
+fn close(what: &str, actual: f32, expected: f32, rel: f32) {
+    println!("{what}: measured {actual:.4}, expected {expected:.4}");
+    assert!(
+        (actual - expected).abs() <= rel * expected.abs(),
+        "{what}: measured {actual}, expected {expected} within {}%",
+        rel * 100.
+    );
+}
+fn wheels(d: &DriveMotors) -> Wheels {
+    let mut p = range().robots[0].profile.clone();
+    (p.size, p.mass, p.speed) = ([0.8, 0.8, 0.5], 60., 15.);
+    Wheels::new(&p, d, parts::motor(&d.motor).unwrap())
+}
+fn still(grip: f32) -> Chassis {
+    Chassis {
+        v: [0.; 2],
+        spin: 0.,
+        mass: 60.,
+        inertia: 6.4,
+        com: [0., 0., 0.2],
+        grip,
+        press: 1.,
+        lean: [0.; 2],
+    }
+}
+/// Drives `w` ahead at a constant bus voltage for `ticks`; speed and distance after each.
+fn track(w: &mut Wheels, volts: f32, grip: f32, ticks: usize) -> Vec<[f32; 2]> {
+    let mut c = still(grip);
+    let mut out = vec![];
+    let mut x = 0.;
+    for _ in 0..ticks {
+        let want = Command {
+            v: [30., 0.],
+            spin: 0.,
+        };
+        w.aim(want, &c, false);
+        let s = w.solve(volts, false, &c);
+        w.accept(&s, c.mass);
+        c.v[0] += s.force[0] / c.mass * DT;
+        c.v[1] += s.force[1] / c.mass * DT;
+        x += c.v[0] * DT;
+        out.push([c.v[0], x]);
+    }
+    out
+}
+
+#[test]
+fn speeding_up_at_a_steady_voltage_follows_the_motor_equation() {
+    // No current limits and grip to spare: m' dv/dt = F0 (1 - v / vf) - drag, an exponential.
+    let d = block(false).drive;
+    let m = parts::motor(&d.motor).unwrap();
+    let lever = d.wheel_diameter / 2. / d.ratio;
+    let volts = 6.;
+    // The drive code stops asking for more at 95% of free speed, far above what 6 V reaches.
+    let stall = 4. * m.kt() * volts / m.resistance() * ETA / lever;
+    let slope = 4. * ETA / lever / lever
+        * m.kt()
+        * (1. / (m.kv() * m.resistance()) + m.free_current / m.free_speed);
+    let net = stall - ROLL * 60. * G;
+    let top = net / slope;
+    let rolling = 4. * (WHEEL + m.rotor_inertia.unwrap() / lever / lever);
+    let tau = (60. + rolling) / slope;
+    let mut w = wheels(&d);
+    let run = track(&mut w, volts, 9., 300);
+    close("top speed", run[299][0], top, 0.005);
+    for n in [5usize, 10, 20, 40] {
+        let t = n as f32 * DT;
+        close(
+            &format!("speed at {t} s"),
+            run[n - 1][0],
+            top * (1. - (-t / tau).exp()),
+            0.05,
+        );
+        let x = top * (t - tau * (1. - (-t / tau).exp()));
+        // Speed is stepped before distance, which leads by half a tick of speed.
+        close(
+            &format!("distance at {t} s"),
+            run[n - 1][1] - run[n - 1][0] * DT / 2.,
+            x,
+            0.06,
+        );
+    }
+}
+#[test]
+fn a_wall_is_pushed_with_the_least_of_motor_and_grip() {
+    let d = block(true).drive;
+    let m = parts::motor(&d.motor).unwrap();
+    let lever = d.wheel_diameter / 2. / d.ratio;
+    let push = |grip: f32, stator: f32, height: f32| {
+        let mut d = d.clone();
+        d.stator_limit = Some(stator);
+        let mut w = wheels(&d);
+        let mut out = 0.;
+        // The wall holds the robot still, so the chassis never moves.
+        for _ in 0..100 {
+            let mut c = still(grip);
+            c.com[2] = height;
+            w.aim(
+                Command {
+                    v: [30., 0.],
+                    spin: 0.,
+                },
+                &c,
+                false,
+            );
+            let s = w.solve(12., false, &c);
+            w.accept(&s, c.mass);
+            out = s.force[0];
+        }
+        out
+    };
+    let motor = |amps: f32| 4. * m.kt() * amps * ETA / lever - ROLL * 60. * G;
+    close("motor limited", push(3., 40., 0.2), motor(40.), 0.002);
+    close("motor limited", push(3., 80., 0.2), motor(80.), 0.002);
+    // At 120 A the motors make 1034 N; tyres at 1.1 g hold 647 N and spin.
+    assert!(motor(120.) > 1.1 * 60. * G);
+    close("grip limited", push(1.1, 120., 0.01), 1.1 * 60. * G, 0.002);
+    // With the mass higher up, the load moves to the back wheels, whose motors cannot use it all.
+    let high = push(1.1, 120., 0.2);
+    println!("grip limited with the mass 0.2 m up: {high:.0} N");
+    assert!(high < 0.95 * 1.1 * 60. * G && high > motor(80.) / 2.);
+}
+#[test]
+fn driving_and_turning_share_one_grip_budget() {
+    let turn = |ahead: f32| {
+        let mut w = wheels(&block(true).drive);
+        // Wheels already point the right way: let them steer first.
+        let want = Command {
+            v: [ahead, 0.],
+            spin: 40.,
+        };
+        let mut c = still(1.);
+        // Mass at the floor: no load shift between the wheels.
+        c.com[2] = 0.;
+        for _ in 0..30 {
+            w.aim(want, &c, false);
+        }
+        // Held in place until the tyres spin well past the carpet.
+        for _ in 0..30 {
+            let s = w.solve(12., false, &c);
+            w.accept(&s, c.mass);
+        }
+        let s = w.solve(12., false, &c);
+        (s.force[0].hypot(s.force[1]), s.torque)
+    };
+    let (none, spin) = turn(0.);
+    let (some, less) = turn(12.);
+    println!("turn only {none:.0} N {spin:.0} N m, both {some:.0} N {less:.0} N m");
+    // Every tyre spins and pushes with its whole grip along the way it was asked to go.
+    let at = 0.8f32 / 2. - 0.07;
+    let sum = |ahead: f32| {
+        let (mut force, mut torque) = ([0f32; 2], 0.);
+        for [x, y] in [[at, at], [at, -at], [-at, at], [-at, -at]] {
+            let v = [ahead - 40. * y, 40. * x];
+            let n = 60. * G / 4. / v[0].hypot(v[1]);
+            (force[0], force[1]) = (force[0] + n * v[0], force[1] + n * v[1]);
+            torque += n * (x * v[1] - y * v[0]);
+        }
+        (force[0].hypot(force[1]), torque)
+    };
+    assert!(none.abs() < 1.);
+    close("yaw torque alone", spin, sum(0.).1, 0.01);
+    // The solve lets the chassis start to turn within its tick, which bends the slide a little.
+    close("yaw torque while driving", less, sum(12.).1, 0.02);
+    close("force while turning", some, sum(12.).0, 0.05);
+}
+#[test]
+fn load_moves_back_when_speeding_up() {
+    // With grip that depends on the load alone the sum stays; a tall robot loses its front wheels
+    // first, and the acceleration then shows as less pull from the motors of the lifted wheels.
+    let d = block(false).drive;
+    let go = |height: f32| {
+        let mut w = wheels(&d);
+        let mut c = still(1.1);
+        c.com[2] = height;
+        let mut last = Solved::default();
+        for _ in 0..12 {
+            w.aim(
+                Command {
+                    v: [30., 0.],
+                    spin: 0.,
+                },
+                &c,
+                false,
+            );
+            last = w.solve(12., false, &c);
+            w.accept(&last, c.mass);
+            c.v[0] += last.force[0] / c.mass * DT;
+        }
+        last
+    };
+    assert!(go(0.2).slipping);
+    close("all grip used low", go(0.2).force[0], 1.1 * 60. * G, 0.01);
+}
+#[test]
+fn free_speed_and_battery_agree_in_a_match() {
+    let mut g = arena(|_| {});
+    run(&mut g, 400, go(1., 0., 0.));
+    let s = state(&g);
+    let p = block(true).drive;
+    let m = parts::motor(&p.motor).unwrap();
+    let lever = p.wheel_diameter / 2. / p.ratio;
+    let slope = 4. * ETA / lever / lever
+        * m.kt()
+        * (1. / (m.kv() * m.resistance()) + m.free_current / m.free_speed);
+    let stall = 4. * m.kt() * s.volts / m.resistance() * ETA / lever;
+    let top = ((stall - ROLL * 60. * G) / slope).min(m.free_speed * lever * 0.95);
+    close("top speed on this bus", speed(&g), top, 0.01);
+    println!("{s:?}");
+}
+#[test]
+fn energy_from_the_battery_ends_up_somewhere() {
+    // Battery energy into the drive = heat in the windings + work at the tyres with gear losses.
+    let mut w = wheels(&block(true).drive);
+    let mut c = still(3.);
+    // Low enough that no wheel lifts.
+    c.com[2] = 0.05;
+    let (mut bus, mut heat, mut shaft, mut drag, mut late) = (0., 0., 0., 0., 0.);
+    for _ in 0..60 {
+        let before = c.v[0];
+        w.aim(
+            Command {
+                v: [30., 0.],
+                spin: 0.,
+            },
+            &c,
+            false,
+        );
+        let s = w.solve(11., false, &c);
+        w.accept(&s, c.mass);
+        c.v[0] += s.force[0] / c.mass * DT;
+        bus += s.amps * 11. * DT;
+        heat += s.heat * DT;
+        shaft += s.shaft * DT;
+        drag += ROLL * c.mass * G * before * DT;
+        // The work of a tick is counted at the speed it starts with.
+        late += (c.v[0] - before).powi(2) / 2.;
+    }
+    let m = parts::motor("kraken-x60").unwrap();
+    let lever = 0.0508 / 6.12;
+    let rolling = 4. * (WHEEL + m.rotor_inertia.unwrap() / lever / lever);
+    let moving = (c.mass + rolling) * (c.v[0] * c.v[0] / 2. - late);
+    println!(
+        "bus {bus:.0} J, heat {heat:.0}, tyres {shaft:.0}, motion {moving:.0}, drag {drag:.0}"
+    );
+    // Gears lose a tenth, and the free current of the motors a little more.
+    assert!(bus > heat + shaft / ETA && bus < 1.04 * (heat + shaft / ETA));
+    // What reaches the tyres speeds the robot up and rolls it: nothing slides here.
+    close("work at the tyres", shaft, moving + drag, 0.01);
+}
+#[test]
+fn the_battery_matches_its_data_sheet() {
+    let spec = |charge| BatterySpec {
+        charge,
+        resistance: None,
+        capacity: None,
+    };
+    // Ah until the voltage limit at a steady current: MK ES17-12 data sheet.
+    let last = |charge, amps: f32, volts: f32| {
+        let mut b = Battery::new(&spec(charge));
+        loop {
+            b.draw(amps);
+            let (open, ohm) = b.line();
+            // The data sheet measures at the terminals, without the robot's leads.
+            if open - amps * (ohm - 0.003) < volts {
+                break;
+            }
+        }
+        b.used / 3600.
+    };
+    for (amps, volts, ah) in [(3.06, 10.2, 15.3), (18., 9.6, 9.6), (54., 9.6, 6.3)] {
+        close(
+            &format!("{amps} A"),
+            last(Charge::Fresh, amps, volts),
+            ah,
+            0.1,
+        );
+    }
+    // FRC team 2619 loaded 16 batteries with 50 A until 10.5 V: 1.3 to 12 minutes.
+    let minutes = |charge| last(charge, 50., 10.5) * 60. / 50.;
+    println!(
+        "50 A: fresh {:.1} min, used {:.1}, tired {:.1}",
+        minutes(Charge::Fresh),
+        minutes(Charge::Used),
+        minutes(Charge::Tired)
+    );
+    assert!((4.7..12.).contains(&minutes(Charge::Fresh)));
+    assert!((1.3..4.8).contains(&minutes(Charge::Tired)));
+    assert!(minutes(Charge::Used) < minutes(Charge::Fresh));
+}
+#[test]
+fn voltage_comes_back_after_a_load() {
+    let mut b = Battery::new(&block(true).battery);
+    let at_rest = b.line().0;
+    for _ in 0..200 {
+        b.draw(200.);
+    }
+    let (open, ohm) = b.line();
+    let loaded = open - 200. * ohm;
+    let mut after = vec![];
+    for _ in 0..3000 {
+        b.draw(0.);
+        after.push(b.line().0);
+    }
+    println!(
+        "rest {at_rest:.2} V, 200 A {loaded:.2} V, then {:.2} {:.2} {:.2}",
+        after[0], after[200], after[2999]
+    );
+    // Series part at once, the rest over seconds, and never quite to where it started.
+    assert!(after[0] - loaded > 200. * 0.012);
+    assert!(after[200] > after[0] + 0.3 && after[2999] > after[200] + 0.1);
+    assert!(after[2999] < at_rest);
+}
+
+#[test]
+fn a_tank_drive_scrubs_to_turn() {
+    // Turning in place at rate w the tyres slide sideways at w times their distance ahead of the
+    // middle, and along at the difference between wheel and carpet. The carpet pushes against
+    // that slide, and the turn settles where both parts of the push cancel about the middle:
+    // x (w x) = y (v - w y), so w = v y / (x² + y²).
+    let mut g = arena(|s| {
+        s.robots[0].profile.drive = Drive::Differential;
+        s.robots[0].profile.yaw_rate = 9.;
+    });
+    run(&mut g, 200, go(0., 0., 1.));
+    let before = g.snapshot().robots[0].pose.heading;
+    run(&mut g, 10, go(0., 0., 1.));
+    let a = g.snapshot().robots[0].pose.heading - before;
+    let rate = a.sin().atan2(a.cos()) / (10. * DT);
+    let (x, y) = (0.33f32 / 2., 0.33f32);
+    // Rolling drag of the tyres is a small part of this.
+    close("turn rate", rate, 9. * y * y / (x * x + y * y), 0.03);
+    // The same command turns a swerve drive as fast as it is asked, for far less current.
+    let mut s = arena(|s| s.robots[0].profile.yaw_rate = 9.);
+    run(&mut s, 200, go(0., 0., 1.));
+    println!(
+        "tank {:.0} A, swerve {:.0} A",
+        state(&g).amps,
+        state(&s).amps
+    );
+    assert!(state(&g).amps > 3. * state(&s).amps);
+}
+#[test]
+fn a_tall_robot_tips_and_a_low_one_does_not() {
+    // It tips once acceleration times height passes gravity times half its length.
+    let up = |height: f32, accel: f32| {
+        let mut g = arena(|s| {
+            let r = &mut s.robots[0];
+            r.profile.grip = 2.;
+            r.profile.size[2] = 1.;
+            r.profile.outlet[2] = 0.75;
+            r.profile.com = Some([0., 0., height - 0.5]);
+            let d = &mut r.power.as_mut().unwrap().drive;
+            d.max_accel = Some(accel);
+            d.stator_limit = None;
+        });
+        run(&mut g, 60, go(1., 0., 0.));
+        let q = g.snapshot().robots[0].pose.rotation;
+        1. - 2. * (q[0] * q[0] + q[1] * q[1])
+    };
+    let limit = G * 0.4 / 0.6;
+    assert!(up(0.6, 0.9 * limit) > 0.999, "{}", up(0.6, 0.9 * limit));
+    assert!(up(0.6, 1.15 * limit) < 0.99, "{}", up(0.6, 1.15 * limit));
+}
+#[test]
+fn a_weak_battery_browns_out_and_recovers() {
+    let weak = |s: &mut Season| {
+        let p = s.robots[0].power.as_mut().unwrap();
+        p.battery.resistance = Some(0.03);
+        p.drive.stator_limit = None;
+        p.drive.supply_limit = None;
+    };
+    let mut g = arena(weak);
+    let (mut off, mut back) = (None, None);
+    for t in 0..200 {
+        let before = state(&g);
+        g.step(go(1., 0., 0.));
+        let s = state(&g);
+        if s.brownout && off.is_none() {
+            assert!(s.volts < BROWNOUT);
+            off = Some(t);
+        }
+        // While it is out the motors take nothing, and it stays out until 7.5 V.
+        if before.brownout {
+            assert!(s.amps <= 3.01, "{s:?}");
+            assert_eq!(s.brownout, s.volts < 7.5);
+            back = back.or((!s.brownout).then_some(t));
+        }
+    }
+    println!("out at {off:?}, back at {back:?}, {:?}", state(&g));
+    assert!(off.is_some() && back > off);
+    // Cutting out and back many times in one launch is one brownout to the driver.
+    assert_eq!(state(&g).brownouts, 1);
+    // The same robot with sensible limits never does.
+    let mut g = arena(|s| s.robots[0].power.as_mut().unwrap().battery.resistance = Some(0.012));
+    run(&mut g, 300, go(1., 0., 0.));
+    assert_eq!(state(&g).brownouts, 0);
+}
+#[test]
+fn a_tired_battery_makes_a_slower_robot() {
+    let time = |charge| {
+        let mut g = arena(|s| s.robots[0].power.as_mut().unwrap().battery.charge = charge);
+        let mut n = 0;
+        while speed(&g) < 4. {
+            g.step(go(1., 0., 0.));
+            n += 1;
+            assert!(n < 1000);
+        }
+        (n, state(&g).lowest)
+    };
+    let (fresh, used, tired) = (time(Charge::Fresh), time(Charge::Used), time(Charge::Tired));
+    println!("ticks to 4 m/s and lowest voltage: fresh {fresh:?} used {used:?} tired {tired:?}");
+    assert!(fresh.0 < used.0 && used.0 < tired.0);
+    assert!(fresh.1 > used.1 && used.1 > tired.1);
+}
+#[test]
+fn coast_rolls_and_brake_stops() {
+    let after = |neutral| {
+        let mut g = arena(|s| s.robots[0].power.as_mut().unwrap().drive.neutral = Some(neutral));
+        run(&mut g, 200, go(1., 0., 0.));
+        // Grip alone needs 5 m/s / 1.1 g = 0.46 s.
+        run(&mut g, 70, Input::default());
+        speed(&g)
+    };
+    let (brake, coast) = (after(Neutral::Brake), after(Neutral::Coast));
+    println!("0.7 s after letting go: brake {brake:.2} m/s, coast {coast:.2} m/s");
+    assert!(brake < 0.1 && coast > 4.);
+}
+/// A robot that stands still and shoots, on a 10 m field with the goal in reach.
+fn shooter(edit: impl FnOnce(&mut Season)) -> Game {
+    arena(|s| {
+        s.targets[0].center = [6., 10., 1.];
+        s.robots[0].preload = 8;
+        s.robots[0].profile.capacity = 8;
+        s.robots[0].profile.fire_ticks = 12;
+        s.robots[0].power = Some(Power::typical(&s.robots[0], None));
+        edit(s);
+    })
+}
+#[test]
+fn the_shooter_spins_up_dips_and_recovers() {
+    let mut g = shooter(|_| {});
+    let fire = Input {
+        fire: true,
+        ..Default::default()
+    };
+    let (mut first, mut dips) = (None, vec![]);
+    for t in 0..400 {
+        let had = g.ledger.iter().filter(|e| e.kind == "Release").count();
+        g.step(fire);
+        let s = state(&g);
+        if g.ledger.iter().filter(|e| e.kind == "Release").count() > had {
+            first = first.or(Some(t));
+            dips.push(s.shooter);
+        }
+    }
+    println!("first shot after {first:?} ticks, speed just after each shot {dips:?}");
+    assert_eq!(dips.len(), 8);
+    assert!(first.unwrap() > 10);
+    let r = g.run_report(0).unwrap();
+    let (power, scored) = (r.power.unwrap(), r.counts[0].scored);
+    println!("shooter {:.0} J, scored {scored}", power.energy[1]);
+    assert!(scored >= 6);
+    // The work the wheel does on a ball is 1.4 m v² (0.7 m v at twice the exit speed).
+    let m = g.season.piece.mass;
+    let launch = 6.; // at least this fast at 3 m
+    assert!(power.energy[1] > 8. * 1.4 * m * launch * launch);
+}
+#[test]
+fn low_voltage_slows_mechanisms() {
+    let ready = |edit: fn(&mut Power)| {
+        let mut g = shooter(|s| edit(s.robots[0].power.as_mut().unwrap()));
+        let mut n = 0;
+        while !g.ledger.iter().any(|e| e.kind == "Release") {
+            g.step(Input {
+                fire: true,
+                ..Default::default()
+            });
+            n += 1;
+            assert!(n < 2000);
+        }
+        n
+    };
+    let fresh = ready(|_| {});
+    let tired = ready(|p| {
+        p.battery.charge = Charge::Tired;
+        p.battery.resistance = Some(0.06);
+    });
+    println!("first shot: fresh {fresh} ticks, very weak {tired}");
+    assert!(tired > fresh);
+}
+#[test]
+fn the_same_run_twice_is_the_same_and_off_is_the_old_robot() {
+    let go = |edit: &dyn Fn(&mut Season)| {
+        let mut g = arena(edit);
+        for t in 0..600u32 {
+            let a = t as f32 / 40.;
+            g.step(go(a.cos(), a.sin(), (a * 0.7).sin()));
+        }
+        let s = g.snapshot();
+        (
+            serde_json::to_string(&s.robots[0].pose).unwrap(),
+            s.robots[0].power.is_some(),
+        )
+    };
+    let on = go(&|_| {});
+    assert_eq!(on, go(&|_| {}));
+    assert!(on.1);
+    let none = go(&|s| s.robots[0].power = None);
+    let off = go(&|s| s.robots[0].power.as_mut().unwrap().off = true);
+    assert_eq!(none, off);
+    assert!(!off.1 && off.0 != on.0);
+}
+#[test]
+fn typical_motors_fit_every_bundled_robot_and_errors_say_what_to_change() {
+    for file in std::fs::read_dir("seasons").unwrap() {
+        let mut s: Season =
+            serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap();
+        for r in &mut s.robots {
+            let p = Power::typical(r, None);
+            assert!(p.guessed.contains(&"drive".to_string()));
+            assert!((p.free_speed() * REACHED - r.profile.speed).abs() < 1e-3);
+            r.power = Some(p);
+        }
+        s.validate().unwrap();
+    }
+    let mut s = range();
+    let bad = |s: &mut Season, edit: fn(&mut Power)| {
+        let mut p = block(true);
+        edit(&mut p);
+        s.robots[0].power = Some(p);
+        s.validate().unwrap_err().to_string()
+    };
+    let e = bad(&mut s, |p| p.drive.motor = "kraken".into());
+    assert!(
+        e.starts_with("E_POWER /robots/0/power drive.motor \"kraken\"") && e.contains("kraken-x60"),
+        "{e}"
+    );
+    let e = bad(&mut s, |p| p.drive.count = 6);
+    assert!(e.contains("multiple of 4"), "{e}");
+    let e = bad(&mut s, |p| p.battery.capacity = Some(400.));
+    assert!(e.contains("battery.capacity must be 1 to 40 Ah"), "{e}");
+}
