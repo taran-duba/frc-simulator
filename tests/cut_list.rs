@@ -601,6 +601,29 @@ fn a_sweep_without_a_shown_margin_is_never_green() {
         (State::Done, true),
         "{title}"
     );
+    // Inside with room, but the tries cannot tell the best value from the worst: the edge is rough.
+    let mut w = sweep::judge(
+        volts.clone(),
+        10.,
+        10,
+        vec![
+            point(6., Stalls),
+            point(8., Feeds),
+            point(10., Feeds),
+            point(12., Feeds),
+        ],
+    );
+    w.noise = true;
+    w.stamp = Some(cut::stamp(&proof.bench, proof.origin.as_ref(), Some(c), 10));
+    proof.sweeps = vec![w];
+    let l = list(c, std::slice::from_ref(&proof));
+    let i = find(&l.mechanisms[0].items, "voltage on");
+    assert!(
+        i.state == State::Open && i.title.starts_with("Margin not known"),
+        "{}",
+        i.title
+    );
+    assert!(!l.ready);
 }
 
 /// S3: every part of the sketch is compared. S4: directions follow the view.

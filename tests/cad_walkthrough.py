@@ -199,7 +199,12 @@ def workflow(home, display, children):
     for name in ('team-template.csv', 'unknown-parts.csv', 'cut-checklist.txt'):
         assert (library / name).stat().st_size > 100, f'{name} was not written'
     text = (library / 'cut-checklist.txt').read_text()
-    assert 'revision 2' in text and '[x] The CAD is drawn as it was tested' in text, text
+    assert 'revision 2' in text and '[x] The CAD and its setup are what was tested' in text, text
+    # Only the intake was tested, so the text says that first, never that the robot is ready.
+    assert text.splitlines()[1] == 'ONLY PART OF THE ROBOT WAS TESTED.', text
+    assert 'Not tested: ' in text and 'Shooter Wheel (shooter)' in text, text
+    assert 'simulation result with a range, not a guarantee' in text, text
+    assert 'ready' not in text.lower(), text
     rows = [l for l in (library / 'unknown-parts.csv').read_text().splitlines() if l and not l.startswith('#')]
     assert len(rows) == 2 and rows[1].startswith('Camera,'), rows
     print('the cut list, the template and the list of guessed parts are on disk')

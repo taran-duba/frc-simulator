@@ -285,6 +285,20 @@ over the same seeds.
   of 20; it says so and still shows the range.
 - A voltage is how hard the motor is driven, 0 to 12. The direction stays as the sketch has it.
 
+**What a result is tied to (`src/bench/cut.rs`).** A test or sweep is kept with a stamp: a hash
+of the whole sketch that ran, the CAD revision, a hash of what that revision and its setup draw
+for the chosen parts (motor, ratio, catalog tread, parts left out, pose), a hash of the parts
+beside the mechanism, the piece and the number of tries. The cut list counts a result only while
+all of that is unchanged. Otherwise it is out of date and the list is not ready. A sweep counts
+as a shown margin only with at least 10 tries, the sketch among the values tried, a range of more
+than one value, and either every value feeding or 10 % of room to a value that failed with the
+best and worst value told apart. A value within 2 µm (or 0.0001 V, A or ratio) of the sketch's
+own is run as the sketch itself.
+
+The list never calls a robot ready of which only a part was tested: every moving joint of the
+setup without a current passing test is named, and every list says that a pass is a simulation
+result with a range, not a guarantee.
+
 On the team robot of `tests/workflow.rs` with the arena's ball the intake feeds 16 of 20 as drawn,
 20 of 20 with its front roller 10 to 30 mm lower, and loses pieces again at 40 mm. With the stack
 game's ring, which is stiff, every value stalls the motor at its 40 A limit, and the sweep says

@@ -27,6 +27,15 @@ exporter to a USB stick for the PC. Both need an app bundle that was built with 
 present (the release builds are); otherwise the panel says where to download the exporter. Neither
 has been tried on a real Windows PC or Mac.
 
+From that button the app also keeps what the exporter did as `solidworks-export-log.txt` in the
+Fieldlab folder after every run, and shows what the exporter was unsure of in step 2, open, above
+the parts the import left out. If your team keeps its part numbers in a property of its own, type
+its name into "Custom property with your part number" on the same panel. Cancel asks the exporter
+to stop and waits for it: SolidWorks cannot be interrupted while it writes the STEP file, so this
+can take minutes, and your STEP settings, your selection and your lightweight parts are put back
+first. Only if nothing happens for ten minutes is the exporter ended, and the app then says which
+STEP settings to check by hand.
+
 **Your own part numbers.** The exporter looks for a part number in the custom properties `PartNo`,
 `Part Number`, `PartNumber`, `Part No`, `Part No.` and `Number`, first in the configuration the
 part is shown in, then in the file. If your team keeps it somewhere else, name the property: put a
@@ -36,15 +45,23 @@ property that is a formula, such as the file name, is read as SolidWorks shows i
 has a number, the name typed for the bill of materials is used (Configuration Properties, "Part
 number displayed when used in a bill of materials", User Specified Name).
 
-**The log.** Every run writes `fieldlab-export-log.txt` beside the robot file: the SolidWorks
-version, each step with its time, every note, and the calls SolidWorks did not answer. Every path
-in it is cut down to the file's own name and it holds no user or computer name, so it can be sent
-as it is. `--log FILE` puts it elsewhere.
+**The log.** A run of the exporter by hand writes `fieldlab-export-log.txt` beside the robot file:
+the SolidWorks version, each step with its time, every note, and the calls SolidWorks did not
+answer. Every path in it is cut down to the file's own name and it holds no user or computer name,
+so it can be sent as it is. `--log FILE` puts it elsewhere.
+
+**What is in the robot file.** The `.fieldlab-robot` file is your whole CAD as a STEP file, with
+the part list, the joints and the exporter's notes. SolidWorks may write the Windows user name and
+the folder of the assembly into the STEP header. The exporter empties the author, organization and
+authorization fields and cuts the file name down to its last part while it copies the STEP file
+in. It cannot know what else a part's own name or properties say about you.
 
 From a terminal: `fieldlab-solidworks.exe --out D:\robot.fieldlab-robot --no-wait`. Exit codes: 0
 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is
 open, 4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be
-written.
+written, 7 cancelled. `--cancel FILE` names a file whose appearing stops the export at its next
+step. An `--out` that cannot be a path is refused before anything is read: in cmd, a folder in
+quotes must not end in a backslash.
 
 ## What it does to your model
 
@@ -81,16 +98,33 @@ that joint in Fieldlab.
 Export again after a change in SolidWorks and import the new file. Fieldlab sees that most parts
 are the same as in a robot you already set up and offers to carry the setup over (or choose "a new
 revision of ..." before you import). Directions, joints, motors, ratios, masses, catalog choices
-and parts left out come over. Parts are told to be the same by their place in the assembly tree,
-then by part number or name and nearest position, then by shape and position under another name.
+and parts left out come over. Parts are told to be the same first by being unchanged: the same
+name or part number in the same place with the same shape. Then by their place in the assembly
+tree, by part number or name and nearest position, and by shape and position under another name.
+A copy of a part that occurs several times is only itself within 10 cm of where it was, because
+deleting one copy renumbers the others. Copies that moved further count as gone and new, and the
+card names the joints that went with them.
 A card says what was kept, what moved or changed shape, what is new and what could not be carried
 over. A joint value you never touched follows the new CAD; one you set stays, and the card says
-when the CAD now disagrees. Nothing is decided between two equally good answers: such a part
-counts as new. Saved mechanisms follow with "Bring to new revision" on the Prototype page.
+when the CAD now disagrees. That holds for a motor known only from your team catalog too, when the
+catalog is loaded. Travel you set is counted from the drawn position: when the new file is saved
+with the arm somewhere else, the numbers are shifted so the stops stay where they were, and the
+card asks you to check. A mate made again with its sides swapped does not reverse a joint. A new
+joint between parts that were fixed before, a part that is now left out, and a mass that no longer
+fits its shape are listed to check. Nothing is decided between two equally good answers: such a
+part counts as new. Saved mechanisms follow with "Bring to new revision" on the Prototype page, through every revision
+in between, and have to be tested again there: a test counts only on the revision and setup it ran
+on. Until then the cut list of the new revision shows them as open.
 
 ## What is lost
 
 - Suppressed parts and envelope parts.
+- Which side the copies of a component pattern or of Mirror Components belong on. They have no
+  mates of their own. In a rigid subassembly that has moving joints they are fastened to its fixed
+  part, and the exporter names them so you can put them in the moving group in Fieldlab.
+- What you had selected, if SolidWorks will not select it again. The exporter clears the selection
+  for the STEP save, because a silent save may otherwise write only what is selected, and makes it
+  again afterwards.
 - Belt and chain features. Use a gear mate with **Reverse** ticked, or type the ratio in Fieldlab.
 - Cam, path, universal joint, symmetric and free slot mates. Tangent mates between two round faces.
 - Limits on a part that is exactly at 0 or 180 degrees, or exactly touching the face its distance is
@@ -160,7 +194,7 @@ dotnet test tools/solidworks/Tests           # any system with the .NET 8 SDK
 dotnet build tools/solidworks/App -c Release # App/bin/Release/net48/fieldlab-solidworks.exe
 ```
 
-`Core` holds the logic and is tested against a stand-in for the SolidWorks API (60 tests). Two of
+`Core` holds the logic and is tested against a stand-in for the SolidWorks API (67 tests). Two of
 them build the made-up team robot of `tests/workflow_robot.py` in the stand-in, with part numbers
 in a property of the team's own, and run the whole exporter over it; `tests/workflow.rs` imports
 what that wrote. `App` connects to

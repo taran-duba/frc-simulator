@@ -104,6 +104,22 @@ empty file with what each column means, and the app saves the same file.
 | `teeth` | tooth count |
 | `leave_out` | yes for what is not part of the robot, such as a drawn game piece |
 
+Rules the file is held to, each refused with its row when broken:
+
+- A file may use commas, semicolons (with decimal commas) or tabs. A row may start with empty cells.
+- A line that starts with `#` is a comment, unless a digit follows at once: `#10 spacer` is a part.
+- A motor row names a built-in motor in `catalog`. It takes a mass, and no kind other than Motor,
+  ratio or teeth: the built-in id is where its speed and torque are looked up.
+- Hardness and wheel width need a wheel diameter or a built-in wheel. Ratio and teeth need a kind
+  or a catalog entry. Otherwise they would be dropped without a word.
+
+Loading a catalog replaces the one before. Applying it to a robot is repeatable: the same file
+gives the same setup, and a row that is corrected or removed takes back what it set, the part it
+left out included. A mass or part you set by hand stays, and so does the team entry it still
+names. A part you left out yourself stays out. The list of guessed parts that the app saves is
+meant to be copied into your catalog file, not loaded by itself: loaded alone it replaces the
+catalog, and the app then says how much of the robot became a guess again.
+
 Rules, all checked when the file is loaded, with the line that is wrong:
 
 - A row needs a part number or a name, and has to say something: `catalog`, `kind`, a mass, a

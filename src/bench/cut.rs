@@ -530,7 +530,7 @@ pub fn changes_within(a: &Bench, b: &Bench, tol: f32, right: Side) -> Vec<Change
         || serde_json::to_value(goal).ok() != serde_json::to_value(&b.goal).ok()
         || (seconds - b.seconds).abs() > 1e-4
     {
-        push(&mut out, "feed", Place::Assumed, "How pieces arrive, the floor, the goal line or the time limit were changed from what the CAD sketch assumed.".into());
+        push(&mut out, "feed", Place::Assumed, "How pieces arrive, the floor, the goal line or the time limit are not what a sketch made from this CAD starts with.".into());
     }
     for r in &b.rollers {
         match rollers.iter().find(|o| o.id == r.id) {
@@ -1369,15 +1369,20 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 .as_ref()
                 .is_some_and(|r| w.current.is_some_and(|c| (r.from..=r.to).contains(&c)));
             let everywhere = w.points.iter().all(|x| x.verdict == sweep::Verdict::Feeds);
+            // Where the best and the worst value cannot be told apart, the edge the margin is
+            // measured to is not shown either.
+            let rough = w.noise && !everywhere;
             let shown = enough
                 && within
                 && range
                 && inside
+                && !rough
                 && (everywhere || w.margin.is_some_and(|m| m >= sweep::MARGIN));
             let unknown = !enough
                 || !within
                 || (inside && !range)
-                || (inside && !everywhere && w.margin.is_none());
+                || (inside && !everywhere && w.margin.is_none())
+                || (inside && rough && w.margin.is_none_or(|m| m >= sweep::MARGIN));
             let (state, head) = if shown {
                 (State::Done, "Margin shown")
             } else if unknown {

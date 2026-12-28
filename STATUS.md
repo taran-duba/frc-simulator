@@ -1,5 +1,51 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (workflow, after review): results that have to be proven
+
+Independent reviewers found 41 defects in the workflow work below (some twice, in two areas). All were confirmed and fixed at the cause. None was disputed. What follows replaces the parts of the section below that say otherwise.
+
+**The cut list**
+
+- A test or sweep is kept with a stamp of what it ran on: the whole sketch, the CAD revision, what that revision and its setup draw for the chosen parts, the parts beside the mechanism, the piece, the tries (`cut::Stamp`). The list counts a result only while all of that is unchanged; otherwise it is out of date and open. The engine writes the stamp when the test runs; the page only carries it.
+- A test never moves to another revision. A mechanism brought to a new revision keeps its sketch when the CAD draws it, and has to be tested again. A mechanism from any earlier revision stays on the new revision's list, open, until brought over or deleted. Bringing over goes through every revision on file and takes the newest of several.
+- Every moving joint of the setup without a current passing test is named. The headline is "Only part of the robot was tested" with what was and was not, and never "ready" for a part. `ready` is true only when every moving joint is covered, which the bench cannot do for an elevator, an arm or a climber. Every list says a pass is a simulation result with a range, not a guarantee.
+- Every field of a sketch is compared (gearing between rollers, belts, plate thickness, grip, pivots, a motor on its arm). Directions are named by the side of the robot, following the view. A pivot added on the bench is a note, not a CAD change.
+- A sweep is green only with 10 tries or more, the sketch among the values, a range of more than one value, and room to a value that failed that the tries can tell from the best.
+- The piece is named, and a piece that is not the open game's as the game defines it does not count.
+- `bench run --record` and `bench sweep --record` need `--cad`, and keep the sweeps on file.
+
+**Revisions and the team catalog**
+
+- Parts that did not change are paired first, by place and shape. A numbered copy is only itself near where it was. An axis that flips sign does not reverse a joint. Travel the user set is shifted when the arm is drawn elsewhere, and listed. Team catalog motors and ratios follow the new CAD. New parts go where the mates put them, and a joint the new CAD has between old parts, a motor it no longer shows, a part newly left out and a mass that no longer fits its shape are listed under Check.
+- The catalog reads tab, comma and semicolon files without shifting cells, takes `#10 spacer` as a row, refuses cells it would not use, and always keeps a motor row the built-in motor. Applying is repeatable, and a row that goes takes back what it set, a left-out mark included (`PartSetup.team_out`).
+
+**The app**
+
+- A test or sweep run after saving is an unsaved change. What is brought to a new revision is unsaved from the start. A refusal shows with no sketch open. Number boxes keep typed decimals. Edits are held back while a setup is carried over or a catalog applied, and nothing older is saved over what was just read. "This is a new revision of X" goes with a dropped file and is carried out or refused with the reason, never skipped.
+
+**The exporter**
+
+- Its notes are written into the robot file, come onto the robot and are shown open in step 2. The app keeps the log after every run. A cancel is asked for through a file, so the exporter ends by itself and puts STEP settings, selection and lightweight parts back. The selection is cleared for the save and made again. The STEP header in the robot file loses author, organization, authorization and the folder of its name. Unmated parts in a rigid subassembly that moves are named. The one-button route takes the team's part-number property names.
+
+**Proof**
+
+- `tests/cut_list.rs` (10), `tests/revision.rs` (12), `tests/team_catalog.rs` (9), `tests/bench_sweep.rs` (8), `tests/workflow.rs` (2, `--features reference`), desktop `cad_tests` (4 new or extended), 67 exporter tests (7 new), 782 web tests.
+- The new tests use the changed interfaces, so they cannot be built against f79011e to watch them fail there. Each asserts the opposite of what the reviewers reproduced on f79011e.
+- `python3 tests/cad_walkthrough.py SHOTS --only workflow`: 22 screens. The cut list ends at "Only part of the robot was tested", with the intake named as tested and the shooter, feeder, elevator and drive motors as not.
+
+**Not verified**
+
+- Everything the exporter does inside a real SolidWorks, as before. New calls: IModelDoc2.ClearSelection2 and SelectionManager, ISelectionMgr.GetSelectedObjectCount2 and GetSelectedObject6, IModelDocExtension.MultiSelect2. Names from memory of the public API help; each is guarded and logged when refused. Whether a silent STEP save honours a selection, and what SolidWorks writes into the STEP header, could not be checked here.
+- The cancel path on Windows. The wait-then-end logic is tested with a stand-in process on Linux.
+- The held-back edit during a carry-over (review finding on CadWorkspace) has no test: the project has no DOM test environment, and the fix is a guard in an effect-driven component.
+
+**Owner decisions**
+
+- A moving joint counts as tested when a current passing test includes any part of its group. Drive wheels are not listed; drive motors and everything else are. So a whole robot is never "ready" today. If that is too strict, the rule is one filter in `cut::checklist`.
+- A copy of a repeated part that moved more than 10 cm between revisions counts as gone and new, and its joint is reported lost. Looser pairs the wrong copies after a deletion.
+- A sweep whose best and worst value the tries cannot tell apart shows no margin. With 10 tries that needs a value that plainly fails.
+- Saved mechanisms from before this change have no stamp, so their tests are out of date until run again.
+
 ## December 28 (workflow): from SolidWorks to the cut
 
 The path a team that draws in SolidWorks takes: finish the CAD with its own parts, import with every part mapped, find stalls and dial in compression, cut the proven revision once, practice on the robot before it is built. Record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md) section 9. No season field was added, and matches are untouched.

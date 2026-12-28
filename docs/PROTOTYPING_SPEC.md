@@ -219,14 +219,14 @@ December 28, 2026. Everything above is implemented. "Tested" means automated tes
 | Setup carried to a later revision | `cad/revise.rs`: `pair`, `carry`, `adopt`; `Setup.revises`; `revision.json` in the robot folder | Tested: `tests/revision.rs`, `tests/workflow.rs`, the window |
 | Team parts catalog | `cad/team.rs`; `Setup.team`, `PartSetup.team`; docs/PARTS_CATALOG.md | Tested: `tests/team_catalog.rs`, `tests/workflow.rs`, the window |
 | Sweeps | `bench/sweep.rs`; docs/BENCH_MODEL.md 7a | Tested against the examples and by hand-made points |
-| List for the cut | `bench/cut.rs`: `Proof`, `changes`, `follow`, `checklist` | Tested: `tests/cut_list.rs`, `tests/workflow.rs`, the window |
+| List for the cut | `bench/cut.rs`: `Proof`, `Stamp`, `changes`, `follow`, `checklist`. A result counts only while its stamp fits; untested mechanisms are named; never "ready" for part of a robot | Tested: `tests/cut_list.rs`, `tests/workflow.rs`, the window |
 | Separate wheels, a motor on its arm | `bench::wheels`, `Motor.on_arm` | Measured effect in docs/BENCH_MODEL.md 7 |
 | The game's own pieces on the bench | `materials::of_season` | Two bundled seasons in `tests/workflow.rs` |
 | Exporter: own part number property, log, started from the app on Windows | `tools/solidworks`, `robot_ingest {source:"exporter"}` | **Never run in SolidWorks.** The Windows start is not run at all |
 
 New operations: `cad_team`, `cad_team_load {paths?}`, `cad_team_forget`, `cad_team_template`,
 `cad_team_apply {id}`, `cad_unknown {id, save?}`, `cad_materials`, `cad_revise {id, from}`,
-`cad_checklist {id}`, `cad_checklist_save {id}`, `cad_exporter`, `cad_exporter_save`,
+`cad_checklist {id}`, `cad_checklist_save {id}`, `cad_exporter`, `cad_exporter_save`, `cad_exporter_numbers {numbers}`,
 `bench_sweep {bench, sweep, seeds}`, `bench_sweep_status`, `bench_sweep_stop`,
 `bench_sweep_set {bench, sweep, value}`, `bench_wheels {bench, id, spans}`, `bench_follow {name}`.
 `cad_open` also returns `revision` and `earlier`; `cad_bench` also returns `origin`; `bench_save`
@@ -236,7 +236,7 @@ season; `robot_ingest` takes `revises`.
 New CLI: `robot import --revises DIR --team FILE`, `robot team`, `robot catalog-template`,
 `robot unknown`, `robot parts WORDS`, `robot revise --from DIR --cad DIR`,
 `robot bench --cad DIR --parts WORD --season FILE|--piece ID --out F`, `robot follow`,
-`robot checklist --cad DIR --mechanism F`, `bench sweep`, `bench pieces`, `bench run --record`.
+`robot checklist --cad DIR --mechanism F [--game SEASON]`, `bench sweep`, `bench pieces`, `bench run --record --cad DIR` (a result is kept with the revision and setup it ran on), `robot revise --team FILE`.
 
 Known limits:
 

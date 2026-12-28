@@ -177,7 +177,13 @@
     check(open.setup.joints.some((j) => j.name === "Intake Roller" && j.motor === "neo" && j.ratio === 3), "the team motor drives the intake at the mated ratio");
     await wait("the count on the weight card", () => /22 parts take their mass from your team catalog/.test(text(card("cad-teamed"))));
     check(!card("cad-guess"), "nothing is a guess");
+    // What the exporter was unsure of came with the file and is shown open, not folded away.
+    const unsure = await wait("the exporter's notes", () => card("cad-exporter-notes"));
+    check(/parts have a part number, read from: FRC PN/.test(text(unsure)) && /Not connected to anything fixed by a mate/.test(text(unsure)), `what the exporter said: ${text(unsure).slice(0, 300)}`);
     await shot("w03-check-with-catalog");
+    await scroll(unsure);
+    await shot("w03b-exporter-notes");
+    await scroll(one(".cad-steps") ?? document.body);
     // One of the parts the catalog set, opened: it says which row it follows.
     await scroll(await wait("the parts list", () => one(".cad-parts")));
     buttons().find((b) => b.matches(".cad-part") && /Team catalog/.test(text(b))).click();
@@ -189,7 +195,9 @@
     await press("4. Cut list");
     const cut = () => card("cut-list");
     await wait("the list", cut);
-    check(/Not ready to cut/.test(text(cut())) && page().includes("No mechanism of this robot has been tested"), "nothing tested yet");
+    check(/Not ready to cut/.test(text(cut())) && /Nothing was tested on this revision/.test(text(cut())), `nothing tested yet: ${text(cut())}`);
+    check(/simulation result with a range, not a guarantee/.test(text(cut())), "it says what a pass is worth");
+    check(/Not tested on this revision: .*Shooter Wheel/.test(page().replace(/\s+/g, " ")), "the moving mechanisms without a test are named");
     await shot("w05-cut-untested");
 
     // --- 4. The intake on the bench, with the arena's own ball.
@@ -215,18 +223,22 @@
     await sleep(500);
     const after = await tries();
     check(/20 of 20 pieces/.test(after), `lower, it feeds every time: ${after}`);
-    result = await sweep("Intake Roller", "Move it up and down", -0.8, 0.8, 5);
+    // Far enough up that a value plainly fails: an edge that the tries can tell from the middle.
+    result = await sweep("Intake Roller", "Move it up and down", -0.8, 1.6, 7);
     check(/inside the range/.test(text(result)), `room to spare: ${text(result)}`);
     await scroll(one(".bench-sweep"));
     await shot("w08-margin");
     await click("Save");
-    await wait("the saved mechanism", async () => (await invoke("bench_list")).some((b) => b.origin && b.report && b.sweeps?.length));
+    await wait("the saved mechanism", async () => (await invoke("bench_list")).some((b) => b.origin && b.report && b.stamp?.cad === first.id && b.sweeps?.length && b.sweeps.every((w) => w.stamp?.cad === first.id)));
+    check(/>saved</.test(one(".bench-work .status").innerHTML), "the page says it is saved");
     await pass("the intake swept, moved and tested, and saved with its history");
 
     // --- 5. The cut list now names the change to make in CAD.
     await cad("4. Cut list");
-    await wait("the list with the mechanism", () => /Tested on this revision/.test(page().replace(/\s+/g, " ")));
-    check(/1 change to make in CAD/.test(page().replace(/\s+/g, " ")), `one change to make: ${page().replace(/\s+/g, " ").slice(-900)}`);
+    await wait("the list with the mechanism", () => /Passed on this revision: 20 of 20 of ball/.test(page().replace(/\s+/g, " ")));
+    check(/1 change to make in CAD or its setup/.test(page().replace(/\s+/g, " ")), `one change to make: ${page().replace(/\s+/g, " ").slice(-900)}`);
+    check(/Not ready to cut/.test(text(cut())), `not ready while the CAD is not the sketch: ${text(cut())}`);
+    check(/Margin shown/.test(page().replace(/\s+/g, " ")), "the sweep shows the margin");
     check(/Move Intake Roller 0\.80? in down/.test(page().replace(/\s+/g, " ")), `the dimension to change: ${page().replace(/\s+/g, " ").slice(0, 900)}`);
     await scroll(all(".card").find((c) => /mechanism/.test(text(one("h3", c)))));
     await shot("w09-cut-change");
@@ -252,23 +264,56 @@
     await shot("w12-one-guess");
     await pass("revision B with the setup carried over and what changed");
 
-    // --- 7. The saved mechanism follows, and the list is ready.
+    // --- 7. Until the saved mechanism is brought over, revision B's list has it as open. Brought
+    // over, it has to be tested again: its test ran on revision A.
+    await press("4. Cut list");
+    await wait("the mechanism of the earlier revision", () => /Last worked on in an earlier revision, Team Robot rev A/.test(page().replace(/\s+/g, " ")));
+    check(/Not ready to cut/.test(text(cut())), "revision B is not ready on revision A's test");
+    await shot("w13a-cut-earlier-revision");
     await nav("prototype");
     await click("Open");
     await press("Bring to new revision");
     await wait("brought over", () => page().includes("Brought up to Team Robot rev B"));
     check(page().includes("Save it to keep it for this revision"), "it says it is not saved yet");
-    check(page().includes("so its test holds"), "the new CAD is the sketch that passed");
+    check(page().includes("so the sketch was kept"), "the new CAD is the sketch that was tested");
+    check(page().includes("Test it again on this one"), "and it says the test has to be run again");
+    check(/unsaved changes/.test(text(one(".bench-work .status"))), "it is unsaved from the start");
     await shot("w13-followed");
     await click("Save");
-    await wait("saved on B", async () => (await invoke("bench_list")).some((b) => b.origin?.cad === second.id && b.report));
+    await wait("saved on B", async () => (await invoke("bench_list")).some((b) => b.origin?.cad === second.id));
     await cad("4. Cut list");
-    await wait("ready", () => /Ready to cut/.test(text(cut() ?? document.body)));
-    check(/The CAD is drawn as it was tested/.test(page().replace(/\s+/g, " ")), "the CAD matches the test");
-    await shot("w14-cut-ready");
+    await wait("the old test is out of date", () => /The test on file is out of date/.test(page().replace(/\s+/g, " ")));
+    check(/It was run on another revision of the CAD/.test(page().replace(/\s+/g, " ")), "and it says why");
+    check(/Not ready to cut/.test(text(cut())), "not ready on a test of the revision before");
+    await scroll(all(".card").find((c) => /mechanism/.test(text(one("h3", c)))));
+    await shot("w13b-cut-out-of-date");
+    // Tested and swept again on revision B, and saved. The page lets it be saved.
+    await nav("prototype");
+    const onB = await tries();
+    check(/20 of 20 pieces/.test(onB), `on revision B it feeds every time: ${onB}`);
+    check(/unsaved changes/.test(text(one(".bench-work .status"))), "a test run after saving is an unsaved change");
+    result = await sweep("Intake Roller", "Move it up and down", -0.8, 1.6, 7);
+    check(/inside the range/.test(text(result)), `room to spare on B: ${text(result)}`);
+    await click("Save");
+    await wait("tested on B", async () => (await invoke("bench_list")).some((b) => b.origin?.cad === second.id && b.stamp?.cad === second.id && b.sweeps?.every((w) => w.stamp?.cad === second.id)));
+    await cad("4. Cut list");
+    const flat = () => page().replace(/\s+/g, " ");
+    await wait("the test counts", () => /Passed on this revision: 20 of 20 of ball/.test(flat()));
+    check(/The CAD and its setup are what was tested/.test(flat()), "the CAD matches the test");
+    check(/Margin shown/.test(flat()), "the margin is shown");
+    // Only the intake was tested. The robot has a shooter, a feeder and an elevator: it is not called ready.
+    check(/Only part of the robot was tested\./.test(text(cut())), `the headline: ${text(cut())}`);
+    check(!/ready to cut/i.test(text(cut())), `nothing says ready: ${text(cut())}`);
+    check(/Tested and passing on this revision: Team Robot rev A mechanism \(ball/.test(text(cut())), "it names what was tested, with the piece");
+    check(/Not tested: .*Elevator Carriage \(elevator\).*Shooter Wheel \(shooter\).*Feeder Roller \(feeder\)/.test(text(cut())), `it names what was not: ${text(cut())}`);
+    check(/simulation result with a range, not a guarantee/.test(text(cut())), "and what a pass is worth");
+    await scroll(cut());
+    await shot("w14-cut-tested");
+    await scroll(all(".card").find((c) => /mechanism/.test(text(one("h3", c)))));
+    await shot("w14b-cut-mechanism");
     await click("Save as text");
-    await wait("the text saved", () => /Saved cut-checklist\.txt/.test(page().replace(/\s+/g, " ")));
-    await pass("the mechanism followed the revision and the cut list is ready");
+    await wait("the text saved", () => /Saved cut-checklist\.txt/.test(flat()));
+    await pass("the mechanism followed the revision, was tested again, and the list says what was and was not tested");
 
     // --- 8. On the field in the arena.
     await press("3. Put it on");
@@ -310,6 +355,11 @@
     check((await drive(0)) > 0.2, "it drives on the stack field");
     await shot("w16-drive-stack");
     await click("Pause");
+    // In this game the intake's test was with another game's piece: it does not count here.
+    await cad("4. Cut list");
+    await wait("the piece is checked", () => /Tested with ball \(synthetic-arena\), which is not a piece of the open game/.test(page().replace(/\s+/g, " ")));
+    check(/Not ready to cut/.test(text(cut())), "not ready for this game on that game's piece");
+    await shot("w16b-cut-other-game");
     await nav("prototype");
     await click("Open");
     const sheet = await fromCad("Team Robot rev B", "ring (stack)");
