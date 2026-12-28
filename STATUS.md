@@ -1,5 +1,52 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (engine agent): a range instead of one number, advice for new games, engine rules 2
+
+Branch agent/engine. Every change to match behaviour is behind a new optional field. Seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
+
+**1. As designed to as played** ([docs/EXECUTION_RANGE.md](docs/EXECUTION_RANGE.md))
+
+- `frc-sim experiment range --definition GAME --slot N --seeds 10 --out FILE [--variant OTHER]` (src/experiment/range.rs) plays one design, or two, as designed and at each driver preset on the same seeds. It reports a range per design and whether the order of two designs holds at every level, holds where a level is clear, or **depends on execution**. Arena slot 0: 275 as designed, then 262, 191, 95. Bundled sorting season with a bot: 21, 14, 12, 9.
+- The presets stay uncalibrated and every level says so. No preset for failing mechanisms was added: no source gives per-attempt rates for typical robots.
+- **A figure from real events failed its own check.** The rule was committed first (cd1176d): median OPR over the 90th percentile at 30 listed events a year, 2023 to 2025 setting a band, 2026 held back. Result 0.54, 0.50, 0.47, then 0.30 for 2026, outside the band. So no typical-to-strong share is shown for a new game and nothing is scaled by one.
+- **Driver rules 2** (`driver.rules`, src/sim/driver.rs, src/sim.rs). The presets stalled bots: the dodge push was unbounded and sent a bot past its shooting spot, and waiting for a closed goal counted as a stall that banned the goal. Arena with the Elite preset: 154 before, 262 with rules 2 (275 with no preset). Absent means the first rules, so saved robots replay.
+- Nothing was fitted to the three real robots. Under rules 2 they come out further above their real figures at the Experienced preset: 4414 378 (real 423), 3506 197 (108), 900 177 (43); before 375, 164, 138. The check's page is unchanged.
+
+**2. A comparison says when its arms have different drivers** (src/experiment.rs `driver_differences`). First line of the record's limitations. Older records still verify.
+
+**3. Kit**
+
+- `validate-season --definition` and the `seeds` summary print `advice` (src/advice.rs): mistakes a valid season can still hold, each with what to add. On draft18 it names the centre line foul missing from `bot_avoid` and that it has only a negated box; on draft19 it does not. Codes are listed in kit/MECHANICS.md, "Advice".
+- tests/fixtures/kit/crate-yard.json: a synthetic two-piece game written from the kit text alone. It validated at once and then did not play. Four holes, each now named by advice or an error and replayed in tests/kit_season.rs: `allowed_pieces` left out means the primary piece only (A_PIECE); dock bays deeper than the arm (A_REACH); `E_PROFILE` did not say which of three checks failed (it does now); bots filled up with crates that had no bay left and stood idle from 20 s on (engine rules 2). Final draft: 476 to 473 over six seeds, three wins each, nobody idle, no fouls.
+- **`engine_rules: 2`** for new games (src/model.rs): bots leave pieces that have nowhere open to score and put down one they are stuck with, and the floor is 2 m deep. Absent keeps the first rules.
+- Season, robot, phase, station, target, source and rule fields now have descriptions in the schema. Evidence, registration, calibration and CAD records still have gaps.
+- kit/AGENT_PROMPT.md, kit/MECHANICS.md and the schema changed: save the kit again.
+
+**4. The two failing reference tests**
+
+- `protected_off_ground_robot_receives_one_top_level_credit`: since 621ac99 (December 19) every bot paces and leaves for the climb only when the time left requires it, so the opponent's contact in the first second met a robot on the floor. The test now gives its climber `pacing: false`; its assertions are unchanged and it passes.
+- `source_match_and_boundaries`: still fails here. The mesher gives 3,884,174 triangles on Linux x86_64 and 3,883,038 on the Mac that pinned it (evidence/cold.log), from the same STEP hash and converter. With the Linux count put in by hand the rest of the test passes. The pin was not changed.
+
+**5. Floor.** Not reproduced in matches: 0 pieces under the floor inside the field in 44 matches on five games. The 28 "Out" events in 155 matches on the 2026 field were all balls that left over the wall. A piece pressed 0.12 m into the 0.2 m slab does drop out underneath (src/physics.rs test); the 2 m floor of engine rules 2 pushes it back. A deeper floor by default moves the arena ledgers, so it is behind the switch. The crowded stress search (10 of 3,600) was not rerun.
+
+**8. Shooting on the move.** A turret leads with the exact chassis velocity: the 4414 build hits 98 % while driving, a tank drive on the arena 81 % against 98 % standing, with 2.3 times the shots. New optional `reliability.aim_latency_ticks` leads with an older velocity: at 20 ticks the arena turret hits 27 %, the 4414 build 93 %. No typical value is known. Advice A_LEAD asks for one.
+
+**Not done**
+
+- 6: soft heaps against a wall. Not looked at.
+- 7: CAD robots (parts outside the footprint, bots planning with the outer box, `max_squash` in matches, speed). Not looked at.
+- 9: a robot on a block that slides sideways. From reading the code, not measured: the drive servo in `Physics::drive` holds the robot's speed against the field, not against what it stands on, so a robot told to stand still brakes itself off the block. That function belongs to the driving agent. Blue against red on the CAD season: seeds 1 to 10 gave 136.7 and 140.1, no further work.
+- The strict Charged Up probe still goes idle late with engine rules 2.
+- No app control was built. The range, the advice list and the three new settings are reachable from the CLI and from JSON only.
+- Not verified: macOS, the desktop app, the copied prompt with a real coding agent.
+
+**Owner decisions**
+
+- Make `driver.rules: 2` part of data/driver-presets.json (and the builder's presets)? Arena, Experienced preset: 118 before, 191 after. It moves every saved comparison that uses a preset.
+- Make engine rules 2 the default? Arena seeds 1 to 3 change in the last digits of the arithmetic (total score within 5 %); games where a piece type runs out of stations change a lot.
+- tests/reference.rs pins a triangle count that only the Mac's mesher gives. Keep it Mac only, or accept both counts?
+- Should the app show advice next to the validation result, and the range in Compare?
+
 ## December 28 (later): first check against real robots
 
 [docs/REAL_ROBOT_CHECK.md](docs/REAL_ROBOT_CHECK.md): 4414, 3506 and 900 built from public specs, with the pass rules committed before the first run (30a505e). 24 seeds each on draft18.

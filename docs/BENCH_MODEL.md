@@ -336,6 +336,9 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
   through the wall or floor while it was soft. None of those 10 was a real piece as listed. That search
   was made before the last change to the light ball's solver and has not been repeated.
 - The rigid engine now and then lets a flying piece fall through the floor, with the switch on or off.
+  The floor is a 0.2 m slab, and a piece pressed past its middle is pushed out underneath. A game that sets
+  `engine_rules: 2` gets a 2 m floor, which pushes such a piece back up (test in src/physics.rs). The
+  crowded search that counted the losses has not been repeated with it.
   Soft pieces that have turned rigid again can be lost that way too, and are not in the count above.
 - Energy is judged by what moves. The solver's own figure for the energy stored in a piece is far too
   high on this mesh (section 5), so nothing is decided by it.

@@ -59,6 +59,9 @@ cli="$KIT_ROOT/frc-sim"
 "$cli" smoke --package work/attempt1 --seed 42 --events work/events1.json --expect work/expected42.json
 ```
 
+`validate-season --definition` and `seeds` also print an `advice` list: mistakes that pass validation, such as a foul zone the bots were never told about, a station no arm reaches or a piece type no robot accepts, each with what to add (kit/MECHANICS.md, "Advice"). Read it before the review; an empty list is not proof that the game is right.
+
+
 Check each exit status before continuing. Use a new output path after a source or converter change. Reuse a verified cache for definition-only changes. Missing or failed registration requires a review of units, face IDs, normals, transforms and variant. Keep unmeshed faces and mandatory rule failures blocking. Compare actual ledgers with expected cases, including zero-credit and boundary conditions. Once the exercise is supported and checked, use `"$cli" install-season --package work/attempt1`. If the app was already open, choose Projects → Refresh seasons, then open it.
 
 ## After lunch

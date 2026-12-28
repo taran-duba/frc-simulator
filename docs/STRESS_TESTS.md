@@ -91,13 +91,13 @@ Not covered, and still to be marked Approximate or Unsupported in a season:
 
 - Soft pieces are rigid. Discs have no aerodynamic lift.
 - Goals, stations and sources do not ride on a moving block, and goals cannot be carried by a robot.
-- A block that moves sideways does not reliably carry a robot standing on it.
+- A block that moves sideways does not reliably carry a robot standing on it. Likely cause, from reading the code and not measured: the drive servo in `Physics::drive` holds the robot's speed against the field instead of against the surface under it.
 - Free-form stacking is limited to the fixed two-layer seats.
 - Bots do not pass on purpose, so assists are mostly luck in bot matches.
 
 ### Still open
 
-- Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach.
+- Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach. `engine_rules: 2` (bots leave pieces that have no station left) does not cure it: seeds 1 to 10 still end with all six idle, 461 placements against 457.
 
 ### Blue ahead of red on the CAD season
 
