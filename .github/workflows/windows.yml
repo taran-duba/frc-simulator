@@ -62,6 +62,10 @@ jobs:
           work\venv\Scripts\python.exe -m pip install -r tools/requirements.txt
           work\venv\Scripts\python.exe tests/cube.py
           if ($LASTEXITCODE -ne 0) { throw "cube" }
+      - name: Robot STEP reader on generated assemblies
+        run: |
+          work\venv\Scripts\python.exe tests/robot_step.py
+          if ($LASTEXITCODE -ne 0) { throw "robot_step" }
   package:
     needs: test
     runs-on: windows-latest

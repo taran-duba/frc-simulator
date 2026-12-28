@@ -356,7 +356,7 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       const known = fitting(season.id, season.robots[robot].id),
         drive = skip.has("/profile/drive") ? undefined : derived.findings.find((x) => x.field === "/profile/drive")?.value;
       remember(season.id, season.robots[robot].id, { ...known, parts: afterCad(known.parts, drive) });
-      setApplied({ slot: robot, moved, name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
+      setApplied({ slot: robot, moved: moved && inUnits(moved, units, [season.robots[robot].id]), name: season.robots[robot].id, changes: changesOf(before, skip), kept: before.filter((r) => skip.has(r.field)).length });
     } catch (e) {
       setProblem(trouble(e));
     } finally {

@@ -73,7 +73,7 @@ export type Setup = {
   up: Axis;
   front: Axis;
   bumper: number;
-  /** The robot's weighed mass, kg. It scales the guessed parts. */
+  /** The robot's weighed mass, kg. It scales every part so the total matches. */
   weighed?: number;
   parts: { part: number; mass?: number; catalog?: string; ignored?: boolean }[];
   groups: CadGroup[];

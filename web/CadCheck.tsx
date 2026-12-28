@@ -75,7 +75,7 @@ export function Weight({ a, setup, units, mass, edit, guesses }: {
       </p>
       <div className="cad-line">
         <span>
-          Weighed on a scale <Tip label="About weighing">Weigh it with bumpers and battery on. The guessed parts are then scaled so the total matches. Leave it empty if you have not.</Tip>
+          Weighed on a scale <Tip label="About weighing">Weigh it with bumpers and battery on. Every part is then scaled by the same amount so the total matches. Leave it empty if you have not.</Tip>
         </span>
         <MaybeNumber label="Weighed mass" value={setup.weighed === undefined ? undefined : setup.weighed * m.k} min={1 * m.k} max={200 * m.k} digits={1} suffix={m.label} placeholder="not yet" set={(v) => edit({ ...setup, weighed: v === undefined ? undefined : v / m.k })} />
       </div>

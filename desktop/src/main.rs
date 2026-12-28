@@ -215,6 +215,31 @@ fn walkthrough_enabled() -> bool {
             && PathBuf::from(dir).join(".walkthrough").is_file()
     })
 }
+/// Lets a walkthrough do what a page cannot do to itself. Files put in its private home are taken
+/// one at a time: `next.js` is run in the page, and the paths in `drop.json` arrive as if they
+/// were dropped on the window.
+#[cfg(feature = "walkthrough")]
+fn attend(view: &tauri::Webview) {
+    use tauri::Emitter;
+    let home = PathBuf::from(std::env::var_os("HOME").expect("walkthrough home"));
+    let take = |name: &str| {
+        let text = fs::read_to_string(home.join(name)).ok()?;
+        fs::remove_file(home.join(name)).ok()?;
+        Some(text)
+    };
+    loop {
+        thread::sleep(Duration::from_millis(50));
+        if let Some(script) = take("next.js") {
+            view.eval(script).expect("walkthrough step");
+        }
+        if let Some(paths) = take("drop.json") {
+            let paths: Vec<PathBuf> = serde_json::from_str(&paths).expect("dropped paths");
+            let event = json!({"paths": paths, "position": {"x": 0, "y": 0}});
+            view.emit_to(view.label(), "tauri://drag-drop", event)
+                .expect("walkthrough drop");
+        }
+    }
+}
 fn project_path(_name: &str, choose: impl FnOnce() -> Result<PathBuf>) -> Result<PathBuf> {
     #[cfg(feature = "walkthrough")]
     if walkthrough_enabled() {
@@ -279,10 +304,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                         .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
                 "walkthrough file name"
             );
-            fs::write(
-                PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file),
-                text,
-            )?;
+            // Moved into place, so nobody ever reads half of it.
+            let home = PathBuf::from(std::env::var_os("HOME").context("HOME")?);
+            let whole = tempfile::NamedTempFile::new_in(&home)?;
+            fs::write(whole.path(), text)?;
+            whole.persist(home.join(file))?;
             return Ok(Value::Null);
         }
         eprintln!("WALK {}", data.as_str().context("message")?);
@@ -1077,6 +1103,8 @@ fn main() {
                 .map(|p| fs::read_to_string(p).expect("walk script"))
                 .unwrap_or_else(|| include_str!("../../tests/walkthrough.js").into());
             view.eval(script).expect("native walkthrough");
+            let view = view.clone();
+            thread::spawn(move || attend(&view));
         }
     });
     // Automated GUI runs must not be interrupted by an update prompt.

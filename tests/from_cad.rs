@@ -118,6 +118,39 @@ fn an_upright_feeder_without_a_robot_carries_pieces_up() {
 }
 
 #[test]
+fn a_piece_thrown_at_an_intake_above_the_floor_reaches_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut c = Cad::new("Raised intake");
+    let ramp = c.brick("Intake/Ramp", [0.37, 0., 0.623], [0.2, 0.5, 0.006], 0.5);
+    // Both rollers carry the same joint name, as two copies of one subassembly do.
+    for (path, at) in [
+        ("Intake/Front roller", [0.46, 0., 0.785]),
+        ("Intake/Rear roller", [0.33, 0., 0.785]),
+    ] {
+        let r = c.drum(path, at, 0.025, 0.48, 0.3);
+        c.mate("Roller", frc_sim::cad::MateKind::Revolute, r, ramp, at, Y);
+    }
+    let post = c.brick("Post", [0., 0.4, 0.3], [0.03, 0.03, 0.6], 1.);
+    c.fasten(post, ramp);
+    let (dir, a) = c.write(tmp.path());
+    let s = links::suggest(&a);
+    let (b, notes) = made(&dir, &a, &s, &["Intake/"], "2026-fuel");
+    assert!(b.floor.is_none() && b.rollers.len() == 2, "{notes:#?}");
+    let mut run = solve::Run::new(&b, 1).unwrap();
+    while !run.done() {
+        run.step();
+    }
+    let ends: Vec<Outcome> = run.trial().pieces.iter().map(|p| p.outcome).collect();
+    assert!(ends.contains(&Outcome::Fed), "{ends:?} {:?}", b.feed);
+    assert!(!ends.contains(&Outcome::Missed), "{ends:?}");
+    // Every guess names the roller the sketch shows.
+    for r in &b.rollers {
+        let says = format!("how soft {} is.", r.id);
+        assert!(notes.iter().any(|n| n.contains(&says)), "{notes:#?}");
+    }
+}
+
+#[test]
 fn a_mechanism_that_cannot_work_comes_back_with_what_to_fix() {
     let tmp = tempfile::tempdir().unwrap();
     let (dir, a) = robot("Test robot").write(tmp.path());

@@ -22,7 +22,7 @@ import {
   type ProfileParameter,
   type UnitSystem,
 } from "./parameters";
-import { flush, fromSpec, merge, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
+import { flush, fromSpec, merge, onField, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
 import { illegal } from "./limits";
 import { current } from "./fidelity";
 
@@ -792,8 +792,25 @@ export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: 
   const made = p ? presetSpec(r, toSpec(r), p, season, units) : a ? savedSpec(r, a, season?.robot_limits, units) : other ? { spec: toSpec(other), notes: [] } : null;
   if (!made) return null;
   const { blocks, notices } = review(r, made.spec, units);
-  const robot = merge(r, fromSpec(r, made.spec, season?.field));
+  const base = framed(r, other, season?.field),
+    robot = merge(base, fromSpec(base, made.spec, season?.field));
+  if (r.cad && !robot.cad) notices.push(`${r.id} is drawn from CAD. This build has a size of its own, so it plays as a plain box.`);
   return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(r, robot, units)] };
+}
+/**
+ * The slot's robot with the frame a build has to be written on. A CAD shape fits one size only, so
+ * a build drawn from CAD brings its frame along and any other build leaves the slot's CAD behind.
+ */
+function framed(r: Robot, other: Robot | undefined, field?: readonly number[]): Robot {
+  if (other?.cad) {
+    const start = flush(r.start, r.profile.size, other.profile.size);
+    return { ...r, cad: other.cad, build: other.build, profile: other.profile, start: field ? onField(start, field, other.profile.size) : start };
+  }
+  if (!r.cad) return r;
+  const { cad: _, ...plain } = r,
+    // The balance point was measured on the CAD.
+    { com: __, ...profile } = r.profile;
+  return { ...plain, profile: other?.profile.com ? { ...profile, com: other.profile.com } : profile };
 }
 
 // --- The new-experiment form -------------------------------------------------------------

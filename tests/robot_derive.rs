@@ -1247,6 +1247,53 @@ fn a_cad_robot_climbs_a_ramp_and_holds_on_it() {
     }
 }
 #[test]
+fn a_bigger_robot_moves_to_the_nearest_place_it_fits() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = robot(SourceKind::Onshape, same).write(dir.path());
+    let d = derive::derive(dir.path(), &a, &links::suggest(&a)).unwrap();
+    let size = d.findings.iter().find(|f| f.field == "/profile/size");
+    let size: [f32; 3] = serde_json::from_value(size.unwrap().value.clone()).unwrap();
+    let mut s = range();
+    s.robots.truncate(1);
+    let r = &mut s.robots[0];
+    r.profile.size = [0.5, 0.5, 0.4];
+    r.start = [5., 2.5, 0.];
+    let start = r.start;
+    s.piece.spawns.clear();
+    // A post the small robot clears and the one from the CAD does not.
+    let gap = (0.25 + size[0] / 2.) / 2.;
+    let post = |x: f32, y: f32, id: &str| {
+        serde_json::from_value(serde_json::json!(
+            {"id": id, "center": [start[0] + x, start[1] + y, 0.25], "size": [0.02, 0.02, 0.5], "pitch": 0.}
+        ))
+        .unwrap()
+    };
+    s.blocks = vec![post(gap + 0.01, 0., "post")];
+    s.validate().unwrap();
+    let out = derive::apply_in(&s, 0, &d, &[]).unwrap();
+    let to = out.robots[0].start;
+    let moved = (to[0] - start[0]).hypot(to[1] - start[1]);
+    assert!((0.01..0.4).contains(&moved), "{start:?} {to:?}");
+    assert_eq!(to[2], start[2]);
+    // Where it fits, it stays.
+    s.blocks.clear();
+    let out = derive::apply_in(&s, 0, &d, &[]).unwrap();
+    assert_eq!(out.robots[0].start, start);
+    // Fenced in, it says so in words.
+    for (i, x) in (-3..=3).enumerate() {
+        for (j, y) in (-3..=3).enumerate() {
+            if (x, y) != (0, 0) {
+                let at = |k: i32| k as f32 * 0.42;
+                s.blocks.push(post(at(x), at(y), &format!("p{i}{j}")));
+            }
+        }
+    }
+    s.validate().unwrap();
+    let why = derive::apply_in(&s, 0, &d, &[]).unwrap_err().to_string();
+    assert!(why.contains("does not fit where it starts"), "{why}");
+}
+
+#[test]
 fn an_arena_match_with_cad_robots_repeats_and_loses_no_piece() {
     let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
     let dir = tempfile::tempdir().unwrap();

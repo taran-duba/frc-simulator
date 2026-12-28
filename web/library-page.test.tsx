@@ -21,6 +21,10 @@ describe("the library groups saves under games", () => {
     const all = [save("worlds", "reefscape-study@study1"), save("drills", null), save("broken", null, false)];
     expect(savesFor(all, "reefscape-study").map((x) => x.name)).toEqual(["worlds"]);
     expect(savesFor(all, "range").map((x) => x.name)).toEqual(["drills"]);
+    // A game opened from a file has no package; its saves still belong to it.
+    const loose = { ...save("loose", null), season: "synthetic-arena" };
+    expect(savesFor([...all, loose], "synthetic-arena").map((x) => x.name)).toEqual(["loose"]);
+    expect(savesFor([...all, loose], "range").map((x) => x.name)).toEqual(["drills"]);
   });
 });
 

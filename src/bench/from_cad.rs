@@ -476,6 +476,17 @@ impl Maker<'_> {
                 }),
             }
         }
+        // The notes name a roller, so two that share a name need telling apart here already.
+        let mut names = BTreeSet::new();
+        for x in &mut out {
+            let name = x.name.trim().to_string();
+            let mut n = 2;
+            x.name.clone_from(&name);
+            while !names.insert(x.name.clone()) {
+                x.name = format!("{name} {n}");
+                n += 1;
+            }
+        }
         out
     }
 
@@ -1360,8 +1371,11 @@ impl Maker<'_> {
                 let to = first - at;
                 let u = to.try_normalize(1e-6).unwrap_or(-back);
                 // Fast enough to get up there.
-                let v = (speed * speed + 2. * 9.81 * to.y.max(0.)).sqrt();
-                b.feed.velocity = [(u.x * v) as f32, (u.y * v) as f32];
+                let v = (speed * speed + 2. * solve::GRAVITY * to.y.max(0.)).sqrt();
+                // Aimed above the way in by what the piece drops on the way there.
+                let up = V2::y() - u * u.y;
+                let lob = up * (solve::GRAVITY * to.norm() / (speed + v));
+                b.feed.velocity = [(u.x * v + lob.x) as f32, (u.y * v + lob.y) as f32];
             }
             match solve::check(b) {
                 Ok(()) => return,

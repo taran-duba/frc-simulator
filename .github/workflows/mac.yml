@@ -26,3 +26,12 @@ jobs:
       - run: npx vitest run web
       # No reference/reefscape features: those need official assets that are not in git.
       - run: cargo test --release --locked --workspace --no-fail-fast
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Converters on generated STEP files
+        run: |
+          python3 -m venv work/venv
+          work/venv/bin/python -m pip install -r tools/requirements.txt
+          work/venv/bin/python tests/cube.py
+          work/venv/bin/python tests/robot_step.py
