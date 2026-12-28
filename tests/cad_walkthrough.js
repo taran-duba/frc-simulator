@@ -311,7 +311,7 @@
     await shot("13-from-cad");
     await click("Make a sketch", modal);
     await wait("the CAD sketch", () => page().includes("Made-up Robot mechanism"));
-    check(page().includes("From the CAD") && page().includes("Intake roller 2 is."), "its guesses are named, roller by roller");
+    check(page().includes("What the CAD does not say") && page().includes("Intake roller 2 is."), "its guesses are named, roller by roller");
     await click("Run");
     await wait("the end of the try", () => find("Run again"), 180);
     check(!text(one(".bench-ends")).includes("Never reached"), "pieces reach the intake");

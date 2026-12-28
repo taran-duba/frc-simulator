@@ -33,8 +33,10 @@ A robot ramming 72 to 96 balls stacked against a wall is slower than real time f
 **Checks on the merged code (Linux)**
 
 - Passed: fmt; clippy on the workspace with the reference feature; schema equality; seeds 1-12 and 42 of the six bundled seasons identical to v1.1.0; `npm run build`; 738 frontend tests.
-- The full Rust suite, tests/robot_step.py, tests/cube.py, tests/cli.sh and tests/cad_walkthrough.py passed on the parts before they were merged. The rerun on the merged code was in progress when this was written.
-- Known failures: 2 of 19 in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`). v1.1.0 fails both with the same values on this machine. Cause not found.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 662 passed, 2 failed, 8 ignored.
+- Passed: tests/cube.py, tests/robot_step.py, tests/cli.sh and tests/cad_walkthrough.py, which drives the real window under Xvfb.
+- The 2 failures are in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`). v1.1.0 fails both with the same values on this machine. Cause not found.
+- Rust 1.101 (December 22) added a lint that main already failed in src/sim.rs; fixed here, clippy clean on 1.100.1 and 1.101.0.
 - Not run: tests/reefscape.rs, whose input work/reef/study1 is not here.
 
 **Not verified**
