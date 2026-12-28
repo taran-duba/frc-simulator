@@ -615,6 +615,16 @@ impl Physics {
                     .unwrap_or(true)
         })
     }
+    /// Where a piece of bounding radius `r` can be released for a declared spot: there, or just
+    /// off the floor when the spot has the piece resting on it, which `clear` counts as touching.
+    /// None while something is in the way.
+    pub fn release_spot(&self, at: V, r: f32) -> Option<V> {
+        if self.clear(at, r) {
+            return Some(at);
+        }
+        let lifted = [at[0], at[1], r + 1e-3];
+        (at[2] < lifted[2] && self.clear(lifted, r)).then_some(lifted)
+    }
     /// A chassis of `size` centred at `at` and turned to `yaw` touches no fixed part of the
     /// field, there or lifted straight up by as much as `rise`. Parts under 6 cm (base plates,
     /// feet) are driven over and do not count.

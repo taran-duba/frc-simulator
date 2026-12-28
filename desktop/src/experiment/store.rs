@@ -340,6 +340,15 @@ impl Store {
         );
         Ok(Store { dir })
     }
+    /// Brings back a folder deleted while the app runs, so a finished experiment is not lost.
+    fn present(&self) -> Result<()> {
+        fs::create_dir_all(&self.dir).with_context(|| {
+            format!(
+                "E_WRITE cannot use the experiment library {}",
+                self.dir.display()
+            )
+        })
+    }
     #[cfg(test)]
     pub(crate) fn dir(&self) -> &Path {
         &self.dir
@@ -386,6 +395,7 @@ impl Store {
     }
     /// Saves verified record bytes under a new id and returns its list row.
     pub(crate) fn save(&self, bytes: &[u8]) -> Result<Entry> {
+        self.present()?;
         ensure!(
             bytes.len() as u64 <= MAX_RECORD,
             "E_SIZE the record is {} MiB, above the {} MiB limit. Use fewer seeds",
@@ -444,6 +454,7 @@ impl Store {
     /// `damaged: true` and the reason, so it can be deleted. Listing does not verify records
     /// that have a sidecar; opening does.
     pub(crate) fn list(&self) -> Result<Vec<Value>> {
+        self.present()?;
         let mut rows = vec![];
         for item in fs::read_dir(&self.dir)? {
             let item = item?;

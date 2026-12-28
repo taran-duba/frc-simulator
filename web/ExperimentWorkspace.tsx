@@ -1126,6 +1126,13 @@ export function NewExperiment({
             Name <small>optional; the engine names it otherwise</small>
             <input aria-label="Name" value={f.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
           </label>
+          {step === 3 && late.question.length > 0 && (
+            <ul className="errors quiet" data-testid="step-errors">
+              {late.question.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
         </>
       )}
       {on(4) && (
@@ -1249,7 +1256,12 @@ const show = (v: unknown) => (v === undefined || v === null ? "absent" : typeof 
 export function Workspace({ info, slot, select, units, call = desktop }: { info: Info; slot: number; select: (i: number) => void; units: UnitSystem; call?: Invoke }) {
   // Settings read and change the driver profile each bot plays with, the season's included.
   const robots = useMemo(() => playedRobots(info.project.season), [info.project.season]);
-  const [form, setForm] = useState<Form>(() => ({ ...emptyForm(slot), kind: "Archetype" })),
+  const [form, setForm] = useState<Form>(() => ({
+      ...emptyForm(slot),
+      kind: "Archetype",
+      // A game with one alliance has no full match to play.
+      field: new Set(info.project.season.robots.map((r) => r.side)).size > 1 ? "Both" : "Solo",
+    })),
     [saved] = useState<Archetype[]>(archetypes),
     [plan, setPlan] = useState<Plan | null>(null),
     [planError, setPlanError] = useState(""),

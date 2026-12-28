@@ -13,7 +13,7 @@ def run(*args, ok=True):
 with tempfile.TemporaryDirectory(dir='work') as out:
     path = Path(out)/'candidate.json'
     inputs = ['--definition',path,'--tags','work/tags.json','--prepared','work/prepared']
-    for case in ['aligned','offset','rotate','mirror','units','variant','geometry','ambiguous','cluster','label','hidden','missing']:
+    for case in ['aligned','offset','rotate','mirror','units','variant','source','geometry','ambiguous','cluster','label','hidden','missing']:
         s = json.loads(json.dumps(base))
         e = s['evidence']
         reg = e['registration']
@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory(dir='work') as out:
         if case=='mirror': landmarks[0]['part'],landmarks[-1]['part']=landmarks[-1]['part'],landmarks[0]['part']
         if case=='units': landmarks[0]['point']=[1000,1000,1000]
         if case=='variant': reg['variant']='another'
+        if case=='source': reg['step_sha256']='0'*64
+        # The mesh hash depends on the converting platform, so it is not compared.
         if case=='geometry': reg['geometry_sha256']='0'*64
         if case=='ambiguous': landmarks.append(landmarks[0])
         if case=='cluster': reg['landmarks']=landmarks[:2]
@@ -30,8 +32,8 @@ with tempfile.TemporaryDirectory(dir='work') as out:
         if case=='hidden': s['hidden_parts'].append('nonexistent label')
         if case=='missing': del s['evidence']
         path.write_text(json.dumps(s))
-        r=run('check-registration',*inputs,ok=case=='aligned')
-        assert r['state']==(case if case in ['aligned','missing'] else 'failed')
+        r=run('check-registration',*inputs,ok=case in ['aligned','geometry'])
+        assert r['state']==('aligned' if case=='geometry' else case if case in ['aligned','missing'] else 'failed')
         if case=='aligned':
             assert r['count']==32 and r['max_mm']<1 and r['max_degrees']<1
             assert r==run('validate-season','--package','work/draft13')['registration']

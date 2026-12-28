@@ -7,8 +7,9 @@ import { ask } from "./confirm";
 import { Icon, Modal, Tip } from "./ui";
 import type { Info, SaveEntry } from "./types";
 
-const ONSHAPE_FIELD =
-  "https://cad.onshape.com/documents/8a691e28680da30504859fce/w/c6aa636fb23edb3f1e272fb1/e/f4e47c668796f504844c94a0";
+// The exact file samples/rebuilt/season.json was reviewed with (its step_sha256). An Onshape export
+// of the same field is a different file and is refused.
+const FIELD_STEP = "https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/FE-2026-rev-rebuilt-playing-field.step";
 
 type Props = {
   info: Info;
@@ -304,11 +305,11 @@ export function GameLibrary({
           </button>
           <button
             className="tool wide"
-            onClick={() => void invoke("open_url", { url: ONSHAPE_FIELD }).catch(() => undefined)}
+            onClick={() => void invoke("open_url", { url: FIELD_STEP }).catch(() => undefined)}
           >
             <Icon name="file" size={20} />
-            <b>Get the field CAD from Onshape</b>
-            <span>Opens FIRST's REBUILT field in your browser. Sign in, then export it as STEP</span>
+            <b>Get the field CAD from FIRST</b>
+            <span>Opens the 36 MB REBUILT .step in your browser. If it shows as text, save the page and keep the .step name</span>
           </button>
           <button className="tool wide" disabled={busy} onClick={() => (open(null), ingest("folder"))}>
             <Icon name="file" size={20} />
