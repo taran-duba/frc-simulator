@@ -820,8 +820,8 @@ export function PlanPreview({ plan, season }: { plan: Plan; season: Season }) {
 }
 
 const KINDS: Kind[] = ["Archetype", "SingleVariable", "Alliance", "Sensitivity"];
-/** Jobs waiting for the running one, kept here so leaving the page does not drop them. */
-let waiting: StartRequest[] = [];
+/** Jobs waiting for the running one, kept here with their form so leaving the page does not drop them. */
+let waiting: { request: StartRequest; form: Form; saved: boolean }[] = [];
 
 /** The form, rendered from its state. `plan` is the engine's preview of the current request. */
 export function NewExperiment({
@@ -1253,14 +1253,37 @@ const show = (v: unknown) => (v === undefined || v === null ? "absent" : typeof 
 
 // --- The workspace ------------------------------------------------------------------------
 
-export function Workspace({ info, slot, select, units, call = desktop }: { info: Info; slot: number; select: (i: number) => void; units: UnitSystem; call?: Invoke }) {
+export function Workspace({
+  info,
+  slot,
+  select,
+  units,
+  call = desktop,
+  begin,
+  started,
+  settled,
+  onward,
+}: {
+  info: Info;
+  slot: number;
+  select: (i: number) => void;
+  units: UnitSystem;
+  call?: Invoke;
+  /** Opens the wizard on this form at this step; `saved` when it is the question kept for next time. */
+  begin?: { form: Form; at: number; saved: boolean } | null;
+  /** Told the engine's id of each run that starts, and the form it came from. */
+  started?: (run: string | undefined, form: Form, saved: boolean) => void;
+  /** Told the saved experiments whenever the list loads, which includes each finished run. */
+  settled?: (rows: ListEntry[]) => void;
+  /** Goes on to picking the next question; absent when there is nothing to pick. */
+  onward?: () => void;
+}) {
   // Settings read and change the driver profile each bot plays with, the season's included.
   const robots = useMemo(() => playedRobots(info.project.season), [info.project.season]);
   const [form, setForm] = useState<Form>(() => ({
-      ...emptyForm(slot),
-      kind: "Archetype",
+      ...(begin?.form ?? { ...emptyForm(slot), kind: "Archetype" }),
       // A game with one alliance has no full match to play.
-      field: new Set(info.project.season.robots.map((r) => r.side)).size > 1 ? "Both" : "Solo",
+      ...(new Set(info.project.season.robots.map((r) => r.side)).size > 1 ? {} : { field: "Solo" }),
     })),
     [saved] = useState<Archetype[]>(archetypes),
     [plan, setPlan] = useState<Plan | null>(null),
@@ -1276,7 +1299,9 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   const request = check(form, robots, units, saved, info.epoch, info.project.season).request;
   const key = JSON.stringify(request);
   const timer = useRef<number>(undefined),
-    reading = useRef<Opened | null>(null);
+    reading = useRef<Opened | null>(null),
+    // Closing the wizard lets go of the saved question: what is run after that is something else.
+    fromSaved = useRef(!!begin?.saved);
   reading.current = opened;
 
   function change(f: Form) {
@@ -1294,7 +1319,12 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
       setBusy(false);
     }
   }
-  const refresh = () => attempt(async () => setRows(await loadList(call)));
+  const refresh = () =>
+    attempt(async () => {
+      const list = await loadList(call);
+      setRows(list);
+      settled?.(list);
+    });
   async function show(id: string) {
     await attempt(async () => setOpened((await call("experiment_open", { id })) as Opened));
   }
@@ -1341,12 +1371,14 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   }, [job, poll]);
   /** Starts the next waiting job, if any. */
   async function next() {
-    const request = waiting.shift();
-    if (!request) return;
+    const job = waiting.shift();
+    if (!job) return;
     await attempt(async () => {
       setPoll(firstPoll);
       try {
-        setJob((await call("experiment_start", request)) as JobStatus);
+        const status = (await call("experiment_start", job.request)) as JobStatus;
+        started?.(status.run, job.form, job.saved);
+        setJob(status);
       } catch (e) {
         // One job at a time: a job started elsewhere (another window, before a reload) is
         // followed here instead of leaving the page without it.
@@ -1362,13 +1394,15 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
   async function run() {
     if (!request) return;
     setOpened(null);
-    waiting = runsOf(request, form.field);
+    // The first result answers the saved question; the other half of a pair must not clear a newer one.
+    waiting = runsOf(request, form.field).map((x, i) => ({ request: x, form, saved: i === 0 && fromSaved.current }));
+    fromSaved.current = false;
     await next();
   }
   const pair = opened ? siblingOf(rows, opened) : null,
     field = opened ? otherHalf(opened.name)?.field : undefined;
-  const [wizard, showWizard] = useState(false),
-    [step, setStep] = useState(1),
+  const [wizard, showWizard] = useState(!!begin),
+    [step, setStep] = useState(begin?.at ?? 1),
     [history, showHistory] = useState(false);
   const checked = check(form, robots, units, saved, info.epoch, info.project.season),
     late = stepErrors(checked.errors);
@@ -1392,6 +1426,12 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
             </span>
           )}
           <span className="grow" />
+          {onward && (
+            <button className="with-icon" data-testid="onward" onClick={onward}>
+              <Icon name="flag" />
+              Pick your next question
+            </button>
+          )}
           <button className="with-icon" onClick={() => showHistory(true)}>
             <Icon name="history" />
             History
@@ -1485,7 +1525,10 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
       )}
       <Modal
         open={wizard}
-        close={() => showWizard(false)}
+        close={() => {
+          showWizard(false);
+          fromSaved.current = false;
+        }}
         title="New experiment"
         icon="compare"
         testId="wizard"
@@ -1511,8 +1554,9 @@ export function Workspace({ info, slot, select, units, call = desktop }: { info:
                 className="primary with-icon"
                 disabled={!canRun}
                 onClick={() => {
-                  showWizard(false);
+                  // Before the sheet closes, which lets go of the saved question.
                   void run();
+                  showWizard(false);
                 }}
               >
                 <Icon name="play" />

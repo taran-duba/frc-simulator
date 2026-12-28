@@ -46,6 +46,7 @@ export function Builder({
   dirty,
   command,
   load,
+  saved,
 }: {
   season: Season;
   slot: number;
@@ -57,6 +58,8 @@ export function Builder({
   dirty: (d: boolean) => void;
   /** The desktop command channel. Without it (tests, a browser) the calibration panel is not shown. */
   command?: Command;
+  /** Told when a build is saved. */
+  saved?: () => void;
   /** Loads a whole project through the existing `apply` op; used to accept a calibration preview. */
   load?: (project: Project) => void;
 }) {
@@ -476,6 +479,7 @@ export function Builder({
               e.preventDefault();
               if (!saving.trim()) return;
               saveArchetype({ name: saving.trim(), spec, parts: fitted });
+              saved?.();
               setName(saving.trim());
               setSaving(null);
             }}

@@ -100,6 +100,8 @@ export function Home({
   go,
   learn,
   match,
+  top,
+  foot,
 }: {
   /** The open game's readable name. */
   game: string;
@@ -113,6 +115,10 @@ export function Home({
   go: (page: string) => void;
   learn: (current?: boolean, restart?: boolean) => void;
   match: () => void;
+  /** The first steps or the saved question, above the jobs. */
+  top?: ReactNode;
+  /** Extra links beside Games and saves. */
+  foot?: ReactNode;
 }) {
   // Which field the lesson runs on, when a real game is open; the practice field otherwise.
   const [onGame, setOnGame] = useState(false);
@@ -122,6 +128,7 @@ export function Home({
         <h2>What do you want to do?</h2>
         <p className="lead">Everything runs on this laptop, offline.</p>
       </div>
+      {top}
       <div className="hub-grid">
         <Card scene="drive" title="Drive a robot" line="Take the sticks in practice" disabled={locked} onClick={() => go("Simulator")} testId="hub-drive" />
         <Card scene="build" title="Build a robot" line="Pick parts, tune numbers" onClick={() => go("Robots")} testId="hub-build" />
@@ -166,6 +173,7 @@ export function Home({
           A game is the field, its pieces and its rules. Your robots, auto paths and setup are saved per game. Switch games or open a save in the Library.
         </Tip>
         <span className="grow" />
+        {foot}
         <button className="quiet" onClick={() => go("Overview")}>
           Games and saves
         </button>

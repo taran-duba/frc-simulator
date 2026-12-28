@@ -32,6 +32,12 @@ Robots can opt in to engineering fidelity in the builder: a mass-aware force-lim
 
 See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direct STEP workflow, recovery and human review. A hand-authored REEFSCAPE scoring study (2025) exercises the tube, placement and removal primitives; see [REEFSCAPE study](docs/REEFSCAPE.md). It is not the independent kickoff rehearsal.
 
+### First steps and usage counts
+
+Home lists four first steps, then keeps the question you picked for next time together with the robots and game it was asked about. **Copy for team chat** copies it as text.
+
+**Usage** on Home shows counts kept on this laptop. Nothing is sent. To compare testers, ask each one for **Copy as spreadsheet row** and paste one row per person. The columns are: counting since, days used, scored once, saved a build, finished a comparison, picked a next question, came back and ran a saved question, comparisons finished, questions saved, saved questions run. "Day 1" is the first day counted.
+
 ## Controller check
 
 In Simulate, open **Live gamepad inputs** under Controls and gamepad. Press a controller button, release it and center the sticks. Check the reported axes and button numbers against the **Controls** menu before driving. A newly detected controller or a window regaining focus requires a neutral sample before accepting pad input. The keyboard remains usable independently. Changing the physical controller or losing focus during play should stop the command, with the robot decelerating under simulation physics.

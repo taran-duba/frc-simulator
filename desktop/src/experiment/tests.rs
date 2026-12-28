@@ -226,6 +226,49 @@ fn job_runs_in_background_saves_and_lists_its_record() -> Result<()> {
 }
 
 #[test]
+fn a_record_keeps_the_run_that_saved_it_and_an_import_has_none() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let shared = session();
+    // The same request in two launches: job ids start over, runs do not.
+    let launch = || -> Result<(String, String, String)> {
+        let lab = lab(dir.path());
+        let started = call(&lab, &shared, "experiment_start", speed_request(json!([1])))?;
+        let text = |v: &Value| v.as_str().unwrap().to_string();
+        let (job, run) = (text(&started["job"]), text(&started["run"]));
+        let done = wait(&lab, &job).pop().unwrap();
+        assert_eq!(done["record"]["run"], run.as_str());
+        Ok((job, run, text(&done["record"]["id"])))
+    };
+    let (first, second) = (launch()?, launch()?);
+    assert_eq!(first.0, second.0);
+    assert_ne!(first.1, second.1);
+    let lab = lab(dir.path());
+    let row = |id: &str| -> Result<Value> {
+        let list = call(&lab, &shared, "experiment_list", Value::Null)?;
+        Ok(list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone())
+    };
+    assert_eq!(row(&first.2)?["run"], first.1.as_str());
+    assert_eq!(row(&second.2)?["run"], second.1.as_str());
+    call(
+        &lab,
+        &shared,
+        "experiment_rename",
+        json!({"id":first.2,"name":"Renamed"}),
+    )?;
+    assert_eq!(row(&first.2)?["run"], first.1.as_str());
+    let (copy, _) = lab.store.import(&record_file(&lab, &first.2))?;
+    assert_eq!(copy.run, None);
+    assert!(row(&copy.id)?.get("run").is_none());
+    Ok(())
+}
+
+#[test]
 fn cancel_keeps_only_finished_pairs_and_saves_a_cancelled_record() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (lab, shared) = (lab_with(dir.path(), gated(2)), session());
@@ -684,7 +727,7 @@ fn a_library_folder_deleted_while_the_app_runs_comes_back() -> Result<()> {
     fs::remove_dir_all(lab.store.dir())?;
     assert!(lab.store.list()?.is_empty());
     fs::remove_dir_all(lab.store.dir())?;
-    lab.store.save(&stored)?;
+    lab.store.save(&stored, None)?;
     assert_eq!(lab.store.list()?.len(), 1);
     Ok(())
 }
