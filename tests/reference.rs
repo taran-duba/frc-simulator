@@ -411,6 +411,13 @@ fn protected_off_ground_robot_receives_one_top_level_credit() {
     }
     s.robots[0].start = [1.7, 3.746, std::f32::consts::PI];
     s.robots[1].start = [2.62, 3.746, 0.];
+    // The opponent drives in during the first second, so the climber has to go up at once.
+    // Since 621ac99 a bot paces by default: it climbs only when the time left requires it, about
+    // 15 s into this endgame, and the contact then meets a robot still on the floor (tower 10).
+    s.robots[0].driver = Some(frc_sim::model::DriverProfile {
+        pacing: Some(false),
+        ..serde_json::from_str("{}").unwrap()
+    });
     let mut g = Game::new(s, 42, Some(1)).unwrap();
     while !g.done() {
         g.step(Input {
