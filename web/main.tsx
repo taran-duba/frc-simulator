@@ -1039,7 +1039,7 @@ function App() {
           {hud && <DriveSigns {...hud} />}
           {overlay && !frame.running && f.tick > 0 && <div className="hud-summary">{summary}</div>}
         </div>
-        {hud && page === "Simulator" && <DriveStrip {...hud} goal={!overlay} />}
+        {hud && page === "Simulator" && <DriveStrip {...hud} full={!!overlay} />}
         <div className="transport">
           <button
             className="primary with-icon"

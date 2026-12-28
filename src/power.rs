@@ -88,12 +88,12 @@ record!(Power {
     /// Voltage at which the control system switches the motors off, V. Absent means 6.75.
     #[serde(default, skip_serializing_if="Option::is_none")] brownout:Option<f32>,
     /// Parts of this block that are typical values, not this robot's own: any of "battery",
-    /// "drive", "shooter", "intake", "feeder", "arm", "climber".
+    /// "drive", "limits" (the drive's current limits), "shooter", "intake", "feeder", "arm", "climber".
     #[serde(default, skip_serializing_if="Vec::is_empty")] guessed:Vec<String>
 });
 
-pub const PARTS: [&str; 7] = [
-    "battery", "drive", "shooter", "intake", "feeder", "arm", "climber",
+pub const PARTS: [&str; 8] = [
+    "battery", "drive", "limits", "shooter", "intake", "feeder", "arm", "climber",
 ];
 /// Share of free speed a drive reaches; the CAD import uses the same share.
 pub const REACHED: f32 = 0.8;
@@ -104,8 +104,11 @@ const SHOOTER_SHARE: f32 = 0.75;
 /// v6.docs.ctr-electronics.com/en/2025/docs/yearly-changes/yearly-changelog.html
 pub const STATOR: f32 = 120.;
 pub const SUPPLY: f32 = 70.;
-/// And after a second above it.
-pub const SUSTAINED: f32 = 40.;
+/// Supply limit of a drive whose own is not known, A. Estimate: teams lower the default until the
+/// robot gets through a match without cutting out, and 40 A is where that motor controller settles
+/// after a second by itself. With the 70 A default, six such robots on fresh batteries spent 4 to
+/// 28 s of a match browned out (docs/POWER.md).
+pub const TUNED: f32 = 40.;
 
 impl Power {
     /// The part of a robot's `power` that is in use, if it has one and it is switched on.
@@ -233,8 +236,19 @@ impl Power {
             return Power::typical(r, Some(self.drive));
         };
         let mut p = old.clone();
-        p.drive = self.drive;
-        p.guessed.retain(|g| g != "drive");
+        // CAD knows the motors and the gearing. What is set in software stays as it was.
+        p.drive = DriveMotors {
+            motor: self.drive.motor,
+            count: self.drive.count,
+            ratio: self.drive.ratio,
+            wheel_diameter: self.drive.wheel_diameter,
+            ..p.drive
+        };
+        for g in &mut p.guessed {
+            if g == "drive" {
+                *g = "limits".into();
+            }
+        }
         p
     }
     /// A typical set for a robot whose motors are not known, sized so it can do what its profile
@@ -243,8 +257,9 @@ impl Power {
         const MOTOR: &str = "kraken-x60";
         let spec = parts::motor(MOTOR).expect("the catalog has it");
         let mut guessed = vec!["battery".to_string()];
+        // Motors can be read from CAD. Nobody draws their current limits.
+        guessed.push(if drive.is_some() { "limits" } else { "drive" }.into());
         let drive = drive.unwrap_or_else(|| {
-            guessed.push("drive".into());
             let wheel = 0.1016;
             DriveMotors {
                 motor: MOTOR.into(),
@@ -252,8 +267,8 @@ impl Power {
                 ratio: (spec.free_speed * wheel / 2. * REACHED / r.profile.speed).clamp(0.5, 100.),
                 wheel_diameter: wheel,
                 stator_limit: Some(STATOR),
-                supply_limit: Some(SUPPLY),
-                sustained_limit: Some(SUSTAINED),
+                supply_limit: Some(TUNED),
+                sustained_limit: None,
                 neutral: None,
                 max_accel: None,
             }
@@ -310,7 +325,7 @@ impl Power {
     }
 }
 /// A block with only a known drive in it, as JSON, for the CAD import to propose. The current
-/// limits are the defaults of the motor controller.
+/// limits are guesses.
 pub fn from_drive(motor: &str, count: u32, ratio: f32, wheel_diameter: f32) -> serde_json::Value {
     let tidy = |v: f32| (f64::from(v) * 1e4).round() / 1e4;
     serde_json::json!({
@@ -318,8 +333,8 @@ pub fn from_drive(motor: &str, count: u32, ratio: f32, wheel_diameter: f32) -> s
         "drive": {
             "motor": motor, "count": count, "ratio": tidy(ratio),
             "wheel_diameter": tidy(wheel_diameter), "stator_limit": STATOR,
-            "supply_limit": SUPPLY, "sustained_limit": SUSTAINED
+            "supply_limit": TUNED
         },
-        "guessed": ["battery"]
+        "guessed": ["battery", "limits"]
     })
 }

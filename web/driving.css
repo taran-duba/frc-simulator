@@ -11,13 +11,17 @@
   flex-shrink: 0;
 }
 .hud-entry {
-  flex: 1 1 92px;
+  flex: 1 1 100px;
   background: var(--sheet);
-  padding: 6px 10px 7px;
+  padding: 6px 9px 7px;
   min-width: 0;
 }
-.hud-entry.wide {
-  flex-basis: 150px;
+.hud-entry.long {
+  flex-basis: 132px;
+}
+.hud-entry.long b {
+  font-size: 14px;
+  white-space: normal;
 }
 .hud-entry dt {
   font-size: 12px;
@@ -29,7 +33,7 @@
 }
 .hud-entry b {
   display: block;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.25;
   color: var(--ink);
@@ -60,7 +64,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 78px;
+  top: 12px;
   display: grid;
   justify-items: center;
   gap: 8px;
@@ -131,6 +135,11 @@
   display: flex;
   gap: 6px;
 }
+.hud-tools .icon-button {
+  background: var(--sheet);
+  border: 1px solid var(--sheet);
+  border-radius: 4px;
+}
 .hud-tools button {
   background: var(--sheet);
   color: var(--ink);
@@ -157,7 +166,7 @@
   padding: 14px 16px;
 }
 /* The driver view: the field takes the window. */
-main.driving {
+main.driving.driving {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
@@ -174,6 +183,9 @@ main.driving > .work {
   padding: 0;
   gap: 0;
 }
+main.driving .hud-signs {
+  top: 78px;
+}
 main.driving .stage {
   border-radius: 0;
 }
@@ -184,12 +196,15 @@ main.driving .hud-strip {
 main.driving .keys {
   padding: 6px 12px 8px;
 }
-@container (max-width: 900px) {
+@container (max-width: 1240px) {
   /* The clock and the buttons no longer fit side by side. */
   .hud-tools {
     top: 74px;
   }
-  .hud-signs {
+  main.driving .hud-signs {
+    top: 122px;
+  }
+  .hud-summary {
     top: 122px;
   }
 }
@@ -266,4 +281,8 @@ main.driving .keys {
 }
 .power-row > .explain {
   flex-basis: 100%;
+}
+.power-limit {
+  display: inline-flex;
+  align-items: center;
 }

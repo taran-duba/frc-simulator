@@ -766,3 +766,23 @@ fn the_driver_view_comes_from_season_and_robot() {
     assert_eq!(v.counts[0].scored, 1);
     assert!(r.power.is_none());
 }
+
+#[test]
+fn reading_the_cad_again_keeps_what_was_set_in_software() {
+    let r = &range().robots[0];
+    let found = |ratio: f32| -> Power {
+        serde_json::from_value(frc_sim::power::from_drive("neo-vortex", 4, ratio, 0.1)).unwrap()
+    };
+    let mut p = found(6.).complete(r, None);
+    assert!(p.guessed.contains(&"limits".to_string()) && !p.guessed.contains(&"drive".into()));
+    p.drive.supply_limit = Some(55.);
+    p.drive.neutral = Some(Neutral::Coast);
+    p.guessed.retain(|g| g != "limits");
+    let again = found(7.).complete(r, Some(&p));
+    assert_eq!(
+        (again.drive.ratio, again.drive.supply_limit),
+        (7., Some(55.))
+    );
+    assert_eq!(again.drive.neutral, Some(Neutral::Coast));
+    assert!(!again.guessed.contains(&"limits".to_string()));
+}

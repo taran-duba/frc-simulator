@@ -2458,7 +2458,7 @@
           "description": "Moves pieces from the intake to the shooter."
         },
         "guessed": {
-          "description": "Parts of this block that are typical values, not this robot's own: any of \"battery\",\n\"drive\", \"shooter\", \"intake\", \"feeder\", \"arm\", \"climber\".",
+          "description": "Parts of this block that are typical values, not this robot's own: any of \"battery\",\n\"drive\", \"limits\" (the drive's current limits), \"shooter\", \"intake\", \"feeder\", \"arm\", \"climber\".",
           "items": {
             "type": "string"
           },

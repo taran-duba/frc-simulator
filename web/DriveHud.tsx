@@ -11,7 +11,7 @@ import "./driving.css";
 
 type Shown = { s: Season; frame: Frame; human: number; units: UnitSystem; device: string; lost: string | null };
 const Entry = ({ label, wide, alarm, note, children }: { label: string; wide?: boolean; alarm?: boolean; note?: ReactNode; children: ReactNode }) => (
-  <div className={"hud-entry" + (wide ? " wide" : "") + (alarm ? " alarm" : "")}>
+  <div className={"hud-entry" + (wide ? " long" : "") + (alarm ? " alarm" : "")}>
     <dt>{label}</dt>
     <dd>
       <b className="m">{children}</b>
@@ -20,7 +20,10 @@ const Entry = ({ label, wide, alarm, note, children }: { label: string; wide?: b
   </div>
 );
 
-export function DriveStrip({ s, frame, human, units, device, goal }: Shown & { goal: boolean }) {
+export function DriveStrip({ s, frame, human, units, device, full }: Shown & {
+  /** Every entry, for the driver view, where the clock already tells the goal. Otherwise one short row. */
+  full: boolean;
+}) {
   const slipping = useRef(new Linger(30)),
     limited = useRef(new Linger(30));
   const v = frame.view;
@@ -35,7 +38,7 @@ export function DriveStrip({ s, frame, human, units, device, goal }: Shown & { g
     held = limited.current.see(!!p?.limited, tick);
   return (
     <dl className="hud-strip" data-testid="drive-strip" aria-label={"Driving " + robot.id}>
-      {goal && v.goal && (
+      {!full && v.goal && (
         <Entry label={goalName(s, robot.side)} wide alarm={!v.goal.open} note={goalText(v.goal, "").replace(/^ *(open|closed)(, )?/, "")}>
           {v.goal.open ? "Open" : "Closed"}
         </Entry>
@@ -51,7 +54,7 @@ export function DriveStrip({ s, frame, human, units, device, goal }: Shown & { g
         </Entry>
       )}
       <Entry label="Last cycle" note={v.mean_cycle === undefined ? undefined : "average " + seconds(v.mean_cycle)}>
-        {v.last_cycle === undefined ? "none yet" : seconds(v.last_cycle)}
+        {v.last_cycle === undefined ? "none" : seconds(v.last_cycle)}
       </Entry>
       <Entry label="Speed" note={slip ? "wheels slipping" : held ? "at current limit" : ""}>
         {show(Math.hypot(body.pose.vel[0], body.pose.vel[1]), "speed", units)}
@@ -61,28 +64,28 @@ export function DriveStrip({ s, frame, human, units, device, goal }: Shown & { g
           {p.volts.toFixed(1)} V
         </Entry>
       )}
-      {p && (
+      {full && p && (
         <Entry label="Current" note={<Meter value={p.amps} max={400} label="Current drawn" />}>
           {Math.round(p.amps)} A
         </Entry>
       )}
-      {p?.shooter !== undefined && (
+      {full && p?.shooter !== undefined && (
         <Entry label="Shooter speed">{Math.round(p.shooter * 100)}%</Entry>
       )}
-      {v.aim && (
-        <Entry label="Aim" note={v.aim.in_range ? "in range" : "out of range"}>
+      {full && v.aim && (
+        <Entry label="Aim" wide note={v.aim.in_range ? "in range" : "out of range"}>
           {v.aim.state}
         </Entry>
       )}
-      {v.sensors.length > 0 && (
-        <Entry label="Sensors triggered">
+      {full && v.sensors.length > 0 && (
+        <Entry label="Sensors triggered" wide>
           {v.sensors
             .filter((x) => x.on)
             .map((x) => x.label)
             .join(", ") || "none"}
         </Entry>
       )}
-      <Entry label="Driving with">{device}</Entry>
+      {full && <Entry label="Driving with">{device}</Entry>}
     </dl>
   );
 }
@@ -96,7 +99,7 @@ export function DriveSigns({ frame, human, lost }: Pick<Shown, "frame" | "human"
     <div className="hud-signs" role="status">
       {out && (
         <p className="hud-sign brownout" data-testid="brownout">
-          <b>Brownout</b> Motors cut out at {p?.lowest.toFixed(1)} V. Ease off.
+          <b>Brownout</b> Motors cut out. The battery fell to {p?.lowest.toFixed(1)} V.
         </p>
       )}
       {lost && frame.running && <p className="hud-sign">{lost}</p>}

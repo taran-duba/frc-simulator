@@ -617,6 +617,8 @@ fn recognized_swerve_modules_give_the_drive_and_its_speed() {
     );
     assert!((p.free_speed() - free).abs() < 0.01);
     assert!(p.guessed.contains(&"battery".into()) && !p.guessed.contains(&"drive".into()));
+    // Nobody draws current limits, so they are named as a guess.
+    assert!(p.guessed.contains(&"limits".into()));
     assert!(p.shooter.is_some() && p.intake.is_some());
     let r = derive::apply(&range().robots[0], &d, &["/power".into()]).unwrap();
     assert!(r.power.is_none());

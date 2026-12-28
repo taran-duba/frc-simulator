@@ -409,7 +409,8 @@ impl Wheels {
                 out.torque += arm[d] * j[k][d] / DT;
             }
             let ground = dir[0][0] * v[0] + dir[0][1] * v[1] + arm[0] * spin;
-            out.slipping |= (speed - ground).abs() > 0.1 + 0.05 * ground.abs();
+            // Enough for a driver to hear and see. A tyre creeps a little under any force.
+            out.slipping |= (speed - ground).abs() > 0.3 + 0.1 * ground.abs();
             let r = self.motor.resistance();
             if *free {
                 if self.neutral == Neutral::Brake {

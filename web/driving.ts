@@ -34,6 +34,7 @@ export const pieceNames = (s: Pick<Season, "piece" | "extra_pieces">) =>
 const partNames: Record<string, string> = {
   battery: "battery",
   drive: "drive motors",
+  limits: "drive current limits",
   shooter: "shooter motors",
   intake: "intake motors",
   feeder: "feeder motors",
@@ -66,7 +67,9 @@ export function lessons(r: RunReport, units: UnitSystem): string[] {
   const out: string[] = [];
   const p = r.power;
   if (p?.brownouts) {
-    const top = p.energy.indexOf(Math.max(...p.energy));
+    // The electronics draw little and all the time, which nobody can drive around.
+    const work = p.energy.map((e, i) => (r.mechanisms?.[i] === "Electronics" ? 0 : e)),
+      top = work.indexOf(Math.max(...work));
     out.push(
       `The motors cut out ${p.brownouts === 1 ? "once" : p.brownouts + " times"}, for ${seconds(p.brownout_ticks)} in all. ${r.mechanisms?.[top] ?? "Drive"} took the most energy.`,
     );

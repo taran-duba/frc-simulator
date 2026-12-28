@@ -5,8 +5,8 @@ import { useState, type ReactNode } from "react";
 import { guessText } from "./driving";
 import { NumberBox } from "./Fields";
 import { Select } from "./Select";
-import { Switch, Tip } from "./ui";
-import { num, show, unit, type UnitSystem } from "./units";
+import { Icon, Switch, Tip } from "./ui";
+import { show, unit, type UnitSystem } from "./units";
 import type { Power, Robot } from "./types";
 
 type Charge = Power["battery"]["charge"];
@@ -36,9 +36,8 @@ export function BatterySwitch({ r, locked, set }: { r: Robot; locked: boolean; s
         <>
           <div className="segmented wide" role="group" aria-label="Battery charge">
             {charges.map((c) => (
-              <button key={c.id} className={r.power!.battery.charge === c.id ? "on" : ""} aria-pressed={r.power!.battery.charge === c.id} disabled={locked} onClick={() => r.power!.battery.charge !== c.id && set(true, c.id)}>
+              <button key={c.id} className={r.power!.battery.charge === c.id ? "on" : ""} aria-pressed={r.power!.battery.charge === c.id} disabled={locked} title={c.id + ": " + c.note} onClick={() => r.power!.battery.charge !== c.id && set(true, c.id)}>
                 {c.id}
-                <small>{c.note}</small>
               </button>
             ))}
           </div>
@@ -49,6 +48,7 @@ export function BatterySwitch({ r, locked, set }: { r: Robot; locked: boolean; s
   );
 }
 
+const limits = ["stator_limit", "supply_limit", "sustained_limit"] as const;
 const Row = ({ title, tip, guessed, changed, children }: { title: string; tip: string; guessed?: boolean; changed?: boolean; children: ReactNode }) => (
   <div className={"spec" + (changed ? " changed" : "")}>
     <span className="k">
@@ -90,9 +90,12 @@ export function PowerControls({
     }
   };
   type Part = "drive" | "shooter" | "intake" | "feeder" | "arm" | "climber";
-  // Editing a part makes it the robot's own.
-  const edit = (part: Part, patch: Record<string, unknown>) =>
-    set({ ...power!, [part]: { ...power![part], ...patch }, guessed: power!.guessed?.filter((g) => g !== part) });
+  // Editing a part makes it the robot's own. The drive's current limits stay a guess of their own.
+  const edit = (part: Part, patch: Record<string, unknown>, guess: string = part) => {
+    const left = (power!.guessed ?? []).flatMap((g) => (g !== guess ? [g] : g === "drive" ? ["limits"] : []));
+    set({ ...power!, [part]: { ...power![part], ...patch }, guessed: left });
+  };
+  const limit = (key: string, v: number | undefined) => edit("drive", { [key]: v }, "limits");
   const guessed = (part: string) => !!power?.guessed?.includes(part);
   const differs = (part: Part) => JSON.stringify(power?.[part]) !== JSON.stringify(was?.[part]);
   const motor = (part: Part, m: Fitted, per = 1, most = 8) => (
@@ -111,9 +114,22 @@ export function PowerControls({
   const size = (part: "drive" | "shooter", v: number) => (
     <NumberBox label={part + " wheel diameter"} suffix={length.label + " wheel"} value={Number((v * length.k).toFixed(2))} min={0.04 * length.k} max={0.4 * length.k} step={0.01} onChange={(x) => edit(part, { wheel_diameter: x / length.k })} />
   );
-  const amps = (part: "drive" | "shooter", key: string, label: string, v: number) => (
-    <NumberBox label={part + " " + label} suffix={"A " + label} value={v} min={5} max={800} step={1} onChange={(x) => edit(part, { [key]: x })} />
-  );
+  // A limit that is not set is no limit, as the engine reads it.
+  const amps = (key: (typeof limits)[number], label: string, start: number) => {
+    const v = power?.drive[key];
+    return v === undefined ? (
+      <button type="button" className="quiet" onClick={() => limit(key, start)}>
+        {key === "sustained_limit" ? "Limit current after 1 s" : `Limit ${label} current`}
+      </button>
+    ) : (
+      <span className="power-limit">
+        <NumberBox label={"drive " + label + " limit"} suffix={"A " + label} value={v} min={5} max={800} step={1} onChange={(x) => limit(key, x)} />
+        <button type="button" className="icon-button" aria-label={"No " + label + " limit"} title={"No " + label + " limit"} onClick={() => limit(key, undefined)}>
+          <Icon name="close" size={12} />
+        </button>
+      </span>
+    );
+  };
   const load = (part: "intake" | "feeder" | "arm", title: string) => {
     const m = power?.[part];
     return (
@@ -153,12 +169,10 @@ export function PowerControls({
               ))}
             </Select>
           </Row>
-          <Row title="Drive motors" guessed={guessed("drive")} changed={differs("drive")} tip="Count only the motors that drive, not the ones that steer. Stator current sets how hard the robot pushes; supply current is what the battery feels.">
+          <Row title="Drive motors" guessed={guessed("drive")} changed={(["motor", "count", "ratio", "wheel_diameter", "neutral"] as const).some((k) => drive[k] !== was?.drive[k])} tip="Count only the motors that drive, not the ones that steer.">
             {motor("drive", drive, 2, 16)}
             <NumberBox label="drive gear ratio" suffix="to 1" value={drive.ratio} min={0.5} max={100} step={0.01} onChange={(v) => edit("drive", { ratio: v })} />
             {size("drive", drive.wheel_diameter)}
-            {amps("drive", "stator_limit", "stator", drive.stator_limit ?? 120)}
-            {amps("drive", "supply_limit", "supply", drive.supply_limit ?? 70)}
             <Select aria-label="When the stick is released" value={drive.neutral ?? "Brake"} onValueChange={(v) => edit("drive", { neutral: v })}>
               <option value="Brake">Brake when released</option>
               <option value="Coast">Coast when released</option>
@@ -167,6 +181,16 @@ export function PowerControls({
               free speed {show(free, "speed", units)}
               {free < speed ? `, below the ${show(speed, "speed", units)} top speed, so the robot never reaches it` : ""}
             </p>
+          </Row>
+          <Row
+            title="Drive current limits"
+            guessed={guessed("limits") || guessed("drive")}
+            changed={limits.some((k) => drive[k] !== was?.drive[k])}
+            tip="Per motor, as set in the robot's code. Stator current sets how hard the robot pushes. Supply current is what the battery feels, so a high limit can brown the robot out."
+          >
+            {amps("stator_limit", "stator", 120)}
+            {amps("supply_limit", "supply", 40)}
+            {amps("sustained_limit", "after 1 s", 40)}
           </Row>
           {power.shooter && (
             <Row title="Shooter motors" guessed={guessed("shooter")} changed={differs("shooter")} tip="A heavier wheel loses less speed with each piece and takes longer to spin up.">
@@ -185,7 +209,7 @@ export function PowerControls({
             </Row>
           )}
           <p className="note">
-            {guessText(power) ?? "Every part is set for this robot."} Not modelled: motor heat and tripped breakers. Current limits left blank use {num(120)} A stator and {num(70)} A supply, a Talon FX's defaults.
+            {guessText(power) ?? "Every part is set for this robot."} Not modelled: motor heat and tripped breakers.
           </p>
         </>
       )}
