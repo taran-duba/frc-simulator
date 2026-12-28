@@ -54,30 +54,36 @@ fn soft_blocks_change_nothing_until_the_switch_is_on() {
 #[test]
 fn a_match_with_soft_pieces_plays_and_repeats() {
     let s = with_soft(season("arena"), Some(true));
-    let mut g = Game::new(s.clone(), 7, None).unwrap();
-    let (mut squashed, mut taken) = (0, 0);
-    let mut last: Vec<usize> = vec![];
-    while !g.done() {
-        g.step(Input::default());
-        assert!(g.conserved());
-        let now = g.snapshot();
-        assert!(now.fault.is_none(), "{:?}", now.fault);
-        for (k, m) in &now.deformed {
-            assert!(now.pieces[*k].is_some(), "a squashed piece is on the field");
-            assert!(m.iter().all(|v| v.is_finite() && v.abs() < 3.), "{m:?}");
-        }
-        // Robots pick pieces up while they are squashed, which has to take the soft body away.
-        taken += last.iter().filter(|k| now.pieces[**k].is_none()).count();
-        last = now.deformed.iter().map(|d| d.0).collect();
-        squashed += last.len();
-    }
-    println!("{squashed} piece-steps squashed, {taken} taken while squashed");
-    assert!(squashed > 100, "{squashed}");
-    assert!(taken > 0);
+    // Robots pick pieces up while they are squashed, which has to take the soft body away. That
+    // happens in about two matches of three, and which ones differs between platforms.
+    let (seed, g, _) = (7..19)
+        .map(|seed| {
+            let mut g = Game::new(s.clone(), seed, None).unwrap();
+            let (mut squashed, mut taken) = (0, 0);
+            let mut last: Vec<usize> = vec![];
+            while !g.done() {
+                g.step(Input::default());
+                assert!(g.conserved());
+                let now = g.snapshot();
+                assert!(now.fault.is_none(), "{:?}", now.fault);
+                for (k, m) in &now.deformed {
+                    assert!(now.pieces[*k].is_some(), "a squashed piece is on the field");
+                    assert!(m.iter().all(|v| v.is_finite() && v.abs() < 3.), "{m:?}");
+                }
+                taken += last.iter().filter(|k| now.pieces[**k].is_none()).count();
+                last = now.deformed.iter().map(|d| d.0).collect();
+                squashed += last.len();
+            }
+            println!("seed {seed}: {squashed} piece-steps squashed, {taken} taken while squashed");
+            assert!(squashed > 100, "{squashed}");
+            (seed, g, taken)
+        })
+        .find(|m| m.2 > 0)
+        .expect("no robot took a squashed piece in 12 matches");
     // The same match again, alone and beside others.
     let mine = serde_json::to_string(&(&g.ledger, g.snapshot())).unwrap();
     std::thread::scope(|t| {
-        for h in [0; 2].map(|_| t.spawn(|| record(&s, 7))) {
+        for h in [0; 2].map(|_| t.spawn(|| record(&s, seed))) {
             assert!(
                 h.join().unwrap() == mine,
                 "another thread plays another match"

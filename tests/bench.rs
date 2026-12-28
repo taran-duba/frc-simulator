@@ -1825,9 +1825,11 @@ fn pairs() -> Vec<(&'static str, Stage, Bench, Bench)> {
         drives.flatten().for_each(|d| d.volts *= share);
         b
     };
-    let mut tunnel = slower(example(1), 0.15);
-    // Slow enough that three at once would still be on their way at the end.
-    (tunnel.feed.count, tunnel.seconds) = (1, 12.);
+    // About 10 s a piece. At a third of that, the robot loses only about 4 % of its points, because it
+    // collects while it feeds, and that takes 32 seeds to tell from chance.
+    let mut tunnel = slower(example(1), 0.075);
+    // One piece: three at once would still be on their way at the end.
+    (tunnel.feed.count, tunnel.seconds) = (1, 20.);
     // The arena's goal needs a steep shot, so the hood ends sooner than in the example.
     let mut lob = slower(example(2), 0.8);
     lob.walls[0].points.truncate(8);
@@ -1885,10 +1887,7 @@ fn what_a_bench_finds_changes_a_match_the_way_it_says() {
             "{name}: points change by {:.1}, 95 % from {low:.1} to {high:.1}",
             p.mean
         );
-        assert!(p.mean < 0., "{name}");
-        // A feed four times as slow costs this robot about 4 % of its points, which takes more
-        // seeds than this to tell from chance: 32 do.
-        assert!(high < 0. || name == "feed", "{name}");
+        assert!(high < 0., "{name}");
     }
 }
 
