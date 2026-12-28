@@ -1082,6 +1082,7 @@ fn topped(boxes: &[(V, V)]) -> Robot {
         inertia: None,
         joints: vec![],
         hidden: vec![],
+        moving: vec![],
     });
     r
 }

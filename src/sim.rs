@@ -6,6 +6,7 @@ pub mod drivetrain;
 pub mod electrics;
 mod fouls;
 mod navigation;
+mod parts;
 pub mod random;
 pub mod reliability;
 mod source;
@@ -103,6 +104,11 @@ pub struct RobotState {
     /// What its battery and motors do now. Present only for robots with `power`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub power: Option<electrics::PowerState>,
+    /// Where each moving part of the robot's CAD (`cad.moving`, same order) stands now: its
+    /// joint position, rad for a hinge and m for a slide. The parts collide there, and the 3D
+    /// view draws them there. Absent for a robot without moving parts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moving: Vec<f32>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -1175,6 +1181,7 @@ impl Game {
                         .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
                     driver: self.driver_report(i),
                     power: self.world.rig(d.body).map(|x| x.state()),
+                    moving: self.part_positions(i),
                 })
                 .collect(),
             free: self
@@ -2558,6 +2565,7 @@ impl Game {
         {
             let batch = p.pickup_batch.unwrap_or(1) as usize;
             let (at, turn) = (*b.translation(), *b.rotation());
+            let moving = parts::intake_out(r, self.world.parts(d.body));
             // Each piece the intake reaches for is one attempt, in piece order, and takes one
             // place of the batch whether or not it is acquired.
             let mut tried = Vec::new();
@@ -2592,7 +2600,7 @@ impl Game {
                 {
                     continue;
                 }
-                if view::at_intake(r, piece, v) {
+                if view::at_intake(r, piece, v, moving) {
                     let success = rel.and_then(|x| x.intake_success);
                     if d.mech.succeeds(success, self.seed, random::INTAKE, i) {
                         self.world.remove(handle);
@@ -2829,7 +2837,9 @@ impl Game {
                 let kept = d.grid.keep_out(here, vector![cmd.x, cmd.y, 0.]);
                 (cmd.x, cmd.y) = (kept.x, kept.y);
             }
+            self.stow_for_travel(i, &mut cmd);
             self.load_power(i, &cmd);
+            self.move_parts(i, &cmd);
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
                     self.station(i, Input::default());

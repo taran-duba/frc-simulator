@@ -173,6 +173,18 @@ pub struct Physics {
     moving: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
     /// Present when the season's pieces deform.
     soften: Option<Box<soften::Soften>>,
+    /// Robots whose CAD lists moving parts.
+    movers: Vec<Movers>,
+}
+/// The moving parts of one CAD robot (`RobotCad::moving`): further colliders on the robot's
+/// body, after the chassis, each put where its joint stands. They have no mass of their own,
+/// so the robot keeps the mass, centre of mass and inertia its profile states.
+struct Movers {
+    body: RigidBodyHandle,
+    list: Vec<crate::cad::CadMoving>,
+    /// Share of its travel each part stands at: 0 stowed, 1 extended.
+    at: Vec<f32>,
+    colliders: Vec<Vec<ColliderHandle>>,
 }
 /// A block rules move along a line (`Block::slide`), as a kinematic body.
 struct Slider {
@@ -194,12 +206,13 @@ pub(crate) struct Contacts {
 impl Physics {
     pub(crate) fn contacts(&self, id: RigidBodyHandle) -> Contacts {
         let mut result = Contacts::default();
-        let own = self.bodies[id].colliders()[0];
-        for pair in self
-            .narrow
-            .contact_pairs_with(own)
-            .filter(|p| p.has_any_active_contact)
-        {
+        // The chassis, then any moving parts: what an extended intake touches, the robot touches.
+        let all = self.bodies[id].colliders();
+        for (own, pair) in all.iter().flat_map(|own| {
+            (self.narrow.contact_pairs_with(*own))
+                .filter(|p| p.has_any_active_contact)
+                .map(move |p| (*own, p))
+        }) {
             let other = &self.colliders[if pair.collider1 == own {
                 pair.collider2
             } else {
@@ -216,6 +229,23 @@ impl Physics {
             } else if other.user_data > 0 {
                 result.blocks.push(other.user_data as usize - 1);
             }
+        }
+        // With moving parts two robots can meet in more than one pair of colliders.
+        if !self.movers.is_empty() {
+            let mut seen = vec![];
+            result.robots.retain(|b| {
+                !seen.contains(b) && {
+                    seen.push(*b);
+                    true
+                }
+            });
+            seen.clear();
+            result.pieces.retain(|b| {
+                !seen.contains(b) && {
+                    seen.push(*b);
+                    true
+                }
+            });
         }
         result
     }
@@ -588,6 +618,36 @@ impl Physics {
         let collider = self
             .colliders
             .insert_with_parent(chassis, id, &mut self.bodies);
+        if let Some(list) = (r.cad.as_ref().map(|c| &c.moving)).filter(|l| !l.is_empty()) {
+            let at = vec![0.; list.len()];
+            let poses = crate::cad::moving_poses(list, &at);
+            let mut colliders = vec![];
+            for (m, pose) in list.iter().zip(&poses) {
+                let mut own = vec![];
+                for q in &m.solids {
+                    let points: Vec<_> = q.iter().map(|v| Point::from(*v)).collect();
+                    let part = ColliderBuilder::new(
+                        SharedShape::convex_hull(&points)
+                            .expect("validated: the points enclose a volume"),
+                    )
+                    .position(*pose)
+                    .density(0.)
+                    .friction(SKID)
+                    .friction_combine_rule(CoefficientCombineRule::Min);
+                    own.push(
+                        self.colliders
+                            .insert_with_parent(part, id, &mut self.bodies),
+                    );
+                }
+                colliders.push(own);
+            }
+            self.movers.push(Movers {
+                body: id,
+                list: list.clone(),
+                at,
+                colliders,
+            });
+        }
         // With `power` the motors make the force, and only the response delays of `drivetrain` count.
         let delays = rig.is_some().then_some(Drivetrain {
             max_force: 10.,
@@ -614,6 +674,62 @@ impl Physics {
             });
         }
         id
+    }
+    /// Share of its travel each moving part of a robot stands at. Empty for a robot without any.
+    pub(crate) fn parts(&self, id: RigidBodyHandle) -> &[f32] {
+        (self.movers.iter().find(|m| m.body == id)).map_or(&[], |m| &m.at)
+    }
+    /// Moves each part of a robot toward the share `goal` of its travel, by at most `step`.
+    /// A part on its way out stops short of the field's structure (floor, walls, blocks): it
+    /// is blocked until the way is clear. Pieces and other robots it meets are pushed, by the
+    /// contact its collider makes where it now is. A part always may fold back in.
+    pub(crate) fn move_parts(&mut self, id: RigidBodyHandle, goal: &[f32], step: &[f32]) {
+        let Some(n) = self.movers.iter().position(|m| m.body == id) else {
+            return;
+        };
+        let body = *self.bodies[id].position();
+        for k in 0..self.movers[n].list.len() {
+            let m = &self.movers[n];
+            let now = m.at[k];
+            let reach = step.get(k).copied().unwrap_or(0.).max(0.);
+            let want = goal.get(k).copied().unwrap_or(0.).clamp(0., 1.);
+            let to = now + (want - now).clamp(-reach, reach);
+            if to == now {
+                continue;
+            }
+            let mut at = m.at.clone();
+            at[k] = to;
+            let poses = crate::cad::moving_poses(&m.list, &at);
+            // The part itself and everything that rides on it.
+            let riders: Vec<usize> = (k..m.list.len())
+                .filter(|i| std::iter::successors(Some(*i), |j| m.list[*j].parent).any(|j| j == k))
+                .collect();
+            if to > now && (riders.iter()).any(|i| self.part_blocked(n, *i, &(body * poses[*i]))) {
+                continue;
+            }
+            for i in riders {
+                for c in 0..self.movers[n].colliders[i].len() {
+                    let handle = self.movers[n].colliders[i][c];
+                    self.colliders[handle].set_position_wrt_parent(poses[i]);
+                }
+            }
+            self.movers[n].at[k] = to;
+        }
+    }
+    /// Whether part `i` of mover `n`, put at the world pose `at`, would be inside a fixed part
+    /// of the field.
+    fn part_blocked(&self, n: usize, i: usize, at: &Isometry<f32>) -> bool {
+        use rapier3d::parry::bounding_volume::BoundingVolume;
+        self.movers[n].colliders[i].iter().any(|own| {
+            let shape = self.colliders[*own].shape();
+            let bounds = shape.compute_aabb(at);
+            self.colliders.iter().any(|(_, c)| {
+                ground(c)
+                    && bounds.intersects(&c.compute_aabb())
+                    && rapier3d::parry::query::intersection_test(at, shape, c.position(), c.shape())
+                        .unwrap_or(false)
+            })
+        })
     }
     /// The electrical side of a robot with `power`.
     pub(crate) fn rig(&self, id: RigidBodyHandle) -> Option<&Rig> {

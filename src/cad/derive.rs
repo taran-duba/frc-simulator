@@ -493,6 +493,12 @@ pub fn derive(dir: &Path, a: &Assembly, s: &Setup) -> Result<Derived> {
     let (joints, hidden) = (joints(&v, middle), {
         ranges((0..a.parts.len()).filter(|i| !v.kept[*i]).map(|i| i as u32))
     });
+    let moving = moving::derive(&joints, half.into(), &mut notes, |i| {
+        let own = v.kept[i as usize].then(|| v.mesh(i as usize));
+        (own.into_iter().flatten().flatten())
+            .map(|p| (p - middle).into())
+            .collect()
+    });
     let turn = UnitQuaternion::from_rotation_matrix(&v.turn);
     let q = turn.coords;
     Ok(Derived {
@@ -506,6 +512,7 @@ pub fn derive(dir: &Path, a: &Assembly, s: &Setup) -> Result<Derived> {
             base,
             solids,
             inertia: weight,
+            moving,
             joints,
             hidden,
         },

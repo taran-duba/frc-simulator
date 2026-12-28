@@ -47,6 +47,11 @@ pub(super) struct Grid {
     // Cells around robots a stuck bot plans around, until the tick (Grid::detour).
     detour: Vec<bool>,
     detour_until: u32,
+    // How far the robot's moving parts reach past its box and above the floor at most, m.
+    // Zero without moving parts.
+    spread: [f32; 2],
+    // Open cells under a structure the stowed robot passes and the extended one does not.
+    low: Vec<bool>,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -72,6 +77,21 @@ impl Grid {
             brink: vec![],
             detour: vec![false; width * rows],
             detour_until: 0,
+            spread: {
+                let list = r.cad.as_ref().map_or(&[][..], |c| &c.moving);
+                let far = crate::cad::moving_reach(list);
+                if list.is_empty() {
+                    [0.; 2]
+                } else {
+                    [
+                        (far[0] - p.size[0] / 2.)
+                            .max(far[1] - p.size[1] / 2.)
+                            .max(0.),
+                        far[2] + p.size[2] / 2.,
+                    ]
+                }
+            },
+            low: vec![],
         };
         grid.survey(&s.blocks, r);
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
@@ -156,6 +176,28 @@ impl Grid {
                     })
             })
             .collect();
+        let [out, top] = self.spread;
+        self.low = if top > p.size[2] {
+            let room = self.turn + out;
+            (0..self.open.len())
+                .map(|i| {
+                    let v = self.point(i);
+                    blocks.iter().any(|b| {
+                        let (sin, cos) = b.pitch.sin_cos();
+                        let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                        let (dx, dy) = (b.center[0] - v.x, b.center[1] - v.y);
+                        let under =
+                            b.center[2] - (sin.abs() * b.size[0] + cos.abs() * b.size[2]) / 2.;
+                        (p.size[2]..top).contains(&under)
+                            && (dx * cy + dy * sy).abs()
+                                < (b.size[0] * cos.abs() + b.size[2] * sin.abs()) / 2. + room
+                            && (dy * cy - dx * sy).abs() < b.size[1] / 2. + room
+                    })
+                })
+                .collect()
+        } else {
+            vec![]
+        };
         self.solids = blocks
             .iter()
             .filter(|b| {
@@ -200,6 +242,10 @@ impl Grid {
             self.next = Route::Direct;
             self.until = 0;
         }
+    }
+    /// Under, or within reach of, a structure the robot fits under only with its parts in.
+    pub fn low_at(&self, p: Vector<f32>) -> bool {
+        !self.low.is_empty() && self.low[self.index(p)]
     }
     pub fn barred_at(&self, p: Vector<f32>) -> bool {
         self.barred[self.index(p)]

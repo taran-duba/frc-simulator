@@ -10,12 +10,14 @@
 //! SI units. Only `derive` moves to the robot frame: origin at the centre of `profile.size`,
 //! X forward, Y left, Z up.
 use crate::model::V;
+use rapier3d::na::{Isometry3, Translation3, UnitQuaternion, Vector3};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub mod derive;
 pub mod import;
 pub mod links;
+pub mod moving;
 pub mod onshape;
 pub mod parts;
 
@@ -288,6 +290,92 @@ record!(CadJoint {
     /// Part ids that move with it, as inclusive ranges. Drawing only.
     parts: Vec<[u32; 2]>
 });
+// A part of the robot that moves in a match and collides where it is: an intake that swings
+// out, an elevator, an arm, a climber. The engine moves it between `stowed` and `extended` by
+// what the robot does (sim/parts.rs).
+record!(CadMoving {
+    name: String,
+    /// Revolute turns about the axis (a hinge), Slider moves along it.
+    kind: JointKind,
+    /// IntakeDeploy, Elevator, Arm or Climber.
+    role: JointRole,
+    /// A point on the axis and the axis itself (unit), robot frame, m. Both ride on `parent`.
+    origin: V,
+    axis: V,
+    /// Joint position stowed and fully out, rad for Revolute and m for Slider, counted from the
+    /// position `solids` are given in. Stowed, the part must lie inside `profile.size`.
+    stowed: f32,
+    extended: f32,
+    /// The entry this one rides on, for an arm on an elevator. Always an earlier entry.
+    #[serde(default, skip_serializing_if="Option::is_none")] parent:Option<usize>,
+    /// The entry of `joints` this is, so the drawing moves the same parts. Drawing only.
+    #[serde(default, skip_serializing_if="Option::is_none")] joint:Option<usize>,
+    /// Convex solids at joint position 0, robot frame, m: 1 to 8 solids of 4 to 32 points.
+    solids: Vec<Vec<V>>
+});
+impl CadMoving {
+    /// The joint position at a share of the travel: 0 stowed, 1 extended.
+    pub fn position(&self, share: f32) -> f32 {
+        self.stowed + (self.extended - self.stowed) * share
+    }
+    /// Its own motion at joint position `q`, in the frame it rides in.
+    pub fn motion(&self, q: f32) -> Isometry3<f32> {
+        let axis = Vector3::from(self.axis);
+        match self.kind {
+            JointKind::Slider => Translation3::from(axis * q).into(),
+            JointKind::Revolute => {
+                let turn = UnitQuaternion::from_scaled_axis(axis * q);
+                let o = Vector3::from(self.origin);
+                Isometry3::from_parts(Translation3::from(o - turn * o), turn)
+            }
+        }
+    }
+    /// Whether the engine moves a part of this role in a match.
+    pub fn moves(role: JointRole) -> bool {
+        matches!(
+            role,
+            JointRole::IntakeDeploy | JointRole::Elevator | JointRole::Arm | JointRole::Climber
+        )
+    }
+}
+/// Where each moving part is in the robot frame when entry `k` stands at the share `at[k]` of
+/// its travel. Entries ride on earlier ones only (validated), so one pass is enough.
+pub fn moving_poses(list: &[CadMoving], at: &[f32]) -> Vec<Isometry3<f32>> {
+    let mut out: Vec<Isometry3<f32>> = Vec::with_capacity(list.len());
+    for (k, m) in list.iter().enumerate() {
+        let own = m.motion(m.position(at.get(k).copied().unwrap_or(0.)));
+        let base = (m.parent.and_then(|p| out.get(p))).map_or(own, |parent| parent * own);
+        out.push(base);
+    }
+    out
+}
+/// The farthest the moving parts get over their whole travel, robot frame, m: the greatest
+/// |x|, |y| and z of any point, with what each part rides on at either end of its own travel.
+pub fn moving_reach(list: &[CadMoving]) -> V {
+    let mut far = [f32::MIN; 3];
+    for (k, m) in list.iter().enumerate() {
+        let chain: Vec<usize> = std::iter::successors(Some(k), |i| list[*i].parent).collect();
+        for ends in 0..1u32 << (chain.len() - 1).min(4) {
+            for step in 0..=8 {
+                let mut shares = vec![0.; list.len()];
+                shares[k] = step as f32 / 8.;
+                for (bit, i) in chain[1..].iter().take(4).enumerate() {
+                    shares[*i] = (ends >> bit & 1) as f32;
+                }
+                let pose = moving_poses(list, &shares)[k];
+                for p in m.solids.iter().flatten() {
+                    let v = pose * rapier3d::na::Point3::from(*p);
+                    far = [
+                        far[0].max(v.x.abs()),
+                        far[1].max(v.y.abs()),
+                        far[2].max(v.z),
+                    ];
+                }
+            }
+        }
+    }
+    far
+}
 record!(RobotCad {
     /// `Assembly.id`. The app draws this robot from its installed CAD when it has it, and from
     /// `solids` when it does not.
@@ -305,5 +393,10 @@ record!(RobotCad {
     #[serde(default, skip_serializing_if="Option::is_none")] inertia:Option<V>,
     #[serde(default)] joints:Vec<CadJoint>,
     /// Part ids that are not drawn, as inclusive ranges.
-    #[serde(default, skip_serializing_if="Vec::is_empty")] hidden:Vec<[u32;2]>
+    #[serde(default, skip_serializing_if="Vec::is_empty")] hidden:Vec<[u32;2]>,
+    /// Parts that move in a match and collide where they are, at most 8: an intake that swings
+    /// out goes out while the robot collects, an elevator or arm while it places or climbs, a
+    /// climber while it climbs, and each folds in otherwise. Absent: the robot is its stowed
+    /// shape (`solids`) all match, and a reach is only a number.
+    #[serde(default, skip_serializing_if="Vec::is_empty")] moving:Vec<CadMoving>
 });
