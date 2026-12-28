@@ -278,13 +278,17 @@ export type Parameter = Definition & {
   /** The value a robot would run after `write(r, x)`. */
   preview: (r: Robot, x: number, u?: UnitSystem) => Effective;
 };
+/** The battery and motor model works these settings out itself (`unpowered` in src/experiment/parameters.rs). */
+export const powered = (r: Robot) => !!r.power && !r.power.off;
+const poweredReason = (r: Robot) =>
+  powered(r) ? `${r.id} drives on its battery and motors, so a change would not reach the simulation; switch that off first` : null;
 const missing: Record<Need, (r: Robot) => string | null> = {
   shooter: (r) => (can.fire(r) ? null : `${r.id} has no shooter`),
   intake: (r) => (can.intake(r) ? null : `${r.id} has no intake`),
   arm: (r) => (can.arm(r) ? null : r.arm ? `${r.id}'s arm is switched off for both placing and climbing` : `${r.id} has no arm`),
   equipment: (r) => (r.equipment ? null : `${r.id} has no equipment block yet; apply it once in Robots`),
   "legacy drive": (r) =>
-    r.drivetrain ? `${r.id} uses the force-limited drivetrain, which ignores profile acceleration` : null,
+    poweredReason(r) ?? (r.drivetrain ? `${r.id} uses the force-limited drivetrain, which ignores profile acceleration` : null),
 };
 const ticks = (n: number) => `${n} ${n === 1 ? "tick" : "ticks"}`;
 const seconds = (n: number) => `${fixed(n * TICK, 2)} s`;
@@ -359,6 +363,7 @@ const definitions: Definition[] = [
     kind: "turn",
     ...simple("yaw_rate"),
     caps: (r, u) => {
+      if (powered(r)) return { notes: ["the drive motors set how fast it reaches this"] };
       const limit = usefulYawRate(r.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL);
       return values(r).yaw_rate > limit
         ? { notes: [`yaw acceleration keeps a half turn from rest from reaching more than ${show(limit, "turn", u)}`] }
@@ -372,7 +377,7 @@ const definitions: Definition[] = [
     ...simple("grip"),
     // The legacy drivetrain reads traction in one place: the acceleration cap of grip × 9.81.
     caps: (r, u) => {
-      if (r.drivetrain) return { notes: [] };
+      if (r.drivetrain || powered(r)) return { notes: [] };
       const v = values(r),
         cap = v.grip * G;
       return {
@@ -384,7 +389,7 @@ const definitions: Definition[] = [
       };
     },
     inert: (a, b, u) => {
-      if (a.drivetrain || b.drivetrain) return null;
+      if (a.drivetrain || b.drivetrain || powered(a) || powered(b)) return null;
       const [x, y] = [values(a), values(b)],
         limit = (v: Values) => Math.fround(Math.min(v.accel, v.grip * G));
       return limit(x) === limit(y)
@@ -399,7 +404,7 @@ const definitions: Definition[] = [
     ...simple("mass"),
     // The legacy drivetrain applies its acceleration cap as a mass-scaled impulse (src/physics.rs).
     caps: (r) => ({
-      notes: r.drivetrain ? [] : ["on the legacy drivetrain weight does not change unobstructed acceleration or top speed; it matters in contact, such as pushing and collisions"],
+      notes: r.drivetrain || powered(r) ? [] : ["on the legacy drivetrain weight does not change unobstructed acceleration or top speed; it matters in contact, such as pushing and collisions"],
     }),
   },
   {
@@ -847,10 +852,14 @@ const failures = (x: Reliability | undefined) =>
   !!x && ((x.intake_success ?? 1) < 1 || (x.jam_chance ?? 0) > 0 || (x.place_success ?? 1) < 1 || (x.climb_success ?? 1) < 1);
 const need = {
   none: () => null,
-  force: (r: Robot) =>
+  /** The force model's own numbers, which a battery and motors replace. */
+  force: (r: Robot) => poweredReason(r) ?? need.drivetrain(r),
+  drivetrain: (r: Robot): string | null =>
     r.drivetrain ? null : `${r.id} uses the simple acceleration cap and has no force-limited drivetrain; switch its response model in Robots first`,
   intake: missing.intake,
   shooter: missing.shooter,
+  spinup: (r: Robot) =>
+    missing.shooter(r) ?? (powered(r) && r.power!.shooter ? `${r.id}'s shooter spins up on its motors, so a change would not reach the simulation` : null),
   bot: (r: Robot) => (r.bot ? null : `${r.id} has no bot policy, and driver settings only act on a bot-controlled robot`),
   place: (r: Robot) => (r.arm && (r.equipment?.place ?? true) ? null : `${r.id} has no placement arm`),
   climb: (r: Robot) => (r.arm && (r.equipment?.climb ?? true) ? null : `${r.id} has no climber`),
@@ -920,7 +929,7 @@ const fidelityDefinitions: FidelityDefinition[] = [
     },
   },
   { id: "yaw_accel", label: "Yaw acceleration", kind: "spin", unit: "rad/s^2", block: "drivetrain", key: "yaw_accel", absent: LEGACY_YAW_ACCEL, needs: need.force },
-  { id: "response_delay", label: "Drive response delay", kind: "seconds", unit: "s", block: "drivetrain", key: "response_ticks", absent: 0, needs: need.force },
+  { id: "response_delay", label: "Drive response delay", kind: "seconds", unit: "s", block: "drivetrain", key: "response_ticks", absent: 0, needs: need.drivetrain },
   {
     id: "spinup",
     label: "Shooter spin-up time",
@@ -929,7 +938,7 @@ const fidelityDefinitions: FidelityDefinition[] = [
     block: "equipment",
     key: "spinup_ticks",
     absent: 0,
-    needs: first(missing.shooter, missing.equipment),
+    needs: first(need.spinup, missing.equipment),
   },
   reliability("intake_success", "Intake success", "percent", "probability", "intake_success", 1, need.intake),
   reliability(

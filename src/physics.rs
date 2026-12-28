@@ -1,4 +1,12 @@
-use crate::{model::*, sim::drivetrain, DT};
+use crate::{
+    model::*,
+    sim::{
+        drivetrain,
+        electrics::Rig,
+        wheels::{self, Command},
+    },
+    DT,
+};
 use rapier3d::prelude::*;
 use std::collections::VecDeque;
 
@@ -68,11 +76,16 @@ struct Traction {
     model: Drivetrain,
     /// Mass of the pieces currently held, added to the chassis mass for acceleration only.
     payload: f32,
+    /// Tyre grip and chassis height, for `rig`.
+    grip: f32,
+    height: f32,
     /// Translation and turn commands waiting out their pure transport delay, oldest first.
     line: VecDeque<Vector<f32>>,
     yaw: VecDeque<f32>,
     /// A command entered the delay lines this tick.
     commanded: bool,
+    /// Battery, motors and wheels of a robot with `power`. They replace the force model.
+    rig: Option<Box<Rig>>,
 }
 impl Traction {
     /// Pure FIFO delay: the command issued `ticks` drive ticks ago, zero before the match.
@@ -565,24 +578,113 @@ impl Physics {
             ))
             .friction(SKID)
             .friction_combine_rule(CoefficientCombineRule::Min);
-        if r.drivetrain.is_some() {
+        let rig = Rig::new(r).map(Box::new);
+        if r.drivetrain.is_some() || rig.is_some() {
             chassis = chassis.active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
         }
         let collider = self
             .colliders
             .insert_with_parent(chassis, id, &mut self.bodies);
-        if let Some(model) = &r.drivetrain {
+        // With `power` the motors make the force, and only the response delays of `drivetrain` count.
+        let delays = rig.is_some().then_some(Drivetrain {
+            max_force: 10.,
+            free_speed: None,
+            accel_curve: None,
+            reference_mass: None,
+            brake_decel: None,
+            yaw_accel: None,
+            response_ticks: None,
+            yaw_response_ticks: None,
+        });
+        if let Some(model) = r.drivetrain.clone().or(delays) {
             self.traction.push(Traction {
                 body: id,
                 collider,
-                model: model.clone(),
+                model,
                 payload: 0.,
+                grip: r.profile.grip,
+                height: r.profile.size[2],
                 line: VecDeque::new(),
                 yaw: VecDeque::new(),
                 commanded: false,
+                rig,
             });
         }
         id
+    }
+    /// The electrical side of a robot with `power`.
+    pub(crate) fn rig(&self, id: RigidBodyHandle) -> Option<&Rig> {
+        self.traction.iter().find(|t| t.body == id)?.rig.as_deref()
+    }
+    pub(crate) fn rig_mut(&mut self, id: RigidBodyHandle) -> Option<&mut Rig> {
+        self.traction
+            .iter_mut()
+            .find(|t| t.body == id)?
+            .rig
+            .as_deref_mut()
+    }
+    /// Yaw acceleration the drive code of a robot with `power` can count on, rad/s².
+    pub(crate) fn yaw_accel(&self, id: RigidBodyHandle) -> Option<f32> {
+        let t = self.traction.iter().find(|t| t.body == id)?;
+        let b = &self.bodies[id];
+        let inertia = b.mass_properties().local_mprops.principal_inertia().z;
+        let mass = b.mass() + t.payload;
+        Some(
+            t.rig
+                .as_ref()?
+                .wheels
+                .yaw_accel(mass, inertia, t.grip * self.surface_grip),
+        )
+    }
+    /// One tick of a robot with `power`: battery, motors, wheels and what the carpet does to it.
+    /// `goal` is the planar velocity and yaw rate asked for, None while the wheels do nothing.
+    fn run_rig(&mut self, k: usize, goal: Option<(Vector<f32>, f32)>) {
+        let id = self.traction[k].body;
+        let slope = goal.and_then(|_| self.slope_gravity(id));
+        let t = &mut self.traction[k];
+        let rig = t.rig.as_mut().expect("the caller checked");
+        let b = &mut self.bodies[id];
+        let Some((want, turn)) = goal else {
+            rig.tick(None);
+            return;
+        };
+        let [ahead, left, up] =
+            [Vector::x(), Vector::y(), Vector::z()].map(|axis: Vector<f32>| b.rotation() * axis);
+        let slope = slope.unwrap_or_else(Vector::zeros);
+        // The surface normal from gravity's part along it.
+        let normal = {
+            let down = vector![0., 0., -drivetrain::GRAVITY] - slope;
+            -down.normalize()
+        };
+        let own = &b.mass_properties().local_mprops;
+        let (com, inertia) = (own.local_com, own.principal_inertia().z);
+        let mass = b.mass() + t.payload;
+        let v = b.linvel() + slope * DT;
+        let com = [com.x, com.y, com.z + t.height / 2.];
+        let chassis = wheels::Chassis {
+            v: [v.dot(&ahead), v.dot(&left)],
+            spin: b.angvel().dot(&up),
+            mass,
+            inertia,
+            com,
+            grip: t.grip * self.surface_grip,
+            press: normal.z,
+            lean: [ahead.dot(&normal), left.dot(&normal)],
+        };
+        let flat = [ahead, left].map(|a| vector![a.x, a.y, 0.].normalize());
+        let command = Command {
+            v: flat.map(|a| want.dot(&a)),
+            spin: turn,
+        };
+        let out = rig.tick(Some((chassis, command)));
+        // The body keeps the chassis mass, so the pieces it carries lower the force instead. The
+        // force acts where the tyres touch the carpet: its arm to the centre of mass is what
+        // lifts the front wheels under hard acceleration and tips a tall robot.
+        let push = (ahead * out.force[0] + left * out.force[1]) * (b.mass() / mass);
+        b.reset_forces(false);
+        b.reset_torques(false);
+        b.add_force(push, true);
+        b.add_torque(up * out.torque + (up * -com[2]).cross(&push), true);
     }
     /// Sets the mass of held pieces a force-model robot carries. No effect on legacy robots.
     pub(crate) fn set_payload(&mut self, id: RigidBodyHandle, mass: f32) {
@@ -773,6 +875,15 @@ impl Physics {
             None => (desired, turn),
         };
         let supported = self.supported(id);
+        if let Some(k) = slot.filter(|k| self.traction[*k].rig.is_some()) {
+            let upright = (self.bodies[id].rotation() * Vector::z()).z >= UPRIGHT;
+            let goal = (
+                desired.cap_magnitude(p.speed),
+                turn.clamp(-p.yaw_rate, p.yaw_rate),
+            );
+            self.run_rig(k, (supported && upright).then_some(goal));
+            return;
+        }
         let b = &mut self.bodies[id];
         if !supported || (b.rotation() * Vector::z()).z < UPRIGHT {
             return;
@@ -868,6 +979,13 @@ impl Physics {
         for t in &mut self.traction {
             // The slope hold force lasts one step: a tick without a drive call has none.
             self.bodies[t.body].reset_forces(false);
+            if let Some(rig) = &mut t.rig {
+                self.bodies[t.body].reset_torques(false);
+                // The arm holds the robot: the battery still runs everything but the wheels.
+                if !t.commanded {
+                    rig.tick(None);
+                }
+            }
             // A tick without a drive call (climbing, disabled and latched) is a zero command.
             if !t.commanded {
                 t.command(Vector::zeros(), 0.);

@@ -125,6 +125,35 @@
       ],
       "type": "object"
     },
+    "BatterySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "capacity": {
+          "description": "Measured 20 hour capacity, Ah. Absent means the typical one for `charge`.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "charge": {
+          "$ref": "#/$defs/Charge",
+          "description": "Fresh: healthy and fully charged. Used: healthy, but it has already played one match.\nTired: an old battery with less capacity and more resistance."
+        },
+        "resistance": {
+          "description": "Measured internal resistance, ohm, as a battery tester shows it. Absent means the typical\none for `charge`.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "charge"
+      ],
+      "type": "object"
+    },
     "Block": {
       "additionalProperties": false,
       "properties": {
@@ -588,6 +617,40 @@
           "type": "object"
         }
       ]
+    },
+    "Charge": {
+      "enum": [
+        "Fresh",
+        "Used",
+        "Tired"
+      ],
+      "type": "string"
+    },
+    "ClimbMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "motor": {
+          "type": "string"
+        },
+        "supply_limit": {
+          "description": "Most current one motor may take from the battery, A. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "motor",
+        "count"
+      ],
+      "type": "object"
     },
     "Condition": {
       "oneOf": [
@@ -1148,6 +1211,81 @@
         "Differential"
       ],
       "type": "string"
+    },
+    "DriveMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "description": "Drive motors on the whole robot, without steering motors. A multiple of 4 on a swerve\ndrive, of 2 on a tank drive.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_accel": {
+          "description": "Acceleration limit in the robot's own drive code, m/s². Absent means none.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "motor": {
+          "description": "Motor id from the parts catalog, such as \"kraken-x60\".",
+          "type": "string"
+        },
+        "neutral": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Neutral"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the drive does when the driver lets go: Brake shorts the motors, Coast lets it roll.\nAbsent means Brake."
+        },
+        "ratio": {
+          "description": "Motor turns per wheel turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "stator_limit": {
+          "description": "Most current through one motor's windings, A. It caps the force. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "supply_limit": {
+          "description": "Most current one motor may take from the battery, A. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "sustained_limit": {
+          "description": "The supply limit drops to this once a motor has taken more for a second, A, until it takes\nless. Absent means it does not drop.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wheel_diameter": {
+          "description": "m",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "wheel_diameter"
+      ],
+      "type": "object"
     },
     "DriverProfile": {
       "additionalProperties": false,
@@ -1974,6 +2112,37 @@
       ],
       "type": "object"
     },
+    "LoadMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "load": {
+          "description": "Current through one motor while it works, A.",
+          "format": "float",
+          "type": "number"
+        },
+        "motor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "load"
+      ],
+      "type": "object"
+    },
+    "Neutral": {
+      "enum": [
+        "Brake",
+        "Coast"
+      ],
+      "type": "string"
+    },
     "Outlet": {
       "additionalProperties": false,
       "properties": {
@@ -2033,6 +2202,13 @@
         "id": {
           "description": "Unique id, used by rules, stations and sources.",
           "type": "string"
+        },
+        "label": {
+          "description": "Name shown to the driver instead of the id, such as \"Shift 2\".",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "ticks": {
           "description": "Length in ticks. One tick is 0.01 s.",
@@ -2327,6 +2503,101 @@
       "required": [
         "position",
         "rotation"
+      ],
+      "type": "object"
+    },
+    "Power": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Places pieces."
+        },
+        "base_current": {
+          "description": "Current the electronics always draw, A. Absent means a typical 3 A.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "battery": {
+          "$ref": "#/$defs/BatterySpec"
+        },
+        "brownout": {
+          "description": "Voltage at which the control system switches the motors off, V. Absent means 6.75.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "climber": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClimbMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drive": {
+          "$ref": "#/$defs/DriveMotors"
+        },
+        "feeder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Moves pieces from the intake to the shooter."
+        },
+        "guessed": {
+          "description": "Parts of this block that are typical values, not this robot's own: any of \"battery\",\n\"drive\", \"limits\" (the drive's current limits), \"shooter\", \"intake\", \"feeder\", \"arm\", \"climber\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "intake": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "off": {
+          "description": "Keeps the data but plays the robot without it, as if the block were absent.",
+          "type": "boolean"
+        },
+        "shooter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShooterMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "battery",
+        "drive"
       ],
       "type": "object"
     },
@@ -2756,6 +3027,17 @@
           "description": "Unique id, shown to people.",
           "type": "string"
         },
+        "power": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Power"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its battery and motors. With it the drive, the shooter and the other mechanisms run on motor\ncurves and a battery that sags under load; `drivetrain` then only adds its response delays.\nAbsent means mechanisms that never slow down. docs/POWER.md"
+        },
         "preload": {
           "description": "Pieces held at the start.",
           "format": "uint",
@@ -3056,6 +3338,60 @@
         "on",
         "when",
         "effects"
+      ],
+      "type": "object"
+    },
+    "ShooterMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "both_sides": {
+          "description": "Wheels on both sides of the piece. It leaves at wheel surface speed; against a fixed hood\nit leaves at half of that.",
+          "type": "boolean"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inertia": {
+          "description": "Inertia of everything that spins with the wheels, without the motors, kg m² at the wheel.",
+          "format": "float",
+          "type": "number"
+        },
+        "motor": {
+          "type": "string"
+        },
+        "ratio": {
+          "description": "Motor turns per shooter wheel turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "stator_limit": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "supply_limit": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wheel_diameter": {
+          "description": "m",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "wheel_diameter",
+        "inertia"
       ],
       "type": "object"
     },

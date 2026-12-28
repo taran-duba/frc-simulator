@@ -608,6 +608,20 @@ fn recognized_swerve_modules_give_the_drive_and_its_speed() {
     let free = motor.free_speed / gear.ratio * module.wheel_diameter.unwrap() / 2.;
     let speed = number(&d, "/profile/speed");
     assert!((speed - 0.8 * free).abs() < 0.001, "{speed} {free}");
+    // The same motors run off the battery, and the robot gets the parts the CAD cannot show.
+    let r = derive::apply(&range().robots[0], &d, &[]).unwrap();
+    let p = r.power.unwrap();
+    assert_eq!(
+        (p.drive.motor.as_str(), p.drive.count),
+        (motor.id.as_str(), 4)
+    );
+    assert!((p.free_speed() - free).abs() < 0.01);
+    assert!(p.guessed.contains(&"battery".into()) && !p.guessed.contains(&"drive".into()));
+    // Nobody draws current limits, so they are named as a guess.
+    assert!(p.guessed.contains(&"limits".into()));
+    assert!(p.shooter.is_some() && p.intake.is_some());
+    let r = derive::apply(&range().robots[0], &d, &["/power".into()]).unwrap();
+    assert!(r.power.is_none());
     // A module whose gearing is not named has no known speed, and the notes say so.
     let d = build(false);
     assert!(d.findings.iter().all(|f| f.field != "/profile/speed"));

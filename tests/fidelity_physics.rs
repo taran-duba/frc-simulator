@@ -1334,6 +1334,7 @@ fn disabled_force_model_robot_brakes_and_legacy_robot_still_slides() {
         s.phases.push(Phase {
             assess_at_rest: None,
             id: "disabled".into(),
+            label: None,
             ticks: 1500,
             control: Control::Coast,
             active: Active::Both,

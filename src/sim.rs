@@ -1,13 +1,17 @@
+pub mod battery;
 mod bot;
 mod climb;
 pub mod driver;
 pub mod drivetrain;
+pub mod electrics;
 mod fouls;
 mod navigation;
 pub mod random;
 pub mod reliability;
 mod source;
 mod station;
+mod view;
+pub mod wheels;
 use crate::rules::{Change, Context, Effect, State, Trigger};
 use crate::{model::*, physics::*};
 use anyhow::{ensure, Context as _, Result};
@@ -96,6 +100,9 @@ pub struct RobotState {
     /// behavioural field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub driver: Option<DriverReport>,
+    /// What its battery and motors do now. Present only for robots with `power`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power: Option<electrics::PowerState>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -198,6 +205,8 @@ struct Driver {
     hold: Option<f32>,
     spin: drivetrain::Spinup,
     mech: reliability::Mechanism,
+    /// Time the mechanisms owe because they run slow on a low battery (sim/electrics.rs), ticks.
+    owed: [f32; 4],
     drive: driver::State,
     counters: BTreeMap<String, i32>,
 }
@@ -366,6 +375,7 @@ impl Game {
                 hold: None,
                 spin: Default::default(),
                 mech: Default::default(),
+                owed: Default::default(),
                 drive: Default::default(),
                 counters: Default::default(),
             })
@@ -1160,6 +1170,7 @@ impl Game {
                         .filter(|x| x.place_success.is_some() || x.climb_success.is_some())
                         .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
                     driver: self.driver_report(i),
+                    power: self.world.rig(d.body).map(|x| x.state()),
                 })
                 .collect(),
             free: self
@@ -1259,10 +1270,12 @@ impl Game {
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
-        let alpha = self.season.robots[i]
-            .drivetrain
-            .as_ref()
-            .map(drivetrain::yaw_accel);
+        let alpha = self.world.yaw_accel(self.drivers[i].body).or_else(|| {
+            self.season.robots[i]
+                .drivetrain
+                .as_ref()
+                .map(drivetrain::yaw_accel)
+        });
         let crowding = profile
             .as_ref()
             .and_then(|p| p.congestion_awareness)
@@ -1614,6 +1627,10 @@ impl Game {
                 cmd.fire = w.action == Action::Fire
                     && (self.tick == start
                         || d.spin.waiting(self.tick)
+                        || self
+                            .world
+                            .rig(d.body)
+                            .is_some_and(|x| x.has_shooter() && !d.acted)
                         || d.mech.jammed(self.tick));
             }
             return cmd;
@@ -2366,10 +2383,18 @@ impl Game {
             cmd.turn.clamp(-1., 1.) * p.yaw_rate,
         );
         let b = &self.world.bodies[d.body];
+        // A shooter with motors releases once its wheel is at speed, and the piece leaves at the
+        // speed the wheel has.
+        let wheel = self.world.rig(d.body).filter(|x| x.has_shooter());
+        let exit = wheel.as_ref().map(|x| x.shot().flatten());
         // A shooter with spin-up releases only once it has been commanded long enough.
         let spun = !(cmd.fire && r.can(Action::Fire))
-            || d.spin
-                .command(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks));
+            || match exit {
+                Some(speed) => speed.is_some(),
+                None => d
+                    .spin
+                    .command(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
+            };
         if ready
             && spun
             && r.can(Action::Fire)
@@ -2393,7 +2418,9 @@ impl Game {
                 rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), yaw)
             });
             let base = d.aim_angle.unwrap_or(p.elevation);
-            let launch = d.aim_speed.unwrap_or(p.launch);
+            let launch = exit
+                .flatten()
+                .unwrap_or_else(|| d.aim_speed.unwrap_or(p.launch));
             let mut released = Vec::new();
             // With a drawn handoff delay the pieces of one same-tick burst (fire_ticks < lanes)
             // can become ready at different ticks, so each one waits for its own handoff. A
@@ -2437,6 +2464,9 @@ impl Game {
                         * exit;
                 }
                 let velocity = drift + exit;
+                if let Some(rig) = self.world.rig_mut(d.body) {
+                    rig.fired(self.season.piece_at(kind).mass, speed);
+                }
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
@@ -2491,20 +2521,7 @@ impl Game {
                     continue;
                 }
                 let piece = self.season.piece_at(ball.kind);
-                let rad = piece.extent();
                 let v = turn.inverse() * (self.world.bodies[handle].translation() - at);
-                let [l, w, _] = p.size;
-                let (x, y, width) = match r.intake_edge() {
-                    Edge::Front => (v.x - l / 2., v.y, w),
-                    Edge::Rear => (-v.x - l / 2., v.y, w),
-                    Edge::Left => (v.y - w / 2., v.x, l),
-                    Edge::Right => (-v.y - w / 2., v.x, l),
-                };
-                let width = r
-                    .equipment
-                    .as_ref()
-                    .and_then(|e| e.intake_width)
-                    .unwrap_or(width);
                 // A raised intake must not recapture a launch on its way out.
                 if ball.last == Some(i)
                     && self.world.bodies[handle].linvel().z > 0.
@@ -2512,17 +2529,7 @@ impl Game {
                 {
                     continue;
                 }
-                if x >= -0.01
-                    && x <= p.intake + rad
-                    && y.abs() < width / 2. + rad
-                    && (v.z + p.size[2] / 2. <= rad * 2. + 0.07
-                        || (r
-                            .equipment
-                            .as_ref()
-                            .and_then(|e| e.intake_height)
-                            .is_some_and(|height| v.z + p.size[2] / 2. <= height)))
-                    && v.z + p.size[2] / 2. >= 0.
-                {
+                if view::at_intake(r, piece, v) {
                     let success = rel.and_then(|x| x.intake_success);
                     if d.mech.succeeds(success, self.seed, random::INTAKE, i) {
                         self.world.remove(handle);
@@ -2722,6 +2729,7 @@ impl Game {
                 let kept = d.grid.keep_out(here, vector![cmd.x, cmd.y, 0.]);
                 (cmd.x, cmd.y) = (kept.x, kept.y);
             }
+            self.load_power(i, &cmd);
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
                     self.station(i, Input::default());
@@ -2731,6 +2739,7 @@ impl Game {
             } else if !self.station(i, cmd) {
                 self.actuate(i, cmd)
             }
+            self.slow_mechanisms(i);
             if self.drivers[i].mode == "Route" {
                 self.route_progress(i, before)
             }

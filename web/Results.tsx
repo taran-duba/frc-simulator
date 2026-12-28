@@ -40,7 +40,7 @@ export function Results({ p, f, events, counters, exportJson }: { p: Project; f:
           <h3>Points by phase</h3>
           <Tip label="About alliance totals">Alliance totals include rule awards and corrections, so they can be higher than the robots' direct points added up.</Tip>
         </div>
-        <Versus title="Points by phase" rows={s.phases.map((a, i) => ({ label: a.id, blue: phase(0, i), red: phase(1, i) }))} />
+        <Versus title="Points by phase" rows={s.phases.map((a, i) => ({ label: a.label ?? a.id, blue: phase(0, i), red: phase(1, i) }))} />
         {counters &&
           f.rules.map((v, i) => (
             <p key={i} className="chips-line">

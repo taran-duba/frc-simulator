@@ -67,8 +67,11 @@ The app tries the most recently installed season at startup and falls back to th
 | Pick scoring level 1-4 (lowest first) | 1-4 | D-pad down, left, right, up |
 | Human player dump | V | X / Square |
 | Drive to shoot | Hold R with cargo | LB / L1 |
+| Slow mode | Hold X | Press the left stick |
 
 The bar under the field lists only the controls the current season and robot can use: no shoot without targets, no levels without socketed stations, no dump when the human player feeds on their own. With a gamepad connected it shows button names instead of keys.
+
+**Driver view** (under the field) fills the window for practice: the view from your station, following the robot, from above or on the robot, with battery, speed, pieces, cycles and the goal's clock below it. Esc leaves it. **Battery and motors** in Setup makes the drive and the mechanisms run on motor curves and a battery that sags; a robot whose motors were read from CAD starts with it on when you drive it. After a run, Setup shows cycles, lowest voltage and where the energy went. Sources, checks and limits: [docs/POWER.md](docs/POWER.md).
 
 **Auto aim** is always on for any robot with a shooter: hold shoot to turn toward the nearest allied target and select a high arc at the configured speed. Translation stays manual and moving shots can miss. **Auto align** is always on for pick-and-place arms: holding place near an open slot lines the robot up and seats the piece. Neither is a setting. R separately requests automated positioning toward a shot and takes priority over auto aim.
 

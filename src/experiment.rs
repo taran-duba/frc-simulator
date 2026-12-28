@@ -17,6 +17,7 @@ pub mod sweep;
 use crate::calibration;
 use crate::model::{CalibrationRef, Robot, Role, Season};
 use crate::package::hash;
+use crate::power::Power;
 use crate::sim::{Game, Input};
 use crate::stats::{self, Caveats, Describe, Paired, Verdict};
 use anyhow::{bail, ensure, Context, Result};
@@ -1023,6 +1024,10 @@ pub fn summarize(spec: &ExperimentSpec, trials: &[Trial], provenance: &Provenanc
     if let Some(text) = driver_caveat(spec) {
         limitations.insert(0, text);
     }
+    limitations.splice(
+        0..0,
+        mixed_models(&spec.baseline.season, &spec.variant.season),
+    );
     Summary {
         requested: spec.seeds.len(),
         pairs: pairs.len(),
@@ -1089,6 +1094,24 @@ fn driver_caveat(spec: &ExperimentSpec) -> Option<String> {
             list(&only)
         )),
     }
+}
+/// Robots that run on the battery and motor model in one arm only. Their difference is then
+/// partly that of two models, which no number of seeds takes out.
+fn mixed_models(a: &Season, b: &Season) -> Option<String> {
+    let on = |r: &Robot| Power::of(r).is_some();
+    let mixed: Vec<&str> = (a.robots.iter().zip(&b.robots))
+        .filter(|(x, y)| on(x) != on(y))
+        .map(|(x, _)| x.id.as_str())
+        .collect();
+    (!mixed.is_empty()).then(|| {
+        format!(
+            "{} on a battery and motors in only one of A and B, so part of the difference comes from the drive model and not from the robot. Switch it on or off in both to compare the robots.",
+            match mixed.as_slice() {
+                [one] => format!("{one} runs"),
+                all => format!("{} run", all.join(", ")),
+            }
+        )
+    })
 }
 /// The caveat for a run that was cancelled or had failed trials: the statistics cover fewer
 /// seeds than were asked for. `None` when every seed is covered or none is (the sample-size

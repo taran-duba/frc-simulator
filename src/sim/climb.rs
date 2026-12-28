@@ -11,7 +11,7 @@ const SITE: f32 = 0.1;
 /// Progress up the bars of one climb.
 pub(super) struct Ascent {
     step: usize,
-    since: u32,
+    pub(super) since: u32,
     /// Height of the robot's middle when this step began.
     from: f32,
 }

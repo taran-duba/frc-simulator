@@ -14,6 +14,7 @@ export const defaultBindings = {
     place: "KeyP",
     assist: "KeyR",
     dump: "KeyV",
+    slow: "KeyX",
     level1: "Digit1",
     level2: "Digit2",
     level3: "Digit3",
@@ -31,9 +32,13 @@ export const defaultBindings = {
     level2: 14,
     level3: 15,
     level4: 12,
+    slow: 10,
   },
   axes: { x: 0, y: 1, turn: 2 },
   deadzone: 0.14,
+  /** Stick shaping. `curve`: 0 answers in proportion, 1 is all cube, which is finer near the middle.
+   * `slew`: seconds from standstill to full stick, 0 for none. `slow`: share of full speed in slow mode. */
+  feel: { curve: 0, slew: 0, slow: 0.4 },
 };
 export type Bindings = typeof defaultBindings;
 export function validBindings(value: unknown): value is Bindings {
@@ -45,7 +50,11 @@ export function validBindings(value: unknown): value is Bindings {
     !b.axes ||
     !Number.isFinite(b.deadzone) ||
     b.deadzone < 0 ||
-    b.deadzone > 0.5
+    b.deadzone > 0.5 ||
+    !b.feel ||
+    !(b.feel.curve >= 0 && b.feel.curve <= 1) ||
+    !(b.feel.slew >= 0 && b.feel.slew <= 1) ||
+    !(b.feel.slow >= 0.1 && b.feel.slow <= 1)
   )
     return false;
   for (const k of ["keys", "buttons", "axes"] as const) {
@@ -118,9 +127,24 @@ export function levelHeld(
   });
   return i < 0 ? null : i;
 }
+/** Fills in controls that did not exist when a driver saved their map, on a key they do not use. */
+export function completed(value: unknown): unknown {
+  const old = value as Partial<Bindings> | null;
+  if (!old?.keys || !old.buttons) return value;
+  const free = <V extends string | number>(want: V, used: V[], spare: V[]) =>
+    used.includes(want) ? (spare.find((v) => !used.includes(v)) ?? want) : want;
+  const keys = Object.values(old.keys),
+    buttons = Object.values(old.buttons);
+  return {
+    ...old,
+    keys: { ...{ slow: free("KeyX", keys, Array.from("ZBNMQEFGHTYUIO", (c) => "Key" + c)) }, ...old.keys },
+    buttons: { ...{ slow: free(10, buttons, [11, 8, 9, 1, 0, 16]) }, ...old.buttons },
+    feel: { ...defaultBindings.feel, ...old.feel },
+  };
+}
 export function readBindings() {
   try {
-    const data = JSON.parse(localStorage.getItem(bindingKey) ?? "null");
+    const data = completed(JSON.parse(localStorage.getItem(bindingKey) ?? "null"));
     if (validBindings(data)) return data;
   } catch {
     /* Missing local storage leaves session defaults usable. */
@@ -150,6 +174,40 @@ export function controls(
     place: pressed("place"),
     fire: pressed("fire") || !!k("alternate"),
   };
+}
+
+/** The stick's response: gentle near the middle, full at the end. */
+export const curved = (v: number, curve: number) => v * (1 - curve + curve * v * v);
+
+/** Shapes one driver's sticks over time. Letting go always acts at once, so slew never delays a stop. */
+export class Feel {
+  private last = [0, 0, 0];
+  shape(input: { x: number; y: number; turn: number }, slow: boolean, feel: Bindings["feel"], dt: number) {
+    // The curve works on how far the stick is pushed, so it never bends the direction.
+    const size = Math.min(1, Math.hypot(input.x, input.y));
+    const k = (slow ? feel.slow : 1) * (size > 0 ? curved(size, feel.curve) / size : 0);
+    const want = [input.x * k, input.y * k, curved(input.turn, feel.curve) * (slow ? feel.slow : 1)];
+    const step = feel.slew > 0 ? Math.max(0, dt) / feel.slew : Infinity;
+    this.last = want.map((w, i) => {
+      const from = this.last[i];
+      // Reversing passes through zero, and only the growing part is held back.
+      const base = from * w > 0 ? from : 0;
+      return Math.abs(w) - Math.abs(base) > step ? base + Math.sign(w) * step : w;
+    });
+    const [x, y, turn] = this.last;
+    return { ...input, x, y, turn };
+  }
+}
+export const slowHeld = (keys: ReadonlySet<string>, pad: Gamepad | null | undefined, b: Bindings) =>
+  keys.has(b.keys.slow) || !!pad?.buttons[b.buttons.slow]?.pressed;
+
+const touched = (p: Gamepad, dead: number) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > Math.max(dead, 0.3));
+/** The pad in use: it stays the same one until another is used while this one rests. */
+export function pickPad(pads: readonly (Gamepad | null)[], current: number | null, deadzone: number) {
+  const here = pads.filter((p): p is Gamepad => !!p?.connected);
+  const mine = here.find((p) => p.index === current);
+  if (mine && touched(mine, deadzone)) return mine;
+  return here.find((p) => p !== mine && touched(p, deadzone)) ?? mine ?? here[0];
 }
 
 // Require centered controls after focus changes or a controller handoff.

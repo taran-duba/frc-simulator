@@ -102,6 +102,8 @@ export type Robot = {
   /** When present the engine ignores profile.accel. */
   drivetrain?: Drivetrain;
   reliability?: Reliability;
+  /** Battery and drive motors. Absent or `off`: the fixed limits above. */
+  power?: Power;
   driver?: DriverProfile;
   calibration?: CalibrationRef;
   allowed_pieces?: string[] | null;
@@ -228,6 +230,8 @@ export type Season = {
     part_of?: string | null;
   }[];
   phases: {
+    /** Name shown instead of the id. */
+    label?: string;
     id: string;
     ticks: number;
     active: string;
@@ -312,6 +316,85 @@ export type Info = {
   /** Only from the `soft` operation: a sentence for each piece whose softness was guessed. */
   soft_notes?: string[];
 };
+/** A robot's bus as the engine solved it (PowerState in src/sim/electrics.rs). */
+export type PowerState = {
+  volts: number;
+  lowest: number;
+  amps: number;
+  brownout: boolean;
+  brownouts: number;
+  /** Ah */
+  charge: number;
+  limited: boolean;
+  slipping: boolean;
+  /** Shooter speed as a share of what it is asked for. */
+  shooter?: number;
+};
+type Counted = { kind: number; scored: number }[];
+/** What the driver sees (DriverView in src/sim/view.rs). Entries the robot or season has no use for are absent. Ticks of 0.01 s. */
+export type DriverView = {
+  phase: string;
+  remaining?: number;
+  goal?: { open: boolean; changes_in?: number; unsure?: boolean; grace?: number };
+  aim?: { state: string; in_range: boolean };
+  held: number;
+  capacity: number;
+  counts: Counted;
+  cycles: number;
+  last_cycle?: number;
+  mean_cycle?: number;
+  sensors: { label: string; on: boolean }[];
+};
+/** What one robot did in the run so far (RunReport in src/sim/view.rs). */
+export type RunReport = {
+  robot: string;
+  ticks: number;
+  counts: Counted;
+  /** Length of every cycle and the tick it ended. */
+  cycles: [number, number][];
+  mechanisms?: string[];
+  volts?: number;
+  power?: {
+    lowest: number;
+    lowest_tick: number;
+    brownouts: number;
+    brownout_ticks: number;
+    peak: number;
+    /** J, in the order of `mechanisms`. */
+    energy: number[];
+    charge: number;
+    limited_ticks: number;
+    slip_ticks: number;
+    ticks: number;
+    /** Every quarter second: time s, lowest voltage, mean current A, speed m/s. */
+    trace: [number, number, number, number][];
+  };
+};
+type LoadMotors = { motor: string; count: number; load: number };
+/** Battery and motors (Power in src/power.rs). Optional: without it the robot has fixed limits. */
+export type Power = {
+  off?: boolean;
+  battery: { charge: "Fresh" | "Used" | "Tired"; resistance?: number; capacity?: number };
+  drive: {
+    motor: string;
+    count: number;
+    ratio: number;
+    wheel_diameter: number;
+    stator_limit?: number;
+    supply_limit?: number;
+    sustained_limit?: number;
+    neutral?: "Brake" | "Coast";
+    max_accel?: number;
+  };
+  shooter?: { motor: string; count: number; ratio: number; wheel_diameter: number; inertia: number; both_sides?: boolean; stator_limit?: number; supply_limit?: number };
+  intake?: LoadMotors;
+  feeder?: LoadMotors;
+  arm?: LoadMotors;
+  climber?: { motor: string; count: number; supply_limit?: number };
+  base_current?: number;
+  brownout?: number;
+  guessed?: string[];
+};
 /** What a driver profile is doing (DriverReport in src/sim/driver.rs). Ticks of 0.01 s. */
 export type DriverReport = {
   /** Tick of the latest decision; the command is held until `next`. */
@@ -334,6 +417,8 @@ export type Frame = {
   late: number;
   running: boolean;
   speed: number;
+  /** For the robot a person drives. */
+  view?: DriverView | null;
   snap: {
     tick: number;
     phase: number;
@@ -389,6 +474,8 @@ export type Frame = {
       recovery_remaining?: number;
       /** What the driver profile is doing. Only for a robot whose driver sets a behavioural field. */
       driver?: DriverReport;
+      /** Only for a robot whose battery and motors are switched on. */
+      power?: PowerState;
     }[];
     pieces: (XYZ | null)[];
     removable?: number[];

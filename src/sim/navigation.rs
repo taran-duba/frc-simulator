@@ -584,6 +584,7 @@ mod tests {
         s.phases.push(Phase {
             assess_at_rest: None,
             id: "b".into(),
+            label: None,
             ticks: 10,
             control: Control::Drive,
             active: Active::Both,

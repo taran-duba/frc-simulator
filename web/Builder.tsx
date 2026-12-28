@@ -6,6 +6,7 @@ import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { owns, partById, systems, type Spec, type System } from "./library";
 import { MechanismSearch } from "./MechanismSearch";
+import { PowerControls } from "./Battery";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./FidelityControls";
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
@@ -13,7 +14,7 @@ import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } 
 import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, keepCad, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
-import type { Project, Robot, Season } from "./types";
+import type { Power, Project, Robot, Season } from "./types";
 import { FrameTab } from "./FrameTab";
 import { illegal, TYPICAL_BUILD } from "./limits";
 import { weigh } from "./weights";
@@ -443,9 +444,19 @@ export function Builder({
             {step === "drive" && (
               <ResponseModel id={r.id} draft={draft} base={baseDraft} accel={spec.accel} mass={spec.mass} grip={spec.grip} speed={spec.speed} surface={season.surface_grip ?? 1} units={units} set={setDraft} />
             )}
+            {step === "drive" && (
+              <PowerControls
+                power={draft.power}
+                was={baseDraft.power}
+                speed={spec.speed}
+                units={units}
+                set={(power) => setDraft((d) => ({ ...d, power }))}
+                typical={command && (() => command<Power>("power_typical", r))}
+              />
+            )}
             {present[system](spec)
               ? // The force-limited model ignores the Acceleration setting, so its row is shown switched off with the reason.
-                rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} disabled={p.id === "accel" && !!draft.drivetrain} />)
+                rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} disabled={p.id === "accel" && (!!draft.drivetrain || (!!draft.power && !draft.power.off))} />)
               : <p className="empty">No {systems.find((x) => x.id === system)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
             {step === "storage" && (
               <div className="spec">
