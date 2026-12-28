@@ -682,11 +682,17 @@ impl Run {
     /// Motors, springs and weight.
     fn drive(&mut self) {
         let h = self.h;
+        // What each arm feels from the motors that ride on it: the torque a motor puts on its
+        // roller comes back on its mount the other way round.
+        let mut kick = vec![0.; self.arms.len()];
         for s in &mut self.shafts {
             let (mut torque, mut slope) = (0., 0.);
             s.amps = 0.;
             for d in &s.drives {
                 let (t, amps) = d.torque(s.speed);
+                if let Some(a) = d.arm.filter(|_| d.gear != 0.) {
+                    kick[a] -= t / d.gear;
+                }
                 // Motor torque falls with speed; taking that into the step keeps a light roller
                 // on a big reduction from hunting.
                 let probe = 1e-3 * (1. + s.speed.abs());
@@ -700,9 +706,12 @@ impl Run {
             self.given += s.inertia * change * (s.speed + change / 2.);
             s.speed += change;
         }
-        for a in &mut self.arms {
+        for (a, kick) in self.arms.iter_mut().zip(kick) {
             let torque =
-                a.gravity * a.angle.cos() + a.preload - a.spring * a.angle - a.damping * a.rate;
+                a.gravity * a.angle.cos() + a.preload - a.spring * a.angle - a.damping * a.rate
+                    + kick;
+            // The motor's work on its own mount counts as put in by the motor.
+            self.given += kick * a.rate * h;
             a.rate += h * torque / (a.inertia + h * a.damping + h * h * a.spring);
             a.stop(h);
             a.before = a.rate;
@@ -1691,7 +1700,10 @@ fn shafts(b: &Bench, rings: &mut [Ring]) -> Vec<Shaft> {
         (rings[k].shaft, rings[k].gear) = (of[root], gear);
         shaft.inertia += f64::from(p.inertia) * gear * gear;
         if let Some(m) = p.drive {
-            let d = Drive::new(m, gear);
+            let mut d = Drive::new(m, gear);
+            if m.on_arm == Some(true) {
+                d.arm = rings[k].pivot;
+            }
             shaft.inertia += d.inertia();
             shaft.drives.push(d);
         }

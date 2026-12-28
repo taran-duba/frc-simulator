@@ -45,6 +45,8 @@ pub enum Kind {
 pub enum Basis {
     Vendor,
     Estimate,
+    /// The team's own figure, from its parts catalog (`team`).
+    Team,
 }
 record!(WheelSpec {
     /// m
@@ -162,6 +164,25 @@ pub fn catalog() -> &'static Catalog {
         LazyLock::new(|| load(DATA).expect("data/parts.json is checked by tests/parts.rs"));
     &CATALOG
 }
+/// A team catalog entry, kept for as long as the program runs so that it can be handed out like a
+/// built-in one. Its id holds a hash of its content (`team::sound`), so one id is one entry.
+pub(crate) fn team(e: &Entry) -> Option<&'static Entry> {
+    if !super::team::sound(e) {
+        return None;
+    }
+    let mut all = TEAM.lock().unwrap_or_else(|x| x.into_inner());
+    Some(
+        all.entry(e.id.clone())
+            .or_insert_with(|| Box::leak(Box::new(e.clone()))),
+    )
+}
+pub(crate) fn team_by_id(id: &str) -> Option<&'static Entry> {
+    (TEAM.lock().unwrap_or_else(|x| x.into_inner()))
+        .get(id)
+        .copied()
+}
+static TEAM: LazyLock<std::sync::Mutex<HashMap<String, &'static Entry>>> =
+    LazyLock::new(Default::default);
 pub fn motor(id: &str) -> Option<&'static MotorSpec> {
     catalog().motors.iter().find(|m| m.id == id)
 }
@@ -1119,6 +1140,48 @@ impl Entry {
 }
 /// Density of a CAD material, kg/m³. Names from Onshape, SolidWorks and people are understood;
 /// an unknown one gives `None`.
+/// Catalog entries that match every word of `query`, best first: the whole query as the label,
+/// then how early and how fully the words match. `kind` keeps one kind only.
+pub fn search(query: &str, kind: Option<&str>, limit: usize) -> Vec<&'static Entry> {
+    let lower = |s: &str| s.to_lowercase();
+    let query = lower(query);
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let mut found: Vec<_> = (catalog().entries.iter().enumerate())
+        .filter_map(|(k, e)| {
+            let of = format!("{:?}", e.kind);
+            if kind.is_some_and(|k| !k.eq_ignore_ascii_case(&of)) {
+                return None;
+            }
+            let label = lower(&e.label);
+            let all = lower(&format!(
+                "{} {} {} {of} {}",
+                e.vendor,
+                e.label,
+                e.id,
+                e.part_numbers.join(" ")
+            ));
+            if !words.iter().all(|w| all.contains(w)) {
+                return None;
+            }
+            let exact = label == query.trim() || e.id == query.trim();
+            let starts = |text: &str, w: &str| {
+                text.split(|c: char| !c.is_alphanumeric() && c != '.')
+                    .any(|t| t.starts_with(w))
+            };
+            let score = words.iter().filter(|w| starts(&label, w)).count() * 2
+                + words.iter().filter(|w| starts(&all, w)).count()
+                + if exact { 100 } else { 0 }
+                + if label.starts_with(query.trim()) {
+                    3
+                } else {
+                    0
+                };
+            Some((score, k, e))
+        })
+        .collect();
+    found.sort_by_key(|(score, k, ..)| (std::cmp::Reverse(*score), *k));
+    found.into_iter().take(limit).map(|(_, _, e)| e).collect()
+}
 pub fn density(material: &str) -> Option<f32> {
     let c = catalog();
     let n = Name::new(material);

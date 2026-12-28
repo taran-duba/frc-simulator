@@ -207,6 +207,10 @@ impl Cad {
 /// A tank-drive robot, 0.86 by 0.82 m with its bumpers, and an intake that reaches over the
 /// front one: two side plates 0.5 m apart, a front roller, an upper roller, a shelf and its motor.
 pub fn robot(name: &str) -> Cad {
+    robot_at(name, [0.48, 0., 0.335])
+}
+/// `robot` with its upper intake roller somewhere else: a later revision of the same drawing.
+pub fn robot_at(name: &str, upper: V) -> Cad {
     let mut c = Cad::new(name);
     let frame = c.brick(
         "Bot/Frame/Rail left",
@@ -252,7 +256,6 @@ pub fn robot(name: &str) -> Cad {
     );
     c.fasten(shelf, frame);
     let front = [0.6, 0., 0.168];
-    let upper = [0.48, 0., 0.335];
     let motor = c.brick(
         "Bot/Intake/Motor",
         [0.6, 0.3, 0.25],

@@ -18,6 +18,8 @@ pub mod import;
 pub mod links;
 pub mod onshape;
 pub mod parts;
+pub mod revise;
+pub mod team;
 
 /// A rigid transform: rotation as a quaternion x, y, z, w, then translation in metres.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -209,7 +211,9 @@ record!(PartSetup {
     /// Overrides the catalog match. An empty string means "not a catalog part".
     #[serde(default, skip_serializing_if="Option::is_none")] catalog:Option<String>,
     /// Left out of the robot: no mass, no collision, not drawn.
-    #[serde(default)] ignored:bool
+    #[serde(default)] ignored:bool,
+    /// Label of the team catalog row that set this part (`team`). Absent when the user did.
+    #[serde(default, skip_serializing_if="Option::is_none")] team:Option<String>
 });
 record!(Group {
     name: String,
@@ -244,7 +248,12 @@ record!(Setup {
     /// Parts that move together. Every part in no group belongs to the chassis; no part may be
     /// in two groups.
     #[serde(default)] groups:Vec<Group>,
-    #[serde(default)] joints:Vec<Joint>
+    #[serde(default)] joints:Vec<Joint>,
+    /// Entries of the team's own parts catalog that parts here name in `catalog`. Their ids start
+    /// with "team:" and hold a hash of their content, so the robot opens the same without the file.
+    #[serde(default, skip_serializing_if="Vec::is_empty")] team:Vec<parts::Entry>,
+    /// The import this one took its setup from, when it is a later revision of the same robot.
+    #[serde(default, skip_serializing_if="Option::is_none")] revises:Option<revise::Origin>
 });
 /// How sure a derived number is.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

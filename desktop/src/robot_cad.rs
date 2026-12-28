@@ -3,8 +3,11 @@
 //! path.
 use super::*;
 use frc_sim::{
-    bench::{from_cad, BenchPiece},
-    cad::{derive, import, links, onshape, parts, Assembly, Derived, Setup},
+    bench::{cut, from_cad, BenchPiece},
+    cad::{
+        derive, import, links, onshape, parts, revise, team, team::TeamCatalog, Assembly, Derived,
+        Setup,
+    },
 };
 use std::path::Path;
 
@@ -110,6 +113,106 @@ fn outcome(dir: &Path, a: &Assembly, s: &Setup) -> Value {
     }
 }
 
+// ---- the team's own parts catalog
+
+/// The team catalog as it was last loaded, checked. A copy in the app's own folder, so the file
+/// the user chose can move or change without the app noticing halfway.
+fn team_file() -> Result<PathBuf> {
+    Ok(home()?.join("team-parts.json"))
+}
+pub(super) fn team_catalog() -> Result<Option<TeamCatalog>> {
+    let file = team_file()?;
+    if file.symlink_metadata().is_err() {
+        return Ok(None);
+    }
+    let t: TeamCatalog = load(&file)
+        .context("E_TEAM the saved team catalog does not read any more. Load your file again")?;
+    t.check()?;
+    Ok(Some(t))
+}
+fn team_status() -> Result<Value> {
+    Ok(match team_catalog()? {
+        Some(t) => json!({"name": t.name, "rows": t.parts.len()}),
+        None => Value::Null,
+    })
+}
+/// Applies the loaded team catalog to one robot and saves its setup.
+fn team_apply(dir: &Path, fresh: bool) -> Result<Option<team::Applied>> {
+    let Some(t) = team_catalog()? else {
+        return Ok(None);
+    };
+    let (a, s) = read(dir)?;
+    let (setup, done) = if fresh {
+        team::suggest(&t, &a)?
+    } else {
+        team::apply(&t, &a, &s)?
+    };
+    links::check(&a, &setup)?;
+    import::save_setup(dir, &setup)?;
+    Ok(Some(done))
+}
+/// Everything `cad_open` returns.
+fn opened(dir: &Path) -> Result<Value> {
+    let (a, s) = read(dir)?;
+    let mut out = outcome(dir, &a, &s);
+    out["revision"] = json!(revise::record(dir));
+    out["assembly"] = json!(a);
+    out["setup"] = json!(s);
+    Ok(out)
+}
+/// Every saved mechanism with its history, for the cut list.
+fn checklist(shared: &Shared, dir: &Path) -> Result<Value> {
+    let (a, s) = read(dir)?;
+    let error = derived(dir, &a, &s).err().map(|e| format!("{e:#}"));
+    let proofs = bench::proofs()?;
+    let mut list = cut::checklist(
+        dir,
+        &a,
+        &s,
+        error.as_deref(),
+        &proofs,
+        revise::record(dir).as_ref(),
+    );
+    // Which robots of the open game drive this revision, and which an earlier one.
+    let season = shared.lock().unwrap().game.season.clone();
+    let on: Vec<&str> = (season.robots.iter())
+        .filter(|r| r.cad.as_ref().is_some_and(|c| c.id == a.id))
+        .map(|r| r.id.as_str())
+        .collect();
+    let earlier: Vec<&str> = (season.robots.iter())
+        .filter(|r| {
+            (r.cad.as_ref()).is_some_and(|c| s.revises.as_ref().is_some_and(|o| o.from == c.id))
+        })
+        .map(|r| r.id.as_str())
+        .collect();
+    let item = |state, title: String, lines: Vec<String>| cut::Item {
+        state,
+        title,
+        lines,
+    };
+    if !earlier.is_empty() {
+        list.items.push(item(
+            cut::State::Open,
+            format!("{} still drives the revision before", earlier.join(" and ")),
+            vec!["Put this revision on it in step 3, so the drive team practices on what will be cut.".into()],
+        ));
+        list.ready = false;
+    } else if on.is_empty() {
+        list.items.push(item(
+            cut::State::Note,
+            "This revision is not on a robot of the open game".into(),
+            vec!["Put it on a robot in step 3 to drive it before it is built.".into()],
+        ));
+    } else {
+        list.items.push(item(
+            cut::State::Done,
+            format!("{} drives this revision in {}", on.join(" and "), season.id),
+            vec![],
+        ));
+    }
+    Ok(json!({"list": list, "text": cut::text(&list)}))
+}
+
 /// Swaps the season of the open project and resets, like applying an edited one.
 pub(super) fn swap(
     shared: &Shared,
@@ -124,49 +227,11 @@ pub(super) fn swap(
     info(&s)
 }
 
-/// Best match first: the whole query in the label, then how early and how fully words match.
+/// Catalog parts that match, best first.
 fn search(query: &str, kind: Option<&str>, limit: usize) -> Value {
-    let lower = |s: &str| s.to_lowercase();
-    let query = lower(query);
-    let words: Vec<&str> = query.split_whitespace().collect();
-    let mut found: Vec<_> = (parts::catalog().entries.iter().enumerate())
-        .filter_map(|(k, e)| {
-            let of = json!(e.kind);
-            let of = of.as_str().unwrap_or_default();
-            if kind.is_some_and(|k| !k.eq_ignore_ascii_case(of)) {
-                return None;
-            }
-            let label = lower(&e.label);
-            let all = lower(&format!(
-                "{} {} {} {of} {}",
-                e.vendor,
-                e.label,
-                e.id,
-                e.part_numbers.join(" ")
-            ));
-            if !words.iter().all(|w| all.contains(w)) {
-                return None;
-            }
-            let exact = label == query.trim() || e.id == query.trim();
-            let starts = |text: &str, w: &str| {
-                text.split(|c: char| !c.is_alphanumeric() && c != '.')
-                    .any(|t| t.starts_with(w))
-            };
-            let score = words.iter().filter(|w| starts(&label, w)).count() * 2
-                + words.iter().filter(|w| starts(&all, w)).count()
-                + if exact { 100 } else { 0 }
-                + if label.starts_with(query.trim()) {
-                    3
-                } else {
-                    0
-                };
-            Some((score, k, e, of.to_owned()))
-        })
-        .collect();
-    found.sort_by_key(|(score, k, ..)| (std::cmp::Reverse(*score), *k));
-    (found.into_iter().take(limit))
-        .map(|(_, _, e, kind)| {
-            let mut v = json!({"id": e.id, "kind": kind, "vendor": e.vendor, "label": e.label,
+    (parts::search(query, kind, limit).into_iter())
+        .map(|e| {
+            let mut v = json!({"id": e.id, "kind": e.kind, "vendor": e.vendor, "label": e.label,
                 "basis": e.basis, "source": e.source});
             if let Some(m) = e.mass {
                 v["mass"] = json!(m);
@@ -182,13 +247,116 @@ fn search(query: &str, kind: Option<&str>, limit: usize) -> Value {
 pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     Ok(match op {
         "cad_list" => list()?,
-        "cad_open" => {
+        "cad_open" => opened(&named(&data)?)?,
+        "cad_team" => team_status()?,
+        "cad_team_load" => {
+            let file = match data["paths"].as_array().and_then(|p| p.first()) {
+                Some(p) => PathBuf::from(p.as_str().context("Invalid path")?),
+                None => project_path("team-parts.csv", || {
+                    select("Team parts catalog", &["csv", "json", "txt"])
+                })?,
+            };
+            let bytes = frc_sim::package::read(&file, team::BYTES)
+                .context("E_TEAM the file could not be read")?;
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            let t = TeamCatalog::read(&bytes, &name)?;
+            ensure!(
+                !t.parts.is_empty(),
+                "E_TEAM the file has no rows yet. Fill in at least one part"
+            );
+            save(&team_file()?, &t)?;
+            team_status()?
+        }
+        "cad_team_forget" => {
+            let file = team_file()?;
+            if file.symlink_metadata().is_ok() {
+                fs::remove_file(file)?;
+            }
+            Value::Null
+        }
+        "cad_team_template" => {
+            let dest = project_path("team-template.csv", || {
+                rfd::FileDialog::new()
+                    .set_title("Save an empty team catalog")
+                    .set_file_name("team-parts.csv")
+                    .save_file()
+                    .context("Cancelled")
+            })?;
+            fs::write(&dest, team::template())?;
+            json!(dest.file_name().unwrap_or_default().to_string_lossy())
+        }
+        "cad_team_apply" => {
             let dir = named(&data)?;
-            let (a, s) = read(&dir)?;
-            let mut out = outcome(&dir, &a, &s);
-            out["assembly"] = json!(a);
-            out["setup"] = json!(s);
+            let done = team_apply(&dir, false)?.context("E_TEAM load your team catalog first")?;
+            let mut out = opened(&dir)?;
+            out["applied"] = json!(done);
             out
+        }
+        "cad_unknown" => {
+            let (a, s) = read(&named(&data)?)?;
+            let list = team::unknown(&a, &s);
+            if data["save"] == true {
+                let dest = project_path("unknown-parts.csv", || {
+                    rfd::FileDialog::new()
+                        .set_title("Save the parts without a mass")
+                        .set_file_name(format!(
+                            "{} unknown parts.csv",
+                            a.source.name.replace(['/', '\\', ':'], " ")
+                        ))
+                        .save_file()
+                        .context("Cancelled")
+                })?;
+                fs::write(&dest, team::unknown_csv(&list, &a.source.name))?;
+                return Ok(
+                    json!({"saved": dest.file_name().unwrap_or_default().to_string_lossy(), "rows": list.len()}),
+                );
+            }
+            let (kg, parts) = team::guessed(&a, &s);
+            json!({"rows": list.len(), "guessed": kg, "parts": parts})
+        }
+        "cad_materials" => (parts::catalog().materials.iter())
+            .map(|m| json!({"label": m.label, "density": m.density}))
+            .collect(),
+        "cad_revise" => {
+            let dir = named(&data)?;
+            let from = folder(
+                data["from"]
+                    .as_str()
+                    .context("E_CAD choose the earlier import")?,
+            )?;
+            revise::adopt(&from, &dir)?;
+            // New and changed parts may be in the team's catalog too.
+            team_apply(&dir, false)?;
+            opened(&dir)?
+        }
+        "cad_checklist" => checklist(shared, &named(&data)?)?,
+        "cad_checklist_save" => {
+            let dir = named(&data)?;
+            let v = checklist(shared, &dir)?;
+            let dest = project_path("cut-checklist.txt", || {
+                rfd::FileDialog::new()
+                    .set_title("Save the list for the cut")
+                    .set_file_name("cut-checklist.txt")
+                    .save_file()
+                    .context("Cancelled")
+            })?;
+            fs::write(&dest, v["text"].as_str().unwrap_or_default())?;
+            json!(dest.file_name().unwrap_or_default().to_string_lossy())
+        }
+        "cad_exporter" => exporter()?,
+        "cad_exporter_save" => {
+            let from = exporter_file().context("E_EXPORTER this copy of the app does not carry the SolidWorks exporter. Download fieldlab-solidworks.exe from the release page")?;
+            let dest = project_path("fieldlab-solidworks.exe", || {
+                rfd::FileDialog::new()
+                    .set_title(
+                        "Save the SolidWorks exporter, for the Windows PC that has SolidWorks",
+                    )
+                    .set_file_name("fieldlab-solidworks.exe")
+                    .save_file()
+                    .context("Cancelled")
+            })?;
+            fs::copy(from, &dest)?;
+            json!(dest.file_name().unwrap_or_default().to_string_lossy())
         }
         "cad_setup" => {
             let dir = named(&data)?;
@@ -244,7 +412,14 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
                 (field(&data, "parts")?, field(&data, "piece")?);
             let (a, s) = read(&dir)?;
             let (bench, notes) = from_cad::bench(&dir, &a, &s, &parts, &piece)?;
-            json!({"bench": bench, "notes": notes})
+            let origin = cut::Origin {
+                cad: a.id.clone(),
+                name: a.source.name.clone(),
+                parts,
+                drawn: bench.clone(),
+                notes: notes.clone(),
+            };
+            json!({"bench": bench, "notes": notes, "origin": origin})
         }
         _ => anyhow::bail!("Unknown command"),
     })
@@ -260,6 +435,8 @@ struct Request {
     link: Option<String>,
     keep: bool,
     public: bool,
+    /// Id of an earlier import of the same robot, whose setup is carried over.
+    revises: Option<String>,
 }
 impl Request {
     /// The file the user dropped or picks now.
@@ -300,10 +477,115 @@ fn sweep(library: &Path) {
         }
     }
 }
+/// Where the SolidWorks exporter is, when this copy of the app carries it.
+fn exporter_file() -> Option<PathBuf> {
+    let res = resources().ok()?;
+    [
+        res.join("solidworks/fieldlab-solidworks.exe"),
+        res.join("tools/solidworks/App/bin/Release/net48/fieldlab-solidworks.exe"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+}
+/// What the page needs to say about getting a robot out of SolidWorks on this computer.
+fn exporter() -> Result<Value> {
+    Ok(json!({
+        "system": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else { "other" },
+        "bundled": exporter_file().is_some(),
+    }))
+}
+/// Runs the exporter against the SolidWorks that is open on this PC and returns the file it
+/// wrote. Only the exporter this app carries is ever started, with fixed arguments.
+fn export_from_solidworks(work: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
+    ensure!(
+        cfg!(windows),
+        "E_EXPORTER SolidWorks runs on Windows only. Run the exporter on the PC that has SolidWorks and bring the file here"
+    );
+    let exe = exporter_file().context("E_EXPORTER this copy of the app does not carry the SolidWorks exporter. Download fieldlab-solidworks.exe from the release page and run it beside SolidWorks")?;
+    let out = work.join("robot.fieldlab-robot");
+    let log = work.join("export-log.txt");
+    let mut child = std::process::Command::new(exe)
+        .arg("--out")
+        .arg(&out)
+        .arg("--log")
+        .arg(&log)
+        .arg("--no-wait")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .context("E_EXPORTER the exporter could not be started")?;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            anyhow::bail!("Cancelled");
+        }
+        thread::sleep(Duration::from_millis(200));
+    };
+    // The exporter's own exit codes, as docs/ROBOT_CAD_SOLIDWORKS.md lists them.
+    let why = match status.code() {
+        Some(0) => return Ok(out),
+        Some(2) => "SolidWorks is not running. Start it and open the robot's top assembly".into(),
+        Some(3) => "No assembly is open in SolidWorks. Open the robot's top assembly, not a part or a drawing".into(),
+        Some(4) => "The open assembly has no parts".into(),
+        Some(5) => "SolidWorks could not write the STEP file. Look at the last lines of the log".into(),
+        Some(6) => "The robot file could not be written".into(),
+        code => format!("The exporter stopped unexpectedly ({code:?})"),
+    };
+    // The log goes where the user can find and send it.
+    let kept = home()?.join("solidworks-export-log.txt");
+    let saved = fs::copy(&log, &kept).is_ok();
+    anyhow::bail!(
+        "E_EXPORTER {why}.{}",
+        if saved {
+            " What it did is in solidworks-export-log.txt in the Fieldlab folder."
+        } else {
+            ""
+        }
+    )
+}
 fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String> {
     let library = library()?;
     sweep(&library);
-    let a = match r.source.as_str() {
+    let earlier = match &r.revises {
+        Some(id) => Some(folder(id)?),
+        None => None,
+    };
+    let a = build_one(r, v, &library, cancel)?;
+    let dir = library.join(&a.id);
+    // A robot that is here already keeps what the user did to it.
+    let fresh = !dir.join("setup.json").exists();
+    if let Some(old) = earlier.filter(|old| *old != dir) {
+        if fresh {
+            say("Carrying your setup over from the earlier revision");
+            revise::adopt(&old, &dir)?;
+            team_apply(&dir, false)?;
+        }
+    } else if fresh {
+        team_apply(&dir, true)?;
+    }
+    Ok(a.id)
+}
+fn build_one(
+    r: &Request,
+    v: &dyn keys::Vault,
+    library: &Path,
+    cancel: &AtomicBool,
+) -> Result<Assembly> {
+    let library = library.to_path_buf();
+    Ok(match r.source.as_str() {
+        "exporter" => {
+            let work = tempfile::tempdir_in(&library)?;
+            say("Reading the open assembly from SolidWorks. Leave SolidWorks alone until this is done");
+            let zip = export_from_solidworks(work.path(), cancel)?;
+            stopped(cancel)?;
+            say("Reading the file from SolidWorks. A whole robot takes a few minutes");
+            import::import_bundle_saying(&zip, &library, &reading(""), cancel)?
+        }
         "step" => {
             let step = r.file("Robot STEP file", &["step", "stp"])?;
             stopped(cancel)?;
@@ -334,8 +616,7 @@ fn build(r: &Request, v: &dyn keys::Vault, cancel: &AtomicBool) -> Result<String
             fetched(&client, &link, work, &library, cancel)?
         }
         _ => anyhow::bail!("Choose where the robot comes from"),
-    };
-    Ok(a.id)
+    })
 }
 /// Downloads one assembly and imports it. `fetch` comes first, also when this was cancelled
 /// meanwhile: it is what deletes a temporary document.
@@ -372,6 +653,7 @@ pub(super) async fn robot_ingest(
     link: Option<String>,
     keep: Option<bool>,
     public: Option<bool>,
+    revises: Option<String>,
 ) -> Result<String, String> {
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("Busy".into());
@@ -384,6 +666,7 @@ pub(super) async fn robot_ingest(
         link,
         keep: keep.unwrap_or(false),
         public: public.unwrap_or(false),
+        revises,
     };
     let r = tauri::async_runtime::spawn_blocking(move || {
         let start = Instant::now();

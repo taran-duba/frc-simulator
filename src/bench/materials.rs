@@ -155,6 +155,39 @@ pub fn fill_soft(s: &mut Season) -> Vec<String> {
     notes
 }
 
+/// The pieces of a game as the bench takes them, so a mechanism can be tried with the piece it is
+/// for, whatever the season. A piece the game gives no squash force gets one from the most similar
+/// piece on file, and `estimated` says so. A piece that cannot deform as one body is left out.
+pub fn of_season(s: &Season) -> Vec<PiecePreset> {
+    let mut filled = s.clone();
+    let notes = fill_soft(&mut filled);
+    (filled.pieces().zip(s.pieces()))
+        .filter_map(|(p, given)| {
+            let soft = p.soft.clone()?;
+            let note = notes.iter().find(|n| n.starts_with(&format!("{}:", p.id)));
+            Some(PiecePreset {
+                id: format!("game:{}", p.id),
+                season: s.id.clone(),
+                piece: BenchPiece {
+                    name: p.id.clone(),
+                    radius: p.radius,
+                    mass: p.mass,
+                    friction: p.friction,
+                    tube: p.tube.clone(),
+                    shape: p.shape.clone(),
+                    soft,
+                },
+                measured: "Size, mass and friction as this game defines them.".into(),
+                estimated: match (given.soft.is_some(), note) {
+                    (true, _) => String::new(),
+                    (false, Some(n)) => n.split_once(": ").map_or(n.clone(), |x| x.1.to_string()),
+                    (false, None) => "How it squashes is an estimate.".into(),
+                },
+            })
+        })
+        .collect()
+}
+
 fn tread(name: &str) -> Tread {
     treads()
         .iter()
@@ -179,6 +212,7 @@ fn motor(name: &str, ratio: f32, volts: f32, limit: f32) -> Option<Motor> {
         volts,
         current_limit: Some(limit),
         efficiency: Some(0.9),
+        on_arm: None,
     })
 }
 fn roller(id: &str, center: P, radius: f32, material: &str, drive: Option<Motor>) -> Roller {

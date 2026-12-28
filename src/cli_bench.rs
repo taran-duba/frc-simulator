@@ -1,7 +1,12 @@
 //! `bench` commands: run a mechanism bench without the app.
 use anyhow::{ensure, Context, Result};
 use clap::Subcommand;
-use frc_sim::bench::{materials, report, solve, Bench};
+use frc_sim::bench::{
+    cut::Proof,
+    materials, report, solve,
+    sweep::{self, Knob, Sweep},
+    Bench,
+};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::atomic::AtomicBool};
 
@@ -17,7 +22,37 @@ pub enum BenchCmd {
         /// Also write what the first seed looks like, one drawn frame every 0.01 s, as JSON.
         #[arg(long)]
         frames: Option<PathBuf>,
+        /// Keep the result in the mechanism file, for the cut checklist.
+        #[arg(long)]
+        record: bool,
     },
+    /// Try one setting at several values and say where it feeds, stalls or jams, and how much
+    /// room the sketch has.
+    Sweep {
+        /// A bench file, or a mechanism file from `robot bench`.
+        #[arg(long)]
+        bench: PathBuf,
+        /// Id of the roller, belt, wall or pivot.
+        #[arg(long)]
+        part: String,
+        /// What to change: along or up (moves, m), radius (m), volts, ratio, current-limit (A).
+        #[arg(long)]
+        knob: String,
+        /// First and last value, and how many in all (2 to 15).
+        #[arg(long, allow_hyphen_values = true)]
+        from: f32,
+        #[arg(long, allow_hyphen_values = true)]
+        to: f32,
+        #[arg(long, default_value_t = 7)]
+        steps: usize,
+        #[arg(long, default_value = "1-10")]
+        seeds: String,
+        /// Keep the sweep in the mechanism file, for the cut checklist.
+        #[arg(long)]
+        record: bool,
+    },
+    /// List the game pieces the bench knows, with their ids.
+    Pieces,
     /// Write the starting mechanisms as bench files.
     Examples {
         /// Folder to write into. It is made if it does not exist; files are not overwritten.
@@ -32,11 +67,9 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             bench,
             seeds,
             frames,
+            record,
         } => {
-            let text = std::fs::read_to_string(&bench)
-                .with_context(|| format!("E_BENCH_FILE cannot read {}", bench.display()))?;
-            let b: Bench = serde_json::from_str(&text)
-                .with_context(|| format!("E_BENCH_FILE {} is not a bench file", bench.display()))?;
+            let (b, proof) = read(&bench)?;
             let seeds = ranges(&seeds)?;
             let started = std::time::Instant::now();
             let report = report::run(&b, &seeds, &AtomicBool::new(false), &|_| {})?;
@@ -52,8 +85,60 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
                 std::fs::write(&out, serde_json::to_vec(&all)?)
                     .with_context(|| format!("E_BENCH_FILE cannot write {}", out.display()))?;
             }
+            if record {
+                let mut p = proof
+                    .context("E_BENCH_FILE --record needs a mechanism file from `robot bench`")?;
+                p.report = Some(report::Report {
+                    runs: vec![],
+                    ..report.clone()
+                });
+                // Sweeps of an earlier shape say nothing about this one.
+                p.sweeps.clear();
+                frc_sim::package::save(&bench, &p)?;
+            }
             Ok(json!({"report": report, "seconds": seconds}))
         }
+        BenchCmd::Sweep {
+            bench,
+            part,
+            knob,
+            from,
+            to,
+            steps,
+            seeds,
+            record,
+        } => {
+            let (b, proof) = read(&bench)?;
+            let knob = match knob.to_lowercase().replace('_', "-").as_str() {
+                "along" => Knob::Along,
+                "up" => Knob::Up,
+                "radius" => Knob::Radius,
+                "volts" => Knob::Volts,
+                "ratio" => Knob::Ratio,
+                "current-limit" => Knob::CurrentLimit,
+                other => anyhow::bail!("E_SWEEP {other} is not a setting. Use along, up, radius, volts, ratio or current-limit"),
+            };
+            ensure!(from < to, "E_SWEEP --from must be less than --to");
+            let s = Sweep {
+                part,
+                knob,
+                values: sweep::spaced(from, to, steps),
+            };
+            let out = sweep::run(&b, &s, &ranges(&seeds)?, &AtomicBool::new(false), &|_| {})?;
+            if record {
+                let mut p = proof
+                    .context("E_BENCH_FILE --record needs a mechanism file from `robot bench`")?;
+                p.sweeps
+                    .retain(|w| (w.sweep.part.as_str(), w.sweep.knob) != (s.part.as_str(), s.knob));
+                p.sweeps.push(out.clone());
+                frc_sim::package::save(&bench, &p)?;
+            }
+            Ok(json!(out))
+        }
+        BenchCmd::Pieces => Ok(json!(materials::pieces()
+            .iter()
+            .map(|p| json!({"id": p.id, "season": p.season, "name": p.piece.name}))
+            .collect::<Vec<_>>())),
         BenchCmd::Examples { out } => {
             std::fs::create_dir_all(&out)
                 .with_context(|| format!("E_BENCH_FILE cannot make {}", out.display()))?;
@@ -75,6 +160,17 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             Ok(json!({"written": list.iter().map(|l| &l.0).collect::<Vec<_>>()}))
         }
     }
+}
+/// A bench file, or a mechanism file (a bench with where it came from and its tests).
+fn read(file: &std::path::Path) -> Result<(Bench, Option<Proof>)> {
+    let text = std::fs::read_to_string(file)
+        .with_context(|| format!("E_BENCH_FILE cannot read {}", file.display()))?;
+    if let Ok(p) = serde_json::from_str::<Proof>(&text) {
+        return Ok((p.bench.clone(), Some(p)));
+    }
+    let b: Bench = serde_json::from_str(&text)
+        .with_context(|| format!("E_BENCH_FILE {} is not a bench file", file.display()))?;
+    Ok((b, None))
 }
 fn slug(name: &str) -> String {
     name.to_lowercase()
