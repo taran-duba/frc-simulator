@@ -16,7 +16,8 @@ namespace Fieldlab.SolidWorks.Tests
         public bool SeparateFiles, NoSeparateFiles;
         public List<int> StepApAtSave = new List<int>();
         public List<(int shapes, bool apart)> StepAtSave = new List<(int, bool)>();
-        public string RevisionNumber() => "32.1.0";
+        public string Revision = "32.1.0";
+        public string RevisionNumber() => Revision;
         public int GetUserPreferenceIntegerValue(int which) => Integers[which];
         public bool SetUserPreferenceIntegerValue(int which, int value) { Integers[which] = value; return true; }
         public bool GetUserPreferenceToggle(int which) => which == 786 && !NoSeparateFiles ? SeparateFiles : throw new ArgumentException();
@@ -45,6 +46,14 @@ namespace Fieldlab.SolidWorks.Tests
         public List<string> Saved = new List<string>();
         public string OutputCoordinates = "";
         public int Resolved, Unit = 0; // swLengthUnit_e: millimetres
+        /// <summary>Which ICustomPropertyManager.Get this SolidWorks has: 6, 5 or 4. 0: no property manager at all.</summary>
+        public int Properties;
+        /// <summary>What a property evaluates to, where that is not the text typed.</summary>
+        public Dictionary<string, string> Evaluated = new Dictionary<string, string>();
+        /// <summary>The name typed for the bill of materials, by configuration.</summary>
+        public Dictionary<string, string> BomNames = new Dictionary<string, string>();
+        public int Toolbox; // swToolBoxPartType_e
+        public bool ViewOnly, HasViewOnly;
         List<FakeComponent> components;
 
         public FakeDoc(string path) => PathName = path;
@@ -55,6 +64,8 @@ namespace Fieldlab.SolidWorks.Tests
         public string GetPathName() => PathName;
         public bool GetSaveFlag() => Dirty;
         public object GetActiveConfiguration() => new FakeConfiguration { Name = ActiveConfiguration };
+        public object GetConfigurationByName(string name) => new FakeConfiguration { Name = name, UseAlternateNameInBOM = BomNames.ContainsKey(name), AlternateName = BomNames.TryGetValue(name, out var n) ? n : "" };
+        public bool IsOpenedViewOnly() => HasViewOnly ? ViewOnly : throw new MissingMethodException();
         public string GetCustomInfoValue(string configuration, string field) => Info.TryGetValue(configuration + "|" + field, out var v) ? v : "";
         public string GetMaterialPropertyName2(string configuration, ref string database) { database = "SOLIDWORKS Materials"; return Material; }
         public FakeExtension Extension => new FakeExtension(this);
@@ -111,12 +122,48 @@ namespace Fieldlab.SolidWorks.Tests
         public Dictionary<string, Frame> Posed = new Dictionary<string, Frame>();
     }
 
-    public sealed class FakeConfiguration { public string Name { get; set; } }
+    public sealed class FakeConfiguration { public string Name { get; set; } public bool UseAlternateNameInBOM { get; set; } public string AlternateName { get; set; } }
+
+    /// <summary>IModelDocExtension.CustomPropertyManager[configuration].</summary>
+    public sealed class FakeManagers
+    {
+        readonly FakeDoc doc;
+        public FakeManagers(FakeDoc d) => doc = d;
+        public object this[string configuration] => doc.Properties >= 6 ? new FakeManager6(doc, configuration) : doc.Properties == 5 ? (object)new FakeManager5(doc, configuration) : new FakeManager4(doc, configuration);
+    }
+    /// <summary>ICustomPropertyManager as SolidWorks 2013 and earlier have it.</summary>
+    public class FakeManager4
+    {
+        protected readonly FakeDoc Doc; protected readonly string Configuration;
+        public static int Asked;
+        public FakeManager4(FakeDoc d, string c) { Doc = d; Configuration = c; }
+        protected bool Read(string name, out string typed, out string value)
+        {
+            Asked++;
+            bool there = Doc.Info.TryGetValue(Configuration + "|" + name, out typed);
+            typed = typed ?? "";
+            value = there && Doc.Evaluated.TryGetValue(typed, out var v) ? v : typed;
+            return there;
+        }
+        public bool Get4(string name, bool cached, out string typed, out string value) => !cached ? Read(name, out typed, out value) : throw new InvalidOperationException("cached values can be stale");
+    }
+    public class FakeManager5 : FakeManager4
+    {
+        public FakeManager5(FakeDoc d, string c) : base(d, c) { }
+        public int Get5(string name, bool cached, out string typed, out string value, out bool was) { was = !cached ? Read(name, out typed, out value) : throw new InvalidOperationException("cached values can be stale"); return was ? 2 : 1; }
+    }
+    public sealed class FakeManager6 : FakeManager5
+    {
+        public FakeManager6(FakeDoc d, string c) : base(d, c) { }
+        public int Get6(string name, bool cached, out string typed, out string value, out bool was, out bool link) { link = false; return Get5(name, cached, out typed, out value, out was); }
+    }
 
     public sealed class FakeExtension
     {
         readonly FakeDoc doc;
         public FakeExtension(FakeDoc d) => doc = d;
+        public object CustomPropertyManager => doc.Properties > 0 ? new FakeManagers(doc) : throw new MissingMemberException();
+        public int ToolboxPartType => doc.Toolbox;
         public object CreateMassProperty() { if (doc.Mass == null) throw new InvalidOperationException("no solids"); return doc.Mass; }
         public object CreateMassProperty2() => new FakeMass2(doc);
         public string GetUserPreferenceString(int which, int option) => which == 16 ? doc.OutputCoordinates : throw new ArgumentException();

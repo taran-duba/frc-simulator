@@ -25,7 +25,7 @@ import "./cad.css";
 export type Command = <T>(op: string, data?: unknown) => Promise<T>;
 type Step = "get" | "check" | "put" | "cut";
 const steps: { id: Step; label: string; says: string }[] = [
-  { id: "get", label: "1. Get it", says: "Import or open" },
+  { id: "get", label: "1. Get the robot", says: "Import or open" },
   { id: "check", label: "2. Check it", says: "Front, joints, mass" },
   { id: "put", label: "3. Put it on", says: "Review and apply" },
   { id: "cut", label: "4. Cut list", says: "What is proven" },

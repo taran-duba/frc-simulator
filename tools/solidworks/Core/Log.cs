@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Fieldlab.SolidWorks
+{
+    /// <summary>What the user may set before an export.</summary>
+    public sealed class Options
+    {
+        /// <summary>Custom properties a team keeps its part number in, most wanted first.</summary>
+        public static readonly string[] UsualNumbers = { "PartNo", "Part Number", "PartNumber", "Part No", "Part No.", "Number" };
+        /// <summary>The team's own property names. They are asked before the usual ones.</summary>
+        public List<string> Numbers = new List<string>();
+        public Log Log = new Log();
+        /// <summary>Where the log belongs when nobody said: the folder the robot file went to, once known.</summary>
+        public string Folder;
+
+        public IEnumerable<string> NumberNames => Numbers.Concat(UsualNumbers).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Reads a settings file: lines of `part-number = Name of our property`. Lines that start
+        /// with # and lines it does not know are passed over, and said, so a typo is not silent.
+        /// </summary>
+        public IEnumerable<string> Read(string text)
+        {
+            foreach (var raw in text.Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line == "" || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                var key = eq < 0 ? "" : line.Substring(0, eq).Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
+                var value = eq < 0 ? "" : line.Substring(eq + 1).Trim();
+                if (key == "part-number" && value != "") Numbers.Add(value);
+                else yield return "The settings file has a line this program does not know: " + line;
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the export did, for the person who has to find out why it went wrong on a computer they
+    /// cannot see. It holds times, counts, SolidWorks' version and the calls SolidWorks refused. It
+    /// holds no folder names, no user name and no computer name: a path is cut down to its last
+    /// part before it is written.
+    /// </summary>
+    public sealed class Log
+    {
+        readonly List<string> lines = new List<string>();
+        readonly Dictionary<string, int> refused = new Dictionary<string, int>();
+        readonly Stopwatch clock = Stopwatch.StartNew();
+
+        public void Add(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            lock (lines) lines.Add(clock.Elapsed.TotalSeconds.ToString("0.0").PadLeft(7) + " s  " + Scrub(text));
+        }
+        /// <summary>A call into SolidWorks that threw. Counted by where and what, so 2,000 parts are one line.</summary>
+        public void Refused(string where, Exception e)
+        {
+            var key = where + ": " + e.GetType().Name + (e.HResult != 0 ? " 0x" + e.HResult.ToString("X8") : "");
+            lock (lines) { refused.TryGetValue(key, out var n); refused[key] = n + 1; }
+        }
+
+        static readonly Regex Windows = new Regex(@"(?:[A-Za-z]:[\\/]|\\\\)[^""<>|*?\r\n]*", RegexOptions.Compiled);
+        static readonly Regex Unix = new Regex(@"(?<![\w.])/(?:[^/\s""']+/)+", RegexOptions.Compiled);
+        /// <summary>The text with every path cut down to its last part, and the names of the user and the computer gone.</summary>
+        public static string Scrub(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            text = Windows.Replace(text, m => m.Value.Substring(m.Value.LastIndexOfAny(new[] { '\\', '/' }) + 1));
+            text = Unix.Replace(text, "");
+            foreach (var name in new[] { Environment.UserName, Environment.MachineName })
+                if (!string.IsNullOrEmpty(name) && name.Length >= 3) text = Regex.Replace(text, Regex.Escape(name), "<name>", RegexOptions.IgnoreCase);
+            return text;
+        }
+
+        public string Text()
+        {
+            var b = new StringBuilder();
+            b.AppendLine("Fieldlab SolidWorks exporter " + Exporter.Version + " log");
+            b.AppendLine("This file holds no folder names, user name or computer name. Send it as it is.");
+            b.AppendLine("Windows " + Scrub(Environment.OSVersion.VersionString) + ", .NET " + Environment.Version + (Environment.Is64BitProcess ? ", 64 bit" : ", 32 bit"));
+            b.AppendLine();
+            lock (lines)
+            {
+                foreach (var l in lines) b.AppendLine(l);
+                if (refused.Count > 0)
+                {
+                    b.AppendLine();
+                    b.AppendLine("Calls SolidWorks did not answer (the export went on without them):");
+                    foreach (var r in refused.OrderByDescending(r => r.Value)) b.AppendLine("  " + r.Value + " x " + r.Key);
+                }
+            }
+            return b.ToString();
+        }
+        /// <summary>Writes the log. False when the place cannot be written; that is never worth failing an export for.</summary>
+        public bool Write(string file)
+        {
+            try { File.WriteAllText(file, Text(), new UTF8Encoding(false)); return true; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) { return false; }
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 
@@ -6,18 +7,24 @@ namespace Fieldlab.SolidWorks
 {
     static class Program
     {
-        const string Help = "Usage: fieldlab-solidworks [--out FILE.fieldlab-robot] [--no-wait]\n" +
+        const string Help = "Usage: fieldlab-solidworks [--out FILE.fieldlab-robot] [--part-number PROPERTY] [--log FILE] [--no-wait]\n" +
             "Reads the assembly that is open in SolidWorks and writes a robot file for Fieldlab beside it.\n" +
+            "--part-number names the custom property your team keeps its part number in. It can be given more than once,\n" +
+            "or written into " + Settings + " beside this program as a line: part-number = Our Part No\n" +
+            "A log of what it did, without folder names, is written beside the robot file as " + LogName + ".\n" +
             "It never saves or changes your model and never uses the network.\n" +
             "Exit codes: 0 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is open,\n" +
             "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written.";
+
+        const string Settings = "fieldlab-solidworks.txt", LogName = "fieldlab-export-log.txt";
 
         // SolidWorks is an apartment-threaded server: calls and its "busy" answers need this thread to be one too.
         [STAThread]
         static int Main(string[] args)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
-            string output = null;
+            string output = null, logFile = null;
+            var options = new Options();
             bool wait = !Console.IsInputRedirected && !Console.IsOutputRedirected;
             int code;
             Console.WriteLine("Fieldlab SolidWorks exporter " + Exporter.Version);
@@ -25,22 +32,40 @@ namespace Fieldlab.SolidWorks
             {
                 if (args[i] == "--no-wait") wait = false;
                 else if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
+                else if (args[i] == "--log" && i + 1 < args.Length) logFile = args[++i];
+                else if (args[i] == "--part-number" && i + 1 < args.Length) options.Numbers.Add(args[++i]);
                 else { Console.WriteLine(Help); return new[] { "--help", "-h", "/?" }.Contains(args[i]) ? Exporter.Ok : Exporter.Failed; }
             }
-            try { code = Run(output); }
+            try
+            {
+                // Settings a team keeps beside the program, so that nobody has to open a terminal.
+                var settings = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Settings);
+                if (File.Exists(settings)) foreach (var odd in options.Read(File.ReadAllText(settings))) Console.WriteLine(odd);
+                if (options.Numbers.Count > 0) Console.WriteLine("Part numbers are read from: " + string.Join(", ", options.Numbers) + ".");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Console.WriteLine("The settings file " + Settings + " could not be read."); }
+            try { code = Run(output, options); }
             catch (ExportError e) { Console.WriteLine(); Console.WriteLine(e.Message); code = e.Exit; }
             catch (Exception e)
             {
                 Console.WriteLine();
-                Console.WriteLine("E_UNEXPECTED: The export stopped. Nothing in your model was changed. Please report this text:");
-                Console.WriteLine(e);
+                Console.WriteLine("E_UNEXPECTED: The export stopped. Nothing in your model was changed. Please send us " + LogName + ".");
+                Console.WriteLine(Log.Scrub(e.ToString()));
+                options.Log.Add("Unexpected: " + e);
                 code = Exporter.Failed;
             }
+            options.Log.Add("Exit code " + code + ".");
+            // Beside the robot file, or the assembly, or where --out pointed; the Desktop when none of those can be written.
+            var places = new[] { logFile, At(options.Folder), At(output == null ? null : Path.GetDirectoryName(Path.GetFullPath(output))), At(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)) };
+            var written = places.Where(p => !string.IsNullOrEmpty(p)).FirstOrDefault(p => options.Log.Write(p));
+            if (written != null && code != Exporter.Ok) Console.WriteLine("What it did is in " + written + ". That file holds no folder names. Send it to us if you want help.");
             if (wait) { Console.WriteLine(); Console.WriteLine("Press Enter to close."); Console.ReadLine(); }
             return code;
         }
 
-        static int Run(string output)
+        static string At(string folder) => string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, LogName);
+
+        static int Run(string output, Options options)
         {
             object app;
             try { app = Marshal.GetActiveObject("SldWorks.Application"); }
@@ -52,7 +77,7 @@ namespace Fieldlab.SolidWorks
             }
             Exporter.Nothing = new DispatchWrapper(null);
             Reader.Dispatch = o => new[] { new DispatchWrapper(o) };
-            using (new Patience()) Exporter.Run(app, output, Console.WriteLine);
+            using (new Patience()) Exporter.Run(app, output, Console.WriteLine, options);
             return Exporter.Ok;
         }
     }

@@ -24,15 +24,33 @@ namespace Fieldlab.SolidWorks
         const int LinearUnit = 47;                          // swUserPreferenceIntegerValue_e.swUnitsLinear
         const int ChangeOk = 2;                             // swSuppressionError_e.swSuppressionChangeOk
 
+        const int NotToolbox = 0;                           // swToolBoxPartType_e.swNotAToolboxPart
+        /// <summary>Parts between two lines of progress. A robot of 2,500 parts says so about ten times.</summary>
+        const int Tell = 250;
+
         readonly dynamic /*IModelDoc2*/ model;
         readonly Notes notes;
         readonly Action<string> say;
+        readonly Options options;
         public readonly Tree Tree = new Tree();
 
-        public Reader(object model, Notes notes, Action<string> say) { this.model = model; this.notes = notes; this.say = say; }
+        public Reader(object model, Notes notes, Action<string> say, Options options = null)
+        {
+            this.model = model; this.notes = notes; this.say = say; this.options = options ?? new Options();
+            Journal = this.options.Log;
+        }
 
-        /// <summary>A late-bound call that may not exist in an older SolidWorks, or that SolidWorks refuses.</summary>
-        static T Try<T>(Func<T> f, T otherwise = default) { try { return f(); } catch (Exception e) when (!(e is OutOfMemoryException)) { return otherwise; } }
+        /// <summary>Where refused calls are written down. One export runs at a time.</summary>
+        static Log Journal;
+        /// <summary>
+        /// A late-bound call that may not exist in an older SolidWorks, or that SolidWorks refuses.
+        /// The export goes on with `otherwise`, and the log says which call it was.
+        /// </summary>
+        static T Try<T>(Func<T> f, T otherwise = default, [System.Runtime.CompilerServices.CallerMemberName] string where = "", [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        {
+            try { return f(); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { Journal?.Refused(where + " line " + line, e); return otherwise; }
+        }
         static IEnumerable<object> Each(object array) => array is Array a ? a.Cast<object>().Where(o => o != null) : Enumerable.Empty<object>();
         static double[] Doubles(object array) => array is Array a ? a.Cast<object>().Select(Convert.ToDouble).ToArray() : null;
         static V Vector(double[] d, int at) => new V(d[at], d[at + 1], d[at + 2]);
@@ -84,6 +102,9 @@ namespace Fieldlab.SolidWorks
             dynamic /*IAssemblyDoc*/ assembly = model;
             var found = new List<Node>();
             int suppressed = 0;
+            // Large Design Review opens an assembly to look at, with no parts loaded behind the picture.
+            if (Try(() => (bool)model.IsOpenedViewOnly()))
+                notes.Add("The assembly is open view-only (Large Design Review). Parts that are not loaded come out without mass or mates: open it as Resolved and export again.");
             foreach (object o in Each(assembly.GetComponents(false)))
             {
                 dynamic /*IComponent2*/ c = o;
@@ -127,11 +148,14 @@ namespace Fieldlab.SolidWorks
             // Parts of one subassembly stay together, in the order SolidWorks lists them.
             say("Reading " + parts.Count + " parts...");
             var cache = new Dictionary<string, Part>(StringComparer.OrdinalIgnoreCase);
+            int read = 0, toolbox = 0;
             foreach (var n in parts)
             {
-                if (!n.Placement.Rigid) { notes.Add("Left out: their position is mirrored or scaled, which this format cannot carry:", n.Id); continue; }
+                if (++read % Tell == 0) say("  " + read + " of " + parts.Count + " parts read...");
+                if (!n.Placement.Rigid) { notes.Add("Left out: their position is mirrored or scaled, which this format cannot carry. To keep one, make it a part of its own with Mirror Part (opposite hand) and place that:", n.Id); continue; }
                 var key = n.File + "|" + n.Configuration;
                 if (!cache.TryGetValue(key, out var p)) cache[key] = p = ReadPart(n);
+                toolbox += p.Toolbox ? 1 : 0;
                 var c = new Component
                 {
                     Path = n.Id.Split('/'), Name = PartName(n), PartNumber = p.Number, Material = p.Material, Placement = n.Placement,
@@ -149,6 +173,9 @@ namespace Fieldlab.SolidWorks
                 if (n.Hidden) notes.Add("Hidden parts are written to the file with their mass. SolidWorks may leave their shape out of the STEP file:", n.Id);
             }
             foreach (var n in Tree.All.Where(n => n.Envelope && !n.Assembly)) notes.Add("Envelope components are for reference only and are left out:", n.Id);
+            if (toolbox > 0) notes.Add(toolbox + " Toolbox parts (screws, nuts, bearings) are in the file as parts. If this file is opened on another PC, its Toolbox must make the same sizes.");
+            int numbered = def.Components.Count(c => !string.IsNullOrEmpty(c.PartNumber));
+            options.Log.Add(numbered + " of " + def.Components.Count + " parts have a part number, read from: " + string.Join(", ", options.NumberNames) + ", then the name set for the bill of materials.");
         }
         IEnumerable<Node> Ancestors(Node n) { for (var p = Tree.Find(n.Parent); p != null && p.Id != ""; p = Tree.Find(p.Parent)) yield return p; }
 
@@ -164,7 +191,43 @@ namespace Fieldlab.SolidWorks
             return dash > 0 ? n.Instance.Substring(0, dash) : n.Instance;
         }
 
-        sealed class Part { public string Number, Material; public double? Mass; public V? Com; public double[] Inertia; public bool InAssembly; }
+        sealed class Part { public string Number, Material; public double? Mass; public V? Com; public double[] Inertia; public bool InAssembly, Toolbox; }
+
+        /// <summary>
+        /// A custom property as SolidWorks evaluates it: "$PRP:"SW-File Name"" comes back as the file's
+        /// name. ICustomPropertyManager.Get6 is in SolidWorks 2018 and later, Get5 from 2014, Get4
+        /// before that (help.solidworks.com, ICustomPropertyManager~Get6 and ~Get5); the plain
+        /// IModelDoc2.GetCustomInfoValue, which gives the text as typed, is in every version.
+        /// </summary>
+        static string Property(dynamic /*IModelDoc2*/ m, string configuration, string name)
+        {
+            object manager = Try<object>(() => { dynamic /*IModelDocExtension*/ x = m.Extension; return x.CustomPropertyManager[configuration]; });
+            if (manager != null)
+            {
+                dynamic /*ICustomPropertyManager*/ p = manager;
+                string typed = "", value = "";
+                bool was = false, link = false;
+                // Each older form is asked only when the newer one is not there.
+                bool got = Try(() => { p.Get6(name, false, out typed, out value, out was, out link); return true; })
+                    || Try(() => { p.Get5(name, false, out typed, out value, out was); return true; })
+                    || Try(() => { p.Get4(name, false, out typed, out value); return true; });
+                if (got) return !string.IsNullOrWhiteSpace(value) ? value : typed;
+            }
+            return Try(() => (string)m.GetCustomInfoValue(configuration, name));
+        }
+        /// <summary>
+        /// The name a configuration is given for the bill of materials, when the designer typed one
+        /// (IConfiguration.UseAlternateNameInBOM and AlternateName). The document's or the
+        /// configuration's own name is not a part number, so those are not taken.
+        /// </summary>
+        static string BomNumber(dynamic /*IModelDoc2*/ m, string configuration)
+        {
+            if (string.IsNullOrEmpty(configuration)) return null;
+            object found = Try<object>(() => m.GetConfigurationByName(configuration));
+            if (found == null) return null;
+            dynamic /*IConfiguration*/ c = found;
+            return Try(() => (bool)c.UseAlternateNameInBOM) ? Try(() => (string)c.AlternateName) : null;
+        }
         Part ReadPart(Node n)
         {
             var p = new Part();
@@ -175,9 +238,12 @@ namespace Fieldlab.SolidWorks
             string library = "";
             p.Material = Try(() => (string)part.GetMaterialPropertyName2(n.Configuration, ref library));
             dynamic /*IModelDoc2*/ m = doc;
-            p.Number = new[] { "PartNo", "Part Number", "PartNumber", "Part No", "Part No.", "Number" }
-                .SelectMany(name => new[] { n.Configuration, "" }.Select(cfg => Try(() => (string)m.GetCustomInfoValue(cfg, name))))
+            // The configuration's own property first: one file is often several parts.
+            p.Number = options.NumberNames
+                .SelectMany(name => new[] { n.Configuration, "" }.Distinct().Select(cfg => (string)Property(m, cfg, name)))
+                .Concat(new[] { (string)BomNumber(m, n.Configuration) })
                 .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+            p.Toolbox = Try(() => { dynamic /*IModelDocExtension*/ x = m.Extension; return (int)x.ToolboxPartType; }, NotToolbox) != NotToolbox;
             string active = Try(() => { dynamic /*IConfiguration*/ cfg = m.GetActiveConfiguration(); return (string)cfg.Name; }, "");
             if (n.Configuration == "" || string.Equals(active, n.Configuration, StringComparison.OrdinalIgnoreCase)) Weigh(p, m, n);
             else WeighInAssembly(p, n);

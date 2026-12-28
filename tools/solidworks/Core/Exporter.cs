@@ -29,8 +29,13 @@ namespace Fieldlab.SolidWorks
         public static object Nothing = null;
 
         /// <summary>Exports the active assembly and returns the file written. `output` null: beside the assembly.</summary>
-        public static string Run(object solidworks, string output, Action<string> say)
+        public static string Run(object solidworks, string output, Action<string> say, Options options = null)
         {
+            options = options ?? new Options();
+            var log = options.Log;
+            var heard = say;
+            // Everything the user is told is also in the log.
+            say = text => { log.Add(text); heard(text); };
             dynamic /*ISldWorks*/ app = solidworks;
             object model = app.ActiveDoc;
             if (model == null) throw new ExportError(NoAssembly, "E_NO_ASSEMBLY", "No file is open in SolidWorks. Open the robot assembly and run this again.");
@@ -38,12 +43,18 @@ namespace Fieldlab.SolidWorks
             string title = m.GetTitle(), path = m.GetPathName() ?? "";
             if (!Reader.IsAssembly(model)) throw new ExportError(NoAssembly, "E_NO_ASSEMBLY", "\"" + title + "\" is not an assembly. Click the robot's top assembly in SolidWorks and run this again.");
             var name = path != "" ? Path.GetFileNameWithoutExtension(path.Replace('\\', '/')) : Path.GetFileNameWithoutExtension(title);
+            if (path != "") options.Folder = Path.GetDirectoryName(path);
+            string revision = "";
+            try { revision = (string)app.RevisionNumber(); } catch (Exception e) when (!(e is OutOfMemoryException)) { log.Refused("RevisionNumber", e); }
+            log.Add("SolidWorks " + (revision == "" ? "of an unknown version" : revision + Year(revision)));
             say("Exporting \"" + name + "\". Leave SolidWorks alone until this finishes.");
+            if (Major(revision) is int major && major < Oldest)
+                say("This SolidWorks is older than any this exporter was written for (2020). It will try; parts in a configuration that is not their active one may come out without a mass.");
 
             bool changed = m.GetSaveFlag();
             var notes = new Notes();
-            var reader = new Reader(model, notes, say);
-            var def = new Definition { Name = name, Exporter = "fieldlab-solidworks " + Version + " (SolidWorks " + (string)app.RevisionNumber() + ")" };
+            var reader = new Reader(model, notes, say, options);
+            var def = new Definition { Name = name, Exporter = "fieldlab-solidworks " + Version + " (SolidWorks " + revision + ")" };
             var work = Path.Combine(Path.GetTempPath(), "fieldlab-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             List<object> light = null;
@@ -63,7 +74,16 @@ namespace Fieldlab.SolidWorks
                 say("Writing the STEP file. This can take minutes for a whole robot...");
                 var step = Path.Combine(work, "robot.step");
                 Step(app, m, step);
+                log.Add("STEP file written: " + new FileInfo(step).Length + " bytes.");
                 output = Save(def, output, path, name, step, say);
+                options.Folder = Path.GetDirectoryName(output);
+            }
+            catch (Exception e)
+            {
+                // The notes so far often say why.
+                foreach (var line in notes.Lines()) log.Add(line);
+                log.Add("Stopped: " + (e is ExportError ? e.Message : e.ToString()));
+                throw;
             }
             finally
             {
@@ -80,6 +100,11 @@ namespace Fieldlab.SolidWorks
             if (!changed && (bool)m.GetSaveFlag()) say("SolidWorks may ask to save the assembly when you close it. You do not have to: this program changed nothing in it.");
             return output;
         }
+
+        /// <summary>SolidWorks counts its versions from 1995: 28 is 2020, 32 is 2024.</summary>
+        const int Oldest = 28;
+        static int? Major(string revision) => int.TryParse((revision ?? "").Split('.')[0], out var n) && n > 0 ? n : (int?)null;
+        static string Year(string revision) => Major(revision) is int n && n >= 8 ? " (SolidWorks " + (n + 1992) + ")" : "";
 
         /// <summary>
         /// Saves a STEP AP214 copy into the temporary folder. The Copy option leaves the open document
