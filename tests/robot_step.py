@@ -257,7 +257,8 @@ def names(folder):
         inner = w.group(group, [(instance, part, place((0, 0, 0), 'Z', 0))])
         w.group('Robot', [('Gearbox <1>', inner, place((0, 0, 0), 'Z', 0))])
         w.write(folder / 'name.step')
-        out = folder / f'name {product} {instance}'
+        # Numbered, because Windows takes no < or > in a folder's name.
+        out = folder / f'name {len(list(folder.glob("name *")))}'
         return convert(folder / 'name.step', out)['parts'][0]['name']
     assert name_of('217-2600', '217-2600-1', 'Gearbox') == '217-2600'
     assert name_of('0', '217-2600 <1>', '0') == '217-2600'
