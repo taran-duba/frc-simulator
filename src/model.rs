@@ -701,12 +701,14 @@ record!(Season {
     /// can make its stock bots miss, hesitate and misjudge like people instead of playing
     /// perfectly. Same fields and limits as `robot.driver`; a robot's own profile wins.
     #[serde(default, skip_serializing_if="Option::is_none")] bot_driver:Option<DriverProfile>,
-    /// Which decision rules bots follow. Absent or 1 keeps the first rules, so games made before
-    /// this setting replay exactly. 2 adds: a bot leaves a piece on the floor when its alliance
-    /// has nowhere open to score that type (every place station for it is taken or spoken for
-    /// by a piece a teammate already holds, and no goal takes it), instead of filling its hopper
-    /// with pieces that then block it. Every new game should set 2.
-    #[serde(default, skip_serializing_if="Option::is_none")] bot_rules:Option<u32>,
+    /// Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made
+    /// before this setting replay exactly. 2 corrects two faults: a bot leaves a piece on the
+    /// floor when its alliance has nowhere open to score that type (every place station for it
+    /// is taken or spoken for by a piece a teammate holds, and no goal takes it) and puts one it
+    /// is stuck with back down, instead of filling its hopper with pieces that block it; and the
+    /// floor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed
+    /// back up instead of out underneath. Every new game should set 2.
+    #[serde(default, skip_serializing_if="Option::is_none")] engine_rules:Option<u32>,
     version: u32,
     id: String,
     revision: String,
@@ -1675,8 +1677,8 @@ impl Season {
                 "E_DRIVER /bot_driver in-range values"
             );
             ensure!(
-                self.bot_rules.is_none_or(|n| (1..=2).contains(&n)),
-                "E_BOT /bot_rules is 1 or 2"
+                self.engine_rules.is_none_or(|n| (1..=2).contains(&n)),
+                "E_RULES /engine_rules is 1 or 2"
             );
             ensure!(
                 a.driver

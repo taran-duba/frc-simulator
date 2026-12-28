@@ -1284,7 +1284,7 @@
   }
  ],
  "soft_pieces": true,
- "bot_rules": 2,
+ "engine_rules": 2,
  "robot_limits": {
   "weight": {
    "max": 52,

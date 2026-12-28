@@ -227,7 +227,10 @@ impl Physics {
             ..Self::default()
         };
         let [l, w] = s.field;
-        let floor = world.block([l / 2., w / 2., -0.1], [l, w, 0.2], 0., 0., 0);
+        // The first floor is a 0.2 m slab: a piece pressed past its middle is pushed out
+        // underneath. Engine rules 2 make it 2 m deep. Its top is at 0 either way.
+        let depth = if s.engine_rules >= Some(2) { 2. } else { 0.2 };
+        let floor = world.block([l / 2., w / 2., -depth / 2.], [l, w, depth], 0., 0., 0);
         if let Some(friction) = s.floor_friction {
             world.colliders[floor].set_friction(friction);
         }
@@ -907,6 +910,39 @@ mod tests {
             .any(|(_, c)| c.friction() == 0.25));
         s.perimeter_height = Some(-1.);
         assert!(s.validate().is_err());
+    }
+    /// A piece crushed 0.12 m into the floor (as in a pile under a robot) falls out underneath
+    /// the first 0.2 m slab and is pushed back up by the 2 m floor of engine rules 2. Shown on
+    /// two bundled seasons with different pieces.
+    #[test]
+    fn a_piece_pressed_into_the_floor_comes_back_up_under_engine_rules_2() {
+        for file in [
+            include_str!("../seasons/range.json"),
+            include_str!("../seasons/stack.json"),
+        ] {
+            let mut s: Season = serde_json::from_str(file).unwrap();
+            let lowest = |season: &Season| {
+                let mut w = Physics::field(season);
+                let h = w.ball(&season.piece, [3., 2., -0.12], [0., 0., 0.]);
+                let mut low = f32::MAX;
+                for _ in 0..150 {
+                    w.step();
+                    low = low.min(w.bodies[h].translation().z);
+                }
+                (low, w.bodies[h].translation().z)
+            };
+            let (low, end) = lowest(&s);
+            assert!(low < -1., "{}: the first floor lets it out: {low}", s.id);
+            assert!(end < -1.);
+            s.engine_rules = Some(2);
+            s.validate().unwrap();
+            let (low, end) = lowest(&s);
+            assert!(
+                low > -0.13 && end > 0.,
+                "{}: back on the floor: {low} {end}",
+                s.id
+            );
+        }
     }
     /// A seesaw: a deck pinned to the field at its centre, with a flap pinned to its +x edge.
     fn seesaw() -> Season {

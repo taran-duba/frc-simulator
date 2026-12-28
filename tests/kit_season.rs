@@ -162,9 +162,9 @@ fn every_mistake_made_on_the_way_is_named_with_what_to_add() {
     has(&v, "A_REACH", "arm.reach of at least 0.82 m");
     // 4. The first bot rules: hoppers fill with crates that have no bay left.
     let v = with(&|v| {
-        v.as_object_mut().unwrap().remove("bot_rules");
+        v.as_object_mut().unwrap().remove("engine_rules");
     });
-    has(&v, "A_BOT_RULES", "\"bot_rules\": 2");
+    has(&v, "A_ENGINE_RULES", "\"engine_rules\": 2");
     let first = play(&season(&v), 1);
     let duration = first.season.duration();
     assert!(
@@ -197,19 +197,33 @@ fn every_mistake_made_on_the_way_is_named_with_what_to_add() {
     );
 }
 
-/// Bot rules 2 change nothing where every piece always has a goal: the arena plays the same.
+/// Engine rules 2 on a game whose pieces always have a goal: the deeper floor moves the
+/// arithmetic, so matches are not the same to the byte, but the game plays the same way.
 #[test]
-fn bot_rules_2_leave_a_game_whose_pieces_always_have_a_goal_alone() {
+fn engine_rules_2_do_not_change_how_a_game_with_open_goals_plays() {
     let arena: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
     let mut second = arena.clone();
-    second.bot_rules = Some(2);
-    let ledger = |s: &Season| serde_json::to_string(&play(s, 2).ledger).unwrap();
-    assert_eq!(ledger(&arena), ledger(&second));
+    second.engine_rules = Some(2);
+    second.validate().unwrap();
+    let total = |s: &Season| -> i32 {
+        (1..=3)
+            .map(|seed| {
+                let g = play(s, seed);
+                assert!(g.snapshot().fault.is_none());
+                g.snapshot().score.iter().sum::<i32>()
+            })
+            .sum()
+    };
+    let (a, b) = (total(&arena), total(&second));
+    assert!(
+        (a - b).abs() * 20 < a,
+        "within 5 % over three matches: {a} and {b}"
+    );
     let mut bad = arena;
-    bad.bot_rules = Some(3);
+    bad.engine_rules = Some(3);
     assert!(bad
         .validate()
         .unwrap_err()
         .to_string()
-        .starts_with("E_BOT /bot_rules"));
+        .starts_with("E_RULES /engine_rules"));
 }

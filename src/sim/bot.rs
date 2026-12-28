@@ -545,7 +545,7 @@ impl Game {
         // Bot rules 2: piece types this alliance has somewhere open to score. A type is open
         // while a goal takes it, or while more place stations for it are free than its robots
         // already hold pieces of that type.
-        let open: Option<Vec<bool>> = (self.season.bot_rules >= Some(2)).then(|| {
+        let open: Option<Vec<bool>> = (self.season.engine_rules >= Some(2)).then(|| {
             (0..self.season.pieces().count())
                 .map(|kind| {
                     self.free_places(r.side, kind).is_none_or(|free| {

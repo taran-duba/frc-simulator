@@ -1981,7 +1981,7 @@ impl Game {
         // bot puts it back on the floor a little way ahead, toward the middle of the field.
         if let (Some(&front), true) = (
             d.inventory.front(),
-            self.season.bot_rules >= Some(2) && r.bot.is_some() && !human && r.can(Action::Fire),
+            self.season.engine_rules >= Some(2) && r.bot.is_some() && !human && r.can(Action::Fire),
         ) {
             if self.free_places(r.side, self.balls[front].kind) == Some(0) {
                 let [l, w] = self.season.field;

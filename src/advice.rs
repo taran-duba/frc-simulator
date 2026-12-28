@@ -263,11 +263,11 @@ pub fn season(s: &Season) -> Vec<Advice> {
             ));
         }
     }
-    if s.robots.iter().any(|r| r.bot.is_some()) && s.bot_rules.is_none_or(|n| n < 2) {
+    if s.engine_rules.is_none_or(|n| n < 2) {
         out.push(advice(
-            "A_BOT_RULES",
-            "/bot_rules".into(),
-            "bot_rules is not 2, so bots follow the first rules, kept only so older games replay exactly: they fill their hoppers with pieces that have nowhere left to score and then stand idle. Set \"bot_rules\": 2 in a new game.".into(),
+            "A_ENGINE_RULES",
+            "/engine_rules".into(),
+            "engine_rules is not 2, so the game plays with the first rules, kept only so older games replay exactly: bots fill their hoppers with pieces that have nowhere left to score and then stand idle, and a piece crushed into the floor can drop out of the field. Set \"engine_rules\": 2 in a new game.".into(),
         ));
     }
     let ruled = |d: &crate::model::DriverProfile| {
