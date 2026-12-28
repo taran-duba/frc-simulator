@@ -26,3 +26,30 @@ jobs:
       - run: npx vitest run web
       # No reference/reefscape features: those need official assets that are not in git.
       - run: cargo test --release --locked --workspace --no-fail-fast
+  package:
+    name: mac package
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          mkdir -p work
+          python -m venv work/venv
+          work/venv/bin/pip install -r tools/requirements.txt
+      - run: npm run bundle
+      # Without a sealed signature macOS calls the downloaded app damaged and offers no way to open it.
+      - run: codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/*.app
+      - run: plutil -extract CFBundleIconFile raw target/release/bundle/macos/*.app/Contents/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fieldlab-mac-package
+          if-no-files-found: error
+          path: target/release/bundle/macos/*.app

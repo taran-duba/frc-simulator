@@ -129,7 +129,7 @@ export function summed(r: ExperimentRecord, units: UnitSystem): Summed {
     key === "alliance.score" ? "Alliance score" : "Points scored by the robot",
   );
   if (key !== "alliance.score")
-    add("alliance.score", "Alliance score (all three robots)");
+    add("alliance.score", "Alliance score (all its robots)");
   add("alliance.awards_to_opponent", "Points given away in fouls");
   add("focus.pickups", "Pieces collected");
   if (rate[0] !== null && rate[1] !== null)

@@ -114,14 +114,15 @@ impl Game {
             y + socket.yaw.sin() * radius * 2.,
             z.max(radius),
         ];
-        ensure!(
-            at[0] >= radius
-                && at[0] + radius <= self.season.field[0]
-                && at[1] >= radius
-                && at[1] + radius <= self.season.field[1]
-                && self.world.clear(at, radius),
-            "Clear the space in front of the station first"
-        );
+        let at = Some(at)
+            .filter(|at| {
+                at[0] >= radius
+                    && at[0] + radius <= self.season.field[0]
+                    && at[1] >= radius
+                    && at[1] + radius <= self.season.field[1]
+            })
+            .and_then(|at| self.world.release_spot(at, radius))
+            .context("Clear the space in front of the station first")?;
         let (payer, amount) = self
             .balls
             .iter()
@@ -443,6 +444,7 @@ impl Game {
                             && cmd.place
                             && st.kind == Task::Place
                             && st.socket.is_none()
+                            && !self.disabled.contains(&st.id)
                             && !driver.inventory.is_empty()
                             && self.posed_within(i, st, 0.15)
                     })

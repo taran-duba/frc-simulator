@@ -601,6 +601,9 @@ fn arena(season: &Season, robot: &Robot, ticks: u32, spawns: Vec<(usize, V)>) ->
     s.driver_station_y = None;
     s.hidden_parts = None;
     s.bot_avoid = None;
+    // The game's own starting line and rule-driven buttons have no meaning in the empty arena.
+    s.start_zones = None;
+    s.buttons = None;
     s.rules = None;
     s.sources = None;
     s.blocks.clear();

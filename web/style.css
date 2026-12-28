@@ -184,6 +184,9 @@ button.on {
   background: var(--ink);
   color: var(--on-ink);
 }
+button.on:hover:not(:disabled) {
+  background: var(--ink-2);
+}
 input:not([type="checkbox"]):not([type="range"]),
 textarea {
   border: 1px solid var(--edge);

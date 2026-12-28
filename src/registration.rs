@@ -130,6 +130,9 @@ impl From<&Season> for Alignment {
     }
 }
 
+/// Why a field STEP other than the reviewed one is refused.
+pub const OTHER_STEP: &str = "This is not the field STEP file the game was reviewed with. Use the exact file it names (step_sha256); a new export of the same CAD is a different file.";
+
 pub fn check(
     s: &Alignment,
     layout: &Layout,
@@ -176,13 +179,16 @@ pub fn check(
     let rotation = cad_rotation(s.cad_rotation);
     let reg = s.registration.as_ref();
     if let Some(r) = reg {
-        if r.variant != s.variant
-            || step != r.step_sha256
-            || tags != r.layout_sha256
-            || mesh != r.geometry_sha256
-        {
-            issues
-                .push("Source, geometry or layout variant changed. Recheck correspondences.".into())
+        if step != r.step_sha256 {
+            issues.push(OTHER_STEP.into());
+        }
+        // `geometry_sha256` is not compared: the same STEP converts to slightly different mesh
+        // bytes on each platform (arm64 macOS, x86-64 Windows), so it would refuse a season on
+        // every machine but the author's. The STEP hash binds the source, the landmark names
+        // and residuals below bind the part order and alignment, and the package manifest binds
+        // the installed mesh.
+        if r.variant != s.variant || tags != r.layout_sha256 {
+            issues.push("Layout or layout variant changed. Recheck correspondences.".into())
         }
         for a in &r.landmarks {
             let result = (|| -> Result<_> {
@@ -426,6 +432,24 @@ mod tests {
             check(&s, &official, &geometry, STEP, &layout_hash, MESH).unwrap()["state"],
             "aligned"
         );
+    }
+
+    #[test]
+    fn the_same_step_converted_on_another_platform_stays_aligned() {
+        let (mut s, geometry) = inputs();
+        let mut layout = provisional_layout(&s, &geometry, STEP, MESH).unwrap();
+        layout.provisional = None;
+        let tags = "0".repeat(64);
+        let r = check(&s, &layout, &geometry, STEP, &tags, &"9".repeat(64)).unwrap();
+        assert_eq!(r["state"], "aligned", "{r}");
+        // Another STEP is still refused, even when every landmark agrees.
+        let r = check(&s, &layout, &geometry, &"9".repeat(64), &tags, MESH).unwrap();
+        assert_eq!(r["state"], "failed");
+        assert_eq!(r["issues"], json!([OTHER_STEP]));
+        // So is a mesh whose parts are not the named ones.
+        s.registration.as_mut().unwrap().landmarks[0].name = "tag-z".into();
+        let r = check(&s, &layout, &geometry, STEP, &tags, &"9".repeat(64)).unwrap();
+        assert_eq!(r["state"], "failed");
     }
 
     #[test]

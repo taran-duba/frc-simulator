@@ -489,6 +489,10 @@ fn district_finish_rules_use_separate_entry_and_structure_thresholds() {
         state.counters.insert("tower".into(), tower);
         let context = Context {
             climbed: false,
+            handlers: 0,
+            on_blocks: None,
+            robot_counters: None,
+            tilts: vec![],
             group: None,
             opponent_state: &state,
             opponent_bottom: None,
