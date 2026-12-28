@@ -74,6 +74,10 @@ describe("the parts table", () => {
     expect(findParts(partRows(a, typed), "", "mass", true).map((r) => r.ids)).toEqual([[2]]);
     expect(override(typed, [4, 5], { mass: undefined }).parts).toEqual([]);
     expect(override(override(setup, [4], { ignored: true }), [4], { ignored: false }).parts).toEqual([]);
+    // R10: a part the team catalog left out and the user then decides about is the user's.
+    const byRow = { ...setup, parts: [{ part: 4, ignored: true, team: "Jig", team_out: true }] };
+    expect(override(byRow, [4], { ignored: true }).parts).toEqual([{ part: 4, ignored: true, team: "Jig" }]);
+    expect(override(byRow, [4], { ignored: false }).parts).toEqual([{ part: 4, team: "Jig" }]);
   });
   it("adds up the masses without the parts left out, and says how much is a guess", () => {
     expect(totals(a, setup)).toEqual({ mass: 11, guess: 2, guesses: 3 });

@@ -3,7 +3,7 @@ import type { Bench, SavedBench } from "./bench";
 import { useStore, type Session } from "./benchSession";
 import { Icon } from "./ui";
 
-export function StartPanel({ session, open, remove, fromCad }: { session: Session; /** Asks about unsaved changes, then opens. */ open: (bench: Bench | null, file?: string) => void; remove: (name: string) => void; fromCad: () => void }) {
+export function StartPanel({ session, open, remove, follow, fromCad }: { session: Session; /** Asks about unsaved changes, then opens. */ open: (bench: Bench | null, file?: string) => void; remove: (name: string) => void; /** Brings a saved mechanism up to the next revision of its robot. */ follow?: (name: string) => void; fromCad: () => void }) {
   const s = useStore(session.state);
   if (s.startError)
     return (
@@ -30,7 +30,7 @@ export function StartPanel({ session, open, remove, fromCad }: { session: Sessio
         </>
       )}
       <Shelf title="Examples" items={s.presets.examples.map((bench) => ({ name: bench.name, bench }))} open={(x) => open(x.bench)} />
-      {s.saves.length > 0 && <Shelf title="Saved" items={s.saves} open={(x) => open(x.bench, x.name)} remove={remove} />}
+      {s.saves.length > 0 && <Shelf title="Saved" items={s.saves} open={(x) => open(x.bench, x.name)} remove={remove} follow={follow} />}
       <h3>Your own</h3>
       <div className="action-row">
         <button onClick={() => open(null)}>Blank sketch</button>
@@ -39,7 +39,9 @@ export function StartPanel({ session, open, remove, fromCad }: { session: Sessio
     </div>
   );
 }
-function Shelf({ title, items, open, remove }: { title: string; items: SavedBench[]; open: (x: SavedBench) => void; remove?: (name: string) => void }) {
+/** "from Robot v2 · 20 of 20 through" for a mechanism made from CAD. */
+export const history = (x: SavedBench) => (x.origin ? [`from ${x.origin.name}`, x.report ? `${x.report.fed} of ${x.report.pieces} through in ${x.report.trials} tries` : "not tested"].join(" · ") : "");
+function Shelf({ title, items, open, remove, follow }: { title: string; items: SavedBench[]; open: (x: SavedBench) => void; remove?: (name: string) => void; follow?: (name: string) => void }) {
   return (
     <>
       <h3>{title}</h3>
@@ -51,8 +53,14 @@ function Shelf({ title, items, open, remove }: { title: string; items: SavedBenc
               <span>
                 <b>{x.name}</b>
                 <small>{contents(x.bench)}</small>
+                {x.origin && <small>{history(x)}</small>}
               </span>
             </button>
+            {follow && x.origin && (
+              <button className="quiet" title="Make it again from the next revision of this robot, keeping your motors and settings" onClick={() => follow(x.name)}>
+                Bring to new revision
+              </button>
+            )}
             {remove && (
               <button className="quiet" aria-label={"Delete " + x.name} onClick={() => remove(x.name)}>
                 Delete

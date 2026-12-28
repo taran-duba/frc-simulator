@@ -80,3 +80,64 @@ python3 tools/parts_check.py --sample 25   # a random 25
 ```
 
 `parts_check.py` looks for each vendor mass and motor figure on its page. On December 27, 2026 it found all 234. It does not check swerve ratios, and it cannot tell which product a weight belongs to when one page lists several.
+
+## A team's own catalog
+
+A team that draws with its own library names parts its own way. `src/cad/team.rs` reads one plain
+file, CSV or JSON, that says what each of the team's part numbers or names is. In the app it is
+loaded once under Build, From CAD, "Your team's parts", and is then used for every robot that is
+imported. From a terminal: `frc-sim robot import ... --team FILE`, or `frc-sim robot team --cad DIR
+--catalog FILE` for a robot that is already imported. `frc-sim robot catalog-template` prints an
+empty file with what each column means, and the app saves the same file.
+
+| Column | Meaning |
+|---|---|
+| `label` | what the team calls the part |
+| `part_number` | the team's number; several separated by `|`. Case and punctuation do not matter |
+| `name` | the part or file name, `*` for any text; several separated by `|` |
+| `catalog` | id of the built-in part it is, for example `kraken-x60` (`frc-sim robot parts kraken` finds ids) |
+| `kind` | Motor, Wheel, Swerve, Gearbox, Gear, Pulley, Sprocket, Belt, Chain, Bearing, Shaft, Hub, Electronics, Battery, Pneumatic, Structure or Fastener |
+| `mass_kg`, `mass_g`, `mass_lb` | mass of one, in one of the three |
+| `material` | a material the app knows; the mass is then the part's own volume times its density |
+| `ratio` | motor turns per output turn |
+| `wheel_diameter_mm` or `_in`, `wheel_width_mm` or `_in`, `hardness_shore_a` | for wheels and rollers; the bench takes the tread from the hardness |
+| `teeth` | tooth count |
+| `leave_out` | yes for what is not part of the robot, such as a drawn game piece |
+
+Rules the file is held to, each refused with its row when broken:
+
+- A file may use commas, semicolons (with decimal commas) or tabs. A row may start with empty cells.
+- A line that starts with `#` is a comment, unless a digit follows at once: `#10 spacer` is a part.
+- A motor row names a built-in motor in `catalog`. It takes a mass, and no kind other than Motor,
+  ratio or teeth: the built-in id is where its speed and torque are looked up.
+- Hardness and wheel width need a wheel diameter or a built-in wheel. Ratio and teeth need a kind
+  or a catalog entry. Otherwise they would be dropped without a word.
+
+Loading a catalog replaces the one before. Applying it to a robot is repeatable: the same file
+gives the same setup, and a row that is corrected or removed takes back what it set, the part it
+left out included. A mass or part you set by hand stays, and so does the team entry it still
+names. A part you left out yourself stays out. The list of guessed parts that the app saves is
+meant to be copied into your catalog file, not loaded by itself: loaded alone it replaces the
+catalog, and the app then says how much of the robot became a guess again.
+
+Rules, all checked when the file is loaded, with the line that is wrong:
+
+- A row needs a part number or a name, and has to say something: `catalog`, `kind`, a mass, a
+  material or `leave_out`.
+- A number or a name may be on one row only. A part that two name patterns claim is left alone and
+  named, never given to one of them.
+- A motor needs the `catalog` id of the motor it is. Its speed and torque come from there, and so
+  do the bench's and the battery model's.
+- A value typed for a part by hand in the app wins over the file.
+- Semicolons and decimal commas, as Excel writes them in much of Europe, are read.
+
+What a row sets is written into the robot's setup, so the robot opens the same on a computer that
+does not have the file. A row with figures of its own becomes an entry whose id starts with
+`team:` and holds a hash of its content.
+
+Parts that still have no mass are listed heaviest first as a catalog file to fill in: "Save the
+guessed parts as a list to fill in" on the weight card, or `frc-sim robot unknown --cad DIR --out
+FILE.csv`.
+
+Not done: a row cannot make a whole subassembly one product. A bought module that is a subassembly
+is recognized by its name with the built-in catalog, as before.

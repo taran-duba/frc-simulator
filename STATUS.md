@@ -1,5 +1,12 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (integration): a STEP file is the first way in
+
+Owner decision. Build, From CAD opens with one button, **Choose a STEP file**, and says what a STEP file
+leaves to the user. The SolidWorks exporter and the Onshape link follow as the ways that keep mates and
+masses, then the Pack and Go zip. Nothing about the imports themselves changed. `web/CadGet.tsx`,
+`docs/ROBOT_CAD_SOLIDWORKS.md`.
+
 ## December 28 (integration): two owner decisions
 
 Branch agent/integration, on top of agent/engine c603abd.
@@ -65,6 +72,91 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 - Make engine rules 2 the default? Arena seeds 1 to 3 change in the last digits of the arithmetic (total score within 5 %); games where a piece type runs out of stations change a lot.
 - tests/reference.rs pins a triangle count that only the Mac's mesher gives. Keep it Mac only, or accept both counts?
 - Should the app show advice next to the validation result, and the range in Compare?
+## December 28 (workflow, after review): results that have to be proven
+
+Independent reviewers found 41 defects in the workflow work below (some twice, in two areas). All were confirmed and fixed at the cause. None was disputed. What follows replaces the parts of the section below that say otherwise.
+
+**The cut list**
+
+- A test or sweep is kept with a stamp of what it ran on: the whole sketch, the CAD revision, what that revision and its setup draw for the chosen parts, the parts beside the mechanism, the piece, the tries (`cut::Stamp`). The list counts a result only while all of that is unchanged; otherwise it is out of date and open. The engine writes the stamp when the test runs; the page only carries it.
+- A test never moves to another revision. A mechanism brought to a new revision keeps its sketch when the CAD draws it, and has to be tested again. A mechanism from any earlier revision stays on the new revision's list, open, until brought over or deleted. Bringing over goes through every revision on file and takes the newest of several.
+- Every moving joint of the setup without a current passing test is named. The headline is "Only part of the robot was tested" with what was and was not, and never "ready" for a part. `ready` is true only when every moving joint is covered, which the bench cannot do for an elevator, an arm or a climber. Every list says a pass is a simulation result with a range, not a guarantee.
+- Every field of a sketch is compared (gearing between rollers, belts, plate thickness, grip, pivots, a motor on its arm). Directions are named by the side of the robot, following the view. A pivot added on the bench is a note, not a CAD change.
+- A sweep is green only with 10 tries or more, the sketch among the values, a range of more than one value, and room to a value that failed that the tries can tell from the best.
+- The piece is named, and a piece that is not the open game's as the game defines it does not count.
+- `bench run --record` and `bench sweep --record` need `--cad`, and keep the sweeps on file.
+
+**Revisions and the team catalog**
+
+- Parts that did not change are paired first, by place and shape. A numbered copy is only itself near where it was. An axis that flips sign does not reverse a joint. Travel the user set is shifted when the arm is drawn elsewhere, and listed. Team catalog motors and ratios follow the new CAD. New parts go where the mates put them, and a joint the new CAD has between old parts, a motor it no longer shows, a part newly left out and a mass that no longer fits its shape are listed under Check.
+- The catalog reads tab, comma and semicolon files without shifting cells, takes `#10 spacer` as a row, refuses cells it would not use, and always keeps a motor row the built-in motor. Applying is repeatable, and a row that goes takes back what it set, a left-out mark included (`PartSetup.team_out`).
+
+**The app**
+
+- A test or sweep run after saving is an unsaved change. What is brought to a new revision is unsaved from the start. A refusal shows with no sketch open. Number boxes keep typed decimals. Edits are held back while a setup is carried over or a catalog applied, and nothing older is saved over what was just read. "This is a new revision of X" goes with a dropped file and is carried out or refused with the reason, never skipped.
+
+**The exporter**
+
+- Its notes are written into the robot file, come onto the robot and are shown open in step 2. The app keeps the log after every run. A cancel is asked for through a file, so the exporter ends by itself and puts STEP settings, selection and lightweight parts back. The selection is cleared for the save and made again. The STEP header in the robot file loses author, organization, authorization and the folder of its name. Unmated parts in a rigid subassembly that moves are named. The one-button route takes the team's part-number property names.
+
+**Proof**
+
+- `tests/cut_list.rs` (10), `tests/revision.rs` (12), `tests/team_catalog.rs` (9), `tests/bench_sweep.rs` (8), `tests/workflow.rs` (2, `--features reference`), desktop `cad_tests` (4 new or extended), 67 exporter tests (7 new), 782 web tests.
+- The new tests use the changed interfaces, so they cannot be built against f79011e to watch them fail there. Each asserts the opposite of what the reviewers reproduced on f79011e.
+- `python3 tests/cad_walkthrough.py SHOTS --only workflow`: 22 screens. The cut list ends at "Only part of the robot was tested", with the intake named as tested and the shooter, feeder, elevator and drive motors as not.
+
+**Not verified**
+
+- Everything the exporter does inside a real SolidWorks, as before. New calls: IModelDoc2.ClearSelection2 and SelectionManager, ISelectionMgr.GetSelectedObjectCount2 and GetSelectedObject6, IModelDocExtension.MultiSelect2. Names from memory of the public API help; each is guarded and logged when refused. Whether a silent STEP save honours a selection, and what SolidWorks writes into the STEP header, could not be checked here.
+- The cancel path on Windows. The wait-then-end logic is tested with a stand-in process on Linux.
+- The held-back edit during a carry-over (review finding on CadWorkspace) has no test: the project has no DOM test environment, and the fix is a guard in an effect-driven component.
+
+**Owner decisions**
+
+- A moving joint counts as tested when a current passing test includes any part of its group. Drive wheels are not listed; drive motors and everything else are. So a whole robot is never "ready" today. If that is too strict, the rule is one filter in `cut::checklist`.
+- A copy of a repeated part that moved more than 10 cm between revisions counts as gone and new, and its joint is reported lost. Looser pairs the wrong copies after a deletion.
+- A sweep whose best and worst value the tries cannot tell apart shows no margin. With 10 tries that needs a value that plainly fails.
+- Saved mechanisms from before this change have no stamp, so their tests are out of date until run again.
+
+## December 28 (workflow): from SolidWorks to the cut
+
+The path a team that draws in SolidWorks takes: finish the CAD with its own parts, import with every part mapped, find stalls and dial in compression, cut the proven revision once, practice on the robot before it is built. Record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md) section 9. No season field was added, and matches are untouched.
+
+**What stopped the path, and what closes it**
+
+- **Every CAD edit cost the whole setup.** A later revision now takes the setup of the earlier import: directions, joints, motors, ratios, masses, catalog choices, parts left out (src/cad/revise.rs). The app offers it when a new import shares half its parts with a robot that is set up, and shows what was kept, changed, new and lost. A value the user never touched follows the new CAD; one they set stays. Saved mechanisms follow too.
+- **A team's own part numbers meant nothing.** A team catalog in CSV or JSON maps them to a built-in part or to their own mass, material, ratio, wheel size and hardness (src/cad/team.rs, docs/PARTS_CATALOG.md). Loaded once in the app, used for every import. On the made-up team robot 20.7 kg of guessed mass becomes 0. The exporter reads the part number from a property the team names.
+- **The bench could compare two designs but not find a range.** A sweep tries one setting at several values and says where it feeds, where it stalls, jams or loses pieces, how much room the sketch has, and when the differences are only luck (src/bench/sweep.rs, docs/BENCH_MODEL.md 7a).
+- **Nothing led from the bench to the cut.** A fourth step under From CAD lists what was tested on this revision, what passed, which dimensions to change in CAD with numbers, what is still a guess (battery and motor figures included) and whether the CAD changed since the test (src/bench/cut.rs).
+- **The bench only knew pieces of past games.** It now offers the open game's own pieces first.
+- **The exporter was a separate download nobody mentioned.** The app carries it when the bundle is built with the .NET SDK, starts it on Windows, and on a Mac says what to do and saves it for the PC. It writes a log without folder or user names.
+- **Bench model:** separate wheels on a shaft, and a motor that rides on its arm. Measured effects in docs/BENCH_MODEL.md 7.
+- **Smaller:** joints are named after what moves when SolidWorks only numbered the mates; a material can be picked for a part; the guessed parts can be saved as a list to fill in.
+
+**Proof**
+
+- `tests/workflow.rs` (needs `--features reference`): a made-up team robot in two revisions goes through the real exporter against the stand-in for SolidWorks, is imported with a made-up team catalog, has its intake swept with the arena's ball (16 of 20 as drawn, 20 of 20 with the front roller 20 mm lower), gets revision B with the setup kept (55 parts unchanged, 1 moved, 1 new), passes the list for the cut, stalls on the stack game's ring and says so, keeps a current limit set in `power` across the revision, and drives in arena and stack. A second test takes the same path with the CLI.
+- `python3 tests/cad_walkthrough.py SHOTS --only workflow` drives the same path through the real window under Xvfb, 17 screens. Without `--only` it runs the older walkthrough first.
+- 60 exporter tests, 13 new.
+
+**Not verified**
+
+- The exporter inside SolidWorks. Still never run. The API calls it adds (ICustomPropertyManager.Get6, Get5, Get4; IConfiguration.UseAlternateNameInBOM and AlternateName; IModelDoc2.IsOpenedViewOnly and GetConfigurationByName; IModelDocExtension.ToolboxPartType) are named as the public help names them. Get6 and the two IConfiguration members were found there by search on December 28; the help pages themselves would not load here, and the other three names are from memory. Each is called so that a missing one is passed over and written to the log.
+- "Read the open assembly" on Windows, and the exporter inside a packaged Mac or Windows app. tools/bundle.sh and bundle.ps1 were changed and not run.
+- The bench against a real mechanism, as before. A sweep's edges are the bench's, not the robot's.
+
+**Owner decisions**
+
+- A drawing counts as the tested sketch when every roller, belt, plate and pivot is within 1 mm (`cut::CLOSE`). Tighter makes hand-typed inch dimensions fail; looser hides a real change.
+- `Motor.on_arm` is off unless the sketch says so, so saved sketches keep their results. Most intake motors do ride on the arm. A bench made from CAD never sets it, because it makes no pivots.
+- With 10 tries the sign test cannot tell 20 of 20 from 16 of 20. The sweep says so and still shows the range. Twenty tries by default would settle more and take twice as long.
+
+**Open**
+
+- A team catalog row cannot make a whole subassembly one product.
+- A sketch that was changed and then followed to a revision that changed differently loses pivots the user added. It says so.
+- A belt from a motor on the frame to a roller on an arm pulls on the arm. Not modelled.
+
 ## December 28 (driving): battery, motors and a driver's view
 
 Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `power` block on a robot. Robots without it, all bundled seasons and all pinned ledgers are byte-identical to fb30692.

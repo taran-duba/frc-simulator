@@ -542,6 +542,7 @@ fn ingest(source: &str, paths: Option<Vec<PathBuf>>, link: Option<&str>) -> Resu
         link.map(Into::into),
         None,
         None,
+        None,
     ))
 }
 #[test]
@@ -692,7 +693,7 @@ fn a_step_file_imports_and_a_cancelled_one_leaves_nothing() -> Result<()> {
     assert_eq!(count(), 0);
 
     let id = ingest("step", Some(vec![step.clone()]), None).map_err(anyhow::Error::msg)?;
-    assert_eq!(ingest("step", Some(vec![step]), None).unwrap(), id);
+    assert_eq!(ingest("step", Some(vec![step.clone()]), None).unwrap(), id);
     assert_eq!(count(), 1);
     let s = session();
     let list = operation(&s, "cad_list", Value::Null)?;
@@ -700,6 +701,29 @@ fn a_step_file_imports_and_a_cancelled_one_leaves_nothing() -> Result<()> {
         (&list[0]["id"], &list[0]["kind"]),
         (&json!(id), &json!("Step"))
     );
+
+    // D9: "this is a new revision of X" is carried out or refused, never skipped. The file is
+    // here already and nobody has touched it, so choosing the earlier robot now still counts.
+    let (_, old) = robot()?;
+    let revising = |of: &str| {
+        tauri::async_runtime::block_on(robot_cad::robot_ingest(
+            "step".into(),
+            Some(vec![step.clone()]),
+            None,
+            None,
+            None,
+            Some(of.into()),
+        ))
+    };
+    assert_eq!(revising(&old.id).map_err(anyhow::Error::msg)?, id);
+    let opened = operation(&s, "cad_open", json!({"id": id}))?;
+    assert_eq!(opened["revision"]["from"], old.id);
+    assert_eq!(opened["setup"]["revises"]["number"], 2);
+    // Now it has a setup of its own: a second time is refused, and says why.
+    let no = revising(&old.id).unwrap_err();
+    assert!(no.contains("already here with a setup of its own"), "{no}");
+    let no = revising(&id).unwrap_err();
+    assert!(no.contains("the same file"), "{no}");
     Ok(())
 }
 
@@ -957,5 +981,216 @@ fn a_copy_of_a_robot_with_cad_keeps_its_size_too() -> Result<()> {
     edited["season"]["robots"][1]["profile"]["size"][2] = json!(0.3);
     let no = refusal(operation(&s, "apply", edited));
     assert!(no.starts_with("E_CAD The size of Copy comes from"), "{no}");
+    Ok(())
+}
+
+/// The cut list as the app asks for it: a result is tied to what it ran on, a mechanism follows
+/// its robot through every revision, and none drops off the list on the way (review D3, D7, D8).
+#[test]
+fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
+    if !child("a_mechanism_goes_through_revisions_to_the_cut_list") {
+        return Ok(());
+    }
+    let s = session();
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    let lib = robot_cad::library()?;
+    let (dir_a, a) = robot()?;
+    let parts: Vec<u32> = (a.parts.iter())
+        .filter(|p| p.path.join("/").contains("/Intake/"))
+        .map(|p| p.id)
+        .collect();
+    let piece = op("bench_presets", Value::Null)?["game"][0]["piece"].clone();
+    let made = op(
+        "cad_bench",
+        json!({"id": a.id, "parts": parts, "piece": piece}),
+    )?;
+    assert!(made["origin"]["seen"].is_array());
+    let test = |bench: &Value, origin: &Value| -> Value {
+        op(
+            "bench_report",
+            json!({"bench": bench, "origin": origin, "seeds": 10}),
+        )
+        .unwrap();
+        wait("the report", || {
+            op("bench_report_status", Value::Null)
+                .unwrap()
+                .get("report")
+                .is_some()
+        });
+        op("bench_report_status", Value::Null).unwrap()
+    };
+    let done = test(&made["bench"], &made["origin"]);
+    // The engine says what the test ran on: this sketch, this revision, its setup, its surroundings.
+    assert_eq!(done["stamp"]["cad"], a.id);
+    assert_eq!(done["stamp"]["tries"], 10);
+    assert!(done["stamp"]["drawn"].is_string() && done["stamp"]["near"].is_string());
+    let save = |bench: &Value, origin: &Value, done: &Value| {
+        op(
+            "bench_save",
+            json!({"name": "Intake", "bench": bench, "replace": true, "origin": origin,
+                "report": done["report"], "stamp": done["stamp"]}),
+        )
+        .unwrap()
+    };
+    let saved = save(&made["bench"], &made["origin"], &done);
+    assert_eq!(saved[0]["stamp"], done["stamp"]);
+    let list = |id: &str| op("cad_checklist", json!({"id": id})).unwrap();
+    let on_a = list(&a.id);
+    let fed = done["report"]["success"].as_f64().unwrap() >= 0.9;
+    assert_eq!(
+        on_a["list"]["tested"].as_array().unwrap().len(),
+        usize::from(fed)
+    );
+    let text = on_a["text"].as_str().unwrap();
+    assert!(!text.contains("out of date"), "{text}");
+    assert!(text.contains("simulation result with a range, not a guarantee"));
+
+    // D3: the gear ratio is corrected in step 2 after the test. The test is of another mechanism.
+    let (_, setup) = frc_sim::cad::import::open(&dir_a)?;
+    let mut changed = setup.clone();
+    for j in changed
+        .joints
+        .iter_mut()
+        .filter(|j| j.name.contains("roller"))
+    {
+        j.ratio = Some(j.ratio.unwrap_or(1.) * 4.);
+    }
+    frc_sim::cad::import::save_setup(&dir_a, &changed)?;
+    let after = list(&a.id);
+    let text = after["text"].as_str().unwrap();
+    assert!(text.contains("The test on file is out of date"), "{text}");
+    assert!(text.contains("setup of this mechanism changed"), "{text}");
+    assert_eq!(after["list"]["ready"], false);
+    assert_eq!(after["list"]["tested"], json!([]));
+    frc_sim::cad::import::save_setup(&dir_a, &setup)?;
+
+    // Two imports revise A. D8: the mechanism goes to the newer one, and the page is told.
+    let (_, b) = support::robot_at("Test robot rev B", [0.48, 0., 0.345]).write(&lib);
+    let (dir_c, c) = support::robot_at("Test robot rev C", [0.48, 0., 0.35]).write(&lib);
+    op("cad_revise", json!({"id": b.id, "from": a.id}))?;
+    std::thread::sleep(Duration::from_millis(1100));
+    op("cad_revise", json!({"id": c.id, "from": a.id}))?;
+    // D7: on C, the mechanism of A is listed, open, until it is brought over.
+    let on_c = list(&c.id);
+    let text = on_c["text"].as_str().unwrap();
+    assert!(
+        text.contains("Last worked on in an earlier revision"),
+        "{text}"
+    );
+    assert_eq!(on_c["list"]["ready"], false);
+    let f = op("bench_follow", json!({"name": "Intake"}))?;
+    assert_eq!(f["robot"], "Test robot rev C");
+    assert_eq!(f["origin"]["cad"], c.id);
+    let notes = f["notes"].to_string();
+    assert!(
+        notes.contains("2 imports here are revisions of the same one"),
+        "{notes}"
+    );
+    assert!(notes.contains("Test robot rev B"), "{notes}");
+
+    // A third generation: D revises C. The mechanism saved on A is two back and still listed,
+    // and bringing it over goes all the way.
+    let (_, d) = support::robot_at("Test robot rev D", [0.48, 0., 0.355]).write(&lib);
+    op("cad_revise", json!({"id": d.id, "from": c.id}))?;
+    let on_d = list(&d.id);
+    let text = on_d["text"].as_str().unwrap();
+    assert!(
+        text.contains("Last worked on in an earlier revision"),
+        "{text}"
+    );
+    assert_eq!(on_d["list"]["revision"], 3);
+    let f = op("bench_follow", json!({"name": "Intake"}))?;
+    assert_eq!(f["robot"], "Test robot rev D");
+    assert_eq!(f["origin"]["cad"], d.id);
+    // Saved and tested on D, it counts there, and no longer on C.
+    assert!(
+        f["report"].is_null(),
+        "the shape changed, so the old test is gone"
+    );
+    let done = test(&f["bench"], &f["origin"]);
+    assert_eq!(done["stamp"]["cad"], d.id);
+    save(&f["bench"], &f["origin"], &done);
+    let on_d = list(&d.id);
+    let text = on_d["text"].as_str().unwrap();
+    assert!(
+        !text.contains("earlier revision") && !text.contains("out of date"),
+        "{text}"
+    );
+    let _ = dir_c;
+    Ok(())
+}
+
+/// E4: a cancelled export is asked to stop and ends by itself, so it can put SolidWorks back.
+/// Only one that does not answer in time is ended from outside, and that is told apart.
+#[cfg(unix)]
+#[test]
+fn a_cancelled_exporter_is_asked_to_stop_before_it_is_ended() -> Result<()> {
+    use robot_cad::{run_exporter, Exported};
+    let dir = tempfile::tempdir()?;
+    let stop = dir.path().join("cancel");
+    let script = |text: &str| {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c")
+            .arg(text)
+            .arg("sh")
+            .arg(&stop)
+            .arg(dir.path().join("put-back"));
+        c
+    };
+    let long = Duration::from_secs(20);
+    let no = AtomicBool::new(false);
+    assert_eq!(
+        run_exporter(script("exit 0"), &stop, &no, long)?,
+        Exported::Written
+    );
+    assert_eq!(
+        run_exporter(script("exit 5"), &stop, &no, long)?,
+        Exported::Failed(Some(5))
+    );
+    assert!(!stop.exists());
+    // A stand-in that does what the exporter does: it sees the file, puts things back, exits 7.
+    let polite = "while [ ! -e \"$1\" ]; do sleep 0.05; done; : > \"$2\"; exit 7";
+    let yes = AtomicBool::new(true);
+    assert_eq!(
+        run_exporter(script(polite), &stop, &yes, long)?,
+        Exported::Cancelled
+    );
+    assert!(stop.exists() && dir.path().join("put-back").exists());
+    // One that never looks is ended after the wait, and the caller is told it was.
+    fs::remove_file(&stop)?;
+    let started = Instant::now();
+    let ended = run_exporter(script("sleep 30"), &stop, &yes, Duration::from_millis(600))?;
+    assert_eq!(ended, Exported::Killed);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    Ok(())
+}
+
+/// E3: the team's own property names are kept, checked, and handed to the exporter as they are.
+#[test]
+fn the_teams_part_number_properties_are_kept_and_checked() -> Result<()> {
+    if !child("the_teams_part_number_properties_are_kept_and_checked") {
+        return Ok(());
+    }
+    let s = new_session(false);
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    assert_eq!(op("cad_exporter", Value::Null)?["numbers"], json!([]));
+    let saved = op(
+        "cad_exporter_numbers",
+        json!({"numbers": [" FRC PN ", "", "Our No."]}),
+    )?;
+    assert_eq!(saved["numbers"], json!(["FRC PN", "Our No."]));
+    assert_eq!(
+        op("cad_exporter", Value::Null)?["numbers"],
+        json!(["FRC PN", "Our No."])
+    );
+    // What could be read as an option of the exporter is refused.
+    for bad in [json!(["--out"]), json!(["a\"b"]), json!(["x".repeat(65)])] {
+        let no = refusal(op("cad_exporter_numbers", json!({"numbers": bad})));
+        assert!(no.starts_with("E_EXPORTER"), "{no}");
+    }
+    assert_eq!(
+        op("cad_exporter", Value::Null)?["numbers"],
+        json!(["FRC PN", "Our No."])
+    );
     Ok(())
 }

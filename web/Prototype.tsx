@@ -51,11 +51,12 @@ export function Prototype({
     b = s.doc?.now ?? null,
     [importing, setImporting] = useState(false),
     picking = !b || s.choosing;
+  const game = info.project.season.id;
   useEffect(() => {
-    void session.open(command);
+    void session.open(command, game);
     // Playback waits while the page is away; the sketch and results stay.
     return () => session.clock.set({ playing: false });
-  }, [session, command]);
+  }, [session, command, game]);
   const dirty = session.dirty,
     problem = s.problem && sentence(s.problem, units),
     stop = locked ? "A match is running." : s.problem ? "Fix the sketch first." : "";
@@ -64,8 +65,17 @@ export function Prototype({
     !dirty || (await ask(`"${b!.name}" has changes you have not saved. ${next} throws them away.`, { title: "Discard changes?", yes: "Discard changes", no: "Keep editing", danger: true }));
   async function open(bench: Bench | null, file?: string) {
     if (!(await leave("Opening another one"))) return;
-    if (bench) session.begin(bench, { file });
+    const saved = file ? s.saves.find((x) => x.name === file) : undefined;
+    if (bench) session.begin(bench, { file, origin: saved?.origin, report: saved?.report, stamp: saved?.stamp, sweeps: saved?.sweeps });
     else session.beginBlank();
+  }
+  /** Brings a saved mechanism up to the next revision of its robot. Nothing is saved until the user saves. */
+  async function follow(name: string) {
+    if (!(await leave("Opening the new revision"))) return;
+    const f = await session.follow(name);
+    if (!f) return;
+    // Not saved yet: the old one is still on file until the user saves this one over it.
+    session.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
   }
   async function save() {
     const name = b!.name.trim();
@@ -156,13 +166,13 @@ export function Prototype({
             </div>
           )}
         </div>
+        {s.error && (
+          <button className="alert" onClick={() => session.state.set({ error: "" })} title="Dismiss">
+            {s.error}
+          </button>
+        )}
         {b && (
           <>
-            {s.error && (
-              <button className="alert" onClick={() => session.state.set({ error: "" })} title="Dismiss">
-                {s.error}
-              </button>
-            )}
             {problem && !s.run && (
               <p className="review bench-problem" role="alert">
                 <span>{problem}</span>
@@ -189,7 +199,7 @@ export function Prototype({
           </nav>
         )}
         {picking ? (
-          <StartPanel session={session} open={(x, file) => void open(x, file)} remove={(n) => void remove(n)} fromCad={() => setImporting(true)} />
+          <StartPanel session={session} open={(x, file) => void open(x, file)} remove={(n) => void remove(n)} follow={(n) => void follow(n)} fromCad={() => setImporting(true)} />
         ) : s.tab === "sketch" ? (
           <SketchPanel session={session} units={units} />
         ) : s.tab === "test" ? (
@@ -203,12 +213,13 @@ export function Prototype({
             open={importing}
             close={() => setImporting(false)}
             pieces={s.presets.pieces}
-            piece={b?.piece}
+            // A sketch for another game's piece is not what the open game needs first.
+            piece={b && s.presets.game?.length && !s.presets.game.some((g) => g.piece.name === b.piece.name) ? undefined : b?.piece}
             command={command}
             units={units}
             toCad={toCad}
-            made={async ({ bench, notes }) => {
-              if (await leave("Opening the one from CAD")) session.begin(bench, { notes });
+            made={async ({ bench, notes, origin }) => {
+              if (await leave("Opening the one from CAD")) session.begin(bench, { notes, origin });
             }}
           />
         )}

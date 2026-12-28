@@ -54,9 +54,13 @@ const get = (p: Partial<Parameters<typeof GetRobot>[0]>) => (
 );
 
 describe("getting the robot", () => {
-  it("offers four ways and says what each keeps", () => {
+  it("puts a STEP file first and offers the ways that keep more under it", () => {
     const text = page(get({}));
-    for (const w of ["Onshape link Keeps moving joints", "SolidWorks file Keeps moving joints", "SolidWorks zip through Onshape Shape and part names only", "STEP file Shape and part names only"]) expect(text).toContain(w);
+    const order = ["Choose a STEP file Works with every CAD program", "Using SolidWorks? Keep your mates Also keeps masses", "Using Onshape? Keep your mates Also keeps masses", "Only have a SolidWorks Pack and Go zip?"].map((w) => text.indexOf(w));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // What a STEP file leaves to the user is said before they choose it.
+    expect(text).toContain("You then set what moves, and check the weight.");
     expect(text).toContain("No robots yet");
     expect(page(get({ entries: null }))).toContain("Looking for robots");
   });
@@ -91,7 +95,7 @@ describe("getting the robot", () => {
     expect(dropped(["/a/Bot.STEP"])).toEqual({ source: "step", path: "/a/Bot.STEP" });
     expect(dropped(["/a/bot.fieldlab-robot"])).toMatchObject({ source: "solidworks" });
     expect(dropped(["/a/bot.zip"])).toMatchObject({ source: "pack" });
-    expect(dropped(["/a/bot.SLDASM"])).toContain("Pack and Go");
+    expect(dropped(["/a/bot.SLDASM"])).toContain("File, Save As, STEP");
     expect(dropped(["/a/1.step", "/a/2.step"])).toBe("Drop one robot file at a time.");
   });
   it("runs one import at a time and reports how it ended", async () => {
@@ -166,7 +170,8 @@ it("opens on the first step with the later ones shut", () => {
     <CadWorkspace info={info} slot={0} locked={false} units="metric" tabs={null} command={() => never()} load={async () => {}} leave={async () => true} drive={nothing} tune={nothing} drop={{ current: null }} />,
   );
   expect(html).toContain("See your own robot here");
-  expect(html.match(/role="tab"[^>]*disabled/g)).toHaveLength(2);
+  // Check it, Put it on and the cut list all wait for a robot.
+  expect(html.match(/role="tab"[^>]*disabled/g)).toHaveLength(3);
 });
 
 describe("a robot drawn from CAD in the builder", () => {

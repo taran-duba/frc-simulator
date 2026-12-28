@@ -1,0 +1,12 @@
+# Made-up team library for tests/workflow.rs. Not a real team's parts.
+label,part_number,name,catalog,kind,mass_g,material,ratio,wheel_diameter_mm,hardness_shore_a,leave_out
+Drive and shooter motor,TM-0001,,kraken-x60,,,,,,,
+Intake motor,TM-0002,,neo,,,,,,,
+Feeder motor,TM-0003,,neo-550,,,,,,,
+Drive wheel 4 in,TM-0100,,,Wheel,290,,,101.6,60,
+Intake roller 60 mm,TM-0420,,,Wheel,310,,,60,35,
+Shooter wheel 4 in,TM-0500,,,Wheel,450,,,101.6,60,
+Battery,TM-9001,,battery-frc,,,,,,,
+Controller,TM-9002,,roborio,,,,,,,
+Polycarbonate plate,,Intake Plate|Intake Ramp|Hood Plate|Feeder Tray,,Structure,,polycarbonate,,,,
+Drawn game piece,,Game Piece*,,,,,,,,yes

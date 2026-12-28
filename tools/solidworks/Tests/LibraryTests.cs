@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Xunit;
+using static Fieldlab.SolidWorks.Tests.Make;
+using E = Fieldlab.SolidWorks.Tests.FakeEntity;
+
+namespace Fieldlab.SolidWorks.Tests
+{
+    /// <summary>A team's own part numbers, old SolidWorks versions, and the log a user can send.</summary>
+    public class LibraryTests
+    {
+        static FakeDoc Top(params (string name, FakeDoc part)[] parts)
+        {
+            var top = Assembly("Team robot");
+            foreach (var (name, part) in parts) top.Add(name, part, Frame.Identity);
+            top.App = new FakeApp { ActiveDoc = top };
+            return top;
+        }
+        static Definition Parts(FakeDoc top, Options options = null, Notes notes = null)
+        {
+            var r = new Reader(top, notes ?? new Notes(), _ => { }, options);
+            var def = new Definition { Name = "Test", Exporter = "test" };
+            r.Resolve(); r.ReadTree(); r.ReadParts(def);
+            return def;
+        }
+
+        [Fact]
+        public void The_teams_own_property_is_asked_first_and_as_solidworks_evaluates_it()
+        {
+            var plate = Part("Plate"); plate.Properties = 6;
+            // The team keeps its number in "FRC PN". The file also has a vendor's "PartNo".
+            plate.Info["|FRC PN"] = "$PRP:\"SW-File Name\"";
+            plate.Evaluated["$PRP:\"SW-File Name\""] = "TM-0420";
+            plate.Info["|PartNo"] = "217-1234";
+            var top = Top(("Plate-1", plate));
+            Assert.Equal("217-1234", Parts(top).Components[0].PartNumber);
+            var ours = new Options(); ours.Numbers.Add("FRC PN");
+            Assert.Equal("TM-0420", Parts(top, ours).Components[0].PartNumber);
+            // The log says where numbers were looked for, so a wrong property name shows.
+            Assert.Contains("1 of 1 parts have a part number, read from: FRC PN, PartNo", ours.Log.Text());
+        }
+
+        [Fact]
+        public void A_property_of_the_configuration_wins_over_the_files_own()
+        {
+            var tube = Part("Tube"); tube.Properties = 6; tube.ActiveConfiguration = "Long";
+            tube.Info["|PartNo"] = "TUBE";
+            tube.Info["Long|PartNo"] = "TUBE-500";
+            var top = Assembly("Team robot").Add("Tube-1", tube, Frame.Identity, p => p.Configuration = "Long");
+            top.App = new FakeApp { ActiveDoc = top };
+            Assert.Equal("TUBE-500", Parts(top).Components[0].PartNumber);
+        }
+
+        [Theory]
+        [InlineData(5)]
+        [InlineData(4)]
+        [InlineData(0)]
+        public void Older_solidworks_versions_still_give_the_number(int level)
+        {
+            var plate = Part("Plate"); plate.Properties = level;
+            plate.Info["|Part Number"] = "TM-0001";
+            var options = new Options();
+            Assert.Equal("TM-0001", Parts(Top(("Plate-1", plate)), options).Components[0].PartNumber);
+            // What this version did not have is in the log, not on the user's screen.
+            if (level < 6) Assert.Contains("Calls SolidWorks did not answer", options.Log.Text());
+        }
+
+        [Fact]
+        public void A_name_typed_for_the_bill_of_materials_counts_when_no_property_does()
+        {
+            var roller = Part("Roller"); roller.Properties = 6;
+            roller.BomNames["Default"] = "TM-0420-A";
+            var plain = Part("Plain"); plain.Properties = 6;
+            var def = Parts(Top(("Roller-1", roller), ("Plain-1", plain)));
+            Assert.Equal("TM-0420-A", def.Components[0].PartNumber);
+            // A file or configuration name is not a part number.
+            Assert.Null(def.Components[1].PartNumber);
+        }
+
+        [Fact]
+        public void Toolbox_parts_and_a_view_only_assembly_are_said()
+        {
+            var screw = Part("Screw"); screw.Toolbox = 1;
+            var top = Top(("Screw-1", screw), ("Screw-2", screw), ("Plate-1", Part("Plate")));
+            top.HasViewOnly = true; top.ViewOnly = true;
+            var notes = new Notes();
+            Parts(top, null, notes);
+            Assert.Contains(notes.Lines(), l => l.StartsWith("2 Toolbox parts"));
+            Assert.Contains(notes.Lines(), l => l.Contains("view-only (Large Design Review)"));
+            // An ordinary assembly gets neither.
+            var quiet = new Notes();
+            Parts(Top(("Plate-1", Part("Plate"))), null, quiet);
+            // Only where part numbers were looked for, since this plate has none.
+            Assert.All(quiet.Lines(), l => Assert.Contains("parts have a part number", l));
+        }
+
+        [Fact]
+        public void The_settings_file_names_the_property_and_says_what_it_does_not_know()
+        {
+            var o = new Options();
+            var odd = o.Read("# our library\r\npart-number = FRC PN\r\nPart Number=Stock No\r\ncolour = red\r\n\r\n").ToList();
+            Assert.Equal(new[] { "FRC PN", "Stock No" }, o.Numbers);
+            Assert.Single(odd);
+            Assert.Contains("colour = red", odd[0]);
+            Assert.Equal("FRC PN", o.NumberNames.First());
+            Assert.Contains("PartNo", o.NumberNames);
+        }
+
+        [Fact]
+        public void The_log_holds_no_folder_user_or_computer_name()
+        {
+            Assert.Equal("Could not find file 'Side Plate.SLDPRT'.", Log.Scrub("Could not find file 'C:\\Users\\Alex Kim\\Team 4414\\Robot 2027\\Side Plate.SLDPRT'."));
+            Assert.Equal("at Robot.SLDASM", Log.Scrub("at \\\\server\\cad$\\2027\\Robot.SLDASM"));
+            Assert.Equal("saved to robot.step", Log.Scrub("saved to /tmp/fieldlab-abc/robot.step"));
+            Assert.Equal("ratio 3/4 and 12 m/s", Log.Scrub("ratio 3/4 and 12 m/s"));
+            Assert.DoesNotContain(Environment.UserName, Log.Scrub("owner " + Environment.UserName + " said"), StringComparison.OrdinalIgnoreCase);
+
+            // A whole export: the log says what happened, and no folder gets out even though
+            // SolidWorks hands the exporter full paths everywhere.
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "fieldlab-secret-" + Guid.NewGuid().ToString("N"))).FullName;
+            var top = new FakeDoc(Path.Combine(folder, "Team robot.SLDASM"));
+            top.Add("Base-1", new FakeDoc(Path.Combine(folder, "parts", "Base.SLDPRT")) { Material = "6061 Alloy" }, Frame.Identity, p => p.Fixed = true)
+               .Add("Loose-1", new FakeDoc(Path.Combine(folder, "parts", "Loose.SLDPRT")) { Mass = new FakeMass { Kg = 1, Rho = 1000 } }, At(0.1, 0, 0));
+            top.App = new FakeApp { ActiveDoc = top };
+            var options = new Options();
+            var file = Exporter.Run(top.App, null, _ => { }, options);
+            var text = options.Log.Text();
+            Assert.Contains("SolidWorks 32.1.0 (SolidWorks 2024)", text);
+            Assert.Contains("Exporting \"Team robot\"", text);
+            Assert.Contains("2 parts (1 with a mass", text);
+            Assert.Contains("No material in SolidWorks", text);
+            Assert.Contains("STEP file written", text);
+            Assert.Contains("Wrote Team robot.fieldlab-robot", text);
+            Assert.DoesNotContain("fieldlab-secret", text);
+            Assert.DoesNotContain(Path.GetTempPath().TrimEnd('/', '\\'), text);
+            Assert.Equal(folder, options.Folder);
+            Assert.True(options.Log.Write(Path.Combine(folder, "fieldlab-export-log.txt")));
+            Assert.False(options.Log.Write(Path.Combine(folder, "missing", "x", "log.txt")));
+            File.Delete(file);
+
+            // A failure is in the log too, with the notes so far.
+            var failing = new Options();
+            top.SaveFails = true;
+            Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }, failing));
+            Assert.Contains("Stopped: E_STEP", failing.Log.Text());
+            Assert.DoesNotContain("fieldlab-secret", failing.Log.Text());
+        }
+
+        [Fact]
+        public void An_old_solidworks_is_told_what_may_be_missing()
+        {
+            var top = Top(("Plate-1", Part("Plate")));
+            top.PathName = Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "fieldlab-old-" + Guid.NewGuid().ToString("N"))).FullName, "Old.SLDASM");
+            // SolidWorks 2016, by its own number, without the setting for one STEP file per part.
+            top.App.Revision = "24.5.0";
+            top.App.NoSeparateFiles = true;
+            var said = new List<string>();
+            var options = new Options();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Contains(said, l => l.Contains("older than any this exporter was written for"));
+            Assert.Contains("SolidWorks 24.5.0 (SolidWorks 2016)", options.Log.Text());
+        }
+
+        // ---- Review findings on the exporter.
+
+        static string Folder(string tag) => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "fieldlab-" + tag + "-" + Guid.NewGuid().ToString("N"))).FullName;
+        /// <summary>A base, a lightweight pinion on a hinge, and a part nobody mated.</summary>
+        static FakeDoc Small(string folder)
+        {
+            var top = new FakeDoc(Path.Combine(folder, "Team robot.SLDASM"));
+            top.Add("Base-1", Part("Base", kg: 5), Frame.Identity, p => p.Fixed = true)
+               .Add("Pinion-1", Part("Pinion", "4140 Steel", 0.1, 7850), At(0.1, 0, 0.1), p => p.State = 1)
+               .Add("Loose-1", Part("Loose"), At(0.3, 0, 0));
+            top.Mate("Concentric1", 1, E.Cylinder("Pinion-1", P(0.1, 0, 0.1), Y), E.Cylinder("Base-1", P(0.1, 0.1, 0.1), -Y))
+               .Mate("Coincident1", 0, E.Plane("Pinion-1", P(0.1, 0, 0.1), Y), E.Plane("Base-1", P(0, 0, 0), Y));
+            top.App = new FakeApp { ActiveDoc = top };
+            return top;
+        }
+        static string Entry(string file, string name)
+        {
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(file))
+            using (var r = new StreamReader(zip.GetEntry(name).Open(), System.Text.Encoding.GetEncoding(28591))) return r.ReadToEnd();
+        }
+
+        /// <summary>E1: what the exporter was unsure of is in the robot file, where Fieldlab reads it.</summary>
+        [Fact]
+        public void What_the_exporter_says_goes_into_the_robot_file()
+        {
+            var folder = Folder("notes");
+            var top = Small(folder);
+            var said = new List<string>();
+            var file = Exporter.Run(top.App, null, said.Add);
+            var root = System.Text.Json.JsonDocument.Parse(Entry(file, "robot.json")).RootElement;
+            var notes = root.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).ToList();
+            Assert.Contains(notes, n => n.Contains("Not connected to anything fixed by a mate"));
+            Assert.Contains(notes, n => n.Trim() == "Loose-1");
+            // Every note the user was told is in the file, and none holds a folder.
+            foreach (var n in notes) Assert.Contains(n, said);
+            Assert.All(notes, n => Assert.DoesNotContain(folder, n));
+            // The count of part numbers and where they were looked for, when some part has none.
+            Assert.Contains(notes, n => n.Contains("0 of 3 parts have a part number, read from: PartNo"));
+        }
+
+        /// <summary>E5: a selection is cleared for the save, so that all of the robot is written, and made again.</summary>
+        [Fact]
+        public void A_selection_is_cleared_for_the_save_and_put_back()
+        {
+            var top = Small(Folder("select"));
+            object a = top.Components()[0], b = top.Components()[1];
+            top.Selected.AddRange(new[] { a, b });
+            Exporter.Run(top.App, null, _ => { });
+            Assert.Equal(new[] { 0 }, top.SelectedAtSave);
+            Assert.Equal(new[] { a, b }, top.Selected);
+            // Put back when the save fails, too.
+            top.SaveFails = true;
+            Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }));
+            Assert.Equal(new[] { 0, 0 }, top.SelectedAtSave);
+            Assert.Equal(new[] { a, b }, top.Selected);
+            // A SolidWorks without these calls still exports.
+            var old = Small(Folder("select-old")); old.NoSelectionApi = true;
+            Exporter.Run(old.App, null, _ => { });
+        }
+
+        /// <summary>E4: asked to stop, the exporter ends by itself and leaves SolidWorks as it found it.</summary>
+        [Fact]
+        public void A_cancelled_export_puts_everything_back()
+        {
+            var folder = Folder("cancel");
+            var top = Small(folder);
+            top.App.Integers[142] = 1; top.App.SeparateFiles = true;
+            object picked = top.Components()[0];
+            top.Selected.Add(picked);
+            var options = new Options { CancelFile = Path.Combine(folder, "cancel") };
+            // The user cancels while SolidWorks writes the STEP file, which is the long step.
+            top.WhileSaving = () => File.WriteAllText(options.CancelFile, "");
+            var e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }, options));
+            Assert.Equal(Exporter.Stopped, e.Exit);
+            Assert.StartsWith("E_CANCELLED", e.Message);
+            Assert.Equal((203, 1, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
+            Assert.Equal(new[] { picked }, top.Selected);
+            Assert.Equal(1, top.Components().Single(c => c.Name2 == "Pinion-1").State);
+            // No robot file, and nothing left in the temporary folder.
+            Assert.Equal(new[] { options.CancelFile }, Directory.GetFiles(folder));
+            Assert.False(File.Exists(top.Saved[0]));
+            Assert.Contains("Stopped: E_CANCELLED", options.Log.Text());
+            // Cancelled before it started: SolidWorks is not touched at all.
+            var early = Small(folder);
+            Assert.Equal(Exporter.Stopped, Assert.Throws<ExportError>(() => Exporter.Run(early.App, null, _ => { }, options)).Exit);
+            Assert.Equal(0, early.Resolved);
+            Assert.Empty(early.SelectedAtSave);
+        }
+
+        /// <summary>E7: the STEP header in the robot file says nothing about who made it or where.</summary>
+        [Fact]
+        public void The_step_header_in_the_robot_file_names_nobody()
+        {
+            const string body = "DATA;\n#1=PRODUCT('Side (plate), v2','It''s ours','',(#2));\n#3=PERSON('Alex Kim');\nENDSEC;\nEND-ISO-10303-21;\n";
+            const string head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION (( 'STEP AP214' ),\n    '1' );\n" +
+                "FILE_NAME ('C:\\\\Users\\\\Alex Kim\\\\Team 4414\\\\Robot, v2.STEP',\n    '2026-01-10T10:00:00',\n    ( 'Alex Kim', 'O''Neil (mentor)' ),\n    ( 'Team 4414' ),\n" +
+                "    'SwSTEP 2.0',\n    'SolidWorks 2024',\n    'Alex Kim' );\nFILE_SCHEMA (( 'AUTOMOTIVE_DESIGN' ));\n";
+            var clean = Definition.Header(head);
+            Assert.DoesNotContain("Alex", clean);
+            Assert.DoesNotContain("Neil", clean);
+            Assert.DoesNotContain("4414", clean);
+            Assert.DoesNotContain("Users", clean);
+            Assert.Contains("FILE_NAME ('Robot, v2.STEP',", clean);
+            Assert.Contains("'2026-01-10T10:00:00'", clean);
+            Assert.Contains("'SwSTEP 2.0'", clean);
+            Assert.Contains("'SolidWorks 2024'", clean);
+            Assert.Contains("FILE_SCHEMA (( 'AUTOMOTIVE_DESIGN' ));", clean);
+            // A header this cannot read is left alone, not broken.
+            Assert.Equal("HEADER;\nFILE_NAME ('a', 'b');\n", Definition.Header("HEADER;\nFILE_NAME ('a', 'b');\n"));
+            Assert.Equal("no header at all", Definition.Header("no header at all"));
+
+            // Through a whole export: the header is cleaned and the data is the same, byte for byte.
+            var top = Small(Folder("header"));
+            top.StepText = head + "ENDSEC;\n" + body;
+            var file = Exporter.Run(top.App, null, _ => { });
+            var step = Entry(file, "robot.step");
+            Assert.DoesNotContain("Alex Kim'", step.Substring(0, step.IndexOf("ENDSEC")));
+            Assert.DoesNotContain("Users", step);
+            Assert.EndsWith("ENDSEC;\n" + body, step);
+            Assert.StartsWith("ISO-10303-21;\nHEADER;", step);
+            // A file with no header section passes through unchanged.
+            var plain = new MemoryStream();
+            Definition.Anonymous(new MemoryStream(System.Text.Encoding.ASCII.GetBytes("ISO-10303-21;\nEND-ISO-10303-21;\n")), plain);
+            Assert.Equal("ISO-10303-21;\nEND-ISO-10303-21;\n", System.Text.Encoding.ASCII.GetString(plain.ToArray()));
+        }
+
+        /// <summary>E6: a linked property that comes out empty is empty, so the next name is asked.</summary>
+        [Fact]
+        public void An_empty_linked_property_does_not_give_its_formula_as_the_number()
+        {
+            var plate = Part("Plate"); plate.Properties = 6;
+            plate.Info["|PartNo"] = "$PRP:\"Number\"";
+            plate.Evaluated["$PRP:\"Number\""] = "";
+            plate.Info["|Part Number"] = "TM-1";
+            Assert.Equal("TM-1", Parts(Top(("Plate-1", plate))).Components[0].PartNumber);
+            // With nothing else to ask, it has no number. The formula is never one.
+            var bare = Part("Bare"); bare.Properties = 6;
+            bare.Info["|PartNo"] = "$PRP:\"Number\"";
+            bare.Evaluated["$PRP:\"Number\""] = "";
+            Assert.True(string.IsNullOrEmpty(Parts(Top(("Bare-1", bare))).Components[0].PartNumber));
+        }
+
+        /// <summary>E8: a place that cannot be a path is refused before the export, not after it.</summary>
+        [Fact]
+        public void An_out_path_that_cannot_be_one_is_refused_at_once()
+        {
+            Assert.Null(Options.Usable("D:\\exports\" --no-wait"));
+            Assert.Null(Options.Usable(""));
+            Assert.Null(Options.Usable("  "));
+            Assert.NotNull(Options.Usable(Path.Combine(Path.GetTempPath(), "a.fieldlab-robot")));
+            var top = Small(Folder("out"));
+            var e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, "D:\\exports\" --no-wait", _ => { }));
+            Assert.Equal(Exporter.NotWritten, e.Exit);
+            Assert.Equal(0, top.Resolved);
+            Assert.Empty(top.SelectedAtSave);
+        }
+    }
+
+    public class PatternTests
+    {
+        /// <summary>E2: in a rigid subassembly with a moving joint, a part without mates is named.</summary>
+        [Fact]
+        public void An_unmated_part_in_a_rigid_subassembly_that_moves_is_named()
+        {
+            FakeDoc Arm(bool hinged)
+            {
+                var a = Assembly("Arm assy");
+                a.Add("Frame-1", Part("Frame"), Frame.Identity, p => p.Fixed = true).Add("ArmPlate-1", Part("ArmPlate"), At(0.1, 0, 0))
+                    .Add("Roller-1", Part("Roller"), At(0.3, 0, 0)).Add("Roller-2", Part("Roller"), At(0.4, 0, 0));
+                a.Mate("Lock1", 16, E.Point("Roller-1", O), E.Point("ArmPlate-1", O));
+                if (hinged)
+                    a.Mate("Pivot", 1, E.Cylinder("ArmPlate-1", P(0.1, 0, 0), Y), E.Cylinder("Frame-1", P(0.1, 0, 0), Y))
+                        .Mate("Face", 0, E.Plane("ArmPlate-1", P(0.1, 0, 0), Y), E.Plane("Frame-1", P(0, 0, 0), Y));
+                else a.Mate("Lock2", 16, E.Point("ArmPlate-1", O), E.Point("Frame-1", O));
+                return a;
+            }
+            (Definition, Notes) Export(bool hinged)
+            {
+                var top = Assembly("top").Add("Base-1", Part("Base"), Frame.Identity, p => p.Fixed = true).Add("Arm assy-1", Arm(hinged), Frame.Identity);
+                top.Mate("Hold", 16, E.Point("Arm assy-1/Frame-1", O), E.Point("Base-1", O));
+                top.App = new FakeApp { ActiveDoc = top };
+                var notes = new Notes();
+                var r = new Reader(top, notes, _ => { }, new Options());
+                var def = new Definition { Name = "Test", Exporter = "test" };
+                r.Resolve(); r.ReadTree(); r.ReadParts(def);
+                Joints.Solve(r.Tree, r.ReadMates(), def, notes);
+                return (def, notes);
+            }
+            var (def, said) = Export(true);
+            Assert.Contains(def.Mates, m => m.Kind == MateKind.Revolute);
+            Assert.True(said.Has("Not mated inside a subassembly that has moving joints"));
+            Assert.Equal(new[] { "Arm assy-1/Roller-2" }, said.Names("Not mated inside a subassembly that has moving joints"));
+            // Where nothing in the subassembly moves, there is nothing to warn about.
+            Assert.False(Export(false).Item2.Has("Not mated inside a subassembly that has moving joints"));
+        }
+    }
+}

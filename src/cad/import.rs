@@ -336,7 +336,12 @@ fn build(
             files[1].as_str(),
             &files[2],
             &hash(&text),
-            &hash(&serde_json::to_vec(&def)?),
+            // Without the exporter's notes: the same robot is the same import however it was
+            // described to the user.
+            &hash(&serde_json::to_vec(&def.clone().map(|mut d| {
+                d.notes.clear();
+                d
+            }))?),
         ]
         .concat()
         .as_bytes(),
@@ -363,8 +368,37 @@ fn build(
     Ok((tmp, a))
 }
 
+/// Every exporter note starts with this, so the app can show them apart from its own.
+pub const FROM_EXPORTER: &str = "The exporter says: ";
+/// The exporter's notes as one line each: a sentence with the names it is about after it.
+fn exporter_notes(lines: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut names = 0;
+    for l in lines {
+        let text: String = l.chars().filter(|c| !c.is_control()).take(600).collect();
+        let text = text.trim_end();
+        if text.trim().is_empty() {
+            continue;
+        }
+        match out.last_mut() {
+            // A line that starts with spaces is a name the sentence before it is about.
+            Some(last) if l.starts_with(' ') => {
+                *last += if names == 0 { " " } else { ", " };
+                *last += text.trim();
+                names += 1;
+            }
+            _ => {
+                out.push(format!("{FROM_EXPORTER}{}", text.trim()));
+                names = 0;
+            }
+        }
+    }
+    out
+}
 /// A definition whose numbers and references can be used, with unit axes and rotations.
 fn checked(mut d: Definition) -> Result<Definition> {
+    // Notes are text for a person. Too many are cut, never a reason to refuse the robot.
+    d.notes.truncate(400);
     ensure!(
         d.version == VERSION,
         "E_DEFINITION version {} is not supported. Update the exporter or the app.",
@@ -450,7 +484,11 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
         components: Vec::new(),
         mates: Vec::new(),
         relations: Vec::new(),
+        notes: Vec::new(),
     });
+    // What the exporter said comes first: a guessed direction or a joint it gave up on looks
+    // like ordinary data everywhere else.
+    notes.splice(0..0, exporter_notes(&def.notes));
     let leaves: Vec<_> = geometry
         .parts
         .iter()

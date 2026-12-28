@@ -7,10 +7,12 @@ use crate::model::{PieceShape, Tube, V};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub mod cut;
 pub mod from_cad;
 pub mod materials;
 pub mod report;
 pub mod solve;
+pub mod sweep;
 
 pub type P = [f32; 2];
 record!(SoftPiece {
@@ -52,7 +54,12 @@ record!(Motor {
     /// Stator current limit per motor, A.
     #[serde(default, skip_serializing_if="Option::is_none")] current_limit:Option<f32>,
     /// Drivetrain efficiency, 0.3 to 1.
-    #[serde(default, skip_serializing_if="Option::is_none")] efficiency:Option<f32>
+    #[serde(default, skip_serializing_if="Option::is_none")] efficiency:Option<f32>,
+    /// True when the motor and its gearing ride on the pivot that carries this roller or belt.
+    /// The arm then feels the drive torque the other way round, so a loaded roller lifts or
+    /// presses its own arm. Absent: the motor is taken to sit on the frame and the arm feels
+    /// only the contact forces.
+    #[serde(default, skip_serializing_if="Option::is_none")] on_arm:Option<bool>
 });
 record!(Roller {
     id: String,
@@ -211,6 +218,57 @@ pub struct Frame {
 pub struct Shape {
     pub nodes: usize,
     pub triangles: Vec<[u32; 3]>,
+}
+/// The roller `id` as separate wheels on one shaft: one roller for each span across the width,
+/// lowest first. The first keeps the id, the motor and what it follows; the others follow it one
+/// to one. The inertia is shared by width. A piece between two wheels touches neither.
+pub fn wheels(b: &Bench, id: &str, spans: &[P]) -> anyhow::Result<Bench> {
+    use anyhow::{ensure, Context};
+    let at = (b.rollers.iter().position(|r| r.id == id))
+        .with_context(|| format!("E_BENCH there is no roller called {id}"))?;
+    ensure!(
+        (2..=16).contains(&spans.len()),
+        "E_BENCH a shaft takes 2 to 16 separate wheels"
+    );
+    let half = b.width / 2. + 1e-4;
+    ensure!(
+        spans.iter().all(|s| s[0].is_finite()
+            && s[1].is_finite()
+            && s[0] < s[1]
+            && s[0] >= -half
+            && s[1] <= half)
+            && spans.windows(2).all(|w| w[0][1] <= w[1][0]),
+        "E_BENCH the wheels must lie inside the width, side by side without overlap, lowest first"
+    );
+    let mut out = b.clone();
+    let whole = out.rollers.remove(at);
+    let total: f32 = spans.iter().map(|s| s[1] - s[0]).sum();
+    let taken: std::collections::BTreeSet<String> = (b.rollers.iter().map(|r| r.id.clone()))
+        .chain(b.belts.iter().map(|r| r.id.clone()))
+        .chain(b.walls.iter().map(|r| r.id.clone()))
+        .chain(b.pivots.iter().map(|r| r.id.clone()))
+        .collect();
+    let mut made = vec![];
+    for (k, span) in spans.iter().enumerate() {
+        let mut r = whole.clone();
+        r.span = Some(*span);
+        r.inertia = (whole.inertia * (span[1] - span[0]) / total).max(1e-7);
+        if k > 0 {
+            let mut n = k + 1;
+            r.id = loop {
+                let name = format!("{id} wheel {n}");
+                if !taken.contains(&name) && !made.contains(&name) {
+                    break name;
+                }
+                n += 1;
+            };
+            made.push(r.id.clone());
+            r.drive = None;
+            r.follows = Some((id.to_string(), 1.));
+        }
+        out.rollers.insert(at + k, r);
+    }
+    Ok(out)
 }
 /// Side-view point to world point.
 pub fn world([x, z]: P, y: f32) -> V {

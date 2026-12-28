@@ -241,10 +241,68 @@ Building a ball takes 64 ms, once per report. Trials run in parallel, one per co
 - Heating of motors and battery sag. Set the voltage you expect under load.
 - Wear, dust, damage and permanent set of pieces and treads.
 - Flaps, brushes, strings, and wheels whose webs fold over. A webbed wheel is a softer solid tread.
-- The pull of a roller on the arm that carries it, beyond the contact force: spinning it up does not
-  turn the arm.
-- Rollers with gaps between wheels: a roller grips over its whole `span`.
+- A motor on the frame that drives a roller on an arm through a belt or chain. A motor that rides
+  on the arm is modelled when the sketch says so (below); one on the frame pulls the arm through
+  the belt, by an amount that depends on where the pulleys are, and that is left out.
+- A roller's own inertia turning its arm when it speeds up or slows down, apart from the motor's
+  torque.
 - Motion of the robot apart from a floor that moves at a constant speed.
+
+Two things that were on this list are modelled since December 28, 2026, because they change answers
+about stalls and compression:
+
+- **Wheels with gaps.** A shaft with separate wheels is one roller for each wheel, each with its
+  own part of the width (`span`), geared one to one (`bench::wheels`, "Separate wheels" on a
+  roller's panel). A bench made from CAD does this by itself when the wheels cover less than 60 %
+  of their shaft. A piece that meets a gap touches no wheel. On the flywheel example, two 40 mm
+  wheels at the ends of the 300 mm shaft shoot 0 of 18 balls where the full roller shoots 18 of 18
+  (`tests/bench_sweep.rs`).
+- **A motor that rides on its arm** (`Motor.on_arm`, "Motor sits on" for a roller that is on a
+  pivot). The torque the motor puts on its roller comes back on the arm the other way round. On
+  the sprung arm example the arm rides 6 % higher on average with it (0.0219 against 0.0206 rad,
+  6 seeds, the same way in every one) and all 20 pieces still feed. It is off unless the sketch
+  says so, so saved sketches run as before. The motor's speed is taken against the frame, not the
+  arm, which is right to within the arm's own slow swing.
+
+## 7a. Sweeps
+
+`src/bench/sweep.rs` tries one setting of one part at 2 to 15 values: its place along or up, its
+radius, or the voltage, gear ratio or current limit of its motor. Every value is a full report
+over the same seeds.
+
+- A value **feeds** with at least 90 % of pieces through. With half or fewer it is named after
+  what most pieces did: stalls, jams, falls out, never reaches. In between it feeds "only some of
+  the time". A value at which the sketch cannot be built is a point with its reason, not an error.
+- **The range that works** is the run of values that feed which holds the sketch as it is, or the longest when none does, first to last as tried. Other runs are named. It never
+  reaches between two values. An end where the sweep stopped while it still fed is called not
+  known.
+- **Room to spare** is how far the sketch is from the nearer end where a value was seen to fail, as
+  a share of the range. Under 10 % counts as none, because within a tenth of a stall point a finer
+  step can change the result (section 5).
+- **Only luck.** The best and the worst value are compared try by try on the same seeds with the
+  exact sign test. If chance alone would do as much one time in 20 or more, the sweep says that
+  the values cannot be told apart with this many tries. Ten tries cannot separate 20 of 20 from 16
+  of 20; it says so and still shows the range.
+- A voltage is how hard the motor is driven, 0 to 12. The direction stays as the sketch has it.
+
+**What a result is tied to (`src/bench/cut.rs`).** A test or sweep is kept with a stamp: a hash
+of the whole sketch that ran, the CAD revision, a hash of what that revision and its setup draw
+for the chosen parts (motor, ratio, catalog tread, parts left out, pose), a hash of the parts
+beside the mechanism, the piece and the number of tries. The cut list counts a result only while
+all of that is unchanged. Otherwise it is out of date and the list is not ready. A sweep counts
+as a shown margin only with at least 10 tries, the sketch among the values tried, a range of more
+than one value, and either every value feeding or 10 % of room to a value that failed with the
+best and worst value told apart. A value within 2 µm (or 0.0001 V, A or ratio) of the sketch's
+own is run as the sketch itself.
+
+The list never calls a robot ready of which only a part was tested: every moving joint of the
+setup without a current passing test is named, and every list says that a pass is a simulation
+result with a range, not a guarantee.
+
+On the team robot of `tests/workflow.rs` with the arena's ball the intake feeds 16 of 20 as drawn,
+20 of 20 with its front roller 10 to 30 mm lower, and loses pieces again at 40 mm. With the stack
+game's ring, which is stiff, every value stalls the motor at its 40 A limit, and the sweep says
+that no value got a piece through.
 
 ## 8. Materials
 

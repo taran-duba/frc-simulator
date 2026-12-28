@@ -1,5 +1,6 @@
 /** The first things to check about an imported robot: which way it faces, and what it weighs. */
-import type { Assembly, Axis, Setup } from "./cad";
+import { useState } from "react";
+import type { Assembly, Axis, Setup, TeamStatus } from "./cad";
 import { totals, turnUp } from "./cadSetup";
 import { axisName, fronts, sideOf, tops } from "./cadText";
 import { MaybeNumber } from "./CadBoxes";
@@ -40,7 +41,14 @@ export function Facing({ setup, edit }: { setup: Setup; edit: (s: Setup) => void
   );
 }
 
-export function Weight({ a, setup, units, mass, edit, guesses }: {
+export function Weight({ a, setup, units, mass, edit, guesses, team, applyTeam, loadTeam, saveUnknown, busy }: {
+  /** The loaded team catalog, or null. Undefined hides what goes with it. */
+  team?: TeamStatus;
+  applyTeam?: () => void;
+  loadTeam?: () => void;
+  /** Writes the parts without a mass as a list to fill in, and answers the file's name. */
+  saveUnknown?: () => Promise<string | null>;
+  busy?: boolean;
   a: Assembly;
   setup: Setup;
   units: UnitSystem;
@@ -53,6 +61,9 @@ export function Weight({ a, setup, units, mass, edit, guesses }: {
   const t = totals(a, setup),
     m = unit("mass", units),
     l = unit("length", units);
+  const [saved, setSaved] = useState("");
+  const share = t.mass > 0 ? t.guess / t.mass : 0;
+  const teamed = setup.parts.filter((p) => p.team !== undefined && !p.ignored).length;
   return (
     <div className="card">
       <div className="card-head">
@@ -73,6 +84,38 @@ export function Weight({ a, setup, units, mass, edit, guesses }: {
           )}
         </span>
       </p>
+      {teamed > 0 && (
+        <p className="note" data-testid="cad-teamed">
+          {teamed} {teamed === 1 ? "part takes its" : "parts take their"} mass from your team catalog.
+        </p>
+      )}
+      {t.guesses > 0 && setup.weighed === undefined && saveUnknown && (
+        <div className={"cad-guess" + (share > 0.1 ? " much" : "")} data-testid="cad-guess">
+          <p>
+            {share > 0.1 ? <b>{Math.round(share * 100)}% of the weight is a guess. </b> : null}
+            Three ways to fix it, fastest first: weigh the robot, name the heaviest guessed parts below, or tell Fieldlab what your team's own parts are.
+          </p>
+          <div className="action-row">
+            {team ? (
+              <button type="button" disabled={busy} onClick={applyTeam}>
+                Use {team.name} again
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={loadTeam}>
+                Load a team catalog
+              </button>
+            )}
+            <button type="button" className="quiet" disabled={busy} onClick={() => void saveUnknown().then((name) => name && setSaved(name))}>
+              Save the guessed parts as a list to fill in
+            </button>
+          </div>
+          {saved && (
+            <p className="note" role="status">
+              Saved {saved}, heaviest first. Fill in a mass or a material for each. {team ? `Then copy the rows into the file of ${team.name} and load that whole file again. Loading the new list alone would replace ${team.name}.` : "Then load it as your team catalog."}
+            </p>
+          )}
+        </div>
+      )}
       <div className="cad-line">
         <span>
           Weighed on a scale <Tip label="About weighing">Weigh it with bumpers and battery on. Every part is then scaled by the same amount so the total matches. Leave it empty if you have not.</Tip>

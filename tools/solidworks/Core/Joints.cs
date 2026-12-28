@@ -55,6 +55,7 @@ namespace Fieldlab.SolidWorks
         void Assembly(Node owner, List<RawMate> mates)
         {
             var links = mates.SelectMany(m => Links(owner, m)).ToList();
+            int emitted = def.Mates.Count;
             var held = new List<Link>();
             foreach (var c in owner.Children.Where(c => c.Fixed && !c.Envelope))
             {
@@ -117,9 +118,13 @@ namespace Fieldlab.SolidWorks
             if (owner.Id != "" && !owner.Flexible)
             {
                 // SolidWorks moves a rigid subassembly as one piece, so a part nobody mated still goes with it.
+                // When that subassembly has joints that move, a part without mates may belong on the
+                // moving side: the copies of a component pattern or a mirror have no mates of their own.
+                bool moves = def.Mates.Skip(emitted).Any(k => k.Kind != MateKind.Fastened);
                 foreach (var b in loose)
                 {
                     if (!linked.Join(owner.Id, b.Id)) continue;
+                    if (moves) notes.Add("Not mated inside a subassembly that has moving joints, so fastened to its fixed part. Patterned and mirrored copies come out like this. Put them in the moving group in Fieldlab if they move:", b.Id);
                     solid.Join(owner.Id, b.Id);
                     Emit(owner, new Link { Mate = new RawMate { Name = "Not mated" }, A = b.Id, B = owner.Id, EA = At(b), EB = At(owner) },
                         new Freedom { Kind = MateKind.Fastened, Origin = b.Placement.T, Axis = new V(0, 0, 1) }, null);

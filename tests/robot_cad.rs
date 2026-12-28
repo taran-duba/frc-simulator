@@ -131,6 +131,7 @@ fn described(truth: &[Truth]) -> Definition {
         components,
         mates: vec![],
         relations: vec![],
+        notes: vec![],
     }
 }
 fn number(c: &Component) -> usize {
@@ -639,6 +640,7 @@ fn a_definition_that_cannot_be_used_is_refused_before_converting() -> Result<()>
         components: vec![part.clone(), part],
         mates: vec![mate("m", 0, Some(1))],
         relations: vec![],
+        notes: vec![],
     };
     type Edit = fn(&mut Definition);
     let edits: [Edit; 7] = [

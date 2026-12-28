@@ -20,7 +20,16 @@ export type BenchPiece = {
   soft: SoftPiece;
 };
 export type Tread = { material: string; depth: number; stiffness: number; friction: number };
-export type Motor = { motor: string; count: number; ratio: number; volts: number; current_limit?: number; efficiency?: number };
+export type Motor = {
+  motor: string;
+  count: number;
+  ratio: number;
+  volts: number;
+  current_limit?: number;
+  efficiency?: number;
+  /** The motor rides on the pivot that carries the roller, so the arm feels the drive torque the other way round. */
+  on_arm?: boolean;
+};
 type Driven = {
   tread: Tread;
   inertia: number;
@@ -103,13 +112,40 @@ export type Report = {
   warnings: string[];
   runs: Trial[];
 };
-export type ReportStatus = { done: number; total: number; report?: Report; error?: string };
+export type ReportStatus = { done: number; total: number; report?: Report; stamp?: Stamp; error?: string };
 /** One robot setting something supports: a JSON pointer into the robot, and what it rests on. */
 export type Finding = { field: string; value: unknown; basis: "Cad" | "Parts" | "Assumed"; from: string };
 export type Stage = "Intake" | "Feed" | "Shooter";
 export type TreadMaterial = { name: string; shore: number; modulus: number; fill: number; depth: number; stiffness: number; friction: number; note: string };
 export type PiecePreset = { id: string; season: string; piece: BenchPiece; measured: string; estimated: string };
 export type MotorOption = { id: string; label: string; free_speed: number; stall_torque: number; stall_current: number; basis: "vendor" | "estimate"; source: string };
-export type BenchPresets = { examples: Bench[]; treads: TreadMaterial[]; pieces: PiecePreset[]; motors: MotorOption[] };
-/** `bench_list`. */
-export type SavedBench = { name: string; bench: Bench };
+/** `game` holds the pieces of the game that is open, `game_name` its id. */
+export type BenchPresets = { examples: Bench[]; treads: TreadMaterial[]; pieces: PiecePreset[]; game?: PiecePreset[]; game_name?: string; motors: MotorOption[] };
+/** One setting tried at several values (src/bench/sweep.rs). Moves and radii are in metres. */
+export type Knob = "Along" | "Up" | "Radius" | "Volts" | "Ratio" | "CurrentLimit";
+export type Sweep = { part: string; knob: Knob; values: number[] };
+export type Verdict = "Feeds" | "Unsure" | "Stalls" | "Jams" | "Loses" | "Misses" | "Invalid";
+export type SweepPoint = { value: number; verdict: Verdict; report?: Report; problem?: string; shares?: number[]; gap?: number };
+export type Swept = {
+  sweep: Sweep;
+  /** What the sketch has now. Absent when it has no such value. */
+  current?: number;
+  trials: number;
+  points: SweepPoint[];
+  works?: { from: number; to: number; below?: number; above?: number; middle: number };
+  margin?: number;
+  /** The best and the worst value cannot be told apart with this many tries. */
+  noise: boolean;
+  says: string[];
+  /** What the sweep was run on. The engine writes it; the page only carries it. */
+  stamp?: Stamp;
+};
+/** What a test or sweep was run on (src/bench/cut.rs). The cut list compares it with what is there now. */
+export type Stamp = { sketch: string; piece: string; tries: number; cad?: string; drawn?: string; near?: string };
+export type SweepStatus = { done: number; total: number; swept?: Swept; error?: string };
+/** Where a bench made from CAD came from: the robot, the chosen parts and what the CAD drew. */
+export type Origin = { cad: string; name: string; parts: number[]; drawn: Bench; notes: string[]; seen?: [number, [number[], number[]]][] };
+/** `bench_list`. A bench made from CAD carries its origin, its last test and its sweeps. */
+export type SavedBench = { name: string; bench: Bench; origin?: Origin; report?: Report; stamp?: Stamp; sweeps?: Swept[] };
+/** `bench_follow`: a saved bench brought up to the next revision of its robot. */
+export type Followed = SavedBench & { unchanged: boolean; notes: string[]; robot: string };

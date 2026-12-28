@@ -97,6 +97,14 @@ pub(crate) fn entry(a: &Assembly, s: Option<&Setup>, part: usize) -> Option<&'st
             .and_then(|p| p.catalog.as_deref())
     });
     let id = chosen.or(a.parts[part].catalog.as_deref())?;
+    if id.starts_with(super::team::PREFIX) {
+        // A team entry lives in the setup that names it. Without one, as when a setup is being
+        // suggested, it is one that `team::suggest` put on the parts for the moment.
+        return match s.and_then(|s| s.team.iter().find(|e| e.id == id)) {
+            Some(e) => parts::team(e),
+            None => parts::team_by_id(id),
+        };
+    }
     parts::catalog().entry(id)
 }
 pub(crate) fn dims(p: &Part) -> V {
@@ -659,10 +667,14 @@ pub fn suggest(a: &Assembly) -> Setup {
                 mass: None,
                 catalog: None,
                 ignored: true,
+                team: None,
+                team_out: false,
             })
             .collect(),
         groups: vec![],
         joints: vec![],
+        team: vec![],
+        revises: None,
     };
     let mut names = BTreeSet::new();
     let mut unique = |name: String| {
@@ -992,11 +1004,33 @@ fn fold(a: &Assembly, moving: &mut Vec<Moving>, wheels: &[usize]) {
 }
 /// A mate's own name, or nothing when it is only what the CAD system called it.
 fn plain_name(name: &str) -> &str {
-    let generic = says(
-        name,
-        &["revolute", "cylindrical", "concentric", "coincident"],
-        &["slider", "mate", "hinge", "joint"],
-    ) && words(name).len() <= 1;
+    // SolidWorks numbers its mates ("Concentric12"), and a joint made of several carries all of
+    // their names ("Concentric12 + Coincident31"). None of that says what the joint is.
+    const KINDS: [&str; 17] = [
+        "revolute",
+        "cylindrical",
+        "concentric",
+        "coincident",
+        "parallel",
+        "perpendicular",
+        "tangent",
+        "distance",
+        "angle",
+        "limit",
+        "lock",
+        "width",
+        "gear",
+        "slider",
+        "mate",
+        "hinge",
+        "joint",
+    ];
+    let generic = name.split(['+', ',', ';']).all(|piece| {
+        let w = words(piece);
+        w.len() <= 2
+            && w.iter()
+                .all(|x| KINDS.contains(&x.strip_suffix('s').unwrap_or(x)))
+    });
     if generic || words(name).is_empty() {
         ""
     } else {
@@ -1265,13 +1299,29 @@ pub fn check(a: &Assembly, s: &Setup) -> Result<()> {
         );
         if let Some(id) = p.catalog.as_deref().filter(|id| !id.is_empty()) {
             ensure!(
-                parts::catalog().entry(id).is_some(),
-                "E_SETUP {name} is set to {id}, which is not in the parts catalog"
+                parts::catalog().entry(id).is_some() || s.team.iter().any(|e| e.id == id),
+                "E_SETUP {name} is set to {id}, which is not in the parts catalog{}",
+                if id.starts_with(super::team::PREFIX) {
+                    " or in this robot's team entries. Load the team catalog again"
+                } else {
+                    ""
+                }
             );
         }
         ignored += p.ignored as usize;
     }
     ensure!(ignored < n, "E_SETUP every part is left out");
+    ensure!(
+        s.team.len() <= 4096,
+        "E_SETUP at most 4096 team catalog entries"
+    );
+    for e in &s.team {
+        ensure!(
+            super::team::sound(e),
+            "E_SETUP the team catalog entry {} was changed by hand. Load the team catalog again",
+            e.label
+        );
+    }
     ensure!(s.groups.len() <= 512, "E_SETUP at most 512 groups");
     let mut owner: BTreeMap<u32, &str> = BTreeMap::new();
     for g in &s.groups {

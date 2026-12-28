@@ -18,6 +18,17 @@ export function settle(edited: boolean, text: string, min: number, max: number):
   return text.trim() === "" || !Number.isFinite(v) ? "restore" : { write: Math.min(max, Math.max(min, v)) };
 }
 
+/**
+ * What a number box shows after its value or step changed, or null to leave the text alone. While
+ * the user types, a value that is the typed number stays as typed: "12.75" in a box that rounds
+ * to whole numbers is not rewritten to 13 under the cursor. A value from elsewhere is shown rounded.
+ */
+export function resync(typing: boolean, text: string, value: number, step: number): string | null {
+  const typed = Number(text);
+  if (typing && text.trim() !== "" && Math.abs(typed - value) <= 1e-9 * Math.max(1, Math.abs(value))) return null;
+  return typed !== round(value, step) ? String(round(value, step)) : null;
+}
+
 /** A labeled number box that accepts typing and clamps on commit. See `settle` for what a blur writes. */
 export function NumberBox({
   value,
@@ -47,8 +58,9 @@ export function NumberBox({
   const typing = useRef(false);
   // Resync only when the value changed from outside, so "1." survives typing.
   useEffect(() => {
-    if (Number(text) !== round(value, step)) {
-      setText(String(round(value, step)));
+    const next = resync(typing.current, text, value, step);
+    if (next !== null) {
+      setText(next);
       typing.current = false;
     }
   }, [value, step]);

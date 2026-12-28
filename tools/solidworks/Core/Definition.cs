@@ -46,6 +46,8 @@ namespace Fieldlab.SolidWorks
         public List<Component> Components = new List<Component>();
         public List<Mate> Mates = new List<Mate>();
         public List<Relation> Relations = new List<Relation>();
+        /// <summary>What the exporter was unsure of or could not carry, for the app to show.</summary>
+        public List<string> Notes = new List<string>();
 
         public string Json()
         {
@@ -78,7 +80,76 @@ namespace Fieldlab.SolidWorks
             j.Close(']').Key("relations").Open('[');
             foreach (var r in Relations)
                 j.Line().Open('{').Key("name").Text(r.Name).Key("kind").Text(r.Kind.ToString()).Key("a").Number(r.A).Key("b").Number(r.B).Key("ratio").Number(r.Ratio).Close('}');
-            return j.Close(']').Close('}').ToString();
+            j.Close(']');
+            // Left out when empty, so a file without notes reads in an app from before they existed.
+            if (Notes.Count > 0)
+            {
+                j.Key("notes").Open('[');
+                foreach (var n in Notes) j.Line().Text(Log.Scrub(n));
+                j.Close(']');
+            }
+            return j.Close('}').ToString();
+        }
+
+        /// <summary>Most of a STEP file's start that is looked at for its header.</summary>
+        const int Head = 1 << 16;
+
+        /// <summary>
+        /// Copies a STEP file without what its header says about who made it. SolidWorks may put
+        /// the Windows user name into FILE_NAME as the author, and the folder of the file into its
+        /// name; the robot file gets sent to other people, so neither goes in. The header is
+        /// FILE_NAME(name, time, (authors), (organizations), preprocessor, originating system,
+        /// authorization) (ISO 10303-21): name is cut to its last part, and authors, organizations
+        /// and authorization are emptied. Everything after the header is copied byte for byte.
+        /// </summary>
+        public static void Anonymous(Stream from, Stream to)
+        {
+            var buffer = new byte[Head];
+            int n = 0, got;
+            while (n < buffer.Length && (got = from.Read(buffer, n, buffer.Length - n)) > 0) n += got;
+            // Latin-1 keeps every byte as one character, so the rest of the bytes come through unchanged.
+            var latin = Encoding.GetEncoding(28591);
+            var head = latin.GetString(buffer, 0, n);
+            int end = head.IndexOf("ENDSEC", StringComparison.Ordinal);
+            if (end > 0)
+            {
+                var clean = Header(head.Substring(0, end));
+                var bytes = latin.GetBytes(clean + head.Substring(end));
+                to.Write(bytes, 0, bytes.Length);
+            }
+            else to.Write(buffer, 0, n);
+            from.CopyTo(to);
+        }
+        /// <summary>The header section with FILE_NAME's personal fields emptied. Text it cannot read is returned as it is.</summary>
+        public static string Header(string head)
+        {
+            int at = head.IndexOf("FILE_NAME", StringComparison.OrdinalIgnoreCase);
+            int open = at < 0 ? -1 : head.IndexOf('(', at);
+            if (open < 0) return head;
+            // The arguments at the top level, with quotes and brackets respected. '' inside a string is a quote.
+            var args = new List<string>();
+            int depth = 0, start = open + 1, close = -1;
+            bool quoted = false;
+            for (int i = open; i < head.Length && close < 0; i++)
+            {
+                char c = head[i];
+                if (c == '\'') quoted = !quoted;
+                else if (quoted) continue;
+                else if (c == '(') depth++;
+                else if (c == ')') { if (--depth == 0) { args.Add(head.Substring(start, i - start)); close = i; } }
+                else if (c == ',' && depth == 1) { args.Add(head.Substring(start, i - start)); start = i + 1; }
+            }
+            if (close < 0 || args.Count != 7) return head;
+            var name = args[0].Trim();
+            if (name.Length >= 2 && name[0] == '\'' && name[name.Length - 1] == '\'')
+            {
+                var inner = name.Substring(1, name.Length - 2);
+                // In a STEP string a backslash is written twice.
+                int cut = inner.LastIndexOfAny(new[] { '\\', '/' });
+                args[0] = "'" + (cut < 0 ? inner : inner.Substring(cut + 1)) + "'";
+            }
+            args[2] = "('')"; args[3] = "('')"; args[6] = "''";
+            return head.Substring(0, open + 1) + string.Join(",", args) + head.Substring(close);
         }
 
         /// <summary>Writes the zip beside its final name first, so a failure never leaves half a file.</summary>
@@ -96,7 +167,7 @@ namespace Fieldlab.SolidWorks
                         o.Write(bytes, 0, bytes.Length);
                     }
                     using (var o = zip.CreateEntry("robot.step", CompressionLevel.Optimal).Open())
-                    using (var i = File.OpenRead(step)) i.CopyTo(o);
+                    using (var i = File.OpenRead(step)) Anonymous(i, o);
                 }
                 if (File.Exists(path)) File.Delete(path);
                 File.Move(part, path);

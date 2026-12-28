@@ -909,3 +909,132 @@ aside .bench-findings label {
     height: 60vh;
   }
 }
+
+/* Sweeps: one setting at several values */
+.bench-sweep {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.bench-sweep .card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sweep-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+.sweep-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sweep-range {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sweep-range .number {
+  width: 96px;
+}
+.sweep-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sweep-result h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.sweep-result .answer {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+}
+.sweep-result .answer[data-better="B"] {
+  background: var(--ok-bg);
+}
+.sweep-result .answer[data-better="none"] {
+  background: var(--warn-bg);
+}
+.sweep-result .answer strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.sweep-result .answer p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.sweep-result table {
+  width: 100%;
+}
+.sweep-result th,
+.sweep-result td {
+  padding: 5px 6px 5px 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.sweep-result tbody th {
+  font-weight: 700;
+  color: var(--ink);
+}
+.sweep-result tbody th small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.sweep-result tr.works {
+  background: var(--ok-bg);
+}
+.sweep-result tr[aria-current] th {
+  box-shadow: inset 3px 0 0 var(--ink);
+  padding-left: 8px;
+}
+.sweep-result td.sweep-bar {
+  width: 40%;
+  white-space: normal;
+}
+.sweep-result td.sweep-bar small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sweep-verdict {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 12px;
+  background: var(--paper);
+  color: var(--muted);
+}
+.sweep-verdict.feeds {
+  background: var(--ok);
+  color: var(--sheet);
+}
+.sweep-verdict.stalls,
+.sweep-verdict.jams,
+.sweep-verdict.loses,
+.sweep-verdict.misses {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.sweep-verdict.unsure {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.bench-shelf li small + small {
+  display: block;
+}

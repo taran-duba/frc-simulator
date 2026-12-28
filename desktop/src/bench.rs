@@ -3,9 +3,11 @@
 use super::*;
 use frc_sim::{
     bench::{
-        materials,
+        cut, materials,
         report::{self, Report, Stage},
-        solve, Bench, Frame, Trial,
+        solve,
+        sweep::{self, Sweep},
+        Bench, Frame, Trial,
     },
     cad::parts,
     stats::MAX_N,
@@ -47,7 +49,20 @@ struct Job {
     done: Arc<Mutex<usize>>,
     total: usize,
     cancel: Arc<AtomicBool>,
-    result: Arc<Mutex<Option<Result<Report, String>>>>,
+    result: Arc<Mutex<Option<Tested>>>,
+}
+/// A report with what it was a test of, or why there is none.
+type Tested = Result<(Report, cut::Stamp), String>;
+/// What a test or sweep of `b` is tied to: the sketch itself and, when it was made from a robot's
+/// CAD that is still here, that revision, its setup now and the parts beside the mechanism.
+fn stamp(b: &Bench, origin: Option<&cut::Origin>, tries: u32) -> cut::Stamp {
+    let robot = origin.and_then(|o| {
+        let dir = robot_cad::folder(&o.cad).ok()?;
+        let (a, s) = frc_sim::cad::import::open(&dir).ok()?;
+        Some((dir, a, s))
+    });
+    let cad = robot.as_ref().map(|(dir, a, s)| cut::Cad { dir, a, s });
+    cut::stamp(b, origin, cad, tries)
 }
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
@@ -137,6 +152,13 @@ pub(super) fn stop() {
     }
 }
 
+/// Where the sketch being run came from, when it was made from CAD.
+fn origin(data: &Value) -> Result<Option<cut::Origin>> {
+    if data["origin"].is_null() {
+        return Ok(None);
+    }
+    field(data, "origin").map(Some)
+}
 /// Seeds as a list, or how many to run from 1.
 fn seeds(data: &Value) -> Result<Vec<u32>> {
     let list: Vec<u32> = match data["seeds"].as_u64() {
@@ -149,7 +171,7 @@ fn seeds(data: &Value) -> Result<Vec<u32>> {
     );
     Ok(list)
 }
-fn begin(b: Bench, seeds: Vec<u32>) -> Result<()> {
+fn begin(b: Bench, origin: Option<cut::Origin>, seeds: Vec<u32>) -> Result<()> {
     solve::check(&b)?;
     let job = Job {
         done: Arc::default(),
@@ -169,7 +191,11 @@ fn begin(b: Bench, seeds: Vec<u32>) -> Result<()> {
                 let mut done = lock(&done);
                 *done = n.max(*done);
             };
-            let run = || report::run(&b, &seeds, &cancel, &count);
+            // The stamp is taken before the trials: it is of what they are about to run on.
+            let run = || {
+                let tied = stamp(&b, origin.as_ref(), seeds.len() as u32);
+                report::run(&b, &seeds, &cancel, &count).map(|r| (r, tied))
+            };
             let out =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
                     Err(anyhow::anyhow!(
@@ -188,14 +214,84 @@ fn status() -> Value {
     };
     let mut v = json!({"done": *lock(&job.done), "total": job.total});
     match &*lock(&job.result) {
-        Some(Ok(r)) => v["report"] = json!(r),
+        Some(Ok((r, tied))) => {
+            v["report"] = json!(r);
+            v["stamp"] = json!(tied);
+        }
         Some(Err(e)) => v["error"] = json!(e),
         None => {}
     }
     v
 }
 
-fn presets() -> Value {
+/// A sweep in the background, like a report: one at a time, and a new one stops the old.
+struct SweepJob {
+    done: Arc<Mutex<usize>>,
+    total: usize,
+    cancel: Arc<AtomicBool>,
+    result: Arc<Mutex<Option<Result<sweep::Swept, String>>>>,
+}
+static SWEEP: Mutex<Option<SweepJob>> = Mutex::new(None);
+fn begin_sweep(b: Bench, origin: Option<cut::Origin>, s: Sweep, seeds: Vec<u32>) -> Result<()> {
+    solve::check(&b)?;
+    // Refusals that need no trial come back at once.
+    sweep::current(&b, &s)?;
+    ensure!(
+        (2..=sweep::MOST).contains(&s.values.len()),
+        "E_SWEEP try 2 to {} values",
+        sweep::MOST
+    );
+    let job = SweepJob {
+        done: Arc::default(),
+        total: seeds.len() * s.values.len(),
+        cancel: Arc::default(),
+        result: Arc::default(),
+    };
+    let (done, cancel, result) = (job.done.clone(), job.cancel.clone(), job.result.clone());
+    let mut slot = lock(&SWEEP);
+    if let Some(old) = slot.as_ref() {
+        old.cancel.store(true, Ordering::Relaxed);
+    }
+    thread::Builder::new()
+        .name("bench sweep".into())
+        .spawn(move || {
+            let count = |n: usize| {
+                let mut done = lock(&done);
+                *done = n.max(*done);
+            };
+            let run = || {
+                let tied = stamp(&b, origin.as_ref(), seeds.len() as u32);
+                sweep::run(&b, &s, &seeds, &cancel, &count).map(|mut w| {
+                    w.stamp = Some(tied);
+                    w
+                })
+            };
+            let out =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
+                    Err(anyhow::anyhow!(
+                        "E_BENCH a trial stopped early because of a fault"
+                    ))
+                });
+            *lock(&result) = Some(out.map_err(|e| format!("{e:#}")));
+        })?;
+    *slot = Some(job);
+    Ok(())
+}
+fn sweep_status() -> Value {
+    let slot = lock(&SWEEP);
+    let Some(job) = slot.as_ref() else {
+        return json!({"done": 0, "total": 0});
+    };
+    let mut v = json!({"done": *lock(&job.done), "total": job.total});
+    match &*lock(&job.result) {
+        Some(Ok(r)) => v["swept"] = json!(r),
+        Some(Err(e)) => v["error"] = json!(e),
+        None => {}
+    }
+    v
+}
+
+fn presets(season: &Season) -> Value {
     let motors: Vec<Value> = (parts::catalog().motors.iter())
         .map(|m| {
             json!({"id": m.id, "label": m.label, "free_speed": m.free_speed,
@@ -203,8 +299,10 @@ fn presets() -> Value {
                 "basis": m.basis, "source": m.source})
         })
         .collect();
+    // The open game's own pieces come first: a mechanism is for the game being played.
     json!({"examples": materials::examples(), "treads": materials::treads(),
-        "pieces": materials::pieces(), "motors": motors})
+        "pieces": materials::pieces(), "game": materials::of_season(season),
+        "game_name": season.id, "motors": motors})
 }
 
 // ---- saved benches
@@ -214,6 +312,17 @@ fn presets() -> Value {
 struct Saved {
     name: String,
     bench: Bench,
+    /// Where it came from and what was found on it, for the cut list. A sketch made by hand has
+    /// no origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<cut::Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    report: Option<Report>,
+    /// What the report was a test of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stamp: Option<cut::Stamp>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sweeps: Vec<sweep::Swept>,
 }
 fn directory() -> Result<PathBuf> {
     let path = home()?.join("benches");
@@ -235,7 +344,23 @@ fn place(data: &Value) -> Result<(String, PathBuf)> {
     let id = &hash(name.to_lowercase().as_bytes())[..32];
     Ok((name, directory()?.join(format!("{id}.json"))))
 }
+/// Every saved mechanism with its history.
+pub(super) fn proofs() -> Result<Vec<cut::Proof>> {
+    Ok(saved()?
+        .into_iter()
+        .map(|s| cut::Proof {
+            bench: s.bench,
+            origin: s.origin,
+            report: s.report,
+            stamp: s.stamp,
+            sweeps: s.sweeps,
+        })
+        .collect())
+}
 fn list() -> Result<Value> {
+    Ok(json!(saved()?))
+}
+fn saved() -> Result<Vec<Saved>> {
     let mut all: Vec<Saved> = fs::read_dir(directory()?)?
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
@@ -246,7 +371,87 @@ fn list() -> Result<Value> {
         })
         .collect();
     all.sort_by_key(|s| s.name.to_lowercase());
-    Ok(json!(all))
+    Ok(all)
+}
+/// Brings a saved mechanism up to the newest revision of its robot that is on this computer.
+fn follow(data: &Value) -> Result<Value> {
+    let (name, _) = place(data)?;
+    let all = saved()?;
+    let s = (all.into_iter().find(|s| s.name == name))
+        .context("That bench is not saved here any more")?;
+    let origin = s.origin.clone().context("E_FOLLOW this mechanism was sketched by hand, not made from CAD, so there is nothing to follow")?;
+    let mut proof = cut::Proof {
+        bench: s.bench,
+        origin: s.origin,
+        report: s.report,
+        stamp: s.stamp,
+        sweeps: s.sweeps,
+    };
+    // Every import with the record of the revision it came from, newest first.
+    let mut records = vec![];
+    for e in fs::read_dir(robot_cad::library()?)?.flatten() {
+        let Some(id) = e
+            .file_name()
+            .into_string()
+            .ok()
+            .filter(|n| robot_cad::valid(n))
+        else {
+            continue;
+        };
+        let dir = robot_cad::folder(&id)?;
+        let Some(c) = frc_sim::cad::revise::record(&dir).filter(|c| c.to == id) else {
+            continue;
+        };
+        let when = fs::metadata(dir.join(frc_sim::cad::revise::RECORD))
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        records.push((when, dir, c));
+    }
+    records.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    // From revision to revision, as far as the imports here go.
+    let (mut at, mut notes, mut unchanged, mut robot) = (origin.cad, vec![], true, None);
+    for _ in 0..records.len() {
+        let next: Vec<&(
+            std::time::SystemTime,
+            PathBuf,
+            frc_sim::cad::revise::Carried,
+        )> = records.iter().filter(|r| r.2.from == at).collect();
+        let Some((_, dir, carried)) = next.first() else {
+            break;
+        };
+        let (a, setup) = frc_sim::cad::import::open(dir)?;
+        if next.len() > 1 {
+            notes.push(format!(
+                "{} imports here are revisions of the same one. This went to the newest, {}. The others: {}.",
+                next.len(),
+                a.source.name,
+                next[1..]
+                    .iter()
+                    .filter_map(|r| frc_sim::cad::import::open(&r.1).ok())
+                    .map(|(a, _)| a.source.name)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let c = cut::Cad {
+            dir,
+            a: &a,
+            s: &setup,
+        };
+        let f = cut::follow(&proof, carried, c)?;
+        proof = f.proof;
+        unchanged &= f.unchanged;
+        // What the last step says is what holds now; what earlier steps said is kept after it.
+        notes.splice(0..0, f.notes);
+        at.clone_from(&carried.to);
+        robot = Some(a.source.name);
+    }
+    let robot = robot.context("E_FOLLOW there is no later revision of this robot here. Import one in From CAD and say which robot it replaces")?;
+    Ok(
+        json!({"name": name, "bench": proof.bench, "origin": proof.origin,
+        "report": proof.report, "stamp": proof.stamp, "sweeps": proof.sweeps,
+        "unchanged": unchanged, "notes": notes, "robot": robot}),
+    )
 }
 fn save_bench(data: &Value) -> Result<Value> {
     let (name, file) = place(data)?;
@@ -257,7 +462,30 @@ fn save_bench(data: &Value) -> Result<Value> {
             "There is already a bench called {name}. Choose another name or replace it"
         );
     }
-    let saved = Saved { name, bench };
+    let opt =
+        |k: &str| -> Result<Option<Value>> { Ok((!data[k].is_null()).then(|| data[k].clone())) };
+    let saved = Saved {
+        name,
+        bench,
+        origin: opt("origin")?
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid origin")?,
+        report: opt("report")?
+            .map(serde_json::from_value::<Report>)
+            .transpose()
+            .context("Invalid report")?
+            .map(|r| Report { runs: vec![], ..r }),
+        stamp: opt("stamp")?
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid stamp")?,
+        sweeps: opt("sweeps")?
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid sweeps")?
+            .unwrap_or_default(),
+    };
     ensure!(
         robot_cad::reads_back(&saved)?,
         "E_BENCH this bench is too large to save, or a number in it is"
@@ -296,7 +524,42 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             shared,
             data["enabled"].as_bool().context("Invalid enabled")?,
         )?,
-        "bench_presets" => presets(),
+        "bench_presets" => presets(&shared.lock().unwrap().game.season.clone()),
+        "bench_sweep" => {
+            begin_sweep(
+                field(&data, "bench")?,
+                origin(&data)?,
+                field(&data, "sweep")?,
+                seeds(&data)?,
+            )?;
+            Value::Null
+        }
+        "bench_sweep_status" => sweep_status(),
+        "bench_sweep_set" => {
+            let (b, s, value): (Bench, Sweep, f32) = (
+                field(&data, "bench")?,
+                field(&data, "sweep")?,
+                field(&data, "value")?,
+            );
+            let next = sweep::set(&b, &s, value)?;
+            solve::check(&next)?;
+            json!(next)
+        }
+        "bench_sweep_stop" => {
+            if let Some(job) = lock(&SWEEP).as_ref() {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+            Value::Null
+        }
+        "bench_wheels" => {
+            let (b, id, spans): (Bench, String, Vec<[f32; 2]>) = (
+                field(&data, "bench")?,
+                field(&data, "id")?,
+                field(&data, "spans")?,
+            );
+            json!(frc_sim::bench::wheels(&b, &id, &spans)?)
+        }
+        "bench_follow" => follow(&data)?,
         "bench_check" => {
             solve::check(&serde_json::from_value(data)?)?;
             Value::Null
@@ -308,7 +571,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             Value::Null
         }
         "bench_report" => {
-            begin(field(&data, "bench")?, seeds(&data)?)?;
+            begin(field(&data, "bench")?, origin(&data)?, seeds(&data)?)?;
             Value::Null
         }
         "bench_report_status" => status(),

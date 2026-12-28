@@ -54,6 +54,11 @@ const SKIN: f32 = 0.001;
 const LEVEL: f64 = 0.99;
 /// Fewer walls than a bench may hold, so there is room to add some.
 const WALLS: usize = 48;
+/// Wheels that cover less than this share of their shaft are separate wheels, not one roller.
+const GAPS: f64 = 0.6;
+/// Most separate wheels on one shaft, and most rollers a bench holds.
+const WHEELS: usize = 8;
+const ROLLERS: usize = 32;
 
 fn v3(v: Vector3<f32>) -> V3 {
     v.cast()
@@ -139,6 +144,8 @@ struct Turner {
     radius: f64,
     /// Across the mechanism.
     side: [f64; 2],
+    /// Separate wheels on the shaft, when they leave more than `GAPS` of it bare.
+    wheels: Vec<[f64; 2]>,
     tread: Tread,
     inertia: f64,
     drive: Option<Motor>,
@@ -582,11 +589,29 @@ impl Maker<'_> {
         let side = sides
             .iter()
             .fold([f64::MAX, f64::MIN], |[a, b], s| [a.min(s[0]), b.max(s[1])]);
-        let covered: f64 = sides.iter().map(|s| s[1] - s[0]).sum();
-        if !bare && covered < 0.6 * (side[1] - side[0]) {
+        // Wheels that touch or overlap are one; what is left are the wheels a piece can fall between.
+        let mut wheels: Vec<[f64; 2]> = vec![];
+        for s in &sides {
+            match wheels.last_mut() {
+                Some(last) if s[0] <= last[1] + 0.002 => last[1] = last[1].max(s[1]),
+                _ => wheels.push(*s),
+            }
+        }
+        let covered: f64 = wheels.iter().map(|s| s[1] - s[0]).sum();
+        if bare || covered >= GAPS * (side[1] - side[0]) || wheels.len() < 2 {
+            wheels.clear();
+        } else if wheels.len() > WHEELS {
             self.notes.push(format!(
-                "The wheels on {} are treated as one roller without gaps.",
-                x.name
+                "{} has {} separate wheels, more than the bench takes on one shaft, so it is one roller without gaps.",
+                x.name,
+                wheels.len()
+            ));
+            wheels.clear();
+        } else {
+            self.notes.push(format!(
+                "{} is {} separate wheels with gaps between them, as drawn.",
+                x.name,
+                wheels.len()
             ));
         }
         let tread = if bare {
@@ -604,6 +629,7 @@ impl Maker<'_> {
             bare,
             radius,
             side,
+            wheels,
             tread,
             inertia: x.parts.iter().map(|i| self.spin(*i, x)).sum(),
             drive: None,
@@ -711,6 +737,7 @@ impl Maker<'_> {
             bare: false,
             radius,
             side,
+            wheels: vec![],
             tread: tread(CONVEYOR.0, CONVEYOR.1, radius),
             inertia: mass * radius * radius,
             drive: None,
@@ -890,6 +917,7 @@ impl Maker<'_> {
                 volts: VOLTS,
                 current_limit: Some(LIMIT),
                 efficiency: Some(EFFICIENCY),
+                on_arm: None,
             });
         }
         let shoots = |t: &Turner| t.role == JointRole::ShooterWheel;
@@ -917,6 +945,7 @@ impl Maker<'_> {
                         volts: VOLTS,
                         current_limit: Some(LIMIT),
                         efficiency: Some(EFFICIENCY),
+                        on_arm: None,
                     });
                     own.push(turners[k].name.clone());
                 }
@@ -1222,6 +1251,7 @@ impl Maker<'_> {
         let p = |v: V2| [v.x, v.y].map(|x| ((x * 1e4).round() / 1e4) as f32);
         let ids: Vec<String> = turners.iter().map(|t| unique(&t.name)).collect();
         let (mut rollers, mut belts) = (vec![], vec![]);
+        let mut split: Vec<(String, Vec<[f32; 2]>)> = vec![];
         let half = width / 2.;
         for (k, t) in turners.into_iter().enumerate() {
             let id = ids[k].clone();
@@ -1243,6 +1273,11 @@ impl Maker<'_> {
             }
             let side = t.side.map(|y| (y - middle).clamp(-half, half) as f32);
             let part = f64::from(side[1] - side[0]);
+            let spans: Vec<[f32; 2]> = (t.wheels.iter())
+                .map(|w| w.map(|y| (y - middle).clamp(-half, half) as f32))
+                .filter(|w| w[1] - w[0] > 0.002)
+                .collect();
+            split.push((id.clone(), spans));
             rollers.push(Roller {
                 id,
                 center: p(t.from),
@@ -1285,7 +1320,7 @@ impl Maker<'_> {
             }
         ));
         let room = (half - self.half.y).max(0.) as f32;
-        Bench {
+        let mut made = Bench {
             version: 1,
             name: format!("{:.80} mechanism", self.a.source.name.trim())
                 .trim()
@@ -1315,7 +1350,23 @@ impl Maker<'_> {
                 to: [0.; 2],
             },
             seconds: 3.,
+        };
+        // Wheels with gaps become one roller each, while the bench has room for them.
+        for (id, spans) in split {
+            if spans.len() < 2 {
+                continue;
+            }
+            if made.rollers.len() + spans.len() - 1 > ROLLERS {
+                self.notes.push(format!(
+                    "{id} is drawn as separate wheels, but the bench is full, so it is one roller without gaps."
+                ));
+                continue;
+            }
+            if let Ok(next) = crate::bench::wheels(&made, &id, &spans) {
+                made = next;
+            }
         }
+        made
     }
     /// Across the way out, just after the last grip.
     fn goal(&self, b: &mut Bench, way: &Way, all: &[Surface], thick: f64) {

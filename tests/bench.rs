@@ -51,6 +51,7 @@ fn motor(volts: f32, ratio: f32, limit: Option<f32>) -> Option<Motor> {
         volts,
         current_limit: limit,
         efficiency: Some(1.),
+        on_arm: None,
     })
 }
 fn roller(id: &str, center: P, radius: f32, drive: Option<Motor>) -> Roller {
@@ -678,6 +679,7 @@ fn absurd(n: u32) -> Bench {
             volts: if i % 2 == 0 { 12. } else { -12. },
             current_limit: None,
             efficiency: None,
+            on_arm: None,
         });
         if i == 3 {
             one.drive = None;
@@ -1641,6 +1643,7 @@ fn sketch(n: u32) -> Bench {
             volts: pick(-12., 12.),
             current_limit: (pick(0., 1.) < 0.5).then(|| pick(5., 80.)),
             efficiency: Some(pick(0.5, 1.)),
+            on_arm: None,
         })
     };
     let near = |pick: &mut dyn FnMut(f32, f32) -> f32, clear: f32| {

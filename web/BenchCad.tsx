@@ -1,6 +1,6 @@
 /** Makes a bench from parts of a robot's CAD: pick the robot, then the parts of one mechanism. */
 import { useEffect, useState } from "react";
-import type { Bench, BenchPiece, PiecePreset } from "./bench";
+import type { Bench, BenchPiece, Origin, PiecePreset } from "./bench";
 import type { CadEntry, CadOpen } from "./cad";
 import { sentence } from "./benchWords";
 import type { UnitSystem } from "./parameters";
@@ -8,7 +8,7 @@ import type { Command } from "./CadWorkspace";
 import { Select } from "./Select";
 import { Icon, Modal, Tip } from "./ui";
 
-export type CadBench = { bench: Bench; notes: string[] };
+export type CadBench = { bench: Bench; notes: string[]; origin?: Origin };
 /** The setup's groups, and the parts in none of them, which belong to the frame. */
 export function groupsOf({ assembly, setup }: Pick<CadOpen, "assembly" | "setup">): { name: string; parts: number[] }[] {
   const taken = new Set(setup.groups.flatMap((g) => g.parts)),

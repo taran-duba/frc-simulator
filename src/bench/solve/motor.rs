@@ -17,6 +17,9 @@ pub struct Drive {
     volts: f32,
     limit: Option<f32>,
     efficiency: f64,
+    /// This roller's turns per turn of the shaft, and the pivot its motor rides on, if it does.
+    pub gear: f64,
+    pub arm: Option<usize>,
 }
 impl Drive {
     /// `gear` is this roller's turns per turn of the shaft it belongs to.
@@ -29,6 +32,8 @@ impl Drive {
             limit: m.current_limit,
             // Belts, chains and gears in this class lose about a tenth. An estimate.
             efficiency: m.efficiency.unwrap_or(0.9).into(),
+            gear,
+            arm: None,
         }
     }
     /// Torque on the shaft, N m, and stator current per motor, A.

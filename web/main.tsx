@@ -1773,6 +1773,7 @@ function App() {
           load={load}
           leave={() => (dirty.current ? discardRobotEdits("Applying the CAD") : Promise.resolve(true))}
           drop={cadDrop}
+          toPrototype={() => go("Prototype")}
           drive={(k) => {
             setThree(true);
             go("Simulator");
