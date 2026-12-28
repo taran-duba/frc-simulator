@@ -850,8 +850,8 @@ record!(Season {
     /// Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made
     /// before this setting replay exactly. 2 corrects three faults: a bot leaves a piece on the
     /// floor when its alliance has nowhere open to score that type (every place station for it
-    /// is taken or spoken for by a piece a teammate holds, and no goal takes it) and puts one it
-    /// is stuck with back down, instead of filling its hopper with pieces that block it; and the
+    /// is taken or spoken for by a piece a teammate holds, and no goal takes it) and sets down one it
+    /// is stuck with, instead of filling its hopper with pieces that block it; and the
     /// floor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed
     /// back up instead of out underneath; and a robot on a block that slides sideways is held
     /// against the block, not against the field, so it rides with it. With `soft_pieces`, a piece squashed past its

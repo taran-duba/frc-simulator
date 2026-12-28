@@ -97,7 +97,7 @@ Not covered, and still to be marked Approximate or Unsupported in a season:
 
 ### Still open
 
-- Bots go idle late in the strict probe once the nodes left for their piece type are full or out of reach. `engine_rules: 2` (bots leave pieces that have no station left) does not cure it: seeds 1 to 10 still end with all six idle, 461 placements against 457.
+- Bots went idle late in the strict probe. Cause: each bot holds one piece, and several picked up a cube just before the last cube node was taken, so each stood holding a cube it could not place while cone nodes stayed empty. In a game with `engine_rules: 2` a bot sets such a piece down beside itself (`Put down` in the ledger) and its intake leaves that type alone. Seeds 1 to 10: 457 placements and 145.0 to 141.7 before, 533 and 166.5 to 162.4 with rules 2. The six robots are still listed idle in the last third, because by then the grids are full.
 
 ### Blue ahead of red on the CAD season
 

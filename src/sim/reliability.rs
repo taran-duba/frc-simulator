@@ -165,6 +165,65 @@ impl Game {
     }
 }
 
+impl Game {
+    /// Engine rules 2: a bot with an arm that holds a piece with nowhere left to score
+    /// (every place station for its type is taken and no goal takes it) sets it down on the
+    /// floor just ahead of itself, so it can go on with other pieces. Logged as `Put down`.
+    pub(super) fn put_down_stuck(&mut self, i: usize) {
+        let r = &self.season.robots[i];
+        if self.season.engine_rules < Some(2)
+            || r.bot.is_none()
+            || self.human == Some(i)
+            || !r.can(Action::Place)
+            || self.season.phases[self.phase].control == Control::Coast
+            || self.drivers[i].task.is_some()
+        {
+            return;
+        }
+        let Some(&id) = self.drivers[i].inventory.front() else {
+            return;
+        };
+        let kind = self.balls[id].kind;
+        if self.free_places(r.side, kind) != Some(0) {
+            return;
+        }
+        let side = r.side;
+        let piece = self.season.piece_at(kind);
+        let radius = piece.extent();
+        let from = *self.world.bodies[self.drivers[i].body].position();
+        let ahead = from.rotation * Vector::x();
+        let yaw = ahead.y.atan2(ahead.x);
+        let [l, w] = self.season.field;
+        // Ahead first, then round the robot in eighths of a turn, to the first clear spot.
+        let spot = (0..8).find_map(|k| {
+            let a = yaw + k as f32 * std::f32::consts::FRAC_PI_4;
+            let reach = r.profile.size[0].hypot(r.profile.size[1]) / 2. + radius + 0.1;
+            let v = from.translation.vector + vector![a.cos(), a.sin(), 0.] * reach;
+            let at = [v.x, v.y, radius + LIFT];
+            ((radius..=l - radius).contains(&at[0])
+                && (radius..=w - radius).contains(&at[1])
+                && self.world.clear(at, radius))
+            .then_some(at)
+        });
+        let Some(at) = spot else {
+            return;
+        };
+        self.drivers[i].inventory.pop_front();
+        let handle = self.world.ball(piece, at, [0.; 3]);
+        self.balls[id] = Ball {
+            kind,
+            life: Life::Free(handle),
+            last: Some(i),
+            previous: at,
+            release: Some(from),
+            fresh: false,
+            owner: None,
+            handlers: self.balls[id].handlers,
+        };
+        self.log("Put down".into(), Some(i), Some(id), side, 0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

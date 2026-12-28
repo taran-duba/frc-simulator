@@ -2374,6 +2374,19 @@ impl Game {
         })
     }
     fn actuate(&mut self, i: usize, cmd: Input) {
+        // Engine rules 2: a bot's intake leaves a piece type that has nowhere left to score.
+        let closed: Vec<bool> = if self.season.engine_rules >= Some(2)
+            && self.season.robots[i].bot.is_some()
+            && self.human != Some(i)
+            && cmd.intake
+        {
+            let side = self.season.robots[i].side;
+            (0..self.season.pieces().count())
+                .map(|kind| self.free_places(side, kind) == Some(0))
+                .collect()
+        } else {
+            vec![]
+        };
         let ready = self.transfer_remaining(&self.drivers[i]) == 0;
         let d = &mut self.drivers[i];
         let r = &self.season.robots[i];
@@ -2514,6 +2527,9 @@ impl Game {
                     continue;
                 };
                 if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
+                    continue;
+                }
+                if closed.get(ball.kind).copied().unwrap_or(false) {
                     continue;
                 }
                 // Where catching a piece a goal just released is a foul, a bot lets it land.
@@ -2727,6 +2743,7 @@ impl Game {
             }
             let before = self.drivers[i].inventory.len();
             self.drivers[i].placing = self.human == Some(i) && input.place;
+            self.put_down_stuck(i);
             let mut cmd = self.control(i, input);
             let d = &self.drivers[i];
             if self.profile(i).is_some() {

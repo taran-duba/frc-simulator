@@ -293,3 +293,32 @@ fn bots_keep_working_on_the_official_charged_up_field_geometry() {
         "{level} robots on a level station at the end of seeds 1-3"
     );
 }
+
+/// Bots of the strict Charged Up probe went idle with the grid a fifth empty: each held a cube
+/// (capacity 1) after the last cube node had been taken, so it could neither place nor collect.
+/// With engine rules 2 a bot sets such a piece down and its intake leaves that type alone, and
+/// the grids fill. Rules absent: the fixture plays as before.
+#[test]
+fn bots_stuck_with_a_piece_that_has_no_node_left_set_it_down_under_engine_rules_2() {
+    let first: Season =
+        serde_json::from_str(include_str!("fixtures/stress/charged-up-strict.json")).unwrap();
+    let mut second = first.clone();
+    second.engine_rules = Some(2);
+    second.validate().unwrap();
+    let placed = |s: &Season| {
+        let mut g = Game::new(s.clone(), 1, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+        }
+        let count = |kind: &str| g.ledger.iter().filter(|e| e.kind.starts_with(kind)).count();
+        (count("Place "), count("Put down"))
+    };
+    let (before, none) = placed(&first);
+    let (after, put) = placed(&second);
+    assert_eq!(none, 0);
+    assert!(put > 0, "a stuck piece is set down");
+    assert!(
+        after >= before + 4,
+        "seed 1 placed {before} under the first rules and {after} under rules 2"
+    );
+}
