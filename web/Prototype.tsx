@@ -66,7 +66,7 @@ export function Prototype({
   async function open(bench: Bench | null, file?: string) {
     if (!(await leave("Opening another one"))) return;
     const saved = file ? s.saves.find((x) => x.name === file) : undefined;
-    if (bench) session.begin(bench, { file, origin: saved?.origin, report: saved?.report, sweeps: saved?.sweeps });
+    if (bench) session.begin(bench, { file, origin: saved?.origin, report: saved?.report, stamp: saved?.stamp, sweeps: saved?.sweeps });
     else session.beginBlank();
   }
   /** Brings a saved mechanism up to the next revision of its robot. Nothing is saved until the user saves. */
@@ -74,9 +74,8 @@ export function Prototype({
     if (!(await leave("Opening the new revision"))) return;
     const f = await session.follow(name);
     if (!f) return;
-    session.begin(f.bench, { file: name, origin: f.origin, report: f.report, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
     // Not saved yet: the old one is still on file until the user saves this one over it.
-    session.state.set({ kept: null });
+    session.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
   }
   async function save() {
     const name = b!.name.trim();
@@ -119,7 +118,7 @@ export function Prototype({
       <section className="work bench-work" onKeyDown={keys}>
         <div className="status">
           <strong>{b ? b.name || "No name" : "Prototype"}</strong>
-          {b && <span>{dirty || (s.file && s.kept === null) ? "unsaved changes" : s.file ? "saved" : "not saved"}</span>}
+          {b && <span>{dirty ? "unsaved changes" : s.file ? "saved" : "not saved"}</span>}
           <span className="grow" />
           {b && (
             <>
@@ -127,7 +126,7 @@ export function Prototype({
                 <Icon name="file" />
                 Open
               </button>
-              <button className="with-icon" disabled={!dirty && !!s.file && s.kept !== null} onClick={() => void save()}>
+              <button className="with-icon" disabled={!dirty && !!s.file} onClick={() => void save()}>
                 <Icon name="save" />
                 Save
               </button>
@@ -167,13 +166,13 @@ export function Prototype({
             </div>
           )}
         </div>
+        {s.error && (
+          <button className="alert" onClick={() => session.state.set({ error: "" })} title="Dismiss">
+            {s.error}
+          </button>
+        )}
         {b && (
           <>
-            {s.error && (
-              <button className="alert" onClick={() => session.state.set({ error: "" })} title="Dismiss">
-                {s.error}
-              </button>
-            )}
             {problem && !s.run && (
               <p className="review bench-problem" role="alert">
                 <span>{problem}</span>

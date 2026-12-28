@@ -140,3 +140,48 @@ it("cancels a test and says so", async () => {
   expect(s.state.get()).toMatchObject({ job: null, tests: [], error: "" });
   expect(s.state.get().jobNote).toContain("Stopped");
 });
+
+// D1: a test or sweep run after saving is a change that can be saved.
+it("counts a test run after saving as an unsaved change, and saves it with what it ran on", async () => {
+  const stamp = { sketch: "abc", piece: "ball", tries: 10 };
+  s.begin(intake, { file: "Our intake", report: engine.good });
+  expect(s.dirty).toBe(false);
+  ops.bench_report_status = () => ({ done: 10, total: 10, report: engine.stall, stamp });
+  await s.test();
+  expect(s.dirty).toBe(true);
+  await s.save();
+  expect(calls("bench_save")[0][1]).toMatchObject({ report: engine.stall, stamp });
+  expect(s.dirty).toBe(false);
+  // Saved first, tested after: the same.
+  s.begin(roof, { file: "Roof" });
+  expect(s.dirty).toBe(false);
+  await s.test();
+  expect(s.dirty).toBe(true);
+});
+it("counts a sweep run after saving as an unsaved change", async () => {
+  s.begin(intake, { file: "Our intake" });
+  const swept = { sweep: { part: "front", knob: "Volts", values: [4, 8] }, trials: 10, points: [], noise: false, says: [] };
+  ops.bench_sweep = () => null;
+  ops.bench_sweep_status = () => ({ done: 20, total: 20, swept });
+  await s.sweep(swept.sweep as never);
+  expect(s.dirty).toBe(true);
+  await s.save();
+  expect(calls("bench_save")[0][1].sweeps).toEqual([swept]);
+  expect(s.dirty).toBe(false);
+});
+// The engine ties a result to the robot the sketch came from, so the page says which that is.
+it("sends where the sketch came from with a test and a sweep", async () => {
+  const origin = { cad: "r1", name: "Robot", parts: [1], drawn: intake, notes: [] };
+  s.begin(intake, { origin });
+  await s.test();
+  expect(calls("bench_report")[0][1].origin).toEqual(origin);
+});
+// D4: what was brought to a new revision is unsaved from the start, so leaving asks.
+it("treats a mechanism brought to a new revision as unsaved until it is saved", async () => {
+  s.begin(intake, { file: "Our intake", unsaved: true });
+  expect(s.dirty).toBe(true);
+  s.edit((b) => ({ ...b, width: 0.4 }));
+  expect(s.dirty).toBe(true);
+  await s.save();
+  expect(s.dirty).toBe(false);
+});

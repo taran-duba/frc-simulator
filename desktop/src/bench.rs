@@ -49,7 +49,20 @@ struct Job {
     done: Arc<Mutex<usize>>,
     total: usize,
     cancel: Arc<AtomicBool>,
-    result: Arc<Mutex<Option<Result<Report, String>>>>,
+    result: Arc<Mutex<Option<Tested>>>,
+}
+/// A report with what it was a test of, or why there is none.
+type Tested = Result<(Report, cut::Stamp), String>;
+/// What a test or sweep of `b` is tied to: the sketch itself and, when it was made from a robot's
+/// CAD that is still here, that revision, its setup now and the parts beside the mechanism.
+fn stamp(b: &Bench, origin: Option<&cut::Origin>, tries: u32) -> cut::Stamp {
+    let robot = origin.and_then(|o| {
+        let dir = robot_cad::folder(&o.cad).ok()?;
+        let (a, s) = frc_sim::cad::import::open(&dir).ok()?;
+        Some((dir, a, s))
+    });
+    let cad = robot.as_ref().map(|(dir, a, s)| cut::Cad { dir, a, s });
+    cut::stamp(b, origin, cad, tries)
 }
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
@@ -139,6 +152,13 @@ pub(super) fn stop() {
     }
 }
 
+/// Where the sketch being run came from, when it was made from CAD.
+fn origin(data: &Value) -> Result<Option<cut::Origin>> {
+    if data["origin"].is_null() {
+        return Ok(None);
+    }
+    field(data, "origin").map(Some)
+}
 /// Seeds as a list, or how many to run from 1.
 fn seeds(data: &Value) -> Result<Vec<u32>> {
     let list: Vec<u32> = match data["seeds"].as_u64() {
@@ -151,7 +171,7 @@ fn seeds(data: &Value) -> Result<Vec<u32>> {
     );
     Ok(list)
 }
-fn begin(b: Bench, seeds: Vec<u32>) -> Result<()> {
+fn begin(b: Bench, origin: Option<cut::Origin>, seeds: Vec<u32>) -> Result<()> {
     solve::check(&b)?;
     let job = Job {
         done: Arc::default(),
@@ -171,7 +191,11 @@ fn begin(b: Bench, seeds: Vec<u32>) -> Result<()> {
                 let mut done = lock(&done);
                 *done = n.max(*done);
             };
-            let run = || report::run(&b, &seeds, &cancel, &count);
+            // The stamp is taken before the trials: it is of what they are about to run on.
+            let run = || {
+                let tied = stamp(&b, origin.as_ref(), seeds.len() as u32);
+                report::run(&b, &seeds, &cancel, &count).map(|r| (r, tied))
+            };
             let out =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
                     Err(anyhow::anyhow!(
@@ -190,7 +214,10 @@ fn status() -> Value {
     };
     let mut v = json!({"done": *lock(&job.done), "total": job.total});
     match &*lock(&job.result) {
-        Some(Ok(r)) => v["report"] = json!(r),
+        Some(Ok((r, tied))) => {
+            v["report"] = json!(r);
+            v["stamp"] = json!(tied);
+        }
         Some(Err(e)) => v["error"] = json!(e),
         None => {}
     }
@@ -205,7 +232,7 @@ struct SweepJob {
     result: Arc<Mutex<Option<Result<sweep::Swept, String>>>>,
 }
 static SWEEP: Mutex<Option<SweepJob>> = Mutex::new(None);
-fn begin_sweep(b: Bench, s: Sweep, seeds: Vec<u32>) -> Result<()> {
+fn begin_sweep(b: Bench, origin: Option<cut::Origin>, s: Sweep, seeds: Vec<u32>) -> Result<()> {
     solve::check(&b)?;
     // Refusals that need no trial come back at once.
     sweep::current(&b, &s)?;
@@ -232,7 +259,13 @@ fn begin_sweep(b: Bench, s: Sweep, seeds: Vec<u32>) -> Result<()> {
                 let mut done = lock(&done);
                 *done = n.max(*done);
             };
-            let run = || sweep::run(&b, &s, &seeds, &cancel, &count);
+            let run = || {
+                let tied = stamp(&b, origin.as_ref(), seeds.len() as u32);
+                sweep::run(&b, &s, &seeds, &cancel, &count).map(|mut w| {
+                    w.stamp = Some(tied);
+                    w
+                })
+            };
             let out =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
                     Err(anyhow::anyhow!(
@@ -285,6 +318,9 @@ struct Saved {
     origin: Option<cut::Origin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     report: Option<Report>,
+    /// What the report was a test of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stamp: Option<cut::Stamp>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     sweeps: Vec<sweep::Swept>,
 }
@@ -316,6 +352,7 @@ pub(super) fn proofs() -> Result<Vec<cut::Proof>> {
             bench: s.bench,
             origin: s.origin,
             report: s.report,
+            stamp: s.stamp,
             sweeps: s.sweeps,
         })
         .collect())
@@ -343,8 +380,15 @@ fn follow(data: &Value) -> Result<Value> {
     let s = (all.into_iter().find(|s| s.name == name))
         .context("That bench is not saved here any more")?;
     let origin = s.origin.clone().context("E_FOLLOW this mechanism was sketched by hand, not made from CAD, so there is nothing to follow")?;
-    // The import that names this mechanism's robot as the one it revises.
-    let mut next = None;
+    let mut proof = cut::Proof {
+        bench: s.bench,
+        origin: s.origin,
+        report: s.report,
+        stamp: s.stamp,
+        sweeps: s.sweeps,
+    };
+    // Every import with the record of the revision it came from, newest first.
+    let mut records = vec![];
     for e in fs::read_dir(robot_cad::library()?)?.flatten() {
         let Some(id) = e
             .file_name()
@@ -355,25 +399,58 @@ fn follow(data: &Value) -> Result<Value> {
             continue;
         };
         let dir = robot_cad::folder(&id)?;
-        if let Some(c) =
-            frc_sim::cad::revise::record(&dir).filter(|c| c.from == origin.cad && c.to == id)
-        {
-            next = Some((dir, c));
-        }
+        let Some(c) = frc_sim::cad::revise::record(&dir).filter(|c| c.to == id) else {
+            continue;
+        };
+        let when = fs::metadata(dir.join(frc_sim::cad::revise::RECORD))
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        records.push((when, dir, c));
     }
-    let (dir, carried) = next.context("E_FOLLOW there is no later revision of this robot here. Import one in From CAD and say which robot it replaces")?;
-    let (a, setup) = frc_sim::cad::import::open(&dir)?;
-    let proof = cut::Proof {
-        bench: s.bench,
-        origin: s.origin,
-        report: s.report,
-        sweeps: s.sweeps,
-    };
-    let f = cut::follow(&proof, &carried, &dir, &a, &setup)?;
+    records.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    // From revision to revision, as far as the imports here go.
+    let (mut at, mut notes, mut unchanged, mut robot) = (origin.cad, vec![], true, None);
+    for _ in 0..records.len() {
+        let next: Vec<&(
+            std::time::SystemTime,
+            PathBuf,
+            frc_sim::cad::revise::Carried,
+        )> = records.iter().filter(|r| r.2.from == at).collect();
+        let Some((_, dir, carried)) = next.first() else {
+            break;
+        };
+        let (a, setup) = frc_sim::cad::import::open(dir)?;
+        if next.len() > 1 {
+            notes.push(format!(
+                "{} imports here are revisions of the same one. This went to the newest, {}. The others: {}.",
+                next.len(),
+                a.source.name,
+                next[1..]
+                    .iter()
+                    .filter_map(|r| frc_sim::cad::import::open(&r.1).ok())
+                    .map(|(a, _)| a.source.name)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let c = cut::Cad {
+            dir,
+            a: &a,
+            s: &setup,
+        };
+        let f = cut::follow(&proof, carried, c)?;
+        proof = f.proof;
+        unchanged &= f.unchanged;
+        // What the last step says is what holds now; what earlier steps said is kept after it.
+        notes.splice(0..0, f.notes);
+        at.clone_from(&carried.to);
+        robot = Some(a.source.name);
+    }
+    let robot = robot.context("E_FOLLOW there is no later revision of this robot here. Import one in From CAD and say which robot it replaces")?;
     Ok(
-        json!({"name": name, "bench": f.proof.bench, "origin": f.proof.origin,
-        "report": f.proof.report, "sweeps": f.proof.sweeps, "unchanged": f.unchanged,
-        "notes": f.notes, "robot": a.source.name}),
+        json!({"name": name, "bench": proof.bench, "origin": proof.origin,
+        "report": proof.report, "stamp": proof.stamp, "sweeps": proof.sweeps,
+        "unchanged": unchanged, "notes": notes, "robot": robot}),
     )
 }
 fn save_bench(data: &Value) -> Result<Value> {
@@ -399,6 +476,10 @@ fn save_bench(data: &Value) -> Result<Value> {
             .transpose()
             .context("Invalid report")?
             .map(|r| Report { runs: vec![], ..r }),
+        stamp: opt("stamp")?
+            .map(serde_json::from_value)
+            .transpose()
+            .context("Invalid stamp")?,
         sweeps: opt("sweeps")?
             .map(serde_json::from_value)
             .transpose()
@@ -447,6 +528,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
         "bench_sweep" => {
             begin_sweep(
                 field(&data, "bench")?,
+                origin(&data)?,
                 field(&data, "sweep")?,
                 seeds(&data)?,
             )?;
@@ -489,7 +571,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
             Value::Null
         }
         "bench_report" => {
-            begin(field(&data, "bench")?, seeds(&data)?)?;
+            begin(field(&data, "bench")?, origin(&data)?, seeds(&data)?)?;
             Value::Null
         }
         "bench_report_status" => status(),

@@ -199,24 +199,29 @@ fn checklist(shared: &Shared, dir: &Path) -> Result<Value> {
     let (a, s) = read(dir)?;
     let error = derived(dir, &a, &s).err().map(|e| format!("{e:#}"));
     let proofs = bench::proofs()?;
+    let season = shared.lock().unwrap().game.season.clone();
+    let carried = revise::record(dir);
+    let ancestors = revise::ancestors(&s);
+    let pieces: Vec<BenchPiece> = (frc_sim::bench::materials::of_season(&season).into_iter())
+        .map(|p| p.piece)
+        .collect();
     let mut list = cut::checklist(
-        dir,
-        &a,
-        &s,
-        error.as_deref(),
+        cut::Cad { dir, a: &a, s: &s },
         &proofs,
-        revise::record(dir).as_ref(),
+        &cut::Context {
+            setup_error: error.as_deref(),
+            carried: carried.as_ref(),
+            ancestors: &ancestors,
+            game: Some(&pieces),
+        },
     );
     // Which robots of the open game drive this revision, and which an earlier one.
-    let season = shared.lock().unwrap().game.season.clone();
     let on: Vec<&str> = (season.robots.iter())
         .filter(|r| r.cad.as_ref().is_some_and(|c| c.id == a.id))
         .map(|r| r.id.as_str())
         .collect();
     let earlier: Vec<&str> = (season.robots.iter())
-        .filter(|r| {
-            (r.cad.as_ref()).is_some_and(|c| s.revises.as_ref().is_some_and(|o| o.from == c.id))
-        })
+        .filter(|r| (r.cad.as_ref()).is_some_and(|c| ancestors.iter().any(|o| o.0 == c.id)))
         .map(|r| r.id.as_str())
         .collect();
     // The battery and motors of each robot that drives this revision, guesses named.
@@ -232,10 +237,9 @@ fn checklist(shared: &Shared, dir: &Path) -> Result<Value> {
     if !earlier.is_empty() {
         list.items.push(item(
             cut::State::Open,
-            format!("{} still drives the revision before", earlier.join(" and ")),
+            format!("{} still drives an earlier revision", earlier.join(" and ")),
             vec!["Put this revision on it in step 3, so the drive team practices on what will be cut.".into()],
         ));
-        list.ready = false;
     } else if on.is_empty() {
         list.items.push(item(
             cut::State::Note,
@@ -249,6 +253,7 @@ fn checklist(shared: &Shared, dir: &Path) -> Result<Value> {
             vec![],
         ));
     }
+    list.settle();
     Ok(json!({"list": list, "text": cut::text(&list)}))
 }
 
@@ -453,13 +458,7 @@ pub(super) fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value>
                 (field(&data, "parts")?, field(&data, "piece")?);
             let (a, s) = read(&dir)?;
             let (bench, notes) = from_cad::bench(&dir, &a, &s, &parts, &piece)?;
-            let origin = cut::Origin {
-                cad: a.id.clone(),
-                name: a.source.name.clone(),
-                parts,
-                drawn: bench.clone(),
-                notes: notes.clone(),
-            };
+            let origin = cut::Origin::new(&a, &s, parts, bench.clone(), notes.clone());
             json!({"bench": bench, "notes": notes, "origin": origin})
         }
         _ => anyhow::bail!("Unknown command"),

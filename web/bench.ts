@@ -112,7 +112,7 @@ export type Report = {
   warnings: string[];
   runs: Trial[];
 };
-export type ReportStatus = { done: number; total: number; report?: Report; error?: string };
+export type ReportStatus = { done: number; total: number; report?: Report; stamp?: Stamp; error?: string };
 /** One robot setting something supports: a JSON pointer into the robot, and what it rests on. */
 export type Finding = { field: string; value: unknown; basis: "Cad" | "Parts" | "Assumed"; from: string };
 export type Stage = "Intake" | "Feed" | "Shooter";
@@ -137,11 +137,15 @@ export type Swept = {
   /** The best and the worst value cannot be told apart with this many tries. */
   noise: boolean;
   says: string[];
+  /** What the sweep was run on. The engine writes it; the page only carries it. */
+  stamp?: Stamp;
 };
+/** What a test or sweep was run on (src/bench/cut.rs). The cut list compares it with what is there now. */
+export type Stamp = { sketch: string; piece: string; tries: number; cad?: string; drawn?: string; near?: string };
 export type SweepStatus = { done: number; total: number; swept?: Swept; error?: string };
 /** Where a bench made from CAD came from: the robot, the chosen parts and what the CAD drew. */
-export type Origin = { cad: string; name: string; parts: number[]; drawn: Bench; notes: string[] };
+export type Origin = { cad: string; name: string; parts: number[]; drawn: Bench; notes: string[]; seen?: [number, [number[], number[]]][] };
 /** `bench_list`. A bench made from CAD carries its origin, its last test and its sweeps. */
-export type SavedBench = { name: string; bench: Bench; origin?: Origin; report?: Report; sweeps?: Swept[] };
+export type SavedBench = { name: string; bench: Bench; origin?: Origin; report?: Report; stamp?: Stamp; sweeps?: Swept[] };
 /** `bench_follow`: a saved bench brought up to the next revision of its robot. */
 export type Followed = SavedBench & { unchanged: boolean; notes: string[]; robot: string };

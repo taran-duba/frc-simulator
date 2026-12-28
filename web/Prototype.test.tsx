@@ -152,3 +152,25 @@ it("labels a drag with its size", () => {
   expect(dims(intake, { kind: "roller", id: "front" }, "radius", "metric")[0].text).toBe("diameter 6 cm");
   expect(dims(arm, FEED, undefined, "metric")[0].text).toMatch(/^X [\d.]+, Z [\d.]+ cm$/);
 });
+
+// D11: a refusal is shown with no sketch open too.
+it("shows why bringing a mechanism to a new revision failed while nothing is open", async () => {
+  const refusing = (async (op: string) => {
+    if (op === "bench_follow") throw new Error("E_FOLLOW there is no later revision of this robot here. Import one in From CAD and say which robot it replaces");
+    return command(op);
+  }) as Command;
+  s = new Session({ check: 0, frames: 0, report: 0 });
+  await s.open(refusing);
+  expect(await s.follow("Our intake")).toBe(null);
+  expect(page()).toContain("no later revision of this robot here");
+});
+// D1 on the page: the Save button is live after a retest.
+it("enables Save after a test of a saved mechanism", async () => {
+  s.begin(intake, { file: "Our intake", report: engine.good });
+  const button = () => /<button[^>]*class="with-icon"[^>]*>(?:(?!<\/button>).)*Save<\/button>/.exec(page())![0];
+  expect(button()).toContain("disabled");
+  expect(page()).toContain(">saved<");
+  s.state.set({ tests: [{ bench: s.now!, report: engine.stall }] });
+  expect(button()).not.toContain("disabled");
+  expect(page()).toContain("unsaved changes");
+});

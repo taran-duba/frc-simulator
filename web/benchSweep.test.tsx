@@ -79,3 +79,32 @@ it("says where a saved mechanism came from and whether it was tested", () => {
   expect(history({ name: "x", bench: intake, origin })).toBe("from Robot v3 · not tested");
   expect(history({ name: "x", bench: intake, origin, report: report(19) })).toBe("from Robot v3 · 19 of 20 through in 10 tries");
 });
+
+// D2: what is typed stays, key by key, in a box that shows whole numbers.
+it("keeps a typed decimal in a number box instead of rounding it under the cursor", async () => {
+  const { resync } = await import("./Fields");
+  // The box as NumberBox drives it: each key sends the number, the value comes back, the text resyncs.
+  const type = (keys: string, step: number, echo = (v: number) => v) => {
+    let text = "",
+      value = 0;
+    for (const k of keys) {
+      text += k;
+      const v = Number(text);
+      if (text.trim() !== "" && Number.isFinite(v)) value = echo(v);
+      text = resync(true, text, value, step) ?? text;
+    }
+    return { text, value };
+  };
+  expect(type("12.75", 1)).toEqual({ text: "12.75", value: 12.75 });
+  expect(type("7.5", 1)).toEqual({ text: "7.5", value: 7.5 });
+  expect(type("6.75", 0.1)).toEqual({ text: "6.75", value: 6.75 });
+  // Through the sweep's own conversion to metres and back.
+  expect(type("12.75", 0.01, (v) => Math.round((v / 1000) * 1000 * 100) / 100)).toEqual({ text: "12.75", value: 12.75 });
+  // A value the owner changed is shown, rounded as before.
+  expect(resync(true, "12.7", 99.4, 1)).toBe("99");
+  expect(resync(false, "13", 12.75, 1)).toBe(null);
+  expect(resync(false, "5", 12.75, 1)).toBe("13");
+  // A ratio or a voltage is written with the decimals it was swept at.
+  expect(valueText("Ratio", 6.75, "metric")).toBe("6.75 : 1");
+  expect(valueText("Volts", -7.5, "metric")).toBe("7.5 V");
+});

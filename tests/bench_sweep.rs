@@ -231,3 +231,61 @@ fn a_motor_on_the_arm_turns_the_arm_the_other_way() {
         serde_json::to_value(&a.runs).unwrap()
     );
 }
+
+/// S11: a value that is the sketch's own to within rounding is the sketch's own.
+#[test]
+fn a_value_tried_that_is_the_sketch_to_within_rounding_is_the_sketch() {
+    let mut b = example("Two-roller intake");
+    let radius = b.rollers[1].radius;
+    // A radius as CAD gives it: not a round number.
+    b.rollers[1].radius = radius + 2.2e-8;
+    let values = sweep::spaced(radius - 0.002, radius + 0.002, 3);
+    assert_ne!(values[1], b.rollers[1].radius);
+    let out = swept(&b, "top", Knob::Radius, values, 2);
+    assert_eq!(out.current, Some(b.rollers[1].radius));
+    assert_eq!(out.points[1].value, b.rollers[1].radius);
+    let text = out.says.join(" ");
+    assert!(
+        !text.contains("outside the range that feeds") || out.points[1].verdict != Verdict::Feeds,
+        "{text}"
+    );
+    assert!(!text.contains("outside the values tried"), "{text}");
+}
+
+/// S11: the range that works is the one the sketch is in, and the other is named.
+#[test]
+fn the_range_that_holds_the_sketch_wins_over_a_longer_one() {
+    use Verdict::*;
+    let point = |value: f32, verdict| sweep::Point {
+        value,
+        verdict,
+        report: None,
+        problem: None,
+        shares: vec![],
+        gap: None,
+    };
+    let s = Sweep {
+        part: "belt".into(),
+        knob: Knob::Volts,
+        values: vec![],
+    };
+    let points = vec![
+        point(2., Feeds),
+        point(3., Feeds),
+        point(4., Stalls),
+        point(5., Feeds),
+        point(6., Feeds),
+        point(7., Feeds),
+    ];
+    let out = sweep::judge(s.clone(), 3., 10, points.clone());
+    let w = out.works.as_ref().unwrap();
+    assert_eq!((w.from, w.to), (2., 3.));
+    let text = out.says.join(" ");
+    assert!(!text.contains("outside the range that feeds"), "{text}");
+    assert!(text.contains("It also feeds at 5 V to 7 V"), "{text}");
+    // With the sketch in neither, the longer run is the range.
+    let out = sweep::judge(s, 4., 10, points);
+    let w = out.works.as_ref().unwrap();
+    assert_eq!((w.from, w.to), (5., 7.));
+    assert!(out.says.join(" ").contains("It also feeds at 2 V to 3 V"));
+}

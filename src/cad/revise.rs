@@ -37,8 +37,18 @@ record!(Origin {
     from: String,
     name: String,
     /// 2 for the first revision of a robot, 3 for the next.
-    number: u32
+    number: u32,
+    /// `Assembly.id` and name of the revisions before that one, nearest first.
+    #[serde(default, skip_serializing_if="Vec::is_empty")] earlier:Vec<(String,String)>
 });
+/// `Assembly.id` and name of every earlier revision of the robot this setup belongs to, nearest
+/// first.
+pub fn ancestors(s: &Setup) -> Vec<(String, String)> {
+    let Some(o) = &s.revises else { return vec![] };
+    let mut out = vec![(o.from.clone(), o.name.clone())];
+    out.extend(o.earlier.iter().cloned());
+    out
+}
 /// How the parts of two imports correspond, and what became of the setup.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Carried {
@@ -278,6 +288,7 @@ pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) 
             from: old.id.clone(),
             name: old.source.name.clone(),
             number: setup.revises.as_ref().map_or(2, |o| o.number + 1),
+            earlier: ancestors(setup),
         }),
     };
     // Directions: the user's, unless they never changed them and the new CAD reads differently.

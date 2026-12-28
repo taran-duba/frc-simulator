@@ -132,6 +132,10 @@ pub enum RobotCmd {
         /// Also write the list as plain text to print.
         #[arg(long)]
         text: Option<PathBuf>,
+        /// The season the robot is for. A mechanism tested with a piece that is not one of its
+        /// pieces is then not counted.
+        #[arg(long)]
+        game: Option<PathBuf>,
     },
 }
 #[derive(Args)]
@@ -289,14 +293,15 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
             let (bench, notes) = from_cad::bench(&cad, &a, &s, &chosen, &preset.piece)?;
             let proof = cut::Proof {
                 bench: bench.clone(),
-                origin: Some(cut::Origin {
-                    cad: a.id.clone(),
-                    name: a.source.name.clone(),
-                    parts: chosen.clone(),
-                    drawn: bench,
-                    notes: notes.clone(),
-                }),
+                origin: Some(cut::Origin::new(
+                    &a,
+                    &s,
+                    chosen.clone(),
+                    bench,
+                    notes.clone(),
+                )),
                 report: None,
+                stamp: None,
                 sweeps: vec![],
             };
             place(&out)?;
@@ -315,7 +320,12 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
             let (a, s) = import::open(&cad)?;
             let carried = revise::record(&cad)
                 .context("E_FOLLOW this folder is not a revision of another import. Run `robot revise` first")?;
-            let f = cut::follow(&proof, &carried, &cad, &a, &s)?;
+            let c = cut::Cad {
+                dir: &cad,
+                a: &a,
+                s: &s,
+            };
+            let f = cut::follow(&proof, &carried, c)?;
             place(&out)?;
             save(&out, &f.proof)?;
             json!({"out": out, "unchanged": f.unchanged, "notes": f.notes})
@@ -324,6 +334,7 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
             cad,
             mechanism,
             text,
+            game,
         } => {
             let (a, s) = import::open(&cad)?;
             let proofs = (mechanism.iter())
@@ -336,13 +347,29 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                 .and_then(|()| derive::derive(&cad, &a, &s).map(|_| ()))
                 .err()
                 .map(|e| format!("{e:#}"));
+            let carried = revise::record(&cad);
+            let ancestors = revise::ancestors(&s);
+            let pieces: Option<Vec<frc_sim::bench::BenchPiece>> = match &game {
+                Some(file) => Some(
+                    (materials::of_season(&load::<Season>(file)?).into_iter())
+                        .map(|p| p.piece)
+                        .collect(),
+                ),
+                None => None,
+            };
             let mut list = cut::checklist(
-                &cad,
-                &a,
-                &s,
-                error.as_deref(),
+                cut::Cad {
+                    dir: &cad,
+                    a: &a,
+                    s: &s,
+                },
                 &proofs,
-                revise::record(&cad).as_ref(),
+                &cut::Context {
+                    setup_error: error.as_deref(),
+                    carried: carried.as_ref(),
+                    ancestors: &ancestors,
+                    game: pieces.as_deref(),
+                },
             );
             // What applying this CAD would set for the battery and motors, guesses named.
             if let Ok(d) = derive::derive(&cad, &a, &s) {
@@ -352,6 +379,7 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
                     list.items.push(cut::power_item("", Some(&guessed)));
                 }
             }
+            list.settle();
             if let Some(file) = &text {
                 place(file)?;
                 std::fs::write(file, cut::text(&list))

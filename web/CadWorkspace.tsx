@@ -28,7 +28,7 @@ const steps: { id: Step; label: string; says: string }[] = [
   { id: "get", label: "1. Get it", says: "Import or open" },
   { id: "check", label: "2. Check it", says: "Front, joints, mass" },
   { id: "put", label: "3. Put it on", says: "Review, apply" },
-  { id: "cut", label: "4. Cut list", says: "What is proven" },
+  { id: "cut", label: "4. Cut list", says: "What was tested" },
 ];
 /** What the team catalog did to the open robot, in one or two sentences. */
 export function appliedText(a: TeamApplied, units: UnitSystem): string {

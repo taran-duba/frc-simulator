@@ -127,3 +127,16 @@ describe("the team's own parts", () => {
     expect(override(setup, [0], { ignored: true }).parts[0].team).toBe("Roller 60 mm");
   });
 });
+
+// Item 2 of the review brief: the cut list never calls a partly tested robot ready.
+describe("the cut list headline", () => {
+  it("names what was tested and never says ready for part of a robot", async () => {
+    const { headline, CAVEAT } = await import("./CadCut");
+    const list = (over: Record<string, unknown>) => ({ robot: "R", revision: 1, ready: false, says: "", tested: [], untested: [], items: [], mechanisms: [], ...over }) as never;
+    expect(headline(list({ tested: ["Intake (ball)"], untested: ["Shooter (shooter)"], says: "Tested and passing on this revision: Intake (ball). Not tested: Shooter (shooter)." }))).toBe("Only part of the robot was tested.");
+    expect(headline(list({ says: "Not ready to cut: 1 still open.", tested: ["Intake (ball)"] }))).toBe("Not ready to cut.");
+    expect(headline(list({ says: "Nothing was tested on this revision." }))).toBe("Not ready to cut.");
+    expect(headline(list({ ready: true, tested: ["Intake (ball)"] }))).not.toMatch(/ready to cut/i);
+    expect(CAVEAT).toContain("simulation result with a range, not a guarantee");
+  });
+});

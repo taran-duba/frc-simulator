@@ -960,3 +960,139 @@ fn a_copy_of_a_robot_with_cad_keeps_its_size_too() -> Result<()> {
     assert!(no.starts_with("E_CAD The size of Copy comes from"), "{no}");
     Ok(())
 }
+
+/// The cut list as the app asks for it: a result is tied to what it ran on, a mechanism follows
+/// its robot through every revision, and none drops off the list on the way (review D3, D7, D8).
+#[test]
+fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
+    if !child("a_mechanism_goes_through_revisions_to_the_cut_list") {
+        return Ok(());
+    }
+    let s = session();
+    let op = |name: &str, data: Value| operation(&s, name, data);
+    let lib = robot_cad::library()?;
+    let (dir_a, a) = robot()?;
+    let parts: Vec<u32> = (a.parts.iter())
+        .filter(|p| p.path.join("/").contains("/Intake/"))
+        .map(|p| p.id)
+        .collect();
+    let piece = op("bench_presets", Value::Null)?["game"][0]["piece"].clone();
+    let made = op(
+        "cad_bench",
+        json!({"id": a.id, "parts": parts, "piece": piece}),
+    )?;
+    assert!(made["origin"]["seen"].is_array());
+    let test = |bench: &Value, origin: &Value| -> Value {
+        op(
+            "bench_report",
+            json!({"bench": bench, "origin": origin, "seeds": 10}),
+        )
+        .unwrap();
+        wait("the report", || {
+            op("bench_report_status", Value::Null)
+                .unwrap()
+                .get("report")
+                .is_some()
+        });
+        op("bench_report_status", Value::Null).unwrap()
+    };
+    let done = test(&made["bench"], &made["origin"]);
+    // The engine says what the test ran on: this sketch, this revision, its setup, its surroundings.
+    assert_eq!(done["stamp"]["cad"], a.id);
+    assert_eq!(done["stamp"]["tries"], 10);
+    assert!(done["stamp"]["drawn"].is_string() && done["stamp"]["near"].is_string());
+    let save = |bench: &Value, origin: &Value, done: &Value| {
+        op(
+            "bench_save",
+            json!({"name": "Intake", "bench": bench, "replace": true, "origin": origin,
+                "report": done["report"], "stamp": done["stamp"]}),
+        )
+        .unwrap()
+    };
+    let saved = save(&made["bench"], &made["origin"], &done);
+    assert_eq!(saved[0]["stamp"], done["stamp"]);
+    let list = |id: &str| op("cad_checklist", json!({"id": id})).unwrap();
+    let on_a = list(&a.id);
+    let fed = done["report"]["success"].as_f64().unwrap() >= 0.9;
+    assert_eq!(
+        on_a["list"]["tested"].as_array().unwrap().len(),
+        usize::from(fed)
+    );
+    let text = on_a["text"].as_str().unwrap();
+    assert!(!text.contains("out of date"), "{text}");
+    assert!(text.contains("simulation result with a range, not a guarantee"));
+
+    // D3: the gear ratio is corrected in step 2 after the test. The test is of another mechanism.
+    let (_, setup) = frc_sim::cad::import::open(&dir_a)?;
+    let mut changed = setup.clone();
+    for j in changed
+        .joints
+        .iter_mut()
+        .filter(|j| j.name.contains("roller"))
+    {
+        j.ratio = Some(j.ratio.unwrap_or(1.) * 4.);
+    }
+    frc_sim::cad::import::save_setup(&dir_a, &changed)?;
+    let after = list(&a.id);
+    let text = after["text"].as_str().unwrap();
+    assert!(text.contains("The test on file is out of date"), "{text}");
+    assert!(text.contains("setup of this mechanism changed"), "{text}");
+    assert_eq!(after["list"]["ready"], false);
+    assert_eq!(after["list"]["tested"], json!([]));
+    frc_sim::cad::import::save_setup(&dir_a, &setup)?;
+
+    // Two imports revise A. D8: the mechanism goes to the newer one, and the page is told.
+    let (_, b) = support::robot_at("Test robot rev B", [0.48, 0., 0.345]).write(&lib);
+    let (dir_c, c) = support::robot_at("Test robot rev C", [0.48, 0., 0.35]).write(&lib);
+    op("cad_revise", json!({"id": b.id, "from": a.id}))?;
+    std::thread::sleep(Duration::from_millis(1100));
+    op("cad_revise", json!({"id": c.id, "from": a.id}))?;
+    // D7: on C, the mechanism of A is listed, open, until it is brought over.
+    let on_c = list(&c.id);
+    let text = on_c["text"].as_str().unwrap();
+    assert!(
+        text.contains("Last worked on in an earlier revision"),
+        "{text}"
+    );
+    assert_eq!(on_c["list"]["ready"], false);
+    let f = op("bench_follow", json!({"name": "Intake"}))?;
+    assert_eq!(f["robot"], "Test robot rev C");
+    assert_eq!(f["origin"]["cad"], c.id);
+    let notes = f["notes"].to_string();
+    assert!(
+        notes.contains("2 imports here are revisions of the same one"),
+        "{notes}"
+    );
+    assert!(notes.contains("Test robot rev B"), "{notes}");
+
+    // A third generation: D revises C. The mechanism saved on A is two back and still listed,
+    // and bringing it over goes all the way.
+    let (_, d) = support::robot_at("Test robot rev D", [0.48, 0., 0.355]).write(&lib);
+    op("cad_revise", json!({"id": d.id, "from": c.id}))?;
+    let on_d = list(&d.id);
+    let text = on_d["text"].as_str().unwrap();
+    assert!(
+        text.contains("Last worked on in an earlier revision"),
+        "{text}"
+    );
+    assert_eq!(on_d["list"]["revision"], 3);
+    let f = op("bench_follow", json!({"name": "Intake"}))?;
+    assert_eq!(f["robot"], "Test robot rev D");
+    assert_eq!(f["origin"]["cad"], d.id);
+    // Saved and tested on D, it counts there, and no longer on C.
+    assert!(
+        f["report"].is_null(),
+        "the shape changed, so the old test is gone"
+    );
+    let done = test(&f["bench"], &f["origin"]);
+    assert_eq!(done["stamp"]["cad"], d.id);
+    save(&f["bench"], &f["origin"], &done);
+    let on_d = list(&d.id);
+    let text = on_d["text"].as_str().unwrap();
+    assert!(
+        !text.contains("earlier revision") && !text.contains("out of date"),
+        "{text}"
+    );
+    let _ = dir_c;
+    Ok(())
+}

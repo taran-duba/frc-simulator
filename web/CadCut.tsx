@@ -32,6 +32,14 @@ function Items({ items, units }: { items: CutItem[]; units: UnitSystem }) {
     </ul>
   );
 }
+/** Said on every list, as the engine's text file says it (src/bench/cut.rs CAVEAT). */
+export const CAVEAT = "A pass here is a simulation result with a range, not a guarantee. The bench has not been compared with a real mechanism.";
+/** Never "ready" for a robot of which only a part was tested. */
+export const headline = (list: Checklist) =>
+  list.ready ? "Every moving mechanism in the setup passed its bench test."
+  : /^Not ready/.test(list.says) ? "Not ready to cut."
+  : list.tested.length ? "Only part of the robot was tested."
+  : "Not ready to cut.";
 export function CutList({ id, version, units, command, toPrototype }: { id: string; /** Changes when the setup was saved, so the list is asked for again. */ version: number; units: UnitSystem; command: Command; toPrototype?: () => void }) {
   const [list, setList] = useState<Checklist | null>(null);
   const [error, setError] = useState("");
@@ -58,8 +66,9 @@ export function CutList({ id, version, units, command, toPrototype }: { id: stri
           </h3>
         </div>
         <p className="cut-says">
-          <b>{list.ready ? "Ready to cut." : "Not ready to cut."}</b> {list.says.replace(/^Not ready to cut: /, "").replace(/^./, (c) => c.toUpperCase())}
+          <b>{headline(list)}</b> {list.says.replace(/^Not ready to cut: /, "").replace(/^./, (c) => c.toUpperCase())}
         </p>
+        <p className="note">{CAVEAT}</p>
         <p className="note">This list reads what is on file: the setup, the saved mechanisms and their tests. It cannot know about a test you did not save.</p>
       </div>
       <div className="card">

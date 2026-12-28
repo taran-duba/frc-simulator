@@ -2,7 +2,7 @@
 use anyhow::{ensure, Context, Result};
 use clap::Subcommand;
 use frc_sim::bench::{
-    cut::Proof,
+    cut::{self, Proof},
     materials, report, solve,
     sweep::{self, Knob, Sweep},
     Bench,
@@ -22,9 +22,17 @@ pub enum BenchCmd {
         /// Also write what the first seed looks like, one drawn frame every 0.01 s, as JSON.
         #[arg(long)]
         frames: Option<PathBuf>,
-        /// Keep the result in the mechanism file, for the cut checklist.
-        #[arg(long)]
+        /// Keep the result in the mechanism file, for the cut checklist. Needs --cad, so that
+        /// the result is tied to the revision and setup it was run on.
+        #[arg(long, requires = "cad")]
         record: bool,
+        /// The robot's CAD folder the mechanism was made from.
+        #[arg(long)]
+        cad: Option<PathBuf>,
+        /// With --record: drop the sweeps on file. Without it they stay, and the cut list calls
+        /// those of another sketch out of date until they are run again.
+        #[arg(long)]
+        forget_sweeps: bool,
     },
     /// Try one setting at several values and say where it feeds, stalls or jams, and how much
     /// room the sketch has.
@@ -47,9 +55,12 @@ pub enum BenchCmd {
         steps: usize,
         #[arg(long, default_value = "1-10")]
         seeds: String,
-        /// Keep the sweep in the mechanism file, for the cut checklist.
-        #[arg(long)]
+        /// Keep the sweep in the mechanism file, for the cut checklist. Needs --cad.
+        #[arg(long, requires = "cad")]
         record: bool,
+        /// The robot's CAD folder the mechanism was made from.
+        #[arg(long)]
+        cad: Option<PathBuf>,
     },
     /// List the game pieces the bench knows, with their ids.
     Pieces,
@@ -68,6 +79,8 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             seeds,
             frames,
             record,
+            cad,
+            forget_sweeps,
         } => {
             let (b, proof) = read(&bench)?;
             let seeds = ranges(&seeds)?;
@@ -88,12 +101,14 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             if record {
                 let mut p = proof
                     .context("E_BENCH_FILE --record needs a mechanism file from `robot bench`")?;
+                p.stamp = Some(stamped(&p, cad.as_deref(), report.trials)?);
                 p.report = Some(report::Report {
                     runs: vec![],
                     ..report.clone()
                 });
-                // Sweeps of an earlier shape say nothing about this one.
-                p.sweeps.clear();
+                if forget_sweeps {
+                    p.sweeps.clear();
+                }
                 frc_sim::package::save(&bench, &p)?;
             }
             Ok(json!({"report": report, "seconds": seconds}))
@@ -107,6 +122,7 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             steps,
             seeds,
             record,
+            cad,
         } => {
             let (b, proof) = read(&bench)?;
             let knob = match knob.to_lowercase().replace('_', "-").as_str() {
@@ -124,10 +140,11 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
                 knob,
                 values: sweep::spaced(from, to, steps),
             };
-            let out = sweep::run(&b, &s, &ranges(&seeds)?, &AtomicBool::new(false), &|_| {})?;
+            let mut out = sweep::run(&b, &s, &ranges(&seeds)?, &AtomicBool::new(false), &|_| {})?;
             if record {
                 let mut p = proof
                     .context("E_BENCH_FILE --record needs a mechanism file from `robot bench`")?;
+                out.stamp = Some(stamped(&p, cad.as_deref(), out.trials)?);
                 p.sweeps
                     .retain(|w| (w.sweep.part.as_str(), w.sweep.knob) != (s.part.as_str(), s.knob));
                 p.sweeps.push(out.clone());
@@ -160,6 +177,19 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
             Ok(json!({"written": list.iter().map(|l| &l.0).collect::<Vec<_>>()}))
         }
     }
+}
+/// What a result of this mechanism is tied to: its sketch, and the revision and setup in `cad`.
+fn stamped(p: &Proof, cad: Option<&std::path::Path>, tries: u32) -> Result<cut::Stamp> {
+    let dir = cad.context("E_BENCH_FILE --record needs --cad")?;
+    let (a, s) = frc_sim::cad::import::open(dir)?;
+    let o = (p.origin.as_ref()).context("E_BENCH_FILE this mechanism was not made from CAD")?;
+    ensure!(
+        o.cad == a.id,
+        "E_BENCH_FILE this mechanism was made from another robot or revision than {}. Use `robot follow` to bring it over",
+        dir.display()
+    );
+    let c = cut::Cad { dir, a: &a, s: &s };
+    Ok(cut::stamp(&p.bench, Some(o), Some(c), tries))
 }
 /// A bench file, or a mechanism file (a bench with where it came from and its tests).
 fn read(file: &std::path::Path) -> Result<(Bench, Option<Proof>)> {

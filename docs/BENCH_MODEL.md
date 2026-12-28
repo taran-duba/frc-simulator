@@ -273,7 +273,7 @@ over the same seeds.
 - A value **feeds** with at least 90 % of pieces through. With half or fewer it is named after
   what most pieces did: stalls, jams, falls out, never reaches. In between it feeds "only some of
   the time". A value at which the sketch cannot be built is a point with its reason, not an error.
-- **The range that works** is the longest run of values that feed, first to last as tried. It never
+- **The range that works** is the run of values that feed which holds the sketch as it is, or the longest when none does, first to last as tried. Other runs are named. It never
   reaches between two values. An end where the sweep stopped while it still fed is called not
   known.
 - **Room to spare** is how far the sketch is from the nearer end where a value was seen to fail, as

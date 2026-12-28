@@ -65,7 +65,7 @@ export function valueText(knob: Knob, v: number, units: UnitSystem): string {
     if (knob === "Radius") return `${text} ${u.label}`;
     return v === 0 ? "as drawn" : `${x > 0 ? "+" : "-"}${text} ${u.label}`;
   }
-  const n = Math.round(Math.abs(v) * 10) / 10;
+  const n = Math.round(Math.abs(v) * 100) / 100;
   return knob === "Volts" ? `${n} V` : knob === "Ratio" ? `${n} : 1` : `${n} A`;
 }
 const verdictName: Record<Verdict, string> = { Feeds: "Feeds", Unsure: "Sometimes", Stalls: "Stalls", Jams: "Jams", Loses: "Falls out", Misses: "Never reaches", Invalid: "Cannot be built" };
@@ -90,7 +90,7 @@ export function SweepPanel({ session, units, blocked }: { session: Session; unit
   const sweep: Sweep = { part: chosen.id, knob: k, values: spaced(from, to, steps) };
   const shown = s.sweeps.filter((w) => sameDesign(w.bench, b)),
     stale = s.sweeps.length > 0 && !shown.length;
-  const box = (label: string, value: number, set: (v: number) => void) => <NumberBox label={label} value={Math.round(value * scale * 100) / 100} min={-1e6} max={1e6} step={isLength(k) ? cadLength(units).step : 1} suffix={suffix} onChange={(v) => set(v / scale)} />;
+  const box = (label: string, value: number, set: (v: number) => void) => <NumberBox label={label} value={Math.round(value * scale * 100) / 100} min={-1e6} max={1e6} step={0.01} suffix={suffix} onChange={(v) => set(v / scale)} />;
   return (
     <section className="bench-sweep" aria-label="Find the range that works">
       <div className="card-head">

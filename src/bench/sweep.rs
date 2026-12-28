@@ -102,6 +102,9 @@ pub struct Swept {
     pub noise: bool,
     /// The answer in plain sentences, most important first.
     pub says: Vec<String>,
+    /// What this sweep was run on (`cut::stamp`). Whoever keeps the sweep sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<super::cut::Stamp>,
 }
 
 fn motor<'a>(b: &'a mut Bench, id: &str) -> Result<&'a mut Motor> {
@@ -339,11 +342,31 @@ pub fn run(
         "E_SWEEP give the voltage as a number from 0 to 12. The motor keeps turning the way it does now"
     );
     let now = current(b, s)?;
+    // A value that is the sketch's own to within rounding is the sketch's own: evenly spaced
+    // steps and a radius from CAD never meet to the last digit.
+    let snap = if matches!(s.knob, Knob::Along | Knob::Up | Knob::Radius) {
+        2e-6
+    } else {
+        1e-4
+    };
+    let mut s = s.clone();
+    for v in &mut s.values {
+        if (*v - now).abs() <= snap {
+            *v = now;
+        }
+    }
+    let s = &s;
     let done = AtomicUsize::new(0);
     let mut points = vec![];
     for (k, value) in s.values.iter().enumerate() {
         let before = k * seeds.len();
-        let made = set(b, s, *value).and_then(|x| solve::check(&x).map(|()| x));
+        // At its own value the sketch runs as it is, not as rebuilt by the setter.
+        let made = if *value == now {
+            Ok(b.clone())
+        } else {
+            set(b, s, *value)
+        }
+        .and_then(|x| solve::check(&x).map(|()| x));
         let point = match made {
             Err(e) => Point {
                 value: *value,
@@ -414,7 +437,7 @@ pub fn differ(a: &[f32], b: &[f32]) -> bool {
 pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swept {
     let k = sweep.knob;
     let feeds: Vec<bool> = points.iter().map(|p| p.verdict == Verdict::Feeds).collect();
-    // The longest run of values that feed; of equal runs, the one that holds what the bench has.
+    // The run of values that feed which holds what the bench has; failing that, the longest.
     let mut runs: Vec<(usize, usize)> = vec![];
     let mut at = 0;
     while at < feeds.len() {
@@ -432,7 +455,7 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
     let best = runs
         .iter()
         .copied()
-        .max_by_key(|r| (r.1 - r.0, holds(r), std::cmp::Reverse(r.0)));
+        .max_by_key(|r| (holds(r), r.1 - r.0, std::cmp::Reverse(r.0)));
     let works = best.map(|(from, to)| Works {
         from: points[from].value,
         to: points[to].value,
@@ -526,6 +549,26 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
         }
         (Some(_), None) => {}
     }
+    if let (Some((from, to)), true) = (best, runs.len() > 1) {
+        let others: Vec<String> = (runs.iter())
+            .filter(|r| **r != (from, to))
+            .map(|r| {
+                if r.0 == r.1 {
+                    shown(k, points[r.0].value)
+                } else {
+                    format!(
+                        "{} to {}",
+                        shown(k, points[r.0].value),
+                        shown(k, points[r.1].value)
+                    )
+                }
+            })
+            .collect();
+        says.push(format!(
+            "It also feeds at {}, with values that fail in between.",
+            others.join(" and at ")
+        ));
+    }
     if let Some(w) = &works {
         let inside = (w.from..=w.to).contains(&current);
         let moves = matches!(k, Knob::Along | Knob::Up);
@@ -618,6 +661,7 @@ pub fn judge(sweep: Sweep, current: f32, trials: u32, points: Vec<Point>) -> Swe
         margin,
         noise,
         says,
+        stamp: None,
     }
 }
 

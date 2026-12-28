@@ -10,7 +10,7 @@
 //! ignored, not passed.
 use frc_sim::{
     bench::{
-        cut::{self, Origin, Proof, State},
+        cut::{self, Cad, Context, Origin, Proof, State},
         from_cad, materials, report,
         sweep::{self, Knob, Sweep, Verdict},
         Bench,
@@ -113,16 +113,22 @@ fn intake(dir: &Path, a: &Assembly, s: &Setup, game: &Season) -> Proof {
     let (drawn, notes) = from_cad::bench(dir, a, s, &parts, &piece).unwrap();
     Proof {
         bench: drawn.clone(),
-        origin: Some(Origin {
-            cad: a.id.clone(),
-            name: a.source.name.clone(),
-            parts,
-            drawn,
-            notes,
-        }),
+        origin: Some(Origin::new(a, s, parts, drawn, notes)),
         report: None,
+        stamp: None,
         sweeps: vec![],
     }
+}
+/// Keeps a test with what it was run on, as the app and `bench run --record` do.
+fn record(p: &mut Proof, c: Cad, r: report::Report) {
+    p.stamp = Some(cut::stamp(&p.bench, p.origin.as_ref(), Some(c), r.trials));
+    p.report = Some(r);
+}
+fn record_sweep(p: &mut Proof, c: Cad, mut w: sweep::Swept) {
+    w.stamp = Some(cut::stamp(&p.bench, p.origin.as_ref(), Some(c), w.trials));
+    p.sweeps
+        .retain(|x| (x.sweep.part.as_str(), x.sweep.knob) != (w.sweep.part.as_str(), w.sweep.knob));
+    p.sweeps.push(w);
 }
 fn tested(b: &Bench) -> report::Report {
     let seeds: Vec<u32> = (1..=10).collect();
@@ -322,7 +328,12 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     let report = tested(&proof.bench);
     println!("20 mm lower: {} of {} through", report.fed, report.pieces);
     assert!(report.success >= sweep::FEEDS);
-    proof.report = Some(report);
+    let ca = Cad {
+        dir: &dir_a,
+        a: &a,
+        s: &setup,
+    };
+    record(&mut proof, ca, report);
     let around = swept(
         &proof.bench,
         &front,
@@ -335,12 +346,12 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
         around.margin,
         around.says
     );
-    proof.sweeps.push(around);
-    let list = cut::checklist(&dir_a, &a, &setup, None, std::slice::from_ref(&proof), None);
+    record_sweep(&mut proof, ca, around.clone());
+    let list = cut::checklist(ca, std::slice::from_ref(&proof), &Context::default());
     println!("{}", cut::text(&list));
-    assert!(!list.ready);
+    assert!(!list.ready && list.tested.is_empty());
     let change = find(&list.mechanisms[0].items, "1 change to make in CAD");
-    assert_eq!(change.lines, ["Move Front intake roller 20.0 mm down."]);
+    assert_eq!(change.lines[0], "Move Front intake roller 20.0 mm down.");
 
     // ---- 5. Change the CAD, export again, and import the revision with the setup kept.
     let b = import::import_bundle(&files.join("b.fieldlab-robot"), lib.path(), &go()).unwrap();
@@ -402,28 +413,83 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     assert_eq!(power.value["drive"]["motor"], "kraken-x60");
     assert_eq!(power.value["drive"]["count"], 4);
 
-    // ---- 6. The cut: the CAD is now the sketch that passed.
-    let followed = cut::follow(&proof, &carried, &dir_b, &b, &setup_b).unwrap();
-    assert!(followed.unchanged, "{:?}", followed.notes);
-    let list = cut::checklist(
-        &dir_b,
-        &b,
-        &setup_b,
-        None,
-        std::slice::from_ref(&followed.proof),
-        Some(&carried),
+    // ---- 6. The cut. Until it is brought over, the mechanism of revision A is on B's list as
+    // open. Brought over, the sketch is kept, because B draws what the sketch has, but its test
+    // ran on A and does not count.
+    let cb = Cad {
+        dir: &dir_b,
+        a: &b,
+        s: &setup_b,
+    };
+    let ancestors = revise::ancestors(&setup_b);
+    let context = Context {
+        carried: Some(&carried),
+        ancestors: &ancestors,
+        ..Context::default()
+    };
+    let list = cut::checklist(cb, std::slice::from_ref(&proof), &context);
+    assert!(!list.ready);
+    assert_eq!(
+        find(
+            &list.mechanisms[0].items,
+            "Last worked on in an earlier revision"
+        )
+        .state,
+        State::Open
     );
+    let followed = cut::follow(&proof, &carried, cb).unwrap();
+    assert!(followed.unchanged, "{:?}", followed.notes);
+    let mut on_b = followed.proof;
+    let list = cut::checklist(cb, std::slice::from_ref(&on_b), &context);
     println!("{}", cut::text(&list));
-    assert!(list.ready, "{}", cut::text(&list));
+    assert!(!list.ready && list.tested.is_empty());
+    let stale = find(&list.mechanisms[0].items, "The test on file is out of date");
+    assert!(
+        stale.lines[0].contains("another revision"),
+        "{:?}",
+        stale.lines
+    );
+    // The camera is new and sits beside the intake: nobody has looked at whether a piece can
+    // touch it, so the sketch is made again from B, which is how the team says it looked.
+    println!("{:?}", followed.notes);
+    let again = intake(&dir_b, &b, &setup_b, &arena);
+    on_b.origin = again.origin;
+    // Tested and swept again on B: now it counts.
+    let report = tested(&on_b.bench);
+    assert!(report.success >= sweep::FEEDS);
+    record(&mut on_b, cb, report);
+    let around = swept(
+        &on_b.bench,
+        &front,
+        Knob::Up,
+        vec![-0.03, -0.02, -0.01, 0., 0.01, 0.02, 0.03],
+    );
+    record_sweep(&mut on_b, cb, around);
+    let list = cut::checklist(cb, std::slice::from_ref(&on_b), &context);
+    println!("{}", cut::text(&list));
     assert_eq!(list.revision, 2);
     let m = &list.mechanisms[0];
-    assert_eq!(find(&m.items, "Tested on this revision").state, State::Done);
-    assert_eq!(find(&m.items, "Passed").state, State::Done);
-    assert_eq!(
-        find(&m.items, "The CAD is drawn as it was tested").state,
-        State::Done
+    assert_eq!(find(&m.items, "Passed on this revision").state, State::Done);
+    assert_eq!(find(&m.items, "are what was tested").state, State::Done);
+    assert_eq!(find(&m.items, "Margin shown").state, State::Done);
+    assert_eq!(list.tested.len(), 1);
+    assert!(list.tested[0].contains(&on_b.bench.piece.name));
+    // Only the intake was tested. The robot has a feeder and more, and the list says so instead
+    // of calling the robot ready.
+    assert!(!list.ready, "{}", cut::text(&list));
+    assert!(
+        list.untested.iter().any(|u| u.contains("Feeder Roller")),
+        "{:?}",
+        list.untested
     );
-    assert_eq!(find(&m.items, "Margin").state, State::Done);
+    assert!(
+        list.says
+            .starts_with("Tested and passing on this revision: "),
+        "{}",
+        list.says
+    );
+    assert!(list.says.contains("Not tested: "), "{}", list.says);
+    assert!(cut::text(&list).contains("not a guarantee"));
     // The one guess left is named.
     assert!(find(&list.items, "is a guess (1 part)").lines[0].contains("Camera"));
     assert!(!find(&m.items, "Still guesses").lines.is_empty());
@@ -444,7 +510,7 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
         "{:?}",
         report.warnings
     );
-    rings.report = Some(report);
+    record(&mut rings, cb, report);
     let found = swept(&rings.bench, &front, Knob::Up, vec![-0.01, 0., 0.01, 0.02]);
     assert!(found.works.is_none());
     assert_eq!(found.points[1].verdict, Verdict::Stalls);
@@ -453,15 +519,8 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
         "{:?}",
         found.says
     );
-    rings.sweeps.push(found);
-    let list = cut::checklist(
-        &dir_b,
-        &b,
-        &setup_b,
-        None,
-        &[followed.proof.clone(), rings],
-        Some(&carried),
-    );
+    record_sweep(&mut rings, cb, found);
+    let list = cut::checklist(cb, &[on_b.clone(), rings], &context);
     assert!(!list.ready && list.says.contains("failed"));
     assert_eq!(
         find(&list.mechanisms[1].items, "got through").state,
@@ -610,7 +669,20 @@ fn the_same_path_from_the_command_line() {
         &team,
     ]);
     assert_eq!(v["revision"]["clean"], true, "{}", v["revision"]);
-    run(&[
+    // A result is kept with the revision and setup it ran on, so --record needs the folder.
+    let refused = |args: &[&str], code: &str| {
+        let o = Command::new(env!("CARGO_BIN_EXE_frc-sim"))
+            .args(args)
+            .current_dir(out.path())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(
+            !o.status.success() && said.contains(code),
+            "{args:?}: {said}"
+        );
+    };
+    let record = [
         "bench",
         "run",
         "--bench",
@@ -618,7 +690,38 @@ fn the_same_path_from_the_command_line() {
         "--seeds",
         "1-10",
         "--record",
+    ];
+    refused(&record, "--cad");
+    refused(&[&record[..], &["--cad", "b"]].concat(), "E_BENCH_FILE");
+    run(&[&record[..], &["--cad", "a"]].concat());
+    // S8: a sweep on file stays on file when the test is run again.
+    run(&[
+        "bench",
+        "sweep",
+        "--bench",
+        "intake.json",
+        "--part",
+        "Intake Roller",
+        "--knob",
+        "up",
+        "--from",
+        "-0.04",
+        "--to",
+        "0.01",
+        "--steps",
+        "6",
+        "--seeds",
+        "1-10",
+        "--record",
+        "--cad",
+        "a",
     ]);
+    run(&[&record[..], &["--cad", "a"]].concat());
+    let kept: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.path().join("intake.json")).unwrap()).unwrap();
+    assert_eq!(kept["sweeps"].as_array().map(Vec::len), Some(1));
+    assert_eq!(kept["stamp"]["tries"], 10);
+    assert!(kept["sweeps"][0]["stamp"]["drawn"].is_string());
     let v = run(&[
         "robot",
         "follow",
@@ -633,6 +736,31 @@ fn the_same_path_from_the_command_line() {
         v["unchanged"], false,
         "revision B moved the roller, and this file was tested as first drawn"
     );
+    let list = |files: &[&str]| {
+        let mut args = vec![
+            "robot",
+            "checklist",
+            "--cad",
+            "b",
+            "--game",
+            &arena,
+            "--text",
+            "cut.txt",
+        ];
+        for f in files {
+            args.extend(["--mechanism", f]);
+        }
+        let v = run(&args);
+        (v, fs::read_to_string(out.path().join("cut.txt")).unwrap())
+    };
+    // Not tested on B yet, and the file of revision A is still listed as from an earlier one.
+    let (v, text) = list(&["intake-b.json", "intake.json"]);
+    assert_eq!(v["ready"], false);
+    assert!(text.contains("Not tested yet"), "{text}");
+    assert!(
+        text.contains("Last worked on in an earlier revision"),
+        "{text}"
+    );
     run(&[
         "bench",
         "run",
@@ -641,24 +769,29 @@ fn the_same_path_from_the_command_line() {
         "--seeds",
         "1-10",
         "--record",
-    ]);
-    let v = run(&[
-        "robot",
-        "checklist",
         "--cad",
         "b",
-        "--mechanism",
-        "intake-b.json",
-        "--text",
-        "cut.txt",
     ]);
+    let (v, text) = list(&["intake-b.json"]);
     assert_eq!(v["revision"], 2);
-    assert_eq!(
-        v["ready"],
-        true,
-        "{}",
-        fs::read_to_string(out.path().join("cut.txt")).unwrap()
+    // The intake passed. The robot has more than an intake, so it is not called ready.
+    assert_eq!(v["tested"].as_array().map(Vec::len), Some(1), "{text}");
+    assert_eq!(v["ready"], false, "{text}");
+    assert!(!v["untested"].as_array().unwrap().is_empty());
+    assert!(text.contains("ONLY PART OF THE ROBOT WAS TESTED"), "{text}");
+    assert!(
+        text.contains("simulation result with a range, not a guarantee"),
+        "{text}"
     );
+    // S7: the file is edited after the test. The result is of another sketch.
+    let file = out.path().join("intake-b.json");
+    let mut m: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let z = m["bench"]["rollers"][0]["center"][1].as_f64().unwrap();
+    m["bench"]["rollers"][0]["center"][1] = serde_json::json!(z + 0.004);
+    fs::write(&file, serde_json::to_vec(&m).unwrap()).unwrap();
+    let (v, text) = list(&["intake-b.json"]);
+    assert!(text.contains("The test on file is out of date"), "{text}");
+    assert!(v["tested"].as_array().unwrap().is_empty());
     // On a robot of another game, from the same folder.
     let stack = path(root().join("seasons/stack.json"));
     let v = run(&[
