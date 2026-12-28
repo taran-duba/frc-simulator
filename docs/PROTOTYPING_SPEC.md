@@ -108,6 +108,37 @@ outer box (height included) and everything measured from it keeps its meaning. `
 the box inertia. Bots still plan with the footprint. A bot leaves a piece alone that lies in the
 open top of a CAD robot, its own or another's, because no intake reaches it.
 
+**Moving parts** (`cad.moving`, optional, at most 8; src/cad/moving.rs, src/sim/parts.rs). Without
+the list a robot is its stowed shape all match. With it, each entry is a joint (Revolute or Slider,
+`origin`, `axis`, `stowed`, `extended`), a role and 1 to 8 convex solids given at joint position 0.
+Each solid is a further collider on the robot's body, after collider 0, and has no mass: the robot
+keeps the mass, centre of mass and inertia its profile and CAD state.
+
+- The joint follows what the robot does. `IntakeDeploy` is out while the robot collects, `Elevator`
+  and `Arm` while it places or climbs, `Climber` while it climbs; each folds in otherwise and holds
+  where it is while the robots are disabled. The whole travel takes `profile.pickup_ticks` for an
+  intake, half of the arm's placing time for an elevator or arm, and half of its climbing time for
+  a climber (1 s for a robot without `arm`, an estimate). With `power`, a low battery slows them.
+- A part on its way out stops at the field's structure (floor, walls, blocks) and goes on when the
+  way is clear. Pieces and other robots are pushed by the contact. A part may always fold in.
+- An intake with an entry collects where its front is now, and only from half way out. Its reach is
+  no longer `profile.intake`.
+- The validator (`E_CAD`) wants every part inside `profile.size` when stowed. Over its travel it
+  must stay inside the season's `robot_limits.extension` and `robot_limits.height`; a season without
+  them accepts up to 2 m past the box and 4 m above the floor.
+- The import makes an entry for every `IntakeDeploy`, `Elevator`, `Arm` and `Climber` joint with
+  travel limits. Stowed is the end of the travel (or the position drawn) where the part sticks out
+  of the robot's size least, and what still sticks out there is cut off. A joint without limits
+  stays stowed, and a note says so. The solids are slabs along the part's longest side, so hollows
+  within a part are filled in.
+- Bots plan with the stowed box. A bot keeps its intake in until a piece it may take is near, and
+  under a structure that only the stowed robot fits under.
+- The snapshot carries the joint positions (`robots[i].moving`), and the 3D view draws the parts
+  there. Nothing is simulated in the front end.
+- Known limits: the parts carry no mass, so the centre of mass does not move when an arm goes up;
+  a part moves at its set speed and does not push harder against a robot than the contact solver
+  does; a rigid mast driven into a rigid bar at full speed tips the robot.
+
 A CAD robot is often larger than the box it replaces. When it does not fit its start, applying the
 CAD moves the start by up to 0.5 m and says by how much. If that is not enough it ends in `E_PLACE`.
 Parts that stand clear of the robot, such as a game piece drawn next to it, start out ignored.

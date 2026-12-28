@@ -252,6 +252,46 @@ fn the_intake_collects_where_it_is() {
     }
 }
 
+/// A piece the robot may not take is pushed along by the front of the extended intake, rigid
+/// or soft: it stays ahead of where the intake is, not of where the box ends.
+#[test]
+fn an_extended_intake_pushes_a_piece_it_cannot_take() {
+    for (name, soft) in [
+        ("range", false),
+        ("range", true),
+        ("slots", false),
+        ("slots", true),
+    ] {
+        let mut s = lane(name, true, json!([]));
+        let (front, radius) = (s.robots[0].profile.size[0] / 2., s.piece.radius);
+        // A second piece type: a robot takes only the first unless it is allowed more.
+        let mut other = s.piece.clone();
+        (other.id, other.spawns) = ("other".into(), vec![[3., LANE, radius]]);
+        if soft {
+            other.soft =
+                serde_json::from_value(json!({"squash": 70, "damping": 0.1, "max_squash": 0.5}))
+                    .unwrap();
+            s.soft_pieces = Some(true);
+        }
+        s.extra_pieces = Some(vec![other]);
+        s.validate().unwrap();
+        let mut g = start(&s);
+        let slow = Input {
+            x: 0.3,
+            intake: true,
+            ..Input::default()
+        };
+        run(&mut g, 300, slow);
+        let v = g.snapshot();
+        let gap = v.pieces.iter().flatten().next().unwrap()[0] - v.robots[0].pose.pos[0];
+        assert!(v.robots[0].pose.pos[0] > 3.2 && v.robots[0].inventory.is_empty());
+        assert!(
+            gap > front + OUT + radius * 0.6,
+            "{name}, soft {soft}: the piece is {gap} m ahead of the middle"
+        );
+    }
+}
+
 fn arena(parts: bool) -> Season {
     let mut s = game("arena");
     for i in 0..s.robots.len() {

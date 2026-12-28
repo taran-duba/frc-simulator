@@ -922,6 +922,7 @@ export function Perspective(props: Props) {
               climb: climbing ? 1 : 0,
             },
             dt,
+            slot.moving,
           );
           lifting ||= moving;
         }

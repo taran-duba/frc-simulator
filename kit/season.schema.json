@@ -417,6 +417,95 @@
       ],
       "type": "object"
     },
+    "CadMoving": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "extended": {
+          "format": "float",
+          "type": "number"
+        },
+        "joint": {
+          "description": "The entry of `joints` this is, so the drawing moves the same parts. Drawing only.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/JointKind",
+          "description": "Revolute turns about the axis (a hinge), Slider moves along it."
+        },
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "A point on the axis and the axis itself (unit), robot frame, m. Both ride on `parent`.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent": {
+          "description": "The entry this one rides on, for an arm on an elevator. Always an earlier entry.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/JointRole",
+          "description": "IntakeDeploy, Elevator, Arm or Climber."
+        },
+        "solids": {
+          "description": "Convex solids at joint position 0, robot frame, m: 1 to 8 solids of 4 to 32 points.",
+          "items": {
+            "items": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "stowed": {
+          "description": "Joint position stowed and fully out, rad for Revolute and m for Slider, counted from the\nposition `solids` are given in. Stowed, the part must lie inside `profile.size`.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "role",
+        "origin",
+        "axis",
+        "stowed",
+        "extended",
+        "solids"
+      ],
+      "type": "object"
+    },
     "CalibrationRef": {
       "additionalProperties": false,
       "properties": {
@@ -3142,6 +3231,13 @@
           "default": [],
           "items": {
             "$ref": "#/$defs/CadJoint"
+          },
+          "type": "array"
+        },
+        "moving": {
+          "description": "Parts that move in a match and collide where they are, at most 8: an intake that swings\nout goes out while the robot collects, an elevator or arm while it places or climbs, a\nclimber while it climbs, and each folds in otherwise. Absent: the robot is its stowed\nshape (`solids`) all match, and a reach is only a number.",
+          "items": {
+            "$ref": "#/$defs/CadMoving"
           },
           "type": "array"
         },

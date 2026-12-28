@@ -95,6 +95,13 @@ describe("moving joints on the field", () => {
     expect(farEnd([-1.2, 0.1])).toBe(-1.2);
     expect(outEnd(joint("IntakeDeploy", { origin: [0.3, 0, 0], limits: [-1.5, 0] }), [0.3, 0, 0.3])).toBe(0 as number);
   });
+  it("leaves a joint the engine moves where the snapshot put it", () => {
+    const joints = [joint("IntakeRoller", {}), joint("Elevator", { kind: "Slider", axis: [0, 0, 1], limits: [0, 0.7] })];
+    const at = [0, 0.31];
+    // Asked to lift for looks, but the engine holds this joint: it stays, and nothing is on its way.
+    expect(animate(joints, at, [0, 0], 0.2, { ...still, lift: 1 }, 0.05, new Set([1]))).toBe(false);
+    expect(at[1]).toBe(0.31);
+  });
   it("draws the collision solids and tells bumpers from brackets", () => {
     const cube = Array.from({ length: 8 }, (_, k) => [k & 1, (k >> 1) & 1, (k >> 2) & 1] as XYZ);
     expect(solidsGeometry([cube, cube])!.attributes.position.count).toBe(72);

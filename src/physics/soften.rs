@@ -393,7 +393,7 @@ pub(super) struct Soften {
     pieces: Vec<Option<(RigidBodyHandle, usize, u8)>>,
     soft: Vec<Soft>,
     /// Convex parts of each collider seen so far, by its index.
-    solids: Vec<Option<(ColliderHandle, Arc<[Part]>)>>,
+    solids: Vec<Option<(ColliderHandle, Isometry<f32>, Arc<[Part]>)>>,
     /// Bodies pushed last step, with what else accelerated them.
     pulls: Vec<(RigidBodyHandle, Twist)>,
     /// Speeds before Rapier, and the impulses given, of bodies pushed this step.
@@ -1186,21 +1186,22 @@ impl Soften {
         if self.solids.len() <= at {
             self.solids.resize_with(at + 1, || None);
         }
-        if let Some((_, p)) = self.solids[at].as_ref().filter(|s| s.0 == id) {
-            return p.clone();
-        }
         let c = &w.colliders[id];
         let pose = match c.position_wrt_parent() {
             Some(p) => *p,
             None => *c.position(),
         };
+        // A moving part of a robot changes its place on the body, so it is kept with its pose.
+        if let Some((_, _, p)) = (self.solids[at].as_ref()).filter(|s| s.0 == id && s.1 == pose) {
+            return p.clone();
+        }
         let mut out = vec![];
         parts(c.shape(), &pose, &mut out);
         if c.user_data == 0 && c.parent().is_none() {
             out.iter_mut().for_each(close);
         }
         let out: Arc<[Part]> = out.into();
-        self.solids[at] = Some((id, out.clone()));
+        self.solids[at] = Some((id, pose, out.clone()));
         out
     }
     /// Lists the parts and surface points that could meet during this step.

@@ -1390,3 +1390,92 @@ fn a_cad_block_that_cannot_collide_is_refused() {
         );
     }
 }
+
+/// The made-up robot's intake swings on a pivot with travel limits and is drawn folded out,
+/// 0.25 m past the front; its elevator slides 0.7 m up. The import makes both moving parts:
+/// stowed is the end of the travel where the part fits the robot's size. On the field the
+/// intake then meets a wall where it is, and a pivot without limits stays stowed and is named.
+#[test]
+fn an_imported_robot_gets_its_moving_parts() {
+    for (kind, to) in [
+        (SourceKind::Onshape, same as fn(V) -> V),
+        (SourceKind::SolidWorks, y_up),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = robot(kind, to).write(dir.path());
+        let s = links::suggest(&a);
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        let m = &d.cad.moving;
+        assert_eq!(m.len(), 2, "{m:?}");
+        let (intake, lift) = (&m[0], &m[1]);
+        assert_eq!(
+            (intake.role, intake.kind, intake.stowed, intake.extended),
+            (JointRole::IntakeDeploy, JointKind::Revolute, -1.5, 0.)
+        );
+        assert_eq!(
+            (lift.role, lift.kind, lift.stowed, lift.extended),
+            (JointRole::Elevator, JointKind::Slider, 0., 0.7)
+        );
+        for part in m {
+            let j = &d.cad.joints[part.joint.unwrap()];
+            assert_eq!((j.role, &j.name), (part.role, &part.name));
+            assert!((1..=8).contains(&part.solids.len()));
+        }
+        // On its way out the roller swings 0.364 m round the pivot at x = 0.3, so it passes
+        // 0.694 m from the middle before it comes to rest 0.25 m past the bumper. Up, the hook
+        // is 1.24 m high.
+        let far = cad::moving_reach(m);
+        assert!((far[0] - 0.694).abs() < 0.01, "{far:?}");
+        assert!((far[2] + 0.45 - 1.24).abs() < 0.01, "{far:?}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.starts_with("These parts move in a match")),
+            "{:?}",
+            d.notes
+        );
+
+        // In a game: it validates, and the intake meets the far wall before the bumper does.
+        let mut lane = range();
+        lane.blocks.clear();
+        lane.piece.spawns.clear();
+        lane.robots[0].start = [1., 1., 0.];
+        let lane = derive::apply_in(&lane, 0, &d, &[]).unwrap();
+        lane.validate().unwrap();
+        let reach = |intake: bool| {
+            let mut g = Game::new(lane.clone(), 1, Some(0)).unwrap();
+            g.sandbox().unwrap();
+            for _ in 0..700 {
+                g.step(Input {
+                    x: 1.,
+                    intake,
+                    ..Input::default()
+                });
+            }
+            let v = g.snapshot();
+            (v.robots[0].pose.pos[0], v.robots[0].moving.clone())
+        };
+        let ((stowed, folded), (out, open)) = (reach(false), reach(true));
+        assert_eq!((folded, open), (vec![-1.5, 0.], vec![0., 0.]));
+        assert!((stowed - (10. - 0.43)).abs() < 0.03, "{stowed}");
+        assert!((stowed - out - 0.25).abs() < 0.03, "{stowed} and {out}");
+
+        // Without travel limits on the pivot the intake stays stowed, and a note says so.
+        let mut s = s;
+        s.joints
+            .iter_mut()
+            .find(|j| j.role == JointRole::IntakeDeploy)
+            .unwrap()
+            .limits = None;
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        assert_eq!(d.cad.moving.len(), 1);
+        assert_eq!(d.cad.moving[0].role, JointRole::Elevator);
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("no travel limits in the CAD, so it stays stowed in matches")),
+            "{:?}",
+            d.notes
+        );
+    }
+}

@@ -648,6 +648,39 @@ mod tests {
                 .unwrap();
         Grid::new(&s, &s.robots[0])
     }
+    // A bar the stowed robot passes under and its raised intake does not: the cells under it and
+    // within the intake's reach of it are low, for that robot only.
+    #[test]
+    fn cells_under_a_bar_only_the_stowed_robot_fits_under_are_low() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        s.blocks = vec![serde_json::from_value(serde_json::json!({"id": "bar",
+            "center": [5., 2.5, 0.7], "size": [0.2, 5., 0.1], "pitch": 0.0}))
+        .unwrap()];
+        let plain = Grid::new(&s, &s.robots[0]);
+        assert!(!plain.low_at(vector![5., 2.5, 0.]));
+        let [l, w, h] = s.robots[0].profile.size;
+        let corners = |lo: [f32; 3], hi: [f32; 3]| -> Vec<V> {
+            (0..8)
+                .map(|k| std::array::from_fn(|i| if k >> i & 1 == 0 { lo[i] } else { hi[i] }))
+                .collect()
+        };
+        // An intake that swings up about a pivot at the front, to about 0.3 m above the robot.
+        s.robots[0].cad = serde_json::from_value(serde_json::json!({
+            "id": "0123456789abcdef", "name": "Boxes", "base": h, "solids": [],
+            "placement": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1]},
+            "moving": [{"name": "Intake", "kind": "Revolute", "role": "IntakeDeploy",
+                "origin": [l / 2. - 0.05, 0, h / 2. - 0.05], "axis": [0, 1, 0],
+                "stowed": 0, "extended": 1.5,
+                "solids": [corners([l / 2. - 0.4, -0.2, h / 2. - 0.1], [l / 2. - 0.02, 0.2, h / 2. - 0.02])]}]
+        }))
+        .unwrap();
+        s.validate().unwrap();
+        let _ = w;
+        let g = Grid::new(&s, &s.robots[0]);
+        assert!(g.spread[1] > 0.65 && g.spread[1] < 0.9, "{:?}", g.spread);
+        assert!(g.low_at(vector![5., 2.5, 0.]) && g.low_at(vector![4.4, 1., 0.]));
+        assert!(!g.low_at(vector![3., 2.5, 0.]) && !g.low_at(vector![7., 2.5, 0.]));
+    }
     // A target just behind a thin wall (a barrier rail, a fence) is within the short last
     // stretch that used to go straight, so the bot pressed into the wall all match. It now
     // goes round the wall's end.

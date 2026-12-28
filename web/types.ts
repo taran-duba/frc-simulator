@@ -476,6 +476,8 @@ export type Frame = {
       driver?: DriverReport;
       /** Only for a robot whose battery and motors are switched on. */
       power?: PowerState;
+      /** Joint position of each entry of the robot's `cad.moving`, rad or m. Only with that list. */
+      moving?: number[];
     }[];
     pieces: (XYZ | null)[];
     removable?: number[];
