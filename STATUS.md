@@ -31,6 +31,11 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 
 **8. Shooting on the move.** A turret leads with the exact chassis velocity: the 4414 build hits 98 % while driving, a tank drive on the arena 81 % against 98 % standing, with 2.3 times the shots. New optional `reliability.aim_latency_ticks` leads with an older velocity: at 20 ticks the arena turret hits 27 %, the 4414 build 93 %. No typical value is known. Advice A_LEAD asks for one.
 
+**Checks, on the branch with agent/driving merged in (Linux, shared machine)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (754 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 701 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (the triangle count above).
+
 **Not done**
 
 - 6: soft heaps against a wall. Not looked at.
