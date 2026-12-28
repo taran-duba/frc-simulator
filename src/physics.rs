@@ -154,6 +154,8 @@ impl PhysicsHooks for Frictionless<'_> {
 #[derive(Default)]
 pub struct Physics {
     surface_grip: f32,
+    /// Engine rules 2: the drive holds a robot against the surface under it, not the field.
+    carry: bool,
     traction: Vec<Traction>,
     pipeline: PhysicsPipeline,
     islands: IslandManager,
@@ -237,6 +239,7 @@ impl Physics {
         let mut world = Self {
             surface_grip: s.surface_grip.unwrap_or(1.),
             soften: soften::Soften::new(s),
+            carry: s.engine_rules >= Some(2),
             ..Self::default()
         };
         let [l, w] = s.field;
@@ -638,7 +641,7 @@ impl Physics {
     }
     /// One tick of a robot with `power`: battery, motors, wheels and what the carpet does to it.
     /// `goal` is the planar velocity and yaw rate asked for, None while the wheels do nothing.
-    fn run_rig(&mut self, k: usize, goal: Option<(Vector<f32>, f32)>) {
+    fn run_rig(&mut self, k: usize, goal: Option<(Vector<f32>, f32)>, ground: Option<Vector<f32>>) {
         let id = self.traction[k].body;
         let slope = goal.and_then(|_| self.slope_gravity(id));
         let t = &mut self.traction[k];
@@ -660,6 +663,8 @@ impl Physics {
         let (com, inertia) = (own.local_com, own.principal_inertia().z);
         let mass = b.mass() + t.payload;
         let v = b.linvel() + slope * DT;
+        // On a sliding block the wheels see the robot's speed over the block.
+        let v = ground.map_or(v, |g| v - g);
         let com = [com.x, com.y, com.z + t.height / 2.];
         let chassis = wheels::Chassis {
             v: [v.dot(&ahead), v.dot(&left)],
@@ -867,6 +872,35 @@ impl Physics {
     /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
     /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
     /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
+    /// Velocity of the sliding block a robot stands on, in the floor plane. None on anything
+    /// that is not moving, and always under the first engine rules.
+    fn ground_velocity(&self, id: RigidBodyHandle) -> Option<Vector<f32>> {
+        if !self.carry || self.slides.is_empty() {
+            return None;
+        }
+        let wheel = self.bodies[id].colliders()[0];
+        for pair in self.narrow.contact_pairs_with(wheel) {
+            let first = pair.collider1 == wheel;
+            let other = if first {
+                pair.collider2
+            } else {
+                pair.collider1
+            };
+            if !pair.has_any_active_contact || !pair.manifolds.iter().any(|m| on_wheels(m, first)) {
+                continue;
+            }
+            let Some(body) = self.colliders.get(other).and_then(|c| c.parent()) else {
+                continue;
+            };
+            if self.slides.iter().any(|s| s.body == body) {
+                let v = self.bodies[body].linvel();
+                if v.x != 0. || v.y != 0. {
+                    return Some(vector![v.x, v.y, 0.]);
+                }
+            }
+        }
+        None
+    }
     pub fn drive(&mut self, id: RigidBodyHandle, p: &Profile, desired: Vector<f32>, turn: f32) {
         let slot = self.traction.iter().position(|t| t.body == id);
         // The command is delayed before the support gate: it ages whether or not the wheels grip.
@@ -881,9 +915,11 @@ impl Physics {
                 desired.cap_magnitude(p.speed),
                 turn.clamp(-p.yaw_rate, p.yaw_rate),
             );
-            self.run_rig(k, (supported && upright).then_some(goal));
+            let ground = self.ground_velocity(id);
+            self.run_rig(k, (supported && upright).then_some(goal), ground);
             return;
         }
+        let ground = self.ground_velocity(id);
         let b = &mut self.bodies[id];
         if !supported || (b.rotation() * Vector::z()).z < UPRIGHT {
             return;
@@ -894,8 +930,10 @@ impl Physics {
         } else {
             desired
         };
+        // The robot's speed as its wheels see it: over the block it stands on.
+        let seen = ground.map_or(*b.linvel(), |g| b.linvel() - g);
         let Some(k) = slot else {
-            let mut dv = target.cap_magnitude(p.speed) - b.linvel();
+            let mut dv = target.cap_magnitude(p.speed) - seen;
             dv.z = 0.;
             let dv = dv.cap_magnitude(p.accel.min(p.grip * 9.81) * DT);
             b.apply_impulse(dv * b.mass(), true);
@@ -907,11 +945,11 @@ impl Physics {
         let t = &self.traction[k];
         // A command above the speed the drivetrain can reach asks for that speed.
         let top = drivetrain::reachable_speed(&t.model).map_or(p.speed, |v| v.min(p.speed));
-        let mut dv = target.cap_magnitude(top) - b.linvel();
+        let mut dv = target.cap_magnitude(top) - seen;
         dv.z = 0.;
         // The force available for a change falls with the speed the robot already has along
         // that change. On a straight line this is its speed; steering at speed keeps authority.
-        let planar = vector![b.linvel().x, b.linvel().y, 0.];
+        let planar = vector![seen.x, seen.y, 0.];
         let along = dv.try_normalize(1e-9).map_or(0., |d| planar.dot(&d));
         // A change that opposes the motion brakes, and only until that motion is gone.
         let step = drivetrain::step(

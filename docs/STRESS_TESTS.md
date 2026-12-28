@@ -91,7 +91,7 @@ Not covered, and still to be marked Approximate or Unsupported in a season:
 
 - Soft pieces are rigid. Discs have no aerodynamic lift.
 - Goals, stations and sources do not ride on a moving block, and goals cannot be carried by a robot.
-- A block that moves sideways does not reliably carry a robot standing on it. Likely cause, from reading the code and not measured: the drive servo in `Physics::drive` holds the robot's speed against the field instead of against the surface under it.
+- A block that moves sideways carries a robot standing on it only in a game that sets `engine_rules: 2`. Cause: the drive held the robot's speed against the field instead of against the block. On a plate sent 2 m in 4 s a standing robot was left 2 m behind; with rules 2 it ends within 0.1 m, with and without a `power` block (tests/mechanics.rs).
 - Free-form stacking is limited to the fixed two-layer seats.
 - Bots do not pass on purpose, so assists are mostly luck in bot matches.
 
