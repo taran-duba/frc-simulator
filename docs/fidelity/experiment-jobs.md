@@ -131,7 +131,7 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
 ### Status
 
 ```json
-{"job": "job-3", "state": "queued" | "running" | "complete" | "cancelled" | "failed",
+{"job": "job-3", "run": "20261216-152958-101-0f3a9c27", "state": "queued" | "running" | "complete" | "cancelled" | "failed",
  "kind": "SingleVariable", "name": "...", "completed": 12, "total": 60, "threads": 3,
  "elapsed_s": 1.84, "cancel_requested": false,
  "failures": [{"seed": 7, "arm": "Variant" | "Baseline" | null, "error": "Engine panic: ..."}],
@@ -141,6 +141,9 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
  "message": "..." | null}
 ```
 
+- `job` names the job in this session only and starts over at the next launch. `run` is unique
+  across launches and is kept in the list row of the record the job saves, so a page can find
+  its own result later.
 - `completed` counts finished trials, failed ones included (core `Progress`).
 - `partial` (experiments only, until the record is saved): core `summarize()` over the seeds
   that finished in both arms so far, with `pairs` and `requested`; its limitations start with
@@ -172,7 +175,7 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
  "primary": "focus.direct_points",
  "verdict": "FavorsBaseline" | "FavorsVariant" | "NoDifference" | "Inconclusive" | null,
  "best": 2.0 | null, "inputs": "Nominal" | "Uncertain" | null,
- "sha256": "...", "bytes": 310510}
+ "run": "20261216-152958-101-0f3a9c27", "sha256": "...", "bytes": 310510}
 ```
 
 - `seeds` requested, `covered` the seeds the statistics use (complete pairs, or a sweep's
@@ -181,6 +184,8 @@ effective, primary}`, where `effective` lists what the engine will simulate for 
   the best mean, no significance claim).
 - `created` is when the job started running (the core takes it in `Options` before the trials
   run); `saved` is when this copy entered the library (from the id).
+- `run` is the job's `run`. It is kept in the sidecar and is absent for imports, records saved
+  before it existed and rows rebuilt without a sidecar.
 - `inputs` is null for version 1 records, which do not record it. Version 1 rows have
   `legacy: true`, `format: "comparison-v1"`, kind SingleVariable, one seed.
 - A record file that cannot be read or verified and has no sidecar is listed as

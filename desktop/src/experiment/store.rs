@@ -73,6 +73,11 @@ pub(crate) struct Entry {
     pub best_shared: bool,
     /// Nominal or Uncertain inputs. Absent on version 1 records, which do not say.
     pub inputs: Option<Inputs>,
+    /// The `run` of the job that saved this record (`experiment_start` returns it). Unlike a job
+    /// id it is unique across launches. Absent on imports, and in rows cached before it existed
+    /// or rebuilt without a sidecar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     /// SHA-256 of the record file.
     pub sha256: String,
     /// Size of the record file in bytes.
@@ -117,6 +122,7 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
         best: None,
         best_shared: false,
         inputs: None,
+        run: None,
         sha256: sha256.clone(),
         bytes: bytes.len() as u64,
     };
@@ -239,7 +245,8 @@ pub(crate) fn stamp(at: Duration) -> String {
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
 static COUNTER: AtomicU64 = AtomicU64::new(0);
-fn new_id(bytes: &[u8]) -> String {
+/// An id no other call returns: time, clock, counter and process. Names records and runs.
+pub(crate) fn new_id(bytes: &[u8]) -> String {
     let (y, mo, d, h, mi, s, ms) = civil_now();
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
@@ -345,6 +352,15 @@ impl Store {
         );
         Ok(Store { dir })
     }
+    /// Brings back a folder deleted while the app runs, so a finished experiment is not lost.
+    fn present(&self) -> Result<()> {
+        fs::create_dir_all(&self.dir).with_context(|| {
+            format!(
+                "E_WRITE cannot use the experiment library {}",
+                self.dir.display()
+            )
+        })
+    }
     #[cfg(test)]
     pub(crate) fn dir(&self) -> &Path {
         &self.dir
@@ -389,8 +405,10 @@ impl Store {
         (meta.format == META_FORMAT && meta.version == 1 && meta.entry.id == id)
             .then_some(meta.entry)
     }
-    /// Saves verified record bytes under a new id and returns its list row.
-    pub(crate) fn save(&self, bytes: &[u8]) -> Result<Entry> {
+    /// Saves verified record bytes under a new id and returns its list row. `run` names the job
+    /// that produced them; an import has none.
+    pub(crate) fn save(&self, bytes: &[u8], run: Option<&str>) -> Result<Entry> {
+        self.present()?;
         ensure!(
             bytes.len() as u64 <= MAX_RECORD,
             "E_SIZE the record is {} MiB, above the {} MiB limit. Use fewer seeds",
@@ -405,6 +423,7 @@ impl Store {
                     let entry = Entry {
                         saved: saved_at(&id),
                         id,
+                        run: run.map(Into::into),
                         ..described.entry
                     };
                     // The record is saved; a failed sidecar write is rebuilt by the next list.
@@ -437,6 +456,7 @@ impl Store {
             id: id.into(),
             saved: saved_at(id),
             bytes: size,
+            run: cached.as_ref().and_then(|e| e.run.clone()),
             name: cached.map_or(d.entry.name.clone(), |e| e.name),
             ..d.entry
         };
@@ -449,6 +469,7 @@ impl Store {
     /// `damaged: true` and the reason, so it can be deleted. Listing does not verify records
     /// that have a sidecar; opening does.
     pub(crate) fn list(&self) -> Result<Vec<Value>> {
+        self.present()?;
         let mut rows = vec![];
         for item in fs::read_dir(&self.dir)? {
             let item = item?;
@@ -582,7 +603,7 @@ impl Store {
             .filter(|r| r["sha256"] == sha.as_str())
             .filter_map(|r| r["id"].as_str().map(String::from))
             .collect();
-        Ok((self.save(&bytes)?, duplicates))
+        Ok((self.save(&bytes, None)?, duplicates))
     }
 }
 

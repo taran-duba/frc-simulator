@@ -227,6 +227,8 @@ export type Row = {
   /** Another value shares the best mean, so no value is best (desktop/src/experiment/store.rs). Absent when false. */
   best_shared?: boolean;
   inputs: Inputs | null;
+  /** The run that saved this record. Absent on imports and older records. */
+  run?: string;
   sha256: string;
   bytes: number;
 };
@@ -234,7 +236,10 @@ export type Damaged = { id: string; damaged: true; saved: string; bytes: number;
 export type ListEntry = Row | Damaged;
 export type JobState = "queued" | "running" | "complete" | "cancelled" | "failed";
 export type JobStatus = {
+  /** Names the job in this session only; starts over at the next launch. */
   job: string;
+  /** Unique across launches; the saved record's row carries it too. */
+  run?: string;
   state: JobState;
   kind: Kind;
   name: string;

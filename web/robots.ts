@@ -455,7 +455,11 @@ function write(key: string, value: unknown) {
     // Storage blocked or full: the robot itself is still applied.
   }
 }
-export const archetypes = () => read<Archetype[]>(archetypeKey, []).map(consistent);
+export const archetypes = () => {
+  const saved = read<unknown>(archetypeKey, []);
+  // An entry without its robot would crash every page that lists saved robots.
+  return (Array.isArray(saved) ? (saved as Archetype[]) : []).filter((a) => a?.name && a.spec && a.parts).map(consistent);
+};
 export function saveArchetype(a: Archetype) {
   write(archetypeKey, [...archetypes().filter((x) => x.name !== a.name), a]);
 }

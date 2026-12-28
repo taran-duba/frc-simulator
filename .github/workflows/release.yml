@@ -47,6 +47,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: |
           app=$(ls -d target/release/bundle/macos/*.app | head -1)
+          codesign --verify --deep --strict "$app"
           # Drag-to-install disk image: the app beside an Applications link.
           mkdir dmg && cp -R "$app" dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -volname "Fieldlab FRC" -srcfolder dmg -format UDZO "fieldlab-v${{ needs.check.outputs.version }}-macos.dmg"

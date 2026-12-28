@@ -2722,7 +2722,7 @@ impl Game {
                     };
                     let side = t.side;
                     let piece = self.season.piece_at(ball.kind);
-                    if self.world.clear(pos, piece.extent()) {
+                    if let Some(pos) = self.world.release_spot(pos, piece.extent()) {
                         ball.life = Life::Free(self.world.ball(piece, pos, velocity));
                         ball.previous = pos;
                         ball.last = None;

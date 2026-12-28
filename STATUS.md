@@ -1,5 +1,15 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (later): main merged in
+
+Main at 4294707 (first steps, usage counts, pre-launch fixes) is merged into the robot CAD branch. Decided by hand:
+
+- `src/package.rs`: the converter still starts through `cad.py`. Main's fixes, ending the packaged converter's child process and opening no console window on Windows, moved into `run_converter`, so robot imports get them too. Neither was run on Windows.
+- `web/main.tsx`: a robot saved from Build goes through main's check for unsaved edits.
+- `tests/reference.rs`: both sides had added the same four fields; main's version is kept.
+
+**Checked on Linux:** web build, 759 web tests, clippy with `reference`, `tests/cli.sh`, `tests/cube.py`, `tests/robot_step.py`, schema identical. Rust with `reference,reefscape`: 673 passed, 12 failed, 8 ignored. Ten failures are all of tests/reefscape.rs, whose fixture `work/reef/study1` is not on this machine. The other two are the known ones in tests/reference.rs that v1.1.0 fails too.
+
 ## December 28 (later): first check against real robots
 
 [docs/REAL_ROBOT_CHECK.md](docs/REAL_ROBOT_CHECK.md): 4414, 3506 and 900 built from public specs, with the pass rules committed before the first run (30a505e). 24 seeds each on draft18.
@@ -64,6 +74,39 @@ A robot ramming 72 to 96 balls stacked against a wall is slower than real time f
 - With squishy pieces off, a flying piece sometimes falls through the floor in crowded stress runs (10 of 3,600). This is older than this work, and a fix would move the pinned ledgers.
 
 **Next:** import one real robot through Onshape and one through the SolidWorks exporter, then measure one wheel and one game piece for the bench.
+## December 27: first steps, a saved question and local usage counts
+
+- **Home opens with four steps** (web/start.ts, web/StartPanel.tsx): score once, save a build, finish a comparison, pick the next question. Any order, can be hidden. Any verdict finishes step three; the lesson, cancelled runs and imported files do not count.
+- **The next question is kept with its whole setup.** The app opens the default setup at launch, so **Set it up** applies the saved project (robots and game) before opening the Compare wizard. It asks first when the current setup has unsaved changes. A value typed in other units is asked for again.
+- **Usage counts stay on the laptop.** The PRD rules out telemetry, so nothing is sent: Home → Usage shows days and counts, and a person copies a summary or a spreadsheet row to share them. No names, questions or results are included.
+- All of it is one localStorage record, `fieldlab-start-v1`. No season change.
+- **A result is matched by its run.** `experiment_start` now returns `run`, an id unique across launches, and the saved record's list row carries it (sidecar only; the record file is unchanged). An older or imported comparison with the same question no longer counts. Older rows have no `run` and still list and open.
+- Checked in the real app on Linux with tests/getting_started.py (two launches with the same HOME; the saved day is moved back one day by the script). Not checked: macOS, clipboard in the desktop window, or whether new teams do come back.
+
+## December 27: pre-launch audit of v1.1.0
+
+App, engine, experiments, REBUILT data and the shipped downloads were audited before a wide release. Do not promote the v1.1.0 downloads: the fixes below are only in this branch and need a new version.
+
+- **The REBUILT sample could not be imported by following the app.** The Onshape button gives a file with a new timestamp, and the sample is bound to FIRST's own file, so every export was refused after a minute of conversion. The button now opens FIRST's file, and another STEP is refused before converting. Browsers show that file as text (FIRST serves it as text/plain), so the button says to save the page and a .txt name is accepted.
+- **Registration no longer compares `geometry_sha256`** (src/registration.rs). The same STEP converts to other mesh bytes on each platform, so the sample, made on arm64 macOS, was refused on x86-64 Linux with all 32 tags within 0.27 mm. Windows should behave the same but was not run. The STEP hash, landmark names, residuals and the package's own mesh hash still bind it.
+- **App:** page changes no longer blank the window on Chromium 150+ (WebView2); Reset, Apply and Save ask before dropping unapplied edits (an import lists the new game first, so keeping the edits never hides it: web/imported.ts); negative numbers can be typed; updates ask before restarting and report failures; cancelling an import ends the converter; no console window on Windows; an error screen instead of an empty window; 2D when WebGL is missing.
+- **macOS bundle:** signed ad hoc, with an icon. The `mac package` CI job builds it and checks the signature. Not notarized: that needs an Apple Developer ID.
+- **Engine:** return, feed and dislodge spots on the floor work; a station that closed mid-placement takes nothing; no panic on fields barely wider than a robot; time running out on a ladder scores the rung held (src/sim/climb.rs `hang`). Tests: tests/release_audit.rs.
+- **Calibration:** model validation no longer measures nothing on games with a start line or buttons.
+- **Ledgers, v1.1.0 against this branch:** 148 matches (arena seeds 1-40, 1-12 of the other bundled seasons and four stress fixtures). One differs: Rapid React probe seed 12, where blue now keeps its 10-point climb.
+- **Measured against closed form or an independent recount:** trajectories, top speed, acceleration, stopping distance, scores, phase times, piece counts and repeat determinism all agree. The REBUILT sample's timings, points and thresholds match the manual.
+
+Owner decisions, each reproduced and not changed because it moves ledgers or season data:
+1. An unfinished climb or placement is cut at a phase boundary even when the next phase allows it (src/sim.rs, the `hang` call and task filter). About 1.5 restarted placements per arena match.
+2. Bots count piles with `floor()` cells (src/sim/bot.rs), so mirrored robots choose differently: the odd-mechanics probe favours red by 18.1 ± 3.4 over 240 seeds.
+3. REBUILT bots that fill up close to the hub wait about 20 s of an inactive shift; only one bot per alliance climbs; one climb in 50 wedged on the tower post; fuel knocked out of the field is not returned. The coverage text mentions none of these.
+4. A sandbox climber cannot come down without Reset. A shooter outlet past the chassis edge fires through a wall it touches. One rule event above 10,000 points fails every experiment trial (`MAX_DELTA`).
+
+Tests that still fail, before and after this work: `source_match_and_boundaries` in tests/reference.rs pins a triangle count that differs on Linux, and `protected_off_ground_robot_receives_one_top_level_credit` expects a collision the bot's route no longer has (the G420 rule itself works when the climber is pushed). tests/reference.rs did not compile before. tests/reefscape.rs needs work/reef, which is only on the owner's Mac.
+
+Checks (Linux): fmt, clippy 1.101 with all features, 613 web tests, npm run build, tests/cli.sh, tests/registration.py and tests/cube.py pass; every Rust test passes except the two above and the REEFSCAPE ones. The Mac bundle signature and icon were verified on a macOS runner, and the Windows build has no console subsystem.
+
+Not run: opening the downloaded app through Gatekeeper, the Windows installer and window, a full update, the macOS arena pins. kit/MECHANICS.md changed: refreeze the kit.
 
 ## December 22: the copied agent prompt works on its own
 

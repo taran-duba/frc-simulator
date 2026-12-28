@@ -33,6 +33,10 @@ import { SoftPieces } from "./CadSoft";
 import { Prototype } from "./Prototype";
 import { merge } from "./robots";
 import { Home } from "./Home";
+import { Start, UsageSummary } from "./StartPanel";
+import { began, finish, finished, firstForm, forget, pick, readStart, reopened, results, visit, writeStart } from "./start";
+import { emptyForm, loadList, type Form } from "./experiments";
+import { metrics } from "./metrics";
 import { Results } from "./Results";
 import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from "./ui";
 import { show } from "./units";
@@ -40,8 +44,11 @@ import { mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
 import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
+import { openInstalled } from "./imported";
 import { ask, ConfirmHost } from "./confirm";
 import { FieldState, RefereeTools, RunSettings } from "./Sheets";
+import { NumberCell } from "./Fields";
+import { Crash } from "./Crash";
 import "./style.css";
 import "./ui.css";
 import "./sheets.css";
@@ -71,6 +78,21 @@ const labels: Record<string, string> = {
   Overview: "Games & saves",
   Season: "Game rules",
 };
+type Edits = "robot" | "auto path" | "season" | "field";
+/** Ops that load a fresh project over the page, with how the question about unapplied edits starts. */
+const replacing: Record<string, string> = {
+  reset: "Resetting",
+  drive: "Starting to drive",
+  open: "Opening this game",
+  range: "Opening this game",
+  load: "Opening this save",
+  load_named: "Opening this save",
+  read_project: "Opening a project",
+  read_bundle: "Opening a project",
+  read_route: "Importing a path resets the match and",
+  new_revision: "Saving a new version",
+};
+const saving = ["save", "create_named", "replace_named", "write_project", "write_bundle"];
 const unitKey = "fieldlab.units";
 const themeKey = "fieldlab.theme";
 const clock = (ticks: number) => {
@@ -104,18 +126,35 @@ function App() {
     ),
     [compared, comparedOnce] = useState(false),
     [didReset, markReset] = useState(false);
+  const [start, track] = useState(readStart),
+    [begin, setBegin] = useState<{ form: Form; at: number; saved: boolean } | null>(null);
+  useEffect(() => writeStart(start), [start]);
+  // Each page change counts the day, so an app left open overnight still counts the next one.
+  useEffect(() => {
+    track((s) => visit(s));
+    // A comparison can finish while Compare is closed; Home then catches up from the saved list.
+    if (page === "Home" && start.running)
+      loadList((op, data = null) => call(op, data)).then(
+        (rows) => track((s) => results(s, rows)),
+        () => {},
+      );
+  }, [page]);
+  // Setup changes since the last save or load; the saved question asks before replacing them.
+  const unsaved = useRef(false);
   const dirty = useRef(false);
   const [saveName, setSaveName] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   // Each page opens scrolled to the top, Build tabs included.
+  // Braces matter: Chromium 150+ returns a promise from scrollTo, and React would call it as the cleanup.
   useEffect(() => {
-    // Newer browsers answer scrollTo with a promise, which React would take for a cleanup.
     void panel.current?.scrollTo?.({ top: 0 });
   }, [page]);
   // Mirrors `dirty` for rendering: the Robot tab shows a dot while its edits are pending.
   const [robotDraft, setRobotDraft] = useState(false);
   const dropTarget = useRef<(paths: string[]) => void>(() => {});
   const cadDrop = useRef<((paths: string[]) => void) | null>(null);
+  /** Names what has been edited but not applied yet. Set on every render once a project is open. */
+  const pending = useRef<() => Edits[]>(() => []);
   function advance(n: number) {
     step(n);
     localStorage.setItem(progressKey, String(n));
@@ -221,12 +260,41 @@ function App() {
     // An imported field opens as the real thing; the collision blocks fade behind it.
     mesh(!!v.project.package);
   }
-  async function op(name: string, data: unknown = null) {
+  /** Asks before `what` drops unapplied edits; `own` names the edits it is applying. */
+  async function dropsEdits(what: string, own?: Edits) {
+    const lost = pending.current().filter((e) => e !== own);
+    return (
+      !lost.length ||
+      ask(`${what} throws away the ${lost.join(" and ")} changes you haven't applied yet.`, {
+        title: "Discard unapplied changes?",
+        yes: "Discard changes",
+        no: "Keep editing",
+        danger: true,
+      })
+    );
+  }
+  /** `asked`: the person already agreed to lose unapplied edits. */
+  async function op(name: string, data: unknown = null, asked = false) {
+    if (!asked && name in replacing && !(await dropsEdits(replacing[name]))) return;
+    if (saving.includes(name)) {
+      const left = pending.current();
+      if (
+        left.length &&
+        !(await ask(`The ${left.join(" and ")} changes you haven't applied yet won't be in it.`, {
+          title: "Save without unapplied changes?",
+          yes: "Save anyway",
+          no: "Keep editing",
+        }))
+      )
+        return;
+    }
     try {
       fail("");
       notify("");
       const v = await call<Info>(name, data);
       if (name === "reset") markReset(true);
+      if (name === "apply") unsaved.current = true;
+      else if (["save", "create_named", "replace_named", "load_named", "load", "open", "range", "read_project", "read_bundle"].includes(name)) unsaved.current = false;
       const named = (data as { name?: string } | null)?.name;
       if (["create_named", "replace_named", "delete_named"].includes(name)) {
         setInfo(v);
@@ -302,6 +370,8 @@ function App() {
     const gate = gamepadGate();
     const keys = new Set<string>();
     const down = (e: KeyboardEvent) => {
+      // macOS sends no keyup for a key released while Command is held, which would leave it stuck down.
+      if (e.metaKey) keys.clear();
       if (
         !focused ||
         document.hidden ||
@@ -309,7 +379,7 @@ function App() {
         e.metaKey ||
         e.ctrlKey ||
         (e.target instanceof HTMLButtonElement && e.code === "Space") ||
-        e.target instanceof HTMLInputElement ||
+        (e.target instanceof HTMLInputElement && (e.target.type !== "checkbox" || e.code === "Space")) ||
         e.target instanceof HTMLTextAreaElement ||
         // A focused dropdown or its open menu keeps the keys, as a native select did.
         (e.target instanceof HTMLElement && !!e.target.closest('[role="combobox"], [role="listbox"]'))
@@ -324,6 +394,12 @@ function App() {
     const up = (e: KeyboardEvent) => keys.delete(e.code);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    // A mouse click leaves focus on the button, where Space would press it again instead of shooting.
+    const click = (e: MouseEvent) => {
+      const at = e.detail && e.target instanceof Element ? e.target.closest("button:not([role=combobox]), input[type=checkbox]") : null;
+      if (at instanceof HTMLElement && at.closest(".work")) at.blur();
+    };
+    window.addEventListener("click", click);
     const blur = () => {
       keys.clear();
       focused = false;
@@ -415,6 +491,7 @@ function App() {
       alive = false;
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("click", click);
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
     };
@@ -431,6 +508,21 @@ function App() {
       current = false;
     };
   }, [page, frame?.snap.events, info?.epoch]);
+  // The first score by a person driving. The ledger is read only until it happens.
+  const driven = !start.done.score && !info?.lesson ? info?.project.human : null;
+  useEffect(() => {
+    if (driven == null || !frame?.snap.events || frame.epoch !== info?.epoch) return;
+    let current = true;
+    const { side } = info.project.season.robots[driven],
+      { tick } = frame.snap;
+    call<Entry[]>("events").then(
+      (v) => current && metrics(v, driven, side, tick)["Direct points"] > 0 && track((s) => finish(s, "score")),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [driven, frame?.snap.events, info?.epoch]);
   if (!info || !frame || frame.epoch !== info.epoch)
     return <p>{error || "Connecting to simulation…"}</p>;
   const p = info.project,
@@ -490,6 +582,7 @@ function App() {
         (t.group && t.group === selectedLevel.group),
     );
   async function runMatch() {
+    if (!(await dropsEdits("Starting a full match"))) return;
     if (
       f.tick &&
       !(await ask("Restart from the applied setup with all bots? This clears the current run.", {
@@ -525,26 +618,53 @@ function App() {
       report(e);
     }
   }
+  /** Reports edits Compare would not see, and says whether there are any. Robot edits are asked about on leaving Build. */
+  function pendingEdits() {
+    const left = pending.current().some((e) => e !== "robot");
+    if (left) report("Apply or revert pending field, definition and route edits before testing.");
+    return left;
+  }
+  /** Opens Compare with a filled-in form. */
+  function compare(form: Form, at: number, saved: boolean) {
+    setBegin({ form, at, saved });
+    go("Test");
+  }
+  /** Brings back the setup the saved question was asked about, then opens it. */
+  async function resume() {
+    const q = start.next;
+    if (!q || pendingEdits()) return;
+    const { project } = q.setup,
+      { form, at } = reopened(q, units);
+    try {
+      if (pretty(project) !== pretty(p)) {
+        if (
+          unsaved.current &&
+          !(await ask("This loads the robots and game the question was asked about. Changes you have not saved are lost.", {
+            title: "Replace your current setup?",
+            yes: "Load that setup",
+            danger: true,
+          }))
+        )
+          return;
+        fail("");
+        init(await call<Info>("apply", project), form.slot);
+        setSaveName(null);
+        unsaved.current = false;
+      }
+      select(form.slot);
+      compare(form, at, true);
+    } catch (e) {
+      report(e);
+    }
+  }
   async function navigate(t: string) {
     if (page === t) return;
     // Robot edits stay pending while you move between the Build tabs; leaving Build asks.
     const withinBuild = building(page) && building(t);
     if (dirty.current && !withinBuild && !(await discardRobotEdits())) return;
-    if (
-      t === "Test" &&
-      (pretty(route) !== pretty(r.route) ||
-        raw !== pretty(s) ||
-        (draft &&
-          draft.selection.kind !== "tags" &&
-          position(draft) &&
-          pretty(revise(s, draft)) !== pretty(s)))
-    ) {
-      report(
-        "Apply or revert pending field, definition and route edits before testing.",
-      );
-      return;
-    }
+    if (t === "Test" && pendingEdits()) return;
     if (!withinBuild) markDirty(false);
+    setBegin(null);
     go(t);
     if (t === "Autos") setThree(false);
   }
@@ -561,26 +681,32 @@ function App() {
     dirty.current = d;
     setRobotDraft(d);
   }
-  /** Applies a project change. Anything but the Robot tab's own Apply asks first when its edits are pending. */
-  async function apply(changes: Partial<Project>, fromBuilder = false) {
-    if (!fromBuilder && dirty.current && !(await discardRobotEdits("Applying this restarts the match and"))) return;
+  /** Applies a project change, asking first when edits other than `own` are pending. */
+  async function apply(changes: Partial<Project>, own?: Edits) {
+    if (!(await dropsEdits("Applying this restarts the match and", own))) return;
     void op("apply", { ...p, ...changes });
   }
-  function changeRobot(patch: Partial<Robot>) {
+  function changeRobot(patch: Partial<Robot>, own: Edits = "robot") {
     void apply({
       season: {
         ...s,
         // merge drops keys the patch sets to undefined, so a removed optional block is omitted.
         robots: s.robots.map((a, i) => (i === slot ? merge(a, patch) : a)),
       },
-    }, true);
+    }, own);
   }
+  /** Rereads what the library lists; the setup being edited stays. */
+  const refreshLibrary = () =>
+    call<Info>("info")
+      .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
+      .catch(report);
   async function ingest(folder: boolean, startup = false, paths?: string[], zip = false, sample = false) {
     setBusy(true);
     fail("");
     try {
       const name = await invoke<string>("ingest", { folder, zip, startup, paths, sample });
-      await op("open", name);
+      setBusy(false);
+      await openInstalled(name, { refresh: refreshLibrary, agrees: dropsEdits, open: (n) => op("open", n, true), notify });
     } catch (e) {
       report(
         String(e).includes("Cancelled")
@@ -599,17 +725,15 @@ function App() {
   const origin = startDraft ?? r.start;
   const routeEdited = !!startDraft || pretty(route) !== pretty(r.route);
   const deg = 180 / Math.PI;
+  pending.current = () => [
+    ...(dirty.current ? (["robot"] as const) : []),
+    ...(routeEdited ? (["auto path"] as const) : []),
+    ...(raw !== pretty(s) ? (["season"] as const) : []),
+    ...(draft && draft.selection.kind !== "tags" && position(draft) && pretty(revise(s, draft)) !== pretty(s) ? (["field"] as const) : []),
+  ];
   // One compact number box; `k` converts stored units to what the box shows.
   const cell = (value: number, set: (v: number) => void, label: string, k = 1) => (
-    <input
-      type="number"
-      step="any"
-      aria-label={label}
-      value={Math.round(value * k * 1000) / 1000}
-      onChange={(e) => {
-        if (e.target.value !== "" && Number.isFinite(+e.target.value)) set(+e.target.value / k);
-      }}
-    />
+    <NumberCell label={label} value={Math.round(value * k * 1000) / 1000} onChange={(v) => set(v / k)} />
   );
   const wp = (name: string, unit: string, input: ReactNode) => (
     <label>
@@ -633,6 +757,7 @@ function App() {
     start: page === "Autos" ? origin : undefined,
     level,
     onError: report,
+    no3d: () => setThree(false),
     move:
       page === "Autos" && !locked
         ? (i: number, x: number, y: number) =>
@@ -1024,9 +1149,47 @@ function App() {
             go={navigate}
             learn={(current, restart) => void startLesson(current, restart)}
             match={runMatch}
+            top={
+              !info.lesson && (
+                <Start
+                  state={start}
+                  here={{ form: emptyForm(slot), units, project: p }}
+                  robot={r.id}
+                  locked={locked}
+                  open={(step) => (step === "compare" ? !pendingEdits() && compare(firstForm(slot), 2, false) : void navigate(step === "score" ? "Simulator" : "Robots"))}
+                  pick={(q) => track((old) => pick(old, q))}
+                  resume={() => void resume()}
+                  hide={() => track((old) => ({ ...old, hidden: true }))}
+                />
+              )
+            }
+            foot={
+              <>
+                {start.hidden && !info.lesson && (
+                  <button className="quiet" onClick={() => track((old) => ({ ...old, hidden: false }))}>
+                    {finished(start) ? "Next question" : "Getting started"}
+                  </button>
+                )}
+                <UsageSummary state={start} forget={() => track((old) => forget(old))} />
+              </>
+            }
           />
         )}
-        {page === "Test" && !info.lesson && <Workspace info={info} slot={slot} select={(i) => { select(i); path(s.robots[i].route); }} units={units} />}
+        {page === "Test" && !info.lesson && (
+          <Workspace
+            info={info}
+            slot={slot}
+            select={(i) => {
+              select(i);
+              path(s.robots[i].route);
+            }}
+            units={units}
+            begin={begin}
+            started={(run, form, saved) => track((old) => began(old, run, { form, units, project: p }, saved))}
+            settled={(rows) => track((old) => results(old, rows))}
+            onward={start.last && !start.next && !start.hidden ? () => void navigate("Home") : undefined}
+          />
+        )}
         {page === "Test" &&
           info.lesson &&
           (frame.running ? (
@@ -1062,11 +1225,7 @@ function App() {
             op={op}
             drops={drops}
             ingest={(kind) => void ingest(kind === "folder", false, undefined, kind === "zip", kind === "rebuilt")}
-            refresh={() =>
-              void call<Info>("info")
-                .then(({ installed, saves, quick }) => setInfo((old) => old && { ...old, installed, saves, quick }))
-                .catch(report)
-            }
+            refresh={() => void refreshLibrary()}
           />
         )}
         {page === "Season" && (
@@ -1108,7 +1267,7 @@ function App() {
               locked={locked || raw !== pretty(s)}
               draft={draft}
               set={setDraft}
-              apply={(season) => apply({ season })}
+              apply={(season) => apply({ season }, "field")}
             />
             {raw !== pretty(s) && (
               <p className="review">Apply or discard JSON edits before editing field objects.</p>
@@ -1127,7 +1286,7 @@ function App() {
                   disabled={locked}
                   onClick={() => {
                     try {
-                      apply({ season: JSON.parse(raw) });
+                      void apply({ season: JSON.parse(raw) }, "season");
                     } catch (e) {
                       report(e);
                     }
@@ -1244,10 +1403,11 @@ function App() {
             locked={locked}
             units={units}
             setUnits={setUnits}
-            apply={changeRobot}
+            apply={(patch) => changeRobot(patch)}
             dirty={markDirty}
             command={call}
-            load={(project) => void op("apply", project)}
+            saved={() => track((old) => finish(old, "build"))}
+            load={(project) => void apply(project, "robot")}
             cad={{
               change: () => {
                 if (r.cad) lastOpen.set(r.cad.id);
@@ -1268,7 +1428,7 @@ function App() {
                 Drag the robot to where it starts. Click the field to add a point, drag points to move them, and pick what the robot does at each one. The path runs during Auto phases only.
               </Tip>
               <span className="grow" />
-              <button className="icon-button" aria-label="Import & reset…" title="Import a path file (resets the match)" disabled={locked} onClick={async () => (!dirty.current || (await discardRobotEdits("Importing a path resets the match and"))) && op("read_route", { slot })}>
+              <button className="icon-button" aria-label="Import & reset…" title="Import a path file (resets the match)" disabled={locked} onClick={() => op("read_route", { slot })}>
                 <Icon name="upload" />
               </button>
               <button className="icon-button" aria-label="Export…" title="Export this path" disabled={locked || !route.length} onClick={() => op("write_route", { slot, route })}>
@@ -1279,7 +1439,7 @@ function App() {
             <div className="stats">
               <Stat value={route.length} label={route.length === 1 ? "point" : "points"} />
               <Stat
-                value={route
+                value={route.some((w) => !(w.speed > 0)) ? "–" : route
                   .reduce((time, w, i) => {
                     const [x, y] = i ? [route[i - 1].x, route[i - 1].y] : origin;
                     return time + Math.hypot(w.x - x, w.y - y) / w.speed + w.wait / 100;
@@ -1381,7 +1541,7 @@ function App() {
               })}
               {!route.length && <p className="empty">No points yet. Click the field to add the first one.</p>}
               <div className="action-row sticky-foot">
-                <button className="primary" disabled={!routeEdited} onClick={() => changeRobot({ route, start: origin })}>
+                <button className="primary" disabled={!routeEdited} onClick={() => changeRobot({ route, start: origin }, "auto path")}>
                   Apply auto & reset
                 </button>
                 <button
@@ -1672,8 +1832,8 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <>
+  <Crash>
     <App />
     <ConfirmHost />
-  </>,
+  </Crash>,
 );

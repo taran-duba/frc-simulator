@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { pieceColor } from "./Field";
 import { driverState } from "./fidelity";
+import { NumberCell } from "./Fields";
 import { pieces } from "./fieldEdit";
 import { Select } from "./Select";
 import { Icon, Meter, Stat } from "./ui";
@@ -312,7 +313,7 @@ export function RefereeTools({ s, f, sandbox, locked, epoch, op }: {
           <button className="icon-button" aria-label="One point fewer" onClick={() => setDelta(delta - 1)}>
             −
           </button>
-          <input className="m" type="number" aria-label="Points" value={delta} onChange={(e) => setDelta(+e.target.value)} />
+          <NumberCell className="m" label="Points" value={delta} onChange={setDelta} />
           <button className="icon-button" aria-label="One point more" onClick={() => setDelta(delta + 1)}>
             +
           </button>
