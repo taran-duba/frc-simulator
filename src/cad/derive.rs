@@ -876,39 +876,86 @@ fn drive(v: &View, findings: &mut Vec<Finding>, notes: &mut Vec<String>) {
         notes.push("The CAD does not show whether the drive is swerve or tank, so that setting was left alone.".into());
     }
     match top_speed(v, &modules, &wheels) {
-        Ok((free, from)) if (0.125..=15.).contains(&free) => findings.push(finding(
-            "/profile/speed",
-            num(free * REACHED),
-            Basis::Parts,
-            format!(
-                "{}% of the {free:.2} m/s the drive would reach without load: {from}",
-                (REACHED * 100.) as u32
-            ),
-        )),
-        Ok(_) => notes.push("The drive gearing gives an impossible top speed, so it was left alone. Check the drive wheels' ratio.".into()),
+        Ok(g) if !(0.125..=15.).contains(&g.free) => {
+            notes.push("The drive gearing gives an impossible top speed, so it was left alone. Check the drive wheels' ratio.".into());
+        }
+        Ok(g) => {
+            findings.push(finding(
+                "/profile/speed",
+                num(g.free * REACHED),
+                Basis::Parts,
+                format!(
+                    "{}% of the {:.2} m/s the drive would reach without load: {}",
+                    (REACHED * 100.) as u32,
+                    g.free,
+                    g.from
+                ),
+            ));
+            match g.motors(modules.len() >= 3 || steered >= 3) {
+                Ok(count) => findings.push(finding(
+                    "/power",
+                    crate::power::from_drive(g.motor, count, g.ratio, g.radius * 2.),
+                    Basis::Parts,
+                    format!(
+                        "{count} drive motors: {} Current limits are the motor controller's defaults, and the battery and the other mechanisms' motors are typical ones.",
+                        g.from
+                    ),
+                )),
+                Err(why) => notes.push(why),
+            }
+        }
         Err(why) => notes.push(why),
     }
 }
-/// Free speed at the floor, m/s, and what it was worked out from; or what is missing.
-fn top_speed(
-    v: &View,
-    modules: &[links::Module],
-    wheels: &[&Joint],
-) -> Result<(f32, String), String> {
+/// The drive's motor, gearing and wheels, and what they were read from.
+struct Gearing {
+    motor: &'static str,
+    /// Motors found on the drive.
+    count: u32,
+    ratio: f32,
+    /// m
+    radius: f32,
+    /// Speed at the floor with the motor at its free speed, m/s.
+    free: f32,
+    from: String,
+}
+impl Gearing {
+    /// The number of drive motors, if the battery model can use it.
+    fn motors(&self, swerve: bool) -> Result<u32, String> {
+        let n = self.count;
+        if n > 0 && n % if swerve { 4 } else { 2 } == 0 && n <= 16 {
+            return Ok(n);
+        }
+        Err(format!(
+            "The CAD shows {} on the drive, and the battery model needs {}. So this robot gets no battery. Set the motors on the drive wheel joints, or choose them in the robot builder.",
+            plural(n as usize, "motor"),
+            if swerve { "one or two on each of four wheels" } else { "the same number on both sides" }
+        ))
+    }
+}
+/// What the drive's top speed follows from, or what is missing to know it.
+fn top_speed(v: &View, modules: &[links::Module], wheels: &[&Joint]) -> Result<Gearing, String> {
     let known = wheels
         .iter()
         .find_map(|j| Some((*j, parts::motor(j.motor.as_deref()?)?, j.ratio?)));
     if let Some((j, motor, ratio)) = known {
         let radius = (v.turn * vec(j.origin)).z - v.floor;
         if (0.02..=0.2).contains(&radius) {
-            return Ok((
-                motor.free_speed / ratio * radius,
-                format!(
+            let same = |w: &&&Joint| w.motor.as_deref() == j.motor.as_deref();
+            return Ok(Gearing {
+                motor: &motor.id,
+                count: (wheels.iter().filter(same))
+                    .map(|w| w.motors.unwrap_or(1))
+                    .sum(),
+                ratio,
+                radius,
+                free: motor.free_speed / ratio * radius,
+                from: format!(
                     "{} at {ratio:.2} to 1 on {:.0} mm wheels.",
                     motor.label,
                     radius * 2000.
                 ),
-            ));
+            });
         }
     }
     let Some(first) = modules.first() else {
@@ -967,9 +1014,14 @@ fn top_speed(
     let (Some(spec), Some(radius)) = (parts::motor(motor), e.wheel_diameter.map(|d| d / 2.)) else {
         return Err("The catalog has no wheel size for these swerve modules, so the top speed was left alone.".into());
     };
-    Ok((
-        spec.free_speed / ratio.ratio * radius,
-        format!(
+    Ok(Gearing {
+        motor: &spec.id,
+        // Each module has one drive motor; the other one next to it steers.
+        count: modules.len() as u32,
+        ratio: ratio.ratio,
+        radius,
+        free: spec.free_speed / ratio.ratio * radius,
+        from: format!(
             "{} through {} {} ({:.2} to 1) on {:.0} mm wheels.",
             spec.label,
             e.label,
@@ -977,7 +1029,7 @@ fn top_speed(
             ratio.ratio,
             radius * 2000.
         ),
-    ))
+    })
 }
 fn intake(v: &View, middle: P, half: P, findings: &mut Vec<Finding>, notes: &mut Vec<String>) {
     let rollers: Vec<usize> = (0..v.s.joints.len())
@@ -1335,7 +1387,7 @@ fn write(r: &Robot, d: &Derived, skip: &[String], clear: f32) -> Result<Robot> {
     }
     let armed = base.arm.is_some();
     let mut json = serde_json::to_value(&base)?;
-    for f in use_it {
+    for f in &use_it {
         // Climbing needs an arm. The user may have left its findings out.
         if !armed && f.field == "/equipment/climb" {
             continue;
@@ -1351,6 +1403,10 @@ fn write(r: &Robot, d: &Derived, skip: &[String], clear: f32) -> Result<Robot> {
     }
     let mut out: Robot =
         serde_json::from_value(json).context("E_CAD a finding does not fit the robot")?;
+    if sets("/power") {
+        // What the CAD cannot say about the battery and the mechanisms stays what it was.
+        out.power = out.power.take().map(|p| p.complete(&out, r.power.as_ref()));
+    }
     let mut cad = d.cad.clone();
     // The inertia belongs to the mass the CAD found. A robot that keeps its own mass keeps the
     // way it is spread, not the amount.

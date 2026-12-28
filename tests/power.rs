@@ -613,3 +613,113 @@ fn typical_motors_fit_every_bundled_robot_and_errors_say_what_to_change() {
     let e = bad(&mut s, |p| p.battery.capacity = Some(400.));
     assert!(e.contains("battery.capacity must be 1 to 40 Ah"), "{e}");
 }
+
+#[test]
+fn a_long_push_drops_to_the_lower_supply_limit() {
+    let mut d = block(true).drive;
+    // Pushing something that moves at 2 m/s, where the battery current is what limits.
+    d.sustained_limit = Some(40.);
+    d.stator_limit = None;
+    let mut w = wheels(&d);
+    let mut c = still(3.);
+    c.v[0] = 2.;
+    let mut amps = vec![];
+    for _ in 0..200 {
+        w.aim(
+            Command {
+                v: [30., 0.],
+                spin: 0.,
+            },
+            &c,
+            false,
+        );
+        let s = w.solve(12., false, &c);
+        w.accept(&s, c.mass);
+        amps.push(s.supply);
+    }
+    println!("{:.1} {:.1} {:.1}", amps[50], amps[90], amps[199]);
+    close("first second", amps[90], 70., 0.01);
+    close("after it", amps[199], 40., 0.01);
+}
+
+/// Six robots on typical motors through a whole match.
+fn match_of_six(mut s: Season, seed: u32) -> Game {
+    for r in &mut s.robots {
+        r.power = Some(Power::typical(r, None));
+    }
+    let mut g = Game::new(s, seed, None).unwrap();
+    let place =
+        |g: &Game| -> Vec<[f32; 3]> { g.snapshot().robots.iter().map(|r| r.pose.pos).collect() };
+    let (mut old, mut moved) = (place(&g), vec![0f32; g.season.robots.len()]);
+    let mut stood = vec![0; moved.len()];
+    while !g.done() {
+        g.step(Input::default());
+        if g.tick.is_multiple_of(100) {
+            for (i, p) in place(&g).into_iter().enumerate() {
+                let d = (p[0] - old[i][0]).hypot(p[1] - old[i][1]);
+                moved[i] += d;
+                stood[i] = if d < 0.03 { stood[i] + 1 } else { 0 };
+                assert!(stood[i] < 30, "robot {i} stood for 30 s at tick {}", g.tick);
+                old[i] = p;
+            }
+        }
+    }
+    assert!(g.conserved());
+    for (i, r) in g.snapshot().robots.iter().enumerate() {
+        let q = r.pose.rotation;
+        assert!(
+            1. - 2. * (q[0] * q[0] + q[1] * q[1]) > 0.98,
+            "robot {i} tipped"
+        );
+        let p = g.run_report(i).unwrap().power.unwrap();
+        println!(
+            "{} {:.0} m, {:.2} Ah, lowest {:.2} V, {} brownouts",
+            g.season.robots[i].id, moved[i], p.charge, p.lowest, p.brownouts
+        );
+        assert!(moved[i] > 20. && p.charge > 0.3 && p.charge < 4.);
+    }
+    g
+}
+#[test]
+fn bots_play_whole_matches_on_batteries_in_two_seasons() {
+    let arena: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+    let g = match_of_six(arena.clone(), 1);
+    assert!(g.snapshot().score.iter().all(|n| *n > 100));
+    let again = match_of_six(arena, 1);
+    assert_eq!(
+        serde_json::to_string(&g.ledger).unwrap(),
+        serde_json::to_string(&again.ledger).unwrap()
+    );
+    // The two piece season with three of its robots a side.
+    let mut s: Season = serde_json::from_str(include_str!("../seasons/sorting.json")).unwrap();
+    let r = s.robots[0].clone();
+    s.robots = (0..6)
+        .map(|k| {
+            let mut r = r.clone();
+            let far = k / 3;
+            r.id = format!("{}{}", ["B", "R"][far], k % 3 + 1);
+            r.side = far;
+            r.start = [
+                1. + far as f32 * (s.field[0] - 2.),
+                0.9 + (k % 3) as f32 * (s.field[1] - 1.8) / 2.,
+                far as f32 * std::f32::consts::PI,
+            ];
+            r
+        })
+        .collect();
+    // Goals for the other side too, and more pieces, so that everyone has something to do.
+    let far: Vec<_> = (s.targets.iter().cloned())
+        .map(|mut t| {
+            (t.id, t.side) = (t.id + "-far", 1);
+            t.center[0] = s.field[0] - t.center[0];
+            t
+        })
+        .collect();
+    s.targets.extend(far);
+    let more: Vec<_> = (s.piece.spawns.iter())
+        .flat_map(|p| (1..4).map(move |k| [p[0], (p[1] + 0.8 * k as f32) % 4.2 + 0.4, p[2]]))
+        .collect();
+    s.piece.spawns.extend(more);
+    s.phases[0].ticks = 9000;
+    match_of_six(s, 1);
+}

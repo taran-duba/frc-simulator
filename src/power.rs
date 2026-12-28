@@ -35,6 +35,9 @@ record!(DriveMotors {
     #[serde(default, skip_serializing_if="Option::is_none")] stator_limit:Option<f32>,
     /// Most current one motor may take from the battery, A. Absent means no limit.
     #[serde(default, skip_serializing_if="Option::is_none")] supply_limit:Option<f32>,
+    /// The supply limit drops to this once a motor has taken more for a second, A, until it takes
+    /// less. Absent means it does not drop.
+    #[serde(default, skip_serializing_if="Option::is_none")] sustained_limit:Option<f32>,
     /// What the drive does when the driver lets go: Brake shorts the motors, Coast lets it roll.
     /// Absent means Brake.
     #[serde(default, skip_serializing_if="Option::is_none")] neutral:Option<Neutral>,
@@ -101,6 +104,8 @@ const SHOOTER_SHARE: f32 = 0.75;
 /// v6.docs.ctr-electronics.com/en/2025/docs/yearly-changes/yearly-changelog.html
 pub const STATOR: f32 = 120.;
 pub const SUPPLY: f32 = 70.;
+/// And after a second above it.
+pub const SUSTAINED: f32 = 40.;
 
 impl Power {
     /// The part of a robot's `power` that is in use, if it has one and it is switched on.
@@ -159,6 +164,7 @@ impl Power {
         )?;
         range("drive.stator_limit", d.stator_limit, 5., 800., "A")?;
         range("drive.supply_limit", d.supply_limit, 5., 800., "A")?;
+        range("drive.sustained_limit", d.sustained_limit, 5., 800., "A")?;
         range("drive.max_accel", d.max_accel, 0.5, 50., "m/s²")?;
         range(
             "battery.resistance",
@@ -220,6 +226,17 @@ impl Power {
             m.free_speed / self.drive.ratio * self.drive.wheel_diameter / 2.
         })
     }
+    /// The drive of this block with the rest of a robot's `old` one, or typical parts where it had
+    /// none.
+    pub fn complete(self, r: &Robot, old: Option<&Power>) -> Power {
+        let Some(old) = old else {
+            return Power::typical(r, Some(self.drive));
+        };
+        let mut p = old.clone();
+        p.drive = self.drive;
+        p.guessed.retain(|g| g != "drive");
+        p
+    }
     /// A typical set for a robot whose motors are not known, sized so it can do what its profile
     /// says. `drive` is the real drive when that is known. Everything else is listed in `guessed`.
     pub fn typical(r: &Robot, drive: Option<DriveMotors>) -> Power {
@@ -236,6 +253,7 @@ impl Power {
                 wheel_diameter: wheel,
                 stator_limit: Some(STATOR),
                 supply_limit: Some(SUPPLY),
+                sustained_limit: Some(SUSTAINED),
                 neutral: None,
                 max_accel: None,
             }
@@ -290,4 +308,18 @@ impl Power {
             guessed,
         }
     }
+}
+/// A block with only a known drive in it, as JSON, for the CAD import to propose. The current
+/// limits are the defaults of the motor controller.
+pub fn from_drive(motor: &str, count: u32, ratio: f32, wheel_diameter: f32) -> serde_json::Value {
+    let tidy = |v: f32| (f64::from(v) * 1e4).round() / 1e4;
+    serde_json::json!({
+        "battery": {"charge": "Fresh"},
+        "drive": {
+            "motor": motor, "count": count, "ratio": tidy(ratio),
+            "wheel_diameter": tidy(wheel_diameter), "stator_limit": STATOR,
+            "supply_limit": SUPPLY, "sustained_limit": SUSTAINED
+        },
+        "guessed": ["battery"]
+    })
 }

@@ -37,6 +37,8 @@ const SHIFT: f32 = 0.04;
 const LIFTED: f32 = 0.02;
 /// Commands slower than this count as letting go, m/s at the wheel.
 const STILL: f32 = 0.01;
+/// Ticks above the lower supply limit before it applies: the 1 s default of a Talon FX.
+const PATIENCE: u32 = 100;
 const SWEEPS: usize = 40;
 
 /// The chassis in its own axes at the start of a tick.
@@ -115,6 +117,9 @@ pub struct Wheels {
     lever: f32,
     stator: f32,
     supply: f32,
+    /// The lower supply limit, and for how many ticks a motor has been above it.
+    sustained: f32,
+    above: u32,
     neutral: Neutral,
     max_accel: Option<f32>,
     /// Half the distance between the axles and between the sides, m, for the load on each wheel.
@@ -146,6 +151,8 @@ impl Wheels {
             lever,
             stator: d.stator_limit.unwrap_or(f32::INFINITY),
             supply: d.supply_limit.unwrap_or(f32::INFINITY),
+            sustained: d.sustained_limit.unwrap_or(f32::INFINITY),
+            above: 0,
             neutral: d.neutral.unwrap_or(Neutral::Brake),
             max_accel: d.max_accel,
             half,
@@ -157,6 +164,14 @@ impl Wheels {
     /// How hard the steering works when a wheel turned by `angle` this tick, 0 to 1.
     pub fn steering(&self, angle: f32) -> f32 {
         (angle / (STEER * DT)).min(1.)
+    }
+    /// Supply limit now, A per motor.
+    fn supply(&self) -> f32 {
+        if self.above >= PATIENCE {
+            self.supply.min(self.sustained)
+        } else {
+            self.supply
+        }
     }
     /// Most force the motors of the whole robot can make at the floor at a standstill, N.
     pub fn stall_force(&self) -> f32 {
@@ -244,8 +259,9 @@ impl Wheels {
         let most = |e: f32| {
             let voltage = (volts - e) / r;
             // Battery current is winding current times duty: I (e + I R) / V, solved for the limit.
-            let battery = if self.supply.is_finite() {
-                ((e * e + 4. * r * volts * self.supply).sqrt() - e) / (2. * r)
+            let supply = self.supply();
+            let battery = if supply.is_finite() {
+                ((e * e + 4. * r * volts * supply).sqrt() - e) / (2. * r)
             } else {
                 f32::INFINITY
             };
@@ -417,7 +433,7 @@ impl Wheels {
             out.stator = out.stator.max(amps.abs());
             out.supply = out.supply.max(supply);
         }
-        out.limited = out.stator >= 0.95 * self.stator || out.supply >= 0.95 * self.supply;
+        out.limited = out.stator >= 0.95 * self.stator || out.supply >= 0.95 * self.supply();
         out
     }
     /// Keeps a solved tick.
@@ -426,6 +442,13 @@ impl Wheels {
             w.speed = s.speed[k];
             w.push = s.push[k];
         }
+        // Held at the lower limit the current sits just under it, so letting go takes a margin.
+        let held = if self.above >= PATIENCE { 0.95 } else { 1. };
+        self.above = if s.supply > held * self.sustained {
+            (self.above + 1).min(PATIENCE)
+        } else {
+            0
+        };
         let blend = DT / (SHIFT + DT);
         for k in 0..2 {
             self.accel[k] += (s.force[k] / mass - self.accel[k]) * blend;
