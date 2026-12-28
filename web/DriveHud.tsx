@@ -73,7 +73,7 @@ export function DriveStrip({ s, frame, human, units, device, full }: Shown & {
         <Entry label="Shooter speed">{Math.round(p.shooter * 100)}%</Entry>
       )}
       {full && v.aim && (
-        <Entry label="Aim" wide note={v.aim.in_range ? "in range" : "out of range"}>
+        <Entry label="Aim" wide note={v.aim.in_range ? "in range" : v.aim.state === "Out of range" ? undefined : "out of range"}>
           {v.aim.state}
         </Entry>
       )}
