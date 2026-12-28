@@ -227,3 +227,62 @@ fn engine_rules_2_do_not_change_how_a_game_with_open_goals_plays() {
         .to_string()
         .starts_with("E_RULES /engine_rules"));
 }
+
+/// Seed 6: two blue robots stood parked in a row and the third came to rest behind them, since
+/// the planning grid knows no robots, and pushed against a teammate to the end. Under engine
+/// rules 2 a bot that stands still short of its spot backs out once and goes round.
+#[test]
+fn a_bot_behind_parked_teammates_goes_round_them_to_its_spot() {
+    let s = season(&yard());
+    let g = play(&s, 6);
+    let parked = |side: usize| {
+        (g.ledger.iter())
+            .filter(|e| e.side == side && e.kind.ends_with("Award(4)"))
+            .filter(|e| e.kind.contains("parked_"))
+            .count()
+    };
+    assert_eq!([parked(0), parked(1)], [3, 3]);
+}
+
+/// Seed 26: a crate no dock had room for came to lie on the red goal's return outlet. Nobody
+/// took it, the goal held back every ball that went in, and both alliances ran dry at about
+/// 170 points. Under engine rules 2 a bot takes such a piece out of the way and sets it down
+/// clear of outlets, stations and parking spots.
+#[test]
+fn a_piece_with_nowhere_to_score_is_taken_off_an_outlet_and_never_set_down_on_one() {
+    let s = season(&yard());
+    let widest = s.pieces().map(|p| p.extent()).fold(0., f32::max);
+    let keep: Vec<[f32; 2]> = (s.targets.iter())
+        .filter_map(|t| t.return_to)
+        .chain(s.sources.iter().flatten().map(|f| f.outlet))
+        .map(|v| [v[0], v[1]])
+        .collect();
+    for seed in [22, 26] {
+        let mut g = Game::new(s.clone(), seed, None).unwrap();
+        let mut seen = 0;
+        while !g.done() {
+            g.step(Input::default());
+            for e in &g.ledger[seen..] {
+                if e.kind != "Put down" {
+                    continue;
+                }
+                let id = e.piece.unwrap();
+                let at = g.snapshot().pieces[id].unwrap();
+                let kind = g.snapshot().piece_types.map_or(0, |t| t[id]);
+                let room = 2. * s.piece_at(kind).extent() + widest + 0.1;
+                for k in &keep {
+                    let gap = (k[0] - at[0]).hypot(k[1] - at[1]);
+                    assert!(gap >= room, "seed {seed}: set down {gap} m from an outlet");
+                }
+            }
+            seen = g.ledger.len();
+        }
+        let snap = g.snapshot();
+        assert!(
+            snap.score.iter().all(|p| *p > 350) && snap.queued < 10,
+            "seed {seed}: {:?} with {} pieces held back by a goal",
+            snap.score,
+            snap.queued
+        );
+    }
+}

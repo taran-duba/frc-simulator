@@ -867,11 +867,6 @@ impl Physics {
         let g = vector![0., 0., -drivetrain::GRAVITY];
         Some(g - n * g.dot(&n))
     }
-    /// Drives one robot toward a planar velocity and yaw rate for this tick.
-    ///
-    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
-    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
-    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
     /// Velocity of the sliding block a robot stands on, in the floor plane. None on anything
     /// that is not moving, and always under the first engine rules.
     fn ground_velocity(&self, id: RigidBodyHandle) -> Option<Vector<f32>> {
@@ -901,6 +896,11 @@ impl Physics {
         }
         None
     }
+    /// Drives one robot toward a planar velocity and yaw rate for this tick.
+    ///
+    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
+    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
+    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
     pub fn drive(&mut self, id: RigidBodyHandle, p: &Profile, desired: Vector<f32>, turn: f32) {
         let slot = self.traction.iter().position(|t| t.body == id);
         // The command is delayed before the support gate: it ages whether or not the wheels grip.

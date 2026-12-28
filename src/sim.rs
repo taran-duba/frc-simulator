@@ -1639,10 +1639,45 @@ impl Game {
             }
             return cmd;
         }
-        if let Some((_, (goal, straight))) = park.filter(|_| !human) {
+        if let Some((j, (goal, straight))) = park.filter(|_| !human) {
             // Parking is driving onto the spot and holding it; rules judge the result.
             d.mode = "Park".into();
             let travel = goal - pos;
+            // Engine rules 2: a bot short of its spot and standing still is behind a robot
+            // (often a teammate already parked between it and the spot). The grid knows no
+            // robots, so it would push against that one to the end. It backs out and plans
+            // round the robots near it, as a bot jammed on the way to a station does.
+            let rules2 = self.season.engine_rules >= Some(2) && !straight;
+            if rules2 && self.tick < d.recover {
+                return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
+            }
+            // Once for a station: a second back-out would only undo the pushing that
+            // sometimes gets a bot in.
+            if rules2 && d.memory.park_round != Some(j) {
+                // Nearer than its own half diagonal it is on the spot as far as a neighbour
+                // lets it be, and stays.
+                let far = travel.norm() > p.size[0].hypot(p.size[1]) / 2.;
+                match d.memory.jam {
+                    Some((k, at, since)) if k == j && far => {
+                        if self.tick >= since + JAM_TICKS {
+                            d.memory.jam = Some((j, pos, self.tick));
+                            if (pos - at).norm() < 0.14 {
+                                d.recover = self.tick + 65;
+                                d.memory.park_round = Some(j);
+                                let near: Vec<_> = traffic
+                                    .iter()
+                                    .filter(|(v, _)| (v - pos).norm() < 2.)
+                                    .copied()
+                                    .collect();
+                                d.grid.detour(&near, self.tick.saturating_add(400));
+                                let parity = self.seed as usize + i;
+                                return back_out(d, profile.is_some(), parity, pos, yaw);
+                            }
+                        }
+                    }
+                    _ => d.memory.jam = far.then_some((j, pos, self.tick)),
+                }
+            }
             let heading = if p.drive == Drive::Differential && travel.norm() > 0.3 {
                 travel.y.atan2(travel.x)
             } else {
@@ -2374,18 +2409,23 @@ impl Game {
         })
     }
     fn actuate(&mut self, i: usize, cmd: Input) {
-        // Engine rules 2: a bot's intake leaves a piece type that has nowhere left to score.
-        let closed: Vec<bool> = if self.season.engine_rules >= Some(2)
+        // Engine rules 2: a bot's intake leaves a piece type that has nowhere left to score,
+        // except a piece within this distance of an outlet, which it takes out of the way.
+        let (closed, outlets): (Vec<Option<f32>>, Vec<[f32; 2]>) = if self.season.engine_rules
+            >= Some(2)
             && self.season.robots[i].bot.is_some()
             && self.human != Some(i)
             && cmd.intake
         {
             let side = self.season.robots[i].side;
-            (0..self.season.pieces().count())
-                .map(|kind| self.free_places(side, kind) == Some(0))
-                .collect()
+            let closed = (0..self.season.pieces().count())
+                .map(|kind| {
+                    (self.free_places(side, kind) == Some(0)).then(|| self.outlet_room(kind))
+                })
+                .collect();
+            (closed, self.outlets())
         } else {
-            vec![]
+            (vec![], vec![])
         };
         let ready = self.transfer_remaining(&self.drivers[i]) == 0;
         let d = &mut self.drivers[i];
@@ -2529,8 +2569,11 @@ impl Game {
                 if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
                     continue;
                 }
-                if closed.get(ball.kind).copied().unwrap_or(false) {
-                    continue;
+                if let Some(room) = closed.get(ball.kind).copied().flatten() {
+                    let v = self.world.bodies[handle].translation();
+                    if !(outlets.iter()).any(|k| (k[0] - v.x).hypot(k[1] - v.y) < room) {
+                        continue;
+                    }
                 }
                 // Where catching a piece a goal just released is a foul, a bot lets it land.
                 if ball.fresh

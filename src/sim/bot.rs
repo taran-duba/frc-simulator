@@ -20,6 +20,8 @@ pub(super) struct Memory {
     pub retries: usize,
     /// Carrying a piece to station `.0`: where it stood at the last jam check, and when.
     pub jam: Option<(usize, Vector<f32>, u32)>,
+    /// The Park station it has already backed out and gone round for, once.
+    pub park_round: Option<usize>,
     /// No topping up before this tick: the last look for another piece found none.
     pub dry: u32,
     /// Shooting what it holds: no topping up until the hopper is empty.
@@ -567,7 +569,11 @@ impl Game {
             if ball.owner.is_some_and(|o| o != r.side) {
                 continue;
             }
-            if open.as_ref().is_some_and(|o| !o[ball.kind]) {
+            // A piece with nowhere to score is left alone, unless it lies where pieces come
+            // back into play: there it stops the returns, so a bot takes it away.
+            if open.as_ref().is_some_and(|o| !o[ball.kind])
+                && !self.at_outlet(ball.kind, self.world.bodies[id].translation())
+            {
                 continue;
             }
             if self.drivers[i]
