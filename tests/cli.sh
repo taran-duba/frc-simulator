@@ -17,6 +17,16 @@ events=json.load(open(sys.argv[1]))
 assert [e['kind'] for e in events]==['Pickup','Release','Entry basket']
 assert sum(e['delta'] for e in events)==3
 PY
+# What each robot did, and the names a season still lacks for people.
+"$cli" smoke --definition seasons/arena.json --runs "$tmp/runs" >/dev/null
+"$cli" validate-season --definition seasons/arena.json > "$tmp/names.json"
+python3 - "$tmp" <<'PY'
+import sys,json
+runs=json.load(open(sys.argv[1]+'/runs'))
+assert len(runs)==6 and any(r['cycles'] for r in runs) and all('power' not in r for r in runs), runs
+assert json.load(open(sys.argv[1]+'/names.json'))['missing_names']
+PY
+must_fail "$cli" smoke --definition seasons/range.json --runs "$tmp/runs" | grep E_EXISTS
 "$cli" seeds --definition seasons/range.json --seeds 1-2,1 --events "$tmp/seeds" > "$tmp/seeds.json"
 python3 - "$tmp" <<'PY'
 import sys,json,os

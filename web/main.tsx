@@ -15,7 +15,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ControlsDialog } from "./BindingsEditor";
 import {
+  Feel,
   gamepadGate,
+  pickPad,
+  slowHeld,
   padReadout,
   controls,
   keyLabel,
@@ -31,6 +34,9 @@ import { CadWorkspace } from "./CadWorkspace";
 import { lastOpen } from "./cadImport";
 import { SoftPieces } from "./CadSoft";
 import { Prototype } from "./Prototype";
+import { BatterySwitch } from "./Battery";
+import { DriverOverlay, DriveSigns, DriveStrip, driverCameras } from "./DriveHud";
+import { RunSummary } from "./RunSummary";
 import { merge } from "./robots";
 import { Home } from "./Home";
 import { Results } from "./Results";
@@ -38,7 +44,7 @@ import { Bars, Icon, Keys, Meter, Modal, Stat, Switch, Tip, type IconName } from
 import { show } from "./units";
 import { mechanismState } from "./fidelity";
 import type { UnitSystem } from "./units";
-import type { Frame, Info, Entry, Project, Robot, Waypoint } from "./types";
+import type { Frame, Info, Entry, Project, Robot, RunReport, Waypoint } from "./types";
 import type { XYZ } from "./geometry";
 import { ask, ConfirmHost } from "./confirm";
 import { FieldState, RefereeTools, RunSettings } from "./Sheets";
@@ -122,6 +128,12 @@ function App() {
   }
   const epoch = useRef(0);
   const [padStatus, showPad] = useState("");
+  // Frames reach the 3D view through this, without a React update for each one.
+  const live = useRef<Frame | undefined>(undefined);
+  const driving = useRef(false);
+  const [device, showDevice] = useState<"Keyboard" | "Gamepad">("Keyboard");
+  const [lost, showLost] = useState<string | null>(null);
+  const [driverView, setDriverView] = useState(false);
   const readout = useRef<HTMLParagraphElement>(null);
   const placement = useRef<number | null>(null);
   const [level, showLevel] = useState<number | null>(null);
@@ -171,6 +183,12 @@ function App() {
       // Blocked storage only loses the preference.
     }
   }
+  useEffect(() => {
+    if (!driverView) return;
+    const leave = (e: KeyboardEvent) => e.key === "Escape" && setDriverView(false);
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, [driverView]);
   const bindingRef = useRef(bindings);
   bindingRef.current = bindings;
   const key = (action: keyof typeof bindings.keys) =>
@@ -240,11 +258,11 @@ function App() {
       } else if (v?.project) {
         init(
           v,
-          ["apply", "read_route", "reset", "soft"].includes(name) ? slot : undefined,
+          ["apply", "read_route", "reset", "soft", "power"].includes(name) ? slot : undefined,
         );
         if (name === "soft") softNotes(v.soft_notes ?? []);
         // Another game has other pieces.
-        else if (!["apply", "read_route", "reset"].includes(name)) softNotes([]);
+        else if (!["apply", "read_route", "reset", "power"].includes(name)) softNotes([]);
         // The top bar names the open save; loading anything else starts unnamed.
         if (name === "load_named") setSaveName(String(data));
         else if (name === "load") setSaveName("Quick save");
@@ -336,26 +354,36 @@ function App() {
     window.addEventListener("focus", focus);
     let lastDump = false;
     let lastLevel: number | null = null;
-    async function poll() {
+    let padIndex: number | null = null;
+    let hadPad = false;
+    let lastRead = performance.now();
+    const feel = new Feel();
+    let input: Record<string, unknown> = { ...controls(new Set(), null, bindingRef.current), movement: "Field", placement: null };
+    /** Reads the controls and shapes them; the result goes with the next message to the engine. */
+    function read() {
       let detected: Gamepad | undefined;
       let unavailable = false;
-      if (focused && !document.hidden) {
+      const away = !focused || document.hidden;
+      if (!away) {
         try {
-          detected = Array.from(navigator.getGamepads?.() ?? []).find(
-            (p): p is Gamepad => !!p?.connected,
-          );
+          detected = pickPad(navigator.getGamepads?.() ?? [], padIndex, bindingRef.current.deadzone);
+          padIndex = detected?.index ?? null;
         } catch {
           unavailable = true;
         }
       } else keys.clear();
       const b = bindingRef.current;
       const { pad, status } = gate(detected, b);
-      showPad(
-        !focused || document.hidden
-          ? "Driver input paused while unfocused"
-          : unavailable
-            ? "Gamepad access unavailable"
-            : status,
+      showPad(away ? "Driver input paused while unfocused" : unavailable ? "Gamepad access unavailable" : status);
+      if (pad) hadPad = true;
+      showLost(
+        away
+          ? "Click the window to drive. Nothing is sent to the robot."
+          : hadPad && !detected
+            ? "Gamepad disconnected. Plug it back in, or drive with the keyboard."
+            : hadPad && !pad
+              ? "Let go of the sticks and buttons to use the gamepad."
+              : null,
       );
       if (readout.current?.parentElement?.hasAttribute("open")) {
         const text = detected ? padReadout(detected, b) : "Connect a gamepad and press a button to see its inputs here.";
@@ -368,11 +396,47 @@ function App() {
       const held = levelHeld(keys, pad, b);
       if (held !== null && held !== lastLevel) pickLevel.current(held);
       lastLevel = held;
-      const input = {
-        ...controls(keys, pad, b),
+      if (keys.size) {
+        showDevice("Keyboard");
+        // Taking over on the keyboard answers the disconnect notice.
+        if (!detected) hadPad = false;
+      } else if (pad && Object.values(controls(keys, pad, b)).some(Boolean)) showDevice("Gamepad");
+      const now = performance.now();
+      const raw = controls(keys, pad, b);
+      input = {
+        ...feel.shape(raw, slowHeld(keys, pad, b), b.feel, (now - lastRead) / 1000),
         movement: movement.current,
         placement: placement.current,
       };
+      lastRead = now;
+    }
+    let sent = "",
+      sentAt = 0,
+      sending = false;
+    // While someone drives, the controls go to the engine by themselves as soon as they change,
+    // and the frames below only have to be drawn.
+    function send() {
+      if (!alive) return;
+      const quick = driving.current && !probe.active;
+      if (quick) {
+        read();
+        const text = JSON.stringify(input),
+          now = performance.now();
+        if (!sending && (text !== sent || now - sentAt > 50)) {
+          sent = text;
+          sentAt = now;
+          sending = true;
+          invoke("drive_input", { input, epoch: epoch.current })
+            .catch(report)
+            .finally(() => (sending = false));
+        }
+      }
+      setTimeout(send, quick ? 8 : 40);
+    }
+    let shownAt = 0;
+    async function poll() {
+      const quick = driving.current && !probe.active;
+      if (!quick) read();
       try {
         const start = performance.now();
         const v = await invoke<Frame>("frame", {
@@ -393,24 +457,31 @@ function App() {
           go("Simulator");
           probe.begin();
         }
-        if (alive && v.epoch === epoch.current)
-          setFrame((old) =>
-            old &&
-            old.epoch === v.epoch &&
-            !v.running &&
-            !old.running &&
-            old.snap.tick === v.snap.tick &&
-            old.speed === v.speed &&
-            old.snap.events === v.snap.events
-              ? old
-              : v,
-          );
+        if (alive && v.epoch === epoch.current) {
+          live.current = v;
+          const now = performance.now();
+          if (!quick || !v.running || now - shownAt > 38) {
+            shownAt = now;
+            setFrame((old) =>
+              old &&
+              old.epoch === v.epoch &&
+              !v.running &&
+              !old.running &&
+              old.snap.tick === v.snap.tick &&
+              old.speed === v.speed &&
+              old.snap.events === v.snap.events
+                ? old
+                : v,
+            );
+          }
+        }
       } catch (e) {
         report(e);
       }
-      if (alive) setTimeout(poll, 38);
+      if (alive) setTimeout(poll, quick ? 12 : 38);
     }
     void poll();
+    send();
     return () => {
       alive = false;
       window.removeEventListener("keydown", down);
@@ -451,15 +522,29 @@ function App() {
   movement.current =
     driveFrame !== "Camera"
       ? driveFrame
-      : !three || camera === "orbit"
+      : !three || camera === "orbit" || camera === "top"
         ? "Field"
         : camera.startsWith("first")
           ? "Robot"
           : "Alliance";
   const driver = p.human == null ? undefined : s.robots[p.human];
+  driving.current = !!driver && frame.running;
   type Act = keyof typeof bindings.keys & keyof typeof bindings.buttons;
   const padReady = padStatus.startsWith("Gamepad ready");
   const hold = (a: Act) => (padReady ? buttonLabel(bindings.buttons[a]) : key(a));
+  const hud = p.human == null ? null : { s, frame, human: p.human, units, device, lost };
+  const summary = p.human !== null && (
+    <RunSummary s={s} slot={p.human} epoch={info.epoch} tick={f.tick} running={frame.running} units={units} load={(slot) => call<RunReport>("run_report", { slot })} />
+  );
+  /** The whole window for driving, from the camera the driver used last. */
+  function enterDriverView() {
+    if (p.human === null) return;
+    const [station] = driverCameras(s, p.human);
+    if (!driverCameras(s, p.human).some(([id]) => id === camera)) setCamera(station[0]);
+    setThree(true);
+    setDriverView(true);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
   const pilot = p.human == null ? undefined : f.robots[p.human];
   const levels = (s.stations ?? []).flatMap((t, i, all) =>
     t.side === driver?.side &&
@@ -623,6 +708,7 @@ function App() {
     marker: fieldEdit && position(fieldEdit),
     info,
     f: frame,
+    live: driver ? live : undefined,
     selected: slot,
     camera,
     tags,
@@ -723,6 +809,7 @@ function App() {
     if (has.place) all.push([[hold("place")], named.place]);
     if (has.climb) all.push([[hold("climb")], named.climb]);
     if (has.dump) all.push([[hold("dump")], named.dump]);
+    all.push([[hold("slow")], "slow"]);
     return all;
   })();
   const subtabs =
@@ -742,8 +829,9 @@ function App() {
     open: toolsOpen,
     set: showTools,
   };
+  const overlay = driverView && hud && page === "Simulator" ? hud : null;
   return (
-    <main>
+    <main className={overlay ? "driving" : undefined}>
       <header className="top">
         <button className="brand" data-testid="nav-Home" aria-current={page === "Home" ? "page" : undefined} title="Home" disabled={locked && !info.lesson} onClick={() => navigate("Home")}>
           Fieldlab
@@ -851,7 +939,7 @@ function App() {
             {s.targets.length > 0 && s.targets.some((t,i) => t.side === 0 && (f.target_active?.[i] ?? f.active[0])) && <span className="live m">ACTIVE</span>}
           </div>
           <div className="clock m">
-            {(p.sandbox || !f.done ? s.phases[f.phase].id : "final").toUpperCase()} {clock(p.sandbox ? f.tick : f.remaining)}
+            {(p.sandbox || !f.done ? (s.phases[f.phase].label ?? s.phases[f.phase].id) : "final").toUpperCase()} {clock(p.sandbox ? f.tick : f.remaining)}
           </div>
           <div className="red">
             {s.targets.length > 0 && s.targets.some((t,i) => t.side === 1 && (f.target_active?.[i] ?? f.active[1])) && <span className="live m">ACTIVE</span>}
@@ -876,6 +964,7 @@ function App() {
               }}
             >
               <option value="orbit">Free orbit</option>
+              <option value="top">Whole field from above</option>
               {["Follow", "First person"].map((title, j) => (
                 <optgroup key={title} label={title}>
                   {s.robots.map((bot, i) => (
@@ -934,7 +1023,23 @@ function App() {
           ) : (
             <Plan key={info.epoch + "-" + reset} {...view} />
           )}
+          {overlay && (
+            <DriverOverlay
+              {...overlay}
+              camera={camera}
+              setCamera={(c) => {
+                setThree(true);
+                setCamera(c);
+              }}
+              toggle={() => void op(frame.running ? "pause" : "run")}
+              reset={() => void op("reset")}
+              leave={() => setDriverView(false)}
+            />
+          )}
+          {hud && <DriveSigns {...hud} />}
+          {overlay && !frame.running && f.tick > 0 && <div className="hud-summary">{summary}</div>}
         </div>
+        {hud && page === "Simulator" && <DriveStrip {...hud} full={!!overlay} />}
         <div className="transport">
           <button
             className="primary with-icon"
@@ -965,6 +1070,12 @@ function App() {
             <Icon name="reset" />
             Reset
           </button>
+          {p.human !== null && page === "Simulator" && (
+            <button className="with-icon" onClick={enterDriverView} title="Only the field and what a driver needs">
+              <Icon name="desktop" />
+              Driver view
+            </button>
+          )}
           <Select release
             aria-label="Speed"
             value={frame.speed}
@@ -1454,7 +1565,16 @@ function App() {
                 </label>
               )}
               <SoftPieces on={!!s.soft_pieces} locked={locked} pieces={[s.piece, ...(s.extra_pieces ?? [])]} notes={soft} set={(enabled) => void op("soft", { enabled })} />
+              {driver && <BatterySwitch r={driver} locked={locked} set={(on, charge) => void op("power", { slot: p.human, on, charge })} />}
             </div>
+            {p.human !== null && !frame.running && f.tick > 0 && (
+              <div className="card">
+                <div className="card-head">
+                  <h3>This run</h3>
+                </div>
+                {!overlay && summary}
+              </div>
+            )}
             <div className="card">
               <div className="card-head">
                 <h3>Robot</h3>

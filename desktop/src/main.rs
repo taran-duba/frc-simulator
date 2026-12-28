@@ -11,7 +11,7 @@ mod robot_cad;
 #[cfg(not(feature = "walkthrough"))]
 mod update;
 use anyhow::{ensure, Context, Result};
-use frc_sim::{model::*, package::*, sim::*, validation::report};
+use frc_sim::{model::*, package::*, power::Power, sim::*, validation::report};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -157,7 +157,36 @@ fn frame(
         }
         s.received = Instant::now()
     }
-    json!({"epoch":s.epoch,"benchmarkView":s.timing.as_ref().map(|t|t.three()),"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
+    // What the person driving needs besides the field; nothing when bots play alone.
+    let view = s.game.human.and_then(|i| s.game.driver_view(i).ok());
+    json!({"view":view,"epoch":s.epoch,"benchmarkView":s.timing.as_ref().map(|t|t.three()),"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
+}
+/// The driver's controls alone, sent far more often than frames are drawn so that the robot
+/// answers the stick within a step or two.
+#[tauri::command]
+fn drive_input(state: State<Shared>, input: Input, epoch: u64) {
+    let mut s = state.lock().unwrap();
+    if s.epoch == epoch && s.timing.is_none() {
+        s.input = input;
+        s.received = Instant::now();
+    }
+}
+/// Switches the battery and motor model of one robot. A robot without any gets typical parts, and
+/// its `guessed` list names them.
+fn set_power(p: &mut Project, data: &Value) -> Result<()> {
+    let slot: usize = serde_json::from_value(data["slot"].clone())?;
+    let r = p.season.robots.get_mut(slot).context("slot")?;
+    let on = data["on"].as_bool().context("battery setting")?;
+    if r.power.is_none() && on {
+        r.power = Some(Power::typical(r, None));
+    }
+    if let Some(power) = &mut r.power {
+        power.off = !on;
+        if let Some(charge) = data.get("charge").filter(|c| !c.is_null()) {
+            power.battery.charge = serde_json::from_value(charge.clone())?;
+        }
+    }
+    p.season.validate()
 }
 fn installed(name: &str) -> Result<PathBuf> {
     let (id, rev) = name.split_once('@').context("Invalid revision")?;
@@ -505,6 +534,24 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 serde_json::from_value(data["index"].clone())?,
                 data["auto"].as_bool().context("button mode")?,
             )?
+        }
+        "power" => {
+            ensure!(!s.running, "Pause first");
+            let mut p = s.project();
+            set_power(&mut p, &data)?;
+            let tags = s.tags.clone();
+            s.reset(p, tags)?;
+            return info(&s);
+        }
+        // Typical motors for the robot as edited in the builder, before anything is applied.
+        "power_typical" => {
+            let r: Robot = serde_json::from_value(data)?;
+            return Ok(json!(Power::typical(&r, None)));
+        }
+        "run_report" => {
+            return Ok(json!(s
+                .game
+                .run_report(serde_json::from_value(data["slot"].clone())?)?));
         }
         "aim" => {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
@@ -1119,6 +1166,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             command,
             frame,
+            drive_input,
             ingest,
             cancel,
             mesh,
@@ -1355,6 +1403,37 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn the_battery_switch_adds_typical_motors_and_the_driver_view_follows() -> Result<()> {
+        let shared = new_session(false);
+        let run = |op: &str, data: Value| operation(&shared, op, data);
+        run("apply", {
+            let mut p = shared.lock().unwrap().project();
+            p.human = Some(0);
+            json!(p)
+        })?;
+        let v = run("power", json!({"slot":0,"on":true,"charge":"Used"}))?;
+        let power = &v["project"]["season"]["robots"][0]["power"];
+        assert_eq!(power["battery"]["charge"], "Used");
+        assert!(power["guessed"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("drive")));
+        run("step", Value::Null)?;
+        let r = run("run_report", json!({"slot":0}))?;
+        assert_eq!(r["ticks"], 1);
+        assert!(r["power"]["lowest"].as_f64().unwrap() > 11.);
+        assert!(shared.lock().unwrap().game.snapshot().robots[0]
+            .power
+            .is_some());
+        // Off keeps the motors for the next time and plays the plain robot.
+        let v = run("power", json!({"slot":0,"on":false}))?;
+        assert_eq!(v["project"]["season"]["robots"][0]["power"]["off"], true);
+        assert!(shared.lock().unwrap().game.snapshot().robots[0]
+            .power
+            .is_none());
+        Ok(())
+    }
     #[test]
     fn dropped_files_classified_or_rejected() -> Result<()> {
         let dir = tempfile::tempdir()?;

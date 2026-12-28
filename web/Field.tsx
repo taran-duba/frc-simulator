@@ -15,6 +15,8 @@ import type { Frame, Info, Waypoint } from "./types";
 type Props = {
   info: Info;
   f: Frame;
+  /** The newest frame while someone drives. The 3D view draws it without waiting for React. */
+  live?: { current: Frame | undefined };
   marker?: XYZ;
   selected: number;
   camera: string;
@@ -810,6 +812,7 @@ export function Perspective(props: Props) {
     let dirty = true;
     ctl.addEventListener("change", () => (dirty = true));
     let previous: Props | undefined;
+    let drawnFrame: Frame | undefined;
     const frames = new DisplayFrames();
     const follow = new FollowCamera();
     let lifting = false;
@@ -817,7 +820,11 @@ export function Perspective(props: Props) {
     const cut = [wall];
     const draw = (now?: number) => {
       const p = latest.current;
-      if (!dirty && previous === p && !p.f.running && !follow.moving && !lifting) return;
+      // The poll hands frames over directly; React hears of them less often.
+      const direct = p.live?.current;
+      const newest = direct?.epoch === info.epoch ? direct : p.f;
+      if (!dirty && previous === p && drawnFrame === newest && !newest.running && !follow.moving && !lifting) return;
+      drawnFrame = newest;
       dirty = false;
       previous = p;
       tagLayer.visible = p.tags;
@@ -844,11 +851,11 @@ export function Perspective(props: Props) {
       }
       marker.visible = !!p.marker;
       if (p.marker) marker.position.set(...p.marker);
-      frames.push(p.f);
+      frames.push(newest);
       const snap = frames.sample();
       const view = follow.sample(
         p.camera,
-        cameraView(p.camera, s, snap.robots),
+        cameraView(p.camera, s, snap.robots, mounted.aspect),
         performance.now(),
       );
       // Cut away the near alliance wall when tracking from outside the field.
@@ -905,12 +912,12 @@ export function Perspective(props: Props) {
           const climbing = !!slot.station && s.stations?.find((x) => x.id === slot.station)?.kind === "Climb";
           const moving = drawn.step(
             {
-              velocity: p.f.running ? [vel[0] * cos + vel[1] * sin, vel[1] * cos - vel[0] * sin] : [0, 0],
-              turning: p.f.running && dt > 0 ? Math.max(-12, Math.min(12, Math.atan2(Math.sin(turn), Math.cos(turn)) / dt)) : 0,
-              running: p.f.running,
-              intaking: p.f.running && slot.pickup_remaining > 0,
-              feeding: p.f.running && slot.transfer_remaining > 0,
-              shooting: p.f.running && slot.fire_remaining > 0,
+              velocity: newest.running ? [vel[0] * cos + vel[1] * sin, vel[1] * cos - vel[0] * sin] : [0, 0],
+              turning: newest.running && dt > 0 ? Math.max(-12, Math.min(12, Math.atan2(Math.sin(turn), Math.cos(turn)) / dt)) : 0,
+              running: newest.running,
+              intaking: newest.running && slot.pickup_remaining > 0,
+              feeding: newest.running && slot.transfer_remaining > 0,
+              shooting: newest.running && slot.fire_remaining > 0,
               lift: lift && !climbing ? (lift.z - lift.stow) / (lift.top - lift.stow) : 0,
               climb: climbing ? 1 : 0,
             },

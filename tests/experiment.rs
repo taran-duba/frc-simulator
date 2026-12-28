@@ -3577,3 +3577,31 @@ fn a_label_only_driver_block_counts_as_unprofiled_in_a_sweep() {
     );
     verify_sweep(&record).unwrap();
 }
+
+#[test]
+fn a_battery_in_one_arm_only_is_said_first() {
+    use frc_sim::power::Power;
+    let mut on = arena();
+    for r in &mut on.robots {
+        r.power = Some(Power::typical(r, None));
+    }
+    let spec = compare(&on, "speed", 2., 1);
+    let said = |spec: &ExperimentSpec| {
+        go(spec, 1)
+            .summary
+            .limitations
+            .iter()
+            .position(|l| l.contains("battery and motors in only one of A and B"))
+    };
+    assert_eq!(said(&spec), None);
+    let mut mixed = spec.clone();
+    mixed.kind = Kind::Archetype;
+    mixed.parameter = None;
+    mixed.variant.season.robots[0].power.as_mut().unwrap().off = true;
+    assert_eq!(said(&mixed), Some(0));
+    // Settings the motors replace are refused with the reason.
+    for id in ["accel", "spinup"] {
+        let e = parameter(id).unwrap().available(&on.robots[0]).unwrap_err();
+        assert!(e.contains("motors"), "{id}: {e}");
+    }
+}

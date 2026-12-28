@@ -1,5 +1,20 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (driving): battery, motors and a driver's view
+
+Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `power` block on a robot. Robots without it, all bundled seasons and all pinned ledgers are byte-identical to fb30692.
+
+- **Engine** (src/power.rs, src/sim/battery.rs, wheels.rs, electrics.rs): voltage sag and recovery, motor curves, current limits, tyre grip shared between driving and turning, weight transfer, tipping, coast and brake, brownout at 6.75 V. The shooter, intake, feeder, arm and climber pull on the same battery and slow down with it.
+- **App**: Battery and motors in Setup (fresh, used, tired) and under Build, Drive, with every guessed value named. Driver view with four cameras and a strip built from the season and the robot (src/sim/view.rs). A run summary with cycles, lowest voltage, brownouts and energy. Slow mode, fine control near the middle and easing in under Controls.
+- **CAD import** proposes the drive's motors, gearing and wheels. Such a robot drives on its battery everywhere, matches and comparisons included. Compare says so when only one side has the block.
+- **Input**: from a key press to the first frame that shows movement, 105 and 100 ms before, 64 and 57 ms after (two runs of 20 presses, software rendering on a shared Linux machine).
+- **CLI**: `smoke --runs FILE` writes cycles, voltage, current and speed. `validate-season` lists `missing_names`, the goals and periods without a name for people.
+- **New season field**: a phase may have a `label`. kit/MECHANICS.md and kit/AGENT_PROMPT.md ask for it, and the validator checks it.
+
+**Checked:** tests/walkthrough.py and tests/cad_walkthrough.py pass on Linux. The 3D camera menu has 20 entries now, so walkthrough.js counts 20 and visits the view from above. Two tests in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`) fail as they did at fb30692.
+
+**Open:** no current robot's log has been compared. The gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
+
 ## December 28 (later): first check against real robots
 
 [docs/REAL_ROBOT_CHECK.md](docs/REAL_ROBOT_CHECK.md): 4414, 3506 and 900 built from public specs, with the pass rules committed before the first run (30a505e). 24 seeds each on draft18.

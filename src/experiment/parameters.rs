@@ -17,6 +17,7 @@
 //! see both. The `vocabulary` section of tests/fixtures/parameters.json pins ids, units,
 //! bounds, availability, baselines and quantization for the Rust and TypeScript sides alike.
 use crate::model::{Action, DriverProfile, Reliability, Robot, Variation};
+use crate::power::Power;
 use crate::sim::driver::behavioural;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -194,7 +195,18 @@ fn force_limited(r: &Robot) -> Result<(), String> {
         )),
     }
 }
+/// The battery and motor model works these out itself.
+fn unpowered(r: &Robot) -> Result<(), String> {
+    match Power::of(r) {
+        None => Ok(()),
+        Some(_) => Err(format!(
+            "Robot {} drives on its battery and motors, so a change would not reach the simulation. Switch that off first",
+            r.id
+        )),
+    }
+}
 fn fitted_curve(r: &Robot) -> Result<(), String> {
+    unpowered(r)?;
     match r.drivetrain.as_ref().and_then(|d| d.accel_curve.as_ref()) {
         None => Ok(()),
         Some(_) => Err(format!(
@@ -377,6 +389,7 @@ pub const PARAMETERS: &[Parameter] = &[
             Ok(())
         },
         range: Some((0.1, 30.0)),
+        useful: unpowered,
         ..BASE
     },
     Parameter {
@@ -691,6 +704,7 @@ pub const FIDELITY_PARAMETERS: &[Parameter] = &[
             Ok(())
         },
         range: Some((0.1, 30.)),
+        useful: unpowered,
         ..BASE
     },
     Parameter {
@@ -707,6 +721,7 @@ pub const FIDELITY_PARAMETERS: &[Parameter] = &[
             Ok(())
         },
         range: Some((0.5, 100.)),
+        useful: unpowered,
         ..BASE
     },
     Parameter {
@@ -748,6 +763,13 @@ pub const FIDELITY_PARAMETERS: &[Parameter] = &[
             Ok(())
         },
         range: Some((0., 6.)),
+        useful: |r| match Power::of(r).and_then(|p| p.shooter.as_ref()) {
+            None => Ok(()),
+            Some(_) => Err(format!(
+                "Robot {}'s shooter spins up on its motors, so a change would not reach the simulation",
+                r.id
+            )),
+        },
         ..BASE
     },
     Parameter {

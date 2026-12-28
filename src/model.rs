@@ -115,6 +115,9 @@ pub struct Phase {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assess_at_rest: Option<RestAssessment>,
     pub id: String,
+    /// Name shown to the driver instead of the id, such as "Shift 2".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub ticks: u32,
     pub control: Control,
     pub active: Active,
@@ -540,6 +543,10 @@ record!(Robot {
     #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
     /// Bumper and battery figures for the season's robot limits. Absent means typical ones.
     #[serde(default, skip_serializing_if="Option::is_none")] build:Option<crate::limits::Build>,
+    /// Its battery and motors. With it the drive, the shooter and the other mechanisms run on motor
+    /// curves and a battery that sags under load; `drivetrain` then only adds its response delays.
+    /// Absent means mechanisms that never slow down. docs/POWER.md
+    #[serde(default, skip_serializing_if="Option::is_none")] power:Option<crate::power::Power>,
     /// The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by
     /// the app's CAD import, never by hand. Absent means a plain box.
     #[serde(default, skip_serializing_if="Option::is_none")] cad:Option<crate::cad::RobotCad>,
@@ -1334,6 +1341,10 @@ impl Season {
         let mut closed = false;
         for (i, p) in self.phases.iter().enumerate() {
             ensure!(
+                label_ok(&p.label),
+                "E_LABEL /phases/{i}/label needs 1 to 40 printable characters without spaces around them, such as \"Shift 2\", or leave it out"
+            );
+            ensure!(
                 p.ticks > 0
                     && !(closed && (p.control == Control::Auto || p.count_entries))
                     && !(p.count_entries && p.active != Active::Both),
@@ -1643,6 +1654,9 @@ impl Season {
                 a.drivetrain.as_ref().is_none_or(Drivetrain::valid),
                 "E_DRIVETRAIN /robots/{i}/drivetrain"
             );
+            if let Some(Err(why)) = a.power.as_ref().map(|p| p.check(a)) {
+                anyhow::bail!("E_POWER /robots/{i}/power {why}");
+            }
             ensure!(
                 a.reliability.as_ref().is_none_or(Reliability::valid),
                 "E_RELIABILITY /robots/{i}/reliability"

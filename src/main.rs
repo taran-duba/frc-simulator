@@ -104,6 +104,10 @@ enum Cmd {
         events: Option<PathBuf>,
         #[arg(long)]
         expect: Option<PathBuf>,
+        /// Write what each robot did: cycles, and for a robot with battery and motors its
+        /// voltage, current and speed every quarter second.
+        #[arg(long)]
+        runs: Option<PathBuf>,
     },
     /// Plays many seeds at once and summarizes them: scores, fouls, what each robot did and
     /// when it last acted, and whether a repeated seed gave the identical ledger.
@@ -880,6 +884,7 @@ fn main() -> Result<()> {
                 let mut report = frc_sim::validation::report(&season);
                 report["inputs"] = json!({"definition":hash(&bytes)});
                 report["robot_limits"] = frc_sim::validation::robot_limits(&season);
+                report["missing_names"] = json!(frc_sim::validation::missing_names(&season));
                 if !report["valid"].as_bool().unwrap_or(false) {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                     anyhow::bail!("{}", report["error"]);
@@ -892,6 +897,7 @@ fn main() -> Result<()> {
             seed,
             events,
             expect,
+            runs,
         } => {
             let s = source.get()?;
             let config = hash(&serde_json::to_vec(&s)?);
@@ -918,6 +924,17 @@ fn main() -> Result<()> {
                     file.display()
                 );
                 save(&file, &game.ledger)?
+            }
+            if let Some(file) = runs {
+                ensure!(
+                    !file.exists(),
+                    "E_EXISTS {} already exists. Choose a new --runs file",
+                    file.display()
+                );
+                let all = (0..game.season.robots.len())
+                    .map(|i| game.run_report(i))
+                    .collect::<Result<Vec<_>>>()?;
+                save(&file, &all)?
             }
             let fouls = fouls(&game.ledger);
             let mut result = json!({"fouls":fouls,"rules":end.rules,"coverage":game.season.coverage,"seed":seed,"config":config,"ledger":hash(&serde_json::to_vec(&game.ledger)?),"events":end.events,"score":end.score,"entries":end.entries,"tick":end.tick,"robots":end.robots.len(),"final":end.robots.iter().zip(&game.season.robots).map(|(r,d)|json!({"robot":d.id,"pos":r.pose.pos,"heading":r.pose.heading,"held":r.inventory.len()})).collect::<Vec<_>>(),"controls":game.season.driver_controls().into_iter().map(|(id,list)|json!({"robot":id,"driver":list})).collect::<Vec<_>>(),"pieces":end.pieces.len(),"seconds":elapsed,"p50_us":times[times.len()/2],"p99_us":times[times.len()*99/100],"overruns":times.iter().filter(|&&n|n>10000).count(),"completed":end.done,"conserved":game.conserved()});

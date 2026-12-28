@@ -91,6 +91,7 @@ const readers: Record<string, { label: string; kind?: "length" | "speed" | "mass
   "/profile/com": { label: "Balance point" },
   "/profile/drive": { label: "Drivetrain" },
   "/profile/speed": { label: "Top speed", kind: "speed" },
+  "/power": { label: "Drive motors" },
   "/equipment/intake": { label: "Has an intake" },
   "/equipment/intake_edge": { label: "Intake side" },
   "/equipment/intake_width": { label: "Intake width", kind: "length" },
@@ -122,6 +123,10 @@ export function findingValue(field: string, value: unknown, u: UnitSystem, tall 
     const b = value as NonNullable<Robot["build"]>;
     return `${show(b.bumper_mass, "mass", u)} and ${show(b.battery_mass, "mass", u)}`;
   }
+  if (field === "/power") {
+    const d = (value as NonNullable<Robot["power"]>).drive;
+    return `${d.count} × ${d.motor.replace(/-/g, " ")}, ${num(d.ratio)} to 1`;
+  }
   if (field === "/profile/com" || field === "/profile/outlet") return offset(value, tall, u);
   if (field === "/profile/drive") return drives[String(value)] ?? String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -133,6 +138,7 @@ export function findingValue(field: string, value: unknown, u: UnitSystem, tall 
 export function presentValue(r: Robot, field: string): unknown {
   const [, block, key] = field.split("/");
   if (block === "build") return r.build;
+  if (block === "power") return r.power;
   const owner = { profile: r.profile, equipment: r.equipment, arm: r.arm }[block] as Record<string, unknown> | null | undefined;
   return owner?.[key];
 }

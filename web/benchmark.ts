@@ -9,6 +9,9 @@ class RenderProbe {
   private meshFrames = 0;
   private lastPoll = 0;
   private ipc = 0;
+  get active() {
+    return this.enabled;
+  }
   latency(ms: number) {
     this.ipc = ms;
   }
