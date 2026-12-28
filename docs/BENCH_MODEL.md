@@ -342,29 +342,37 @@ first, because its mesh is not quite round. In a match a dropped ball stays rigi
 - The picture shows one stretch and turn for the whole piece, so flattened ends look less flat than
   they are.
 
-**Speed.** In ordinary play on the official 2026 field, six robots with soft pieces run in real time on
-one core of the machine below. Ramming a big heap of balls into a wall does not.
+**Speed.** In ordinary play on the official 2026 field, six box robots with soft pieces run in real time
+on one core of the machine below. Six robots with the CAD of real robots nearly do: a match has a few
+dozen slow steps and can fall up to 0.06 s behind. Ramming a big heap of balls into a wall is slower than
+real time.
 
 A step has to take under 10 ms for real time. These are times of the engine alone, without drawing, on
 one core of a shared 2.1 GHz cloud machine with other work on the other cores. A Mac has not been timed.
 Each match was played three times and each step counted at its fastest. The 2026 rows are three seeds
-of a 166 s match with six bot robots, so 49,800 steps. In the CAD rows each robot carries the collision
-boxes of an imported robot. The 400-piece season is synthetic: the arena with its floor covered, one
-seed of 153 s.
+of a 166 s match with six bot robots, so 49,800 steps. In the first two CAD rows every robot has the CAD
+of a small made-up robot from the tests, and each match was played twice. The two rows after those are
+five public CAD files of real robots (FRC 299, 2930, 3737 and 6036 and the WCP 2026 concept). Each was
+put on all six robots for one match of seed 1, so 83,000 steps. The collision shapes of one such robot
+are 34 to 48 solids with 1,000 to 1,300 corners. The 400-piece season is synthetic: the arena with its
+floor covered, one seed of 153 s.
 
 | Season | Pieces | All matches | Mean step | 99 % of steps under | Worst step | Steps over 10 ms | Soft pieces, mean and most |
 |---|---|---|---|---|---|---|---|
 | Official 2026, rigid | 408 | 38.0 s | 0.76 ms | 1.4 ms | 2.6 ms | 0 | 0 |
 | Official 2026, soft | same | 59.8 s | 1.20 ms | 4.8 ms | 9.1 ms | 0 | 0.91, 24 |
-| Same with CAD robots, rigid | same | 37.8 s | 0.76 ms | 1.5 ms | 2.5 ms | 0 | 0 |
-| Same with CAD robots, soft | same | 57.7 s | 1.16 ms | 4.5 ms | 12.8 ms | 17 | 0.83, 24 |
+| Same with a made-up CAD robot, rigid | same | 37.7 s | 0.76 ms | 1.5 ms | 2.6 ms | 0 | 0 |
+| Same with a made-up CAD robot, soft | same | 60.3 s | 1.21 ms | 4.5 ms | 12.3 ms | 15 | 0.87, 24 |
+| Same with real robots' CAD, rigid | same | 112.8 s | 1.36 ms | 3.8 to 5.3 ms | 9.6 ms | 0 | 0 |
+| Same with real robots' CAD, soft | same | 152.0 s | 1.83 ms | 6.5 to 8.0 ms | 14.4 ms | 133 | 1.34, 24 |
 | Arena, rigid | 72 and those in reserve | 1.8 s | 0.12 ms | 0.21 ms | 0.38 ms | 0 | 0 |
 | Arena, soft | same | 2.2 s | 0.15 ms | 0.39 ms | 1.4 ms | 0 | 0.04, 5 |
 | Synthetic, rigid | 400 and those in reserve | 6.2 s | 0.41 ms | 0.73 ms | 1.8 ms | 0 | 0 |
 | Synthetic, soft | same | 10.3 s | 0.68 ms | 3.1 ms | 6.5 ms | 0 | 0.42, 24 |
 
-The 17 slow steps with CAD robots put the match 13 ms behind a steady clock at most, less than a frame
-of a 60 Hz screen. On the official field a step takes 0.9 ms on average with nothing soft, 1.3 ms with
+The 15 slow steps with the made-up CAD robot put the match 8 ms behind a steady clock at most, less than
+a frame of a 60 Hz screen. With the real robots' CAD a match had 9 to 50 slow steps and was at most 5 to
+12 ms behind, but 63 ms with the WCP robot. On the official field a step takes 0.9 ms on average with nothing soft, 1.3 ms with
 one soft piece, 2.4 ms with 4 to 6, 3.5 ms with 7 to 12 and 7.2 ms with 19 to 24.
 
 These matches are not the worst case. A robot ramming 72 or 96 balls stacked against the wall at 3 to
@@ -380,5 +388,6 @@ squeezed balls would then stay hard.
 Run the matches again with
 `cargo test --release --locked -p frc-sim --test soft_match -- --ignored --nocapture bench_`. To time
 another season, set `SOFT_SEASON` to the folder of an installed season, `SOFT_SEEDS` to the number of
-seeds and `SOFT_RUNS` to the number of times each is played. The heap is timed by
+seeds and `SOFT_RUNS` to the number of times each is played. It also takes a season file, such as one that
+`frc-sim robot apply` wrote. The heap is timed by
 `cargo test --release --locked -p frc-sim --lib -- --ignored --nocapture bench_a_heap`.

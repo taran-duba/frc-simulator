@@ -63,10 +63,11 @@ The converter shapes and meshes the distinct parts in several processes, as many
 the memory allow, and in one process where there is no fork (Windows). The result does not depend on
 how many. It writes `PROGRESS` lines, which reach the CLI's stderr and `robot_progress`.
 
-Masses in a STEP file without a definition follow these rules, each with a note:
-- A catalog product counts its vendor weight once, however many solids it is drawn as.
-- Bumpers drawn as solid blocks count as a typical set (6.8 kg), marked `Assumed`.
-- One material on nearly every part is pointed out, because a CAD system may have filled it in.
+Masses in a STEP file without a definition follow these rules:
+- A catalog product counts its vendor weight once, however many solids it is drawn as. The solids share
+  it and each is marked `Catalog`. There is no note about this.
+- Bumpers drawn as solid blocks count as a typical set (6.8 kg), marked `Assumed`, with a note.
+- One material on nearly every part is pointed out in a note, because a CAD system may have filled it in.
 
 ### 3.3 Rust interface
 

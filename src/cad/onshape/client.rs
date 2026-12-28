@@ -1,7 +1,7 @@
 //! HTTP for Onshape: one host, HTTPS only, the keys in one header and nowhere else. The one
 //! exception is a read that Onshape itself passes on to another onshape.com server: that server
-//! gets a signature, never the secret key. Every failure becomes a plain sentence behind a stable code; nothing a server says is trusted to be
-//! small, quick or free of the keys it was sent.
+//! gets a signature, never the secret key. Every failure becomes a plain sentence behind a stable
+//! code; nothing a server says is trusted to be small, quick or free of the keys it was sent.
 use super::{host, Keys};
 use anyhow::{bail, ensure, Result};
 use base64::Engine;
