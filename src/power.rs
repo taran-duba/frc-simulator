@@ -104,10 +104,9 @@ const SHOOTER_SHARE: f32 = 0.75;
 /// v6.docs.ctr-electronics.com/en/2025/docs/yearly-changes/yearly-changelog.html
 pub const STATOR: f32 = 120.;
 pub const SUPPLY: f32 = 70.;
-/// Supply limit of a drive whose own is not known, A. Estimate: teams lower the default until the
-/// robot gets through a match without cutting out, and 40 A is where that motor controller settles
-/// after a second by itself. With the 70 A default, six such robots on fresh batteries spent 4 to
-/// 28 s of a match browned out (docs/POWER.md).
+/// Supply limit of a drive whose own is not known, A. Estimate: 40 A is where that motor controller
+/// settles after a second by itself. Matches do not tell it from the 70 A default: neither browns
+/// typical robots out and the scores are alike (docs/POWER.md).
 pub const TUNED: f32 = 40.;
 
 impl Power {

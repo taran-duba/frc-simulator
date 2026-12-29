@@ -1,5 +1,21 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 (driving): brownouts, the bus, and bots that turned on the spot
+
+Branch agent/driving, on top of agent/integration e99344d. A robot with `power` could stand still at full current for most of a match. Details, sources and tables: [docs/POWER.md](docs/POWER.md).
+
+- **Battery sagged too much** (src/sim/battery.rs). Three constants are now fitted to half of one 2026 swerve robot's match log. On the half held out: 0.16 V bias and 0.44 V typical error, before -1.57 V and 1.66 V. One battery, one match, not validated. Steering takes 35 A, a feeder motor 20 A, both from the same log.
+- **Motors went off and on every tick** (src/sim/electrics.rs `switch`). They now stop 70 ms after the bus falls below 6.75 V and return 90 ms after it is above 7.5 V, as in the log.
+- **The bus equation can have several solutions** (`balance`). The solver could land on a low one or stop too early. It takes the highest, tested against a scan of every voltage.
+- **Turning on the spot, not a flipping goal.** The guard against tipping held back a swerve robot's speed but not its turn, so it stood until it had turned (src/sim/wheels.rs `aim`). And a bot turned to face a waypoint one cell away, then back (src/sim/navigation.rs `steer`, `facing`). A bot now also takes a firing spot where it fits, and one without a `bot` block tries another spot when it is stuck. The bot changes apply with `power`, `driver.rules: 2` or `engine_rules: 2` only.
+- **Result**, 2026 field, seeds 1 to 8, a 61 kg swerve robot at 70 A, 40 A after a second, among typical ones: 37.1 s browned out before, 1.9 s now; 73.5 s slow at high current before, 15.7 s now. Arena: 40.7 and 0.4 s, 63.6 and 7.2 s.
+- **Robots without `power` under rules 2 change a little.** Arena's first robot at the Elite, Experienced and Developing presets: 238, 178, 91 before and 243, 175, 82 now. The rules 2 figures in docs/EXECUTION_RANGE.md are from before this.
+- kit/MECHANICS.md and the schema describe the bot change under `engine_rules`: save the kit again.
+
+**Open:** the simulated drive draws less than the logged one on average and has higher peaks, and the cause is not known. Robots can roll over on the 2026 bump (2 of 72 typical robots in 12 seeds, 1 of 72 before).
+
+**Owner decision:** the 40 A guess for an unknown drive no longer has brownouts behind it. In matches it scores like the controller's own 70 A, 40 A after a second. Keep 40 A, or use the controller's default?
+
 ## December 28 (integration): two owner decisions
 
 Branch agent/integration, on top of agent/engine c603abd.
@@ -78,7 +94,7 @@ Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `
 
 **Checked:** tests/walkthrough.py and tests/cad_walkthrough.py pass on Linux. The 3D camera menu has 20 entries now, so walkthrough.js counts 20 and visits the view from above. Two tests in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`) fail as they did at fb30692.
 
-**Open:** no current robot's log has been compared. The gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
+**Open:** the gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
 
 ## December 28 (later): first check against real robots
 
