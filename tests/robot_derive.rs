@@ -481,8 +481,13 @@ fn the_derived_robot_matches_the_drawing() {
             (&build["bumper_mass"], &build["battery_mass"]),
             (&serde_json::json!(8.0), &serde_json::json!(6.0))
         );
+        // The intake reaches past the front, but it moves in a match and collides where it
+        // is: no note may say that walls pass through it.
         assert!(
-            d.notes.iter().any(|n| n.contains("past the front")),
+            d.notes
+                .iter()
+                .any(|n| n.contains("Intake plate is stowed at -1.50 rad"))
+                && !d.notes.iter().any(|n| n.contains("walls pass through")),
             "{:?}",
             d.notes
         );
@@ -1430,7 +1435,7 @@ fn an_imported_robot_gets_its_moving_parts() {
         assert!(
             d.notes
                 .iter()
-                .any(|n| n.starts_with("These parts move in a match")),
+                .any(|n| n.starts_with("Parts that move in a match and collide where they are")),
             "{:?}",
             d.notes
         );

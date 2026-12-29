@@ -706,6 +706,7 @@ pub fn suggest(a: &Assembly) -> Setup {
                 motor: None,
                 motors: None,
                 ratio: None,
+                stowed: None,
             });
             setup.groups.push(Group { name, parts });
         }
@@ -750,6 +751,7 @@ pub fn suggest(a: &Assembly) -> Setup {
             motor: drive.as_ref().map(|d| d.0.clone()),
             motors: drive.as_ref().map(|d| d.1),
             ratio: drive.as_ref().map(|d| d.2),
+            stowed: None,
         });
         setup.groups.push(Group {
             name,
@@ -1326,6 +1328,12 @@ pub fn check(a: &Assembly, s: &Setup) -> Result<()> {
             j.limits
                 .is_none_or(|[a, b]| a <= b && a.abs() <= 1000. && b.abs() <= 1000.),
             "E_SETUP joint {} needs its lower limit first",
+            j.name
+        );
+        ensure!(
+            j.stowed.is_none_or(|q| q.is_finite()
+                && j.limits.is_none_or(|[a, b]| (a..=b).contains(&q))),
+            "E_SETUP joint {} has its stowed position outside its travel limits: set it between the lowest and the highest",
             j.name
         );
         if let Some(id) = &j.motor {

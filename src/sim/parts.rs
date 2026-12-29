@@ -13,6 +13,13 @@ const DEPLOYED: f32 = 0.5;
 /// How close a piece has to be to the front of the intake to be taken, beyond touching it, m.
 /// Rigid contact leaves a gap of a few millimetres. Estimate.
 const TOUCH: f32 = 0.03;
+/// The most an intake pushes with on its way out or in, N. Estimate: about what a small air
+/// cylinder or a current-limited motor on a deploy arm gives, enough to move pieces and far too
+/// little to lift the robot (a 50 kg robot weighs 490 N). No figure for a typical robot is known.
+const INTAKE_PUSH: f32 = 60.;
+/// The same for an elevator or arm, N. Estimate: it lifts game pieces and its own carriage, not
+/// the robot. A climber pushes with the robot's weight, since it has to carry it.
+const LIFT_PUSH: f32 = 150.;
 /// A bot puts its intake out this much earlier than the deploy time needs, m. Estimate.
 const AHEAD: f32 = 0.5;
 
@@ -94,18 +101,25 @@ impl Game {
         let (place, climb) = r.arm.as_ref().map_or((TRAVEL, TRAVEL), |a| {
             (a.place_ticks.unwrap_or(a.ticks) / 2, a.ticks / 2)
         });
-        let (goal, step): (Vec<f32>, Vec<f32>) = (list.iter())
-            .map(|m| {
-                let (out, ticks, pace) = match m.role {
-                    JointRole::IntakeDeploy => (collecting, r.profile.pickup_ticks, pace[0]),
-                    JointRole::Climber => (climbing, climb, pace[3]),
-                    _ => (lifting, place, pace[2]),
-                };
-                (f32::from(u8::from(out)), pace / ticks.max(1) as f32)
-            })
-            .unzip();
+        let weight = r.profile.mass * drivetrain::GRAVITY;
+        let mut goal = vec![];
+        let mut step = vec![];
+        let mut force = vec![];
+        for m in list {
+            let (out, ticks, pace, push) = match m.role {
+                JointRole::IntakeDeploy => {
+                    (collecting, r.profile.pickup_ticks, pace[0], INTAKE_PUSH)
+                }
+                JointRole::Climber => (climbing, climb, pace[3], weight),
+                _ => (lifting, place, pace[2], LIFT_PUSH),
+            };
+            goal.push(f32::from(u8::from(out)));
+            step.push(pace / ticks.max(1) as f32);
+            // A mechanism on a low battery pushes less, as it moves slower.
+            force.push(push * pace);
+        }
         let body = d.body;
-        self.world.move_parts(body, &goal, &step);
+        self.world.move_parts(body, &goal, &step, &force);
     }
     /// A bot whose intake swings out keeps it in while it travels: it plans its way with the
     /// stowed box, so an intake that is out catches on what the plan passes closely. The intake
@@ -128,8 +142,8 @@ impl Game {
             return;
         }
         let [l, w, _] = r.profile.size;
-        let far = crate::cad::moving_reach(&list[k..=k]);
-        let out = (far[0] - l / 2.).max(far[1] - w / 2.).max(0.);
+        let far = crate::cad::moving_extent(list, k);
+        let out = (far.x - l / 2.).max(far.y - w / 2.).max(0.);
         let speed = r.profile.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
         let near =
             l.hypot(w) / 2. + out + speed * r.profile.pickup_ticks as f32 * crate::DT + AHEAD;

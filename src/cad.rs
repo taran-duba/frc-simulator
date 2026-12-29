@@ -231,7 +231,12 @@ record!(Joint {
     /// slider: motor radians per metre).
     #[serde(default, skip_serializing_if="Option::is_none")] motor:Option<String>,
     #[serde(default, skip_serializing_if="Option::is_none")] motors:Option<u32>,
-    #[serde(default, skip_serializing_if="Option::is_none")] ratio:Option<f32>
+    #[serde(default, skip_serializing_if="Option::is_none")] ratio:Option<f32>,
+    /// Where the joint stands when the part is folded in, within `limits`: rad or m from the
+    /// position drawn. Only read for a part that moves in a match. Absent: the import takes
+    /// the end of the travel its role suggests (an elevator down, an intake inside the frame)
+    /// and says which. Set it when that is the wrong end.
+    #[serde(default, skip_serializing_if="Option::is_none")] stowed:Option<f32>
 });
 record!(Setup {
     version: u32,
@@ -349,30 +354,165 @@ pub fn moving_poses(list: &[CadMoving], at: &[f32]) -> Vec<Isometry3<f32>> {
     }
     out
 }
-/// The farthest the moving parts get over their whole travel, robot frame, m: the greatest
-/// |x|, |y| and z of any point, with what each part rides on at either end of its own travel.
-pub fn moving_reach(list: &[CadMoving]) -> V {
-    let mut far = [f32::MIN; 3];
-    for (k, m) in list.iter().enumerate() {
-        let chain: Vec<usize> = std::iter::successors(Some(k), |i| list[*i].parent).collect();
-        for ends in 0..1u32 << (chain.len() - 1).min(4) {
-            for step in 0..=8 {
-                let mut shares = vec![0.; list.len()];
-                shares[k] = step as f32 / 8.;
-                for (bit, i) in chain[1..].iter().take(4).enumerate() {
-                    shares[*i] = (ends >> bit & 1) as f32;
+/// How far one moving part gets over its whole travel and that of everything it rides on, robot
+/// frame, m. Never less than the truth: see `moving_extent`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Extent {
+    /// Greatest |x| and |y| of any point.
+    pub x: f32,
+    pub y: f32,
+    /// Highest and lowest z of any point.
+    pub top: f32,
+    pub low: f32,
+}
+/// The entry `k` rides on, then what that rides on, and so on. A parent that is not an earlier
+/// entry ends the chain, so a list that was never validated cannot loop here.
+fn chain_of(list: &[CadMoving], k: usize) -> Vec<usize> {
+    std::iter::successors(Some(k), |i| {
+        list.get(*i).and_then(|m| m.parent).filter(|p| p < i)
+    })
+    .skip(1)
+    .collect()
+}
+/// The extent of part `k` over every position of its own joint and of the joints it rides on.
+///
+/// Its own joint is solved exactly: a point on a hinge moves on a circle, so along any direction
+/// it is `a + b cos q + c sin q`, whose greatest value over the travel is at an end or at the one
+/// angle where the circle peaks; a slide is greatest at an end. A hinge it rides on is stepped
+/// (64 steps for one, fewer for more), and for each the result is widened by the most a circle
+/// can rise between two steps, `r (1 - cos(step / 2))`, with `r` no less than the point's
+/// distance from that hinge. So the result can be a little too large and is never too small.
+pub fn moving_extent(list: &[CadMoving], k: usize) -> Extent {
+    let mut out = Extent {
+        x: 0.,
+        y: 0.,
+        top: f32::MIN,
+        low: f32::MAX,
+    };
+    let Some(m) = list.get(k) else {
+        return out;
+    };
+    let chain = chain_of(list, k);
+    let hinges = (chain.iter())
+        .filter(|i| list[**i].kind == JointKind::Revolute)
+        .count();
+    let steps = match hinges {
+        0 | 1 => 64,
+        2 => 16,
+        _ => 6,
+    };
+    // How far a point of the part can be from the origin after its own joint and the joints
+    // between it and an ancestor have moved it: the bound on `r` above.
+    let size = (m.solids.iter().flatten())
+        .map(|p| Vector3::from(*p).norm())
+        .fold(0f32, f32::max);
+    let shift = |j: &CadMoving| match j.kind {
+        JointKind::Revolute => 2. * Vector3::from(j.origin).norm(),
+        JointKind::Slider => j.stowed.abs().max(j.extended.abs()),
+    };
+    let mut margin = 0f32;
+    let mut far = size + shift(m);
+    let mut grid: Vec<Vec<f32>> = vec![];
+    for i in &chain {
+        let j = &list[*i];
+        grid.push(match j.kind {
+            JointKind::Slider => vec![0., 1.],
+            JointKind::Revolute => {
+                let step = (j.extended - j.stowed).abs() / steps as f32;
+                let r = far + Vector3::from(j.origin).norm();
+                margin += r * (1. - (step / 2.).cos());
+                (0..=steps).map(|n| n as f32 / steps as f32).collect()
+            }
+        });
+        far += shift(j);
+    }
+    let dirs = [Vector3::x(), Vector3::y(), Vector3::z()];
+    let (lo, hi) = (m.stowed.min(m.extended), m.stowed.max(m.extended));
+    let (axis, origin) = (Vector3::from(m.axis), Vector3::from(m.origin));
+    let mut pick = vec![0usize; chain.len()];
+    loop {
+        let mut shares = vec![0.; list.len()];
+        for (n, i) in chain.iter().enumerate() {
+            shares[*i] = grid[n][pick[n]];
+        }
+        // The frame the part's own joint moves in.
+        let base = (m.parent.filter(|p| *p < k))
+            .map_or_else(Isometry3::identity, |p| moving_poses(list, &shares)[p]);
+        for p in m.solids.iter().flatten() {
+            let p = Vector3::from(*p);
+            // Greatest and least value along each axis, over the part's own travel.
+            let mut most = [f32::MIN; 3];
+            let mut least = [f32::MAX; 3];
+            match m.kind {
+                JointKind::Slider => {
+                    for q in [lo, hi] {
+                        let v = base * rapier3d::na::Point3::from(p + axis * q);
+                        for n in 0..3 {
+                            most[n] = most[n].max(v[n]);
+                            least[n] = least[n].min(v[n]);
+                        }
+                    }
                 }
-                let pose = moving_poses(list, &shares)[k];
-                for p in m.solids.iter().flatten() {
-                    let v = pose * rapier3d::na::Point3::from(*p);
-                    far = [
-                        far[0].max(v.x.abs()),
-                        far[1].max(v.y.abs()),
-                        far[2].max(v.z),
-                    ];
+                JointKind::Revolute => {
+                    let u = p - origin;
+                    let along = axis * axis.dot(&u);
+                    let (flat, side) = (u - along, axis.cross(&u));
+                    let fixed = base * rapier3d::na::Point3::from(origin + along);
+                    let (flat, side) = (base.rotation * flat, base.rotation * side);
+                    for n in 0..3 {
+                        let (b, c) = (dirs[n].dot(&flat), dirs[n].dot(&side));
+                        let at = |q: f32| b * q.cos() + c * q.sin();
+                        let (mut up, mut down) = (at(lo).max(at(hi)), at(lo).min(at(hi)));
+                        let (radius, peak) = (b.hypot(c), c.atan2(b));
+                        let tau = std::f32::consts::TAU;
+                        // The peak, and the trough half a turn from it, if the travel holds them.
+                        let inside = |q: f32| lo + (q - lo).rem_euclid(tau) <= hi;
+                        if inside(peak) {
+                            up = radius;
+                        }
+                        if inside(peak + std::f32::consts::PI) {
+                            down = -radius;
+                        }
+                        most[n] = most[n].max(fixed[n] + up);
+                        least[n] = least[n].min(fixed[n] + down);
+                    }
                 }
             }
+            out.x = out.x.max(most[0].abs()).max(least[0].abs());
+            out.y = out.y.max(most[1].abs()).max(least[1].abs());
+            out.top = out.top.max(most[2]);
+            out.low = out.low.min(least[2]);
         }
+        // Next combination of the ancestors' positions.
+        let mut n = 0;
+        while n < pick.len() {
+            pick[n] += 1;
+            if pick[n] < grid[n].len() {
+                break;
+            }
+            pick[n] = 0;
+            n += 1;
+        }
+        if n == pick.len() {
+            break;
+        }
+    }
+    // Rounding in f32, and the step of the hinges it rides on.
+    let margin = margin + 1e-5;
+    Extent {
+        x: out.x + margin,
+        y: out.y + margin,
+        top: out.top + margin,
+        low: out.low - margin,
+    }
+}
+/// The farthest the moving parts get over their whole travel, robot frame, m: the greatest
+/// |x|, |y| and z of any point (`moving_extent` of every part).
+pub fn moving_reach(list: &[CadMoving]) -> V {
+    let mut far = [f32::MIN; 3];
+    for k in 0..list.len() {
+        let e = moving_extent(list, k);
+        far = [far[0].max(e.x), far[1].max(e.y), far[2].max(e.top)];
     }
     far
 }

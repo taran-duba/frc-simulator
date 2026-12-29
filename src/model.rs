@@ -1051,34 +1051,47 @@ pub(crate) fn inertia_ok(inertia: &V, size: V, mass: f32) -> bool {
 /// `Robot.cad` against the profile it was derived for. The text after the code is the reason.
 /// How far a moving part may reach when no `robot_limits` say: past the box in plan, and above
 /// the floor, m. Wide enough for any robot, narrow enough to catch a wrong unit or axis.
-const MOVING_OUT: f32 = 2.;
-const MOVING_UP: f32 = 4.;
+pub(crate) const MOVING_OUT: f32 = 2.;
+pub(crate) const MOVING_UP: f32 = 4.;
+/// How far under the floor a moving part may be drawn, m. The engine lets a part overlap the
+/// floor by 3 mm before it counts as blocked (physics.rs `SKIN`), so a part lower than this
+/// would never come out.
+pub(crate) const MOVING_UNDER: f32 = 0.002;
+/// Greatest joint position of a moving part: a full turn, or 3 m.
+pub(crate) const MOVING_TURN: f32 = 6.3;
+pub(crate) const MOVING_SLIDE: f32 = 3.;
 /// `Robot.cad.moving`: each part inside the robot's size when stowed, and over its whole travel
 /// inside the season's extension and height limits (the bounds above where it declares none).
-fn check_moving(
-    c: &crate::cad::RobotCad,
-    q: &Profile,
+pub(crate) fn check_moving(
+    list: &[crate::cad::CadMoving],
+    joints: usize,
+    size: V,
     limits: Option<&crate::limits::RobotLimits>,
     bumper: f32,
 ) -> Result<(), String> {
     use crate::cad::{moving_poses, CadMoving, JointKind};
-    let list = &c.moving;
     if list.len() > 8 {
         return Err("at most 8 moving parts: leave out the ones that matter least".into());
     }
     let finite = |v: &V| v.iter().all(|x| x.is_finite() && x.abs() <= 10.);
     for (k, m) in list.iter().enumerate() {
         let at = format!("moving/{k} ({})", m.name);
-        if m.name.len() > 64 || !CadMoving::moves(m.role) {
+        if m.name.chars().count() > 64 {
             return Err(format!(
-                "{at} has role {:?}, which does not move in a match: use IntakeDeploy, Elevator, Arm or Climber, or leave the entry out (and keep the name to 64 characters)",
+                "moving/{k} has a name of {} characters: shorten it to 64",
+                m.name.chars().count()
+            ));
+        }
+        if !CadMoving::moves(m.role) {
+            return Err(format!(
+                "{at} has role {:?}, which does not move in a match: use IntakeDeploy, Elevator, Arm or Climber, or leave the entry out",
                 m.role
             ));
         }
         let span = if m.kind == JointKind::Revolute {
-            6.3
+            MOVING_TURN
         } else {
-            3.
+            MOVING_SLIDE
         };
         if !finite(&m.origin)
             || !finite(&m.axis)
@@ -1090,7 +1103,7 @@ fn check_moving(
                 "{at} needs a finite origin, a unit axis, and stowed and extended positions that differ, within {span} (rad for Revolute, m for Slider)"
             ));
         }
-        if m.parent.is_some_and(|p| p >= k) || m.joint.is_some_and(|j| j >= c.joints.len()) {
+        if m.parent.is_some_and(|p| p >= k) || m.joint.is_some_and(|j| j >= joints) {
             return Err(format!(
                 "{at}: parent must be an earlier moving entry and joint an entry of joints"
             ));
@@ -1114,9 +1127,9 @@ fn check_moving(
         for p in list[k].solids.iter().flatten() {
             let v = pose * rapier3d::na::Point3::from(*p);
             for i in 0..3 {
-                far[i] = far[i].max(if i < 2 { v[i].abs() } else { v[i] } - q.size[i] / 2.);
+                far[i] = far[i].max(if i < 2 { v[i].abs() } else { v[i] } - size[i] / 2.);
             }
-            low = low.min(v.z + q.size[2] / 2.);
+            low = low.min(v.z + size[2] / 2.);
         }
         (far, low)
     };
@@ -1130,29 +1143,17 @@ fn check_moving(
         if !far.iter().all(|x| x.is_finite() && *x <= 0.02) {
             return Err(format!(
                 "{at} is outside the robot's size ({:?} m) when stowed: set `stowed` to the position where it is folded in, or make the size larger",
-                q.size
+                size
             ));
         }
-        // Over its travel, with what it rides on at either end. A hinge swings through an arc,
-        // so the ends alone are not the farthest it gets.
-        let chain: Vec<usize> = std::iter::successors(Some(k), |i| list[*i].parent).collect();
-        let (mut plan, mut top, mut low) = (0f32, f32::MIN, f32::MAX);
-        for ends in 0..1u32 << (chain.len() - 1).min(4) {
-            for step in 0..=8 {
-                let mut shares = stowed.clone();
-                shares[k] = step as f32 / 8.;
-                for (bit, i) in chain[1..].iter().take(4).enumerate() {
-                    shares[*i] = (ends >> bit & 1) as f32;
-                }
-                let (far, floor) = reach(&shares, k);
-                plan = plan.max(far[0]).max(far[1]);
-                top = top.max(far[2] + q.size[2]);
-                low = low.min(floor);
-            }
-        }
-        if !(plan.is_finite() && top.is_finite()) || low < -0.02 {
+        // Over its whole travel and that of what it rides on, by a method that is never short
+        // of the truth (`moving_extent`).
+        let e = crate::cad::moving_extent(list, k);
+        let plan = (e.x - size[0] / 2.).max(e.y - size[1] / 2.).max(0.);
+        let (top, low) = (e.top + size[2] / 2., e.low + size[2] / 2.);
+        if !(plan.is_finite() && top.is_finite()) || low < -MOVING_UNDER {
             return Err(format!(
-                "{at} goes {:.3} m under the floor on its way out: check its axis, origin and `extended`",
+                "{at} goes {:.3} m under the floor on its way out: check its axis and origin, or shorten its travel (`extended`) to where it meets the floor",
                 -low
             ));
         }
@@ -1243,7 +1244,7 @@ fn check_cad(
             ));
         }
     }
-    check_moving(c, q, limits, bumper)?;
+    check_moving(&c.moving, c.joints.len(), q.size, limits, bumper)?;
     let q = c.placement;
     if !finite(&q.position)
         || !((q.rotation.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.)

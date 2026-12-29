@@ -138,7 +138,7 @@ impl Game {
             .find(|at| {
                 (radius..=l - radius).contains(&at[0])
                     && (radius..=w - radius).contains(&at[1])
-                    && self.world.clear(*at, radius)
+                    && self.world.clear_of(*at, radius, self.drivers[i].body)
             });
         if let Some(at) = spot {
             self.drivers[i].inventory.pop_front();
