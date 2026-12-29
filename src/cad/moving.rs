@@ -116,7 +116,7 @@ fn slabs(inside: &[P]) -> Vec<Vec<V>> {
 /// frame the CAD was turned to (X forward, Z up), not yet moved to the robot's middle.
 pub(super) struct Planned {
     /// Index into the joints `plan` was given.
-    joint: usize,
+    pub joint: usize,
     stowed: f32,
     extended: f32,
     /// The earlier entry it rides on.
@@ -167,19 +167,24 @@ pub(super) fn plan(
     joints: &[CadJoint],
     wish: &[Option<f32>],
     foot: [P; 2],
+    floor: f32,
+    skip: &[usize],
     notes: &mut Vec<String>,
     mesh: impl Fn(u32) -> Vec<P>,
 ) -> Vec<Planned> {
     let mut entry: Vec<Option<usize>> = vec![None; joints.len()];
     let mut out: Vec<Planned> = vec![];
     let (mut unlimited, mut shapeless, mut extra, mut chosen) = (vec![], vec![], vec![], vec![]);
+    let mut guessed: Vec<String> = vec![];
     let limited =
         |j: &CadJoint| CadMoving::moves(j.role) && j.limits.is_some_and(|[lo, hi]| hi - lo > 1e-3);
+    // A joint in `skip` was found not to work as a moving part: it is part of what carries it.
+    let limited = |i: usize| limited(&joints[i]) && !skip.contains(&i);
     for (k, j) in joints.iter().enumerate() {
-        if !CadMoving::moves(j.role) {
+        if !CadMoving::moves(j.role) || skip.contains(&k) {
             continue;
         }
-        let Some([lo, hi]) = j.limits.filter(|_| limited(j)) else {
+        let Some([lo, hi]) = j.limits.filter(|_| limited(k)) else {
             unlimited.push(j.name.clone());
             continue;
         };
@@ -216,10 +221,8 @@ pub(super) fn plan(
         // Its own parts and those of everything that rides on it without moving in a match
         // itself (a roller on the arm that swings it out).
         let rides = |i: usize| {
-            std::iter::successors(Some(i), |n| {
-                joints[*n].parent.filter(|_| !limited(&joints[*n]))
-            })
-            .any(|n| n == k)
+            std::iter::successors(Some(i), |n| joints[*n].parent.filter(|_| !limited(*n)))
+                .any(|n| n == k)
         };
         let parts: Vec<u32> = (k..joints.len())
             .filter(|i| *i == k || rides(*i))
@@ -239,23 +242,27 @@ pub(super) fn plan(
         // from the middle.
         let measure = |q: f32| {
             let pose = base * motion(j, q);
-            let (mut past, mut top, mut far) = (0f32, f32::MIN, 0f32);
+            let (mut past, mut top, mut far, mut low) = (0f32, f32::MIN, 0f32, f32::MAX);
             for p in &points {
                 let v = (pose * rapier3d::na::Point3::from(*p)).coords;
                 past = past.max(foot[0].x - v.x).max(v.x - foot[1].x);
                 past = past.max(foot[0].y - v.y).max(v.y - foot[1].y);
                 top = top.max(v.z);
+                low = low.min(v.z);
                 far = far.max((v - centre).norm());
             }
-            [past, top, far].map(|x| (x * 1000.).round() as i64)
+            [past, top, far, floor - low].map(|x| (x * 1000.).round() as i64)
         };
         let drawn = 0f32.clamp(lo, hi);
         let nearer = |q: f32| ((q - drawn).abs() * 1e4).round() as i64;
-        let (stowed, why) = match wish.get(k).copied().flatten() {
-            Some(q) => (q.clamp(lo, hi), "as the setup says"),
-            None => {
+        let mut unsure = false;
+        let (stowed, why) = match (wish.get(k).copied().flatten(), j.kind) {
+            (Some(q), _) => (q.clamp(lo, hi), "as the setup says"),
+            // An intake, hinged or sliding, is stowed where it reaches least past the frame.
+            // Any other slide is stowed where it is lowest.
+            (None, kind) if kind == JointKind::Slider || j.role == JointRole::IntakeDeploy => {
                 let key = |q: f32| {
-                    let [past, top, far] = measure(q);
+                    let [past, top, far, _] = measure(q);
                     match j.role {
                         JointRole::IntakeDeploy => (past, far, nearer(q)),
                         _ => (top, far, nearer(q)),
@@ -268,7 +275,28 @@ pub(super) fn plan(
                 };
                 (end, why)
             }
+            // A hinged arm or climber: the end that stays inside the frame and over the floor,
+            // to 2 cm. It may stow upright, level or hanging, so height says nothing. When
+            // both ends are inside, or neither, the drawing decides and the user is asked.
+            (None, _) => {
+                let inside = |q: f32| {
+                    let [past, _, _, under] = measure(q);
+                    past <= 20 && under <= 20
+                };
+                match (inside(lo), inside(hi)) {
+                    (true, false) => (lo, "the end that stays inside the frame"),
+                    (false, true) => (hi, "the end that stays inside the frame"),
+                    _ => {
+                        unsure = true;
+                        let end = if nearer(lo) <= nearer(hi) { lo } else { hi };
+                        (end, "the end nearer to how it is drawn")
+                    }
+                }
+            }
         };
+        if unsure {
+            guessed.push(j.name.clone());
+        }
         let extended = if (hi - stowed).abs() >= (lo - stowed).abs() {
             hi
         } else {
@@ -296,6 +324,12 @@ pub(super) fn plan(
             chosen.join("; ")
         ));
     }
+    if !guessed.is_empty() {
+        notes.push(format!(
+            "The import could not tell which end of the travel of {} is the stowed one: both ends are inside the frame, or neither is. It took the end nearer to how the joint is drawn. If that is wrong, set `stowed` on the joint in the setup file to the joint position where the part is folded in.",
+            guessed.join(", ")
+        ));
+    }
     if !unlimited.is_empty() {
         notes.push(format!(
             "{} {} no travel limits in the CAD, so {} stowed in matches and never in the way when out. Add limits to the mate, or to the joint in the setup, and import again.",
@@ -321,7 +355,8 @@ pub(super) fn plan(
 
 /// Writes the planned parts as entries in the robot's frame. `joints` are the planned joints
 /// in that frame, `middle` is the robot's middle in the turned frame and `half` half its size. Returns the entries and, for each planned part,
-/// whether it became one. A part that did not stays part of the chassis as drawn.
+/// why it did not become one, if so. The caller then plans again without it, so that such a
+/// part is measured and collides as it is drawn.
 ///
 /// What a part shows outside the robot's size when stowed is cut off there, since the stowed
 /// robot is the box the rest of the engine plans with. A part whose travel ends under the floor
@@ -333,14 +368,15 @@ pub(super) fn finish(
     middle: P,
     half: P,
     notes: &mut Vec<String>,
-) -> (Vec<CadMoving>, Vec<bool>) {
+) -> (Vec<CadMoving>, Vec<Option<String>>) {
     let mut out: Vec<CadMoving> = vec![];
     let mut entry: Vec<Option<usize>> = vec![None; plan.len()];
+    let mut dropped: Vec<Option<String>> = vec![None; plan.len()];
     for (n, p) in plan.iter().enumerate() {
         let j = &joints[p.joint];
         let parent = match p.parent {
             Some(i) if entry[i].is_none() => {
-                notes.push(format!(
+                dropped[n] = Some(format!(
                     "{} rides on a part that stays stowed, so it stays stowed in matches too.",
                     j.name
                 ));
@@ -375,7 +411,7 @@ pub(super) fn finish(
             .collect();
         next.solids = slabs(&points);
         if next.solids.is_empty() {
-            notes.push(format!(
+            dropped[n] = Some(format!(
                 "{} has no shape that encloses a volume, so it stays stowed in matches.",
                 j.name
             ));
@@ -406,7 +442,7 @@ pub(super) fn finish(
             }
             out[k].extended = stowed + (full - stowed) * fits;
             if fits < 0.02 {
-                notes.push(format!(
+                dropped[n] = Some(format!(
                     "{} is under the floor at both ends of its travel, so it stays stowed in matches. Check which way is up, and the joint's axis and limits.",
                     j.name
                 ));
@@ -424,7 +460,7 @@ pub(super) fn finish(
         if let Err(why) =
             crate::model::check_moving(&out, joints.len(), (half * 2.).into(), None, 0.)
         {
-            notes.push(format!(
+            dropped[n] = Some(format!(
                 "{} stays stowed in matches, because as a moving part it would be refused: {why}",
                 j.name
             ));
@@ -433,6 +469,5 @@ pub(super) fn finish(
         }
         entry[n] = Some(k);
     }
-    let kept = entry.iter().map(|e| e.is_some()).collect();
-    (out, kept)
+    (out, dropped)
 }

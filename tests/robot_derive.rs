@@ -1562,9 +1562,29 @@ fn carted(
     role: JointRole,
     stowed: Option<f32>,
 ) -> (tempfile::TempDir, Assembly, Setup, Derived) {
+    leaning(
+        post, path, at, size, 0., kind, origin, axis, limits, role, stowed,
+    )
+}
+/// The same with the part leaning about Y by `lean` (1 is 45 degrees), for a part drawn at mid
+/// travel.
+#[allow(clippy::too_many_arguments)]
+fn leaning(
+    post: f32,
+    path: &str,
+    at: V,
+    size: V,
+    lean: f32,
+    kind: MateKind,
+    origin: V,
+    axis: V,
+    limits: [f32; 2],
+    role: JointRole,
+    stowed: Option<f32>,
+) -> (tempfile::TempDir, Assembly, Setup, Derived) {
     let mut c = Cad::new(SourceKind::Onshape, same);
     let frame = cart(&mut c, post);
-    let part = c.brick(path, at, size, 1.);
+    let part = c.beam(path, at, size, lean, 1.);
     let mate = c.mate("Moves", kind, part, frame, origin, axis);
     c.mates[mate].limits = Some(limits);
     let dir = tempfile::tempdir().unwrap();
@@ -1841,5 +1861,207 @@ fn a_joint_that_cannot_be_right_does_not_fail_the_import() {
         .role = JointRole::Arm;
     let d = derive::derive(dir.path(), &a, &s).unwrap();
     assert_eq!(d.cad.moving.len(), 1);
+    applies_everywhere(&d);
+}
+
+/// An arm or climber on a hinge may stow upright, level or hanging, so its height says nothing
+/// about which end is stowed: the end that stays inside the frame is. Taking the lowest end
+/// imported an upright arm inside out, cut it off at the bumper and measured the robot at the
+/// height of its post.
+#[test]
+fn a_hinged_arm_is_stowed_at_the_end_inside_the_frame() {
+    let tube = "Bot/Arm/Arm tube";
+    let hinge = MateKind::Revolute;
+    // Stowed upright over a hinge at x 0.2, z 0.25; out, level through the front. Drawn
+    // upright, out, and half way; and once as a climber.
+    for (at, size, lean, limits, want, role) in [
+        (
+            [0.2, 0., 0.5],
+            [0.04, 0.04, 0.5],
+            0.,
+            [0., 1.57],
+            (0., 1.57),
+            JointRole::Arm,
+        ),
+        (
+            [0.45, 0., 0.25],
+            [0.5, 0.04, 0.04],
+            0.,
+            [-1.57, 0.],
+            (-1.57, 0.),
+            JointRole::Arm,
+        ),
+        (
+            [0.377, 0., 0.427],
+            [0.04, 0.04, 0.354],
+            1.,
+            [-0.785, 0.785],
+            (-0.785, 0.785),
+            JointRole::Arm,
+        ),
+        (
+            [0.2, 0., 0.5],
+            [0.04, 0.04, 0.5],
+            0.,
+            [0., 1.57],
+            (0., 1.57),
+            JointRole::Climber,
+        ),
+    ] {
+        let (_dir, _, _, d) = leaning(
+            0.3,
+            tube,
+            at,
+            size,
+            lean,
+            hinge,
+            [0.2, 0., 0.25],
+            Y,
+            limits,
+            role,
+            None,
+        );
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        let tall = numbers(&d, "/profile/size")[2];
+        assert!((tall - 0.75).abs() < 0.03, "drawn at {at:?}: {tall} m tall");
+        let far = cad::moving_reach(&d.cad.moving)[0];
+        assert!((far - 0.7).abs() < 0.03, "drawn at {at:?}: reaches {far}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("(the end that stays inside the frame)"))
+                && !d
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("could not tell") || n.contains("cut off")),
+            "{:?}",
+            d.notes
+        );
+        applies_everywhere(&d);
+    }
+    // Stowed hanging from a hinge at x 0.2, z 0.6 on a taller post; out, level through the
+    // front. Drawn hanging and drawn out.
+    for (at, size, limits, want) in [
+        ([0.2, 0., 0.35], [0.04, 0.04, 0.5], [-1.57, 0.], (0., -1.57)),
+        ([0.45, 0., 0.6], [0.5, 0.04, 0.04], [0., 1.57], (1.57, 0.)),
+    ] {
+        let (_dir, _, _, d) = carted(
+            0.65,
+            tube,
+            at,
+            size,
+            hinge,
+            [0.2, 0., 0.6],
+            Y,
+            limits,
+            JointRole::Arm,
+            None,
+        );
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        assert!((numbers(&d, "/profile/size")[2] - 0.65).abs() < 0.03);
+        assert!((cad::moving_reach(&d.cad.moving)[0] - 0.7).abs() < 0.03);
+        applies_everywhere(&d);
+    }
+    // Level inside the frame at one end and upright at the other: both ends are inside, so
+    // the import cannot tell. It follows the drawing and says so, until the setup says.
+    for (at, size, limits, want) in [
+        (
+            [-0.05, 0., 0.25],
+            [0.5, 0.04, 0.04],
+            [-1.57, 0.],
+            (0., -1.57),
+        ),
+        ([-0.3, 0., 0.5], [0.04, 0.04, 0.5], [0., 1.57], (0., 1.57)),
+    ] {
+        let case = |stowed: Option<f32>| {
+            carted(
+                0.3,
+                tube,
+                at,
+                size,
+                hinge,
+                [-0.3, 0., 0.25],
+                Y,
+                limits,
+                JointRole::Arm,
+                stowed,
+            )
+            .3
+        };
+        let d = case(None);
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        assert!(
+            d.notes.iter().any(|n| n
+                .starts_with("The import could not tell which end of the travel of Moves")
+                && n.contains("set `stowed` on the joint")),
+            "{:?}",
+            d.notes
+        );
+        applies_everywhere(&d);
+        let d = case(Some(want.1));
+        assert_eq!(
+            (d.cad.moving[0].stowed, d.cad.moving[0].extended),
+            (want.1, want.0)
+        );
+        assert!(!d.notes.iter().any(|n| n.contains("could not tell")));
+    }
+    // An arm drawn upright whose far end is under the floor is stowed upright, keeps its
+    // height, and its travel ends at the floor.
+    let (_dir, _, _, d) = carted(
+        0.3,
+        tube,
+        [0.2, 0., 0.65],
+        [0.04, 0.04, 0.6],
+        hinge,
+        [0.2, 0., 0.35],
+        Y,
+        [0., 3.14],
+        JointRole::Arm,
+        None,
+    );
+    let m = &d.cad.moving[0];
+    assert!(m.stowed == 0. && (1.9..2.3).contains(&m.extended), "{m:?}");
+    assert!((numbers(&d, "/profile/size")[2] - 0.95).abs() < 0.03);
+    applies_everywhere(&d);
+}
+
+/// A part that cannot be a moving part is measured and collides as it is drawn. The height
+/// used to be taken with it folded, before it was decided that it stays: a carriage drawn at
+/// 1.5 m on a 1 m post left a robot 1 m tall, and two notes that contradicted each other.
+#[test]
+fn a_part_that_stays_stowed_is_measured_as_drawn() {
+    // It could slide 3 m up from where it is drawn, to 4.5 m: no robot is that tall.
+    let (_dir, _, _, d) = carted(
+        1.,
+        "Bot/Elevator/Carriage",
+        [-0.2, 0., 1.4],
+        [0.05, 0.3, 0.2],
+        MateKind::Slider,
+        [-0.2, 0., 1.4],
+        Z,
+        [-0.5, 3.],
+        JointRole::Elevator,
+        None,
+    );
+    assert!(d.cad.moving.is_empty());
+    let tall = numbers(&d, "/profile/size")[2];
+    assert!((tall - 1.5).abs() < 0.01, "{tall}");
+    let top = (d.cad.solids.iter().flatten())
+        .map(|p| p[2] + tall / 2.)
+        .fold(0f32, f32::max);
+    assert!(
+        (top - 1.5).abs() < 0.02,
+        "the chassis solids end at {top} m"
+    );
+    assert!(
+        d.notes.iter().any(|n| n.starts_with(
+            "Moves stays stowed in matches, because as a moving part it would be refused"
+        )) && !d.notes.iter().any(|n| n.contains("Moves is stowed at")),
+        "{:?}",
+        d.notes
+    );
     applies_everywhere(&d);
 }

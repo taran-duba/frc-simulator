@@ -423,46 +423,70 @@ pub fn derive(dir: &Path, a: &Assembly, s: &Setup) -> Result<Derived> {
     // everything as drawn.
     let o = outline(&v);
     // Which joints move in a match, and which end of each travel is stowed. The robot is
-    // measured with those parts stowed, however they are drawn.
+    // measured with those parts stowed, however they are drawn. A part that turns out not to
+    // work as a moving part is planned again as part of the chassis, so it is measured and
+    // collides as drawn: what is kept is settled before anything is measured.
     let order = order(&v);
     let wish: Vec<Option<f32>> = order.iter().map(|k| s.joints[*k].stowed).collect();
     let bumper = P::new(s.bumper, s.bumper, 0.);
-    let planned = moving::plan(
-        &joints(&v, P::zeros()),
-        &wish,
-        [o.lo - bumper, o.hi + bumper],
-        &mut notes,
-        |i| match v.kept[i as usize] {
-            true => v.mesh(i as usize).flatten().collect(),
-            false => vec![],
-        },
-    );
-    let mut moved = vec![false; a.parts.len()];
-    for i in planned.iter().flat_map(|p| &p.parts) {
-        moved[*i as usize] = true;
-    }
-    let top = (v.parts().filter(|i| !moved[*i]))
-        .map(|i| v.boxes[i][1].z)
-        .chain(planned.iter().map(|p| p.top))
-        .fold(f32::MIN, f32::max);
-    let size = P::new(
-        o.hi.x - o.lo.x + 2. * s.bumper,
-        o.hi.y - o.lo.y + 2. * s.bumper,
-        top - v.floor,
-    );
-    ensure!(
-        size.iter().all(|x| (0.1..=2.).contains(x)),
-        "E_SETUP the robot measures {:.2} m long, {:.2} m wide and {:.2} m tall, and each must be 0.1 to 2 m: check the up direction, and leave out parts that are not on the robot",
-        size.x,
-        size.y,
-        size.z
-    );
-    let middle = P::new(
-        (o.lo.x + o.hi.x) / 2.,
-        (o.lo.y + o.hi.y) / 2.,
-        v.floor + size.z / 2.,
-    );
-    let half = size / 2.;
+    let turned = joints(&v, P::zeros());
+    let mut skip: Vec<usize> = vec![];
+    let mut reasons: Vec<String> = vec![];
+    let (planned, moved, size, middle, half, joints, moving) = loop {
+        let mut said = vec![];
+        let planned = moving::plan(
+            &turned,
+            &wish,
+            [o.lo - bumper, o.hi + bumper],
+            v.floor,
+            &skip,
+            &mut said,
+            |i| match v.kept[i as usize] {
+                true => v.mesh(i as usize).flatten().collect(),
+                false => vec![],
+            },
+        );
+        let mut moved = vec![false; a.parts.len()];
+        for i in planned.iter().flat_map(|p| &p.parts) {
+            moved[*i as usize] = true;
+        }
+        let top = (v.parts().filter(|i| !moved[*i]))
+            .map(|i| v.boxes[i][1].z)
+            .chain(planned.iter().map(|p| p.top))
+            .fold(f32::MIN, f32::max);
+        let size = P::new(
+            o.hi.x - o.lo.x + 2. * s.bumper,
+            o.hi.y - o.lo.y + 2. * s.bumper,
+            top - v.floor,
+        );
+        ensure!(
+            size.iter().all(|x| (0.1..=2.).contains(x)),
+            "E_SETUP the robot measures {:.2} m long, {:.2} m wide and {:.2} m tall, and each must be 0.1 to 2 m: check the up direction, and leave out parts that are not on the robot",
+            size.x,
+            size.y,
+            size.z
+        );
+        let middle = P::new(
+            (o.lo.x + o.hi.x) / 2.,
+            (o.lo.y + o.hi.y) / 2.,
+            v.floor + size.z / 2.,
+        );
+        let half = size / 2.;
+        let joints = joints(&v, middle);
+        let (moving, dropped) = moving::finish(&joints, &planned, middle, half, &mut said);
+        let before = skip.len();
+        for (p, why) in planned.iter().zip(dropped) {
+            if let Some(why) = why {
+                skip.push(p.joint);
+                reasons.push(why);
+            }
+        }
+        if skip.len() == before {
+            notes.append(&mut said);
+            notes.append(&mut reasons);
+            break (planned, moved, size, middle, half, joints, moving);
+        }
+    };
     findings.push(finding(
         "/profile/size",
         point(size),
@@ -482,12 +506,6 @@ pub fn derive(dir: &Path, a: &Assembly, s: &Setup) -> Result<Derived> {
             }
         ),
     ));
-    // What stays stowed after all is part of the chassis as drawn.
-    let joints = joints(&v, middle);
-    let (moving, became) = moving::finish(&joints, &planned, middle, half, &mut notes);
-    for (p, _) in planned.iter().zip(&became).filter(|(_, b)| !**b) {
-        p.parts.iter().for_each(|i| moved[*i as usize] = false);
-    }
     overhang(&v, &o, &moved, middle, half, &mut notes);
 
     let base = base(&v, &o, size.z, &mut notes);
