@@ -212,15 +212,17 @@ fn stale(stamp: Option<&Stamp>, p: &Proof, o: &Origin, c: Cad, tries: u32) -> Ve
     };
     let now = self::stamp(&p.bench, Some(o), Some(c), tries);
     let mut why = vec![];
+    let here = t.cad.as_deref() == Some(c.a.id.as_str());
+    if !here {
+        why.push("It was run on another revision of the CAD.".into());
+    }
     if t.sketch != now.sketch {
         why.push("The sketch was changed after it.".into());
     }
     if t.tries != tries {
         why.push("The number of tries on file is not the one it ran with.".into());
     }
-    if t.cad.as_deref() != Some(c.a.id.as_str()) {
-        why.push("It was run on another revision of the CAD.".into());
-    } else {
+    if here {
         if t.drawn.is_none() || t.drawn != now.drawn {
             why.push("The setup of this mechanism changed after it: a motor, a ratio, a tread, a joint or a part left out.".into());
         }
@@ -950,17 +952,30 @@ pub fn follow(p: &Proof, carried: &Carried, c: Cad) -> Result<Followed> {
         // Where pieces start and the goal line are the CAD's when the user left them alone, so
         // the kept sketch is the one a fresh sketch of this revision would be.
         let mut bench = p.bench.clone();
+        let mut led = vec![];
         if !mine(
             Some(&(o.drawn.feed.at, o.drawn.feed.velocity)),
             &(bench.feed.at, bench.feed.velocity),
         ) {
+            if (bench.feed.at, bench.feed.velocity) != (drawn.feed.at, drawn.feed.velocity) {
+                led.push("where pieces start");
+            }
             (bench.feed.at, bench.feed.velocity) = (drawn.feed.at, drawn.feed.velocity);
         }
         if !mine(
             Some(&(o.drawn.goal.from, o.drawn.goal.to)),
             &(bench.goal.from, bench.goal.to),
         ) {
+            if (bench.goal.from, bench.goal.to) != (drawn.goal.from, drawn.goal.to) {
+                led.push("the goal line");
+            }
             (bench.goal.from, bench.goal.to) = (drawn.goal.from, drawn.goal.to);
+        }
+        if !led.is_empty() {
+            notes.push(format!(
+                "Moved to where the new CAD puts it: {}.",
+                led.join(" and ")
+            ));
         }
         return Ok(Followed {
             proof: Proof {

@@ -451,6 +451,12 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     );
     let followed = cut::follow(&proof, &carried, cb).unwrap();
     assert!(followed.unchanged, "{:?}", followed.notes);
+    // The roller went down, and with it where pieces start and the goal line. That is said.
+    assert!(
+        (followed.notes.iter()).any(|n| n.starts_with("Moved to where the new CAD puts it: ")),
+        "{:?}",
+        followed.notes
+    );
     let mut on_b = followed.proof;
     let list = cut::checklist(cb, std::slice::from_ref(&on_b), &context);
     println!("{}", cut::text(&list));
