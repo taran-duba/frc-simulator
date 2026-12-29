@@ -36,7 +36,8 @@ instead of guessing. docs/BENCH_MODEL.md and docs/ROBOT_CAD_SOLIDWORKS.md descri
 - **Exporter.** The settings journal is one file for each SolidWorks process, holds what the user
   had and what the exporter set, is applied only while each setting is still one of those two
   (also when an earlier restore was refused in part),
-  never when damaged, and stays when a restore is refused. Read at the start of every run.
+  never when damaged, and stays when a restore is refused. Read at the start of every run. A
+  cancelled run that could not put the settings back ends with code 8, and the app says so.
 - **App.** Sweeps on file survive a sweep of an edited design. The bring button refuses while
   Prototype holds any unsaved work. The revision choice is used up only by an import that worked.
   `bench_follow` with a named revision fails when a record on the way is missing.
@@ -50,6 +51,10 @@ nothing in the CAD gears to one counts as an idler and does not hold the list ba
 
 **Not verified:** the journal against a real SolidWorks (tests use the stand-in); whether the
 SolidWorks exporter's instance names reach the part paths, which would make copies certain.
+
+**Checks.** fmt, clippy, build, 791 web tests, 77 exporter tests, tests/cli.sh, cube.py, robot_step.py,
+the schema and both window walkthroughs pass. `cargo test --workspace --features reference`: 790
+passed, 8 ignored, 1 failed (`source_match_and_boundaries`, whose triangle count differs on Linux).
 
 ## December 28 (integration): a STEP file is the first way in
 

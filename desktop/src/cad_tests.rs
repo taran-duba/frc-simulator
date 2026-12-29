@@ -1211,6 +1211,11 @@ fn a_cancelled_exporter_is_asked_to_stop_before_it_is_ended() -> Result<()> {
         Exported::Cancelled
     );
     assert!(stop.exists() && dir.path().join("put-back").exists());
+    // One that could not put the settings back says so with 8, and that is not a plain cancel.
+    assert_eq!(
+        run_exporter(script(&polite.replace('7', "8")), &stop, &yes, long)?,
+        Exported::NotRestored
+    );
     // One that never looks is ended after the wait, and the caller is told it was.
     fs::remove_file(&stop)?;
     let started = Instant::now();

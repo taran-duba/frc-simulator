@@ -15,7 +15,8 @@ namespace Fieldlab.SolidWorks
             "It never saves or changes your model and never uses the network.\n" +
             "--cancel names a file: when it appears, the export stops at the next step and puts SolidWorks back as it was.\n" +
             "Exit codes: 0 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is open,\n" +
-            "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written, 7 cancelled.";
+            "4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be written, 7 cancelled,\n" +
+            "8 cancelled and SolidWorks would not take your STEP settings back.";
 
         const string Settings = "fieldlab-solidworks.txt", LogName = "fieldlab-export-log.txt";
 

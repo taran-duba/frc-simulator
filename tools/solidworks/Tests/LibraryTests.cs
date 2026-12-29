@@ -523,6 +523,7 @@ namespace Fieldlab.SolidWorks.Tests
             File.WriteAllText(File_(options), Killed);
             top.App.Refuses.Add(75);
             e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }, options));
+            Assert.Equal(Exporter.StoppedNotRestored, e.Exit);
             Assert.Contains("could not be put back after an earlier export", e.Message);
             Assert.DoesNotContain("as they were", e.Message);
         }

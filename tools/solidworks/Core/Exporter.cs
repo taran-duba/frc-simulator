@@ -16,7 +16,7 @@ namespace Fieldlab.SolidWorks
     public static class Exporter
     {
         public const string Version = "1.0.0", Extension = ".fieldlab-robot";
-        public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6, Stopped = 7;
+        public const int Ok = 0, Failed = 1, NotRunning = 2, NoAssembly = 3, Empty = 4, StepFailed = 5, NotWritten = 6, Stopped = 7, StoppedNotRestored = 8;
 
         const int StepAp = 75;                              // swUserPreferenceIntegerValue_e.swStepAP
         const int StepShapes = 142, Solids = 0;             // swStepExportPreference, swAcisOutputGeometryPreference_e

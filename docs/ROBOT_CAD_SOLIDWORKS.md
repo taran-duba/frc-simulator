@@ -79,7 +79,7 @@ in. It cannot know what else a part's own name or properties say about you.
 From a terminal: `fieldlab-solidworks.exe --out D:\robot.fieldlab-robot --no-wait`. Exit codes: 0
 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is
 open, 4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be
-written, 7 cancelled. `--cancel FILE` names a file whose appearing stops the export at its next
+written, 7 cancelled, 8 cancelled and SolidWorks would not take your STEP settings back. `--cancel FILE` names a file whose appearing stops the export at its next
 step. An `--out` that cannot be written is refused before anything is read: one that is not a
 path (in cmd, a folder in quotes must not end in a backslash), one that is a folder, and one whose
 folder does not exist.
