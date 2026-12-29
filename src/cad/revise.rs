@@ -16,7 +16,7 @@
 //! What the user changed by hand is told from what the app suggested by suggesting again for the
 //! old import. A joint value the user never touched follows the new CAD; one they set stays.
 use super::links::{self, vec};
-use super::{parts, team, Assembly, Group, Joint, Part, PartSetup, Setup};
+use super::{parts, team, Assembly, Group, Joint, Mate, Part, PartSetup, Setup};
 use crate::model::V;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -486,18 +486,14 @@ fn family(w: &mut Work, old: &[usize], new: &[usize], all: (&[usize], &[usize]),
         }
         // 3b. Each one near where it was, and nothing else near.
         if pairs.is_none() {
-            let gap = |mine: &[V], all: &[usize], parts: &[Part]| -> Vec<f32> {
-                let others: Vec<V> = all.iter().map(|i| at(&parts[*i])).collect();
-                (nearest(mine, &others, |x, y| far(mine[x], others[y]) > 0.).iter())
-                    .map(|g| g.map_or(f32::INFINITY, |g| g.1))
-                    .collect()
-            };
-            let (go, gn) = (gap(&po, all.0, &w.a.parts), gap(&pn, all.1, &w.b.parts));
-            let (there, back) = (nearest(&po, &pn, ok), nearest(&pn, &po, |y, x| ok(x, y)));
+            // Clear of its siblings, no two can be nearest to the same new one.
+            let sibling: Vec<V> = all.0.iter().map(|i| at(&w.a.parts[*i])).collect();
+            let gap = nearest(&po, &sibling, |x, y| o[x] != all.0[y]);
+            let there = nearest(&po, &pn, ok);
             let each: Option<Vec<usize>> = (0..o.len())
                 .map(|x| {
                     let (y, d) = there[x]?;
-                    (back[y].is_some_and(|b| b.0 == x) && d < CLEAR * go[x].min(gn[y])).then_some(y)
+                    gap[x].is_none_or(|g| d < CLEAR * g.1).then_some(y)
                 })
                 .collect();
             pairs = each;
@@ -690,6 +686,18 @@ fn middle(all: &[V]) -> V {
         x.get(x.len() / 2).copied().unwrap_or(0.)
     })
 }
+/// The mates of an import whose name no other mate has. Such a name stays with its mate from file
+/// to file, whatever becomes of the numbers of the parts.
+fn named_mates(a: &Assembly) -> BTreeMap<&str, &Mate> {
+    let mut all: BTreeMap<&str, Vec<&Mate>> = BTreeMap::new();
+    for m in &a.mates {
+        all.entry(m.name.trim()).or_default().push(m);
+    }
+    (all.into_iter())
+        .filter(|(name, of)| !name.is_empty() && of.len() == 1)
+        .map(|(name, of)| (name, of[0]))
+        .collect()
+}
 /// What a joint's parts did between two drawings, seen from what the joint rides on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Went {
@@ -707,7 +715,7 @@ enum Went {
 /// A turn is believed only when every part kept its distance from the axis and all that are off
 /// the axis turned by the same angle. Parts that all moved by one shift with their boxes
 /// unchanged did not turn. A part on the axis says nothing about a turn, so with only such
-/// parts the boxes decide: unchanged boxes are an unchanged pose, anything else is not known.
+/// parts and a changed box it is not known.
 fn went(kind: super::JointKind, from: (V, V), to: (V, V), parts: &[(V, V, Option<bool>)]) -> Went {
     if parts.is_empty() {
         return Went::Unknown;
@@ -747,11 +755,7 @@ fn went(kind: super::JointKind, from: (V, V), to: (V, V), parts: &[(V, V, Option
         return Went::Unknown;
     }
     let Some(first) = angles.first().copied() else {
-        return if boxes {
-            Went::Along(0.)
-        } else {
-            Went::Unknown
-        };
+        return Went::Unknown;
     };
     let apart = |x: f32| {
         let d = (x - first).rem_euclid(std::f32::consts::TAU);
@@ -1256,6 +1260,7 @@ pub fn carry_with(
     }
     let members =
         |s: &Setup, g: usize| -> BTreeSet<u32> { s.groups[g].parts.iter().copied().collect() };
+    let mates = (named_mates(old), named_mates(new));
     let mut matched_fresh = BTreeSet::new();
     let mut kept = 0;
     // How each rigid piece of the robot went between the drawings, as one motion. The frame is
@@ -1374,6 +1379,33 @@ pub fn carry_with(
             parent,
             ..j.clone()
         };
+        // The CAD's own word on which copy is which. Parts are told by place, so a row that moved
+        // by just its spacing looks like one that lost its first and gained a last. When the
+        // mates that held this joint hold other parts now, that is said.
+        let holds = |m: &Mate, g: &[u32]| {
+            g.contains(&(m.a as u32)) || m.b.is_some_and(|b| g.contains(&(b as u32)))
+        };
+        let (mine, theirs) = (&setup.groups[j.group].parts, &out.groups[group].parts);
+        let still: Vec<(&str, &Mate, &Mate)> = (mates.0.iter())
+            .filter(|(_, m)| holds(m, mine))
+            .filter_map(|(name, m)| Some((*name, *m, *mates.1.get(name)?)))
+            .collect();
+        if let (Some((name, m, n)), false) = (
+            still.first(),
+            still.iter().any(|(_, _, n)| holds(n, theirs)),
+        ) {
+            // The side of the mate that this joint moved.
+            let part = match n.b {
+                Some(b) if !mine.contains(&(m.a as u32)) => b,
+                _ => n.a,
+            };
+            r.check.push(format!(
+                "{}: it was carried to {}, but the mate {name} that held it is on {} in the new CAD. Look at which is which: its motor, ratio and travel may belong there.",
+                j.name,
+                place(theirs[0]),
+                place(part as u32)
+            ));
+        }
         let untouched =
             was.is_some_and(|w| close(w.origin, j.origin, 1e-5) && close(w.axis, j.axis, 1e-4));
         let pairs = both(&mut setup.groups[j.group].parts.iter().copied());

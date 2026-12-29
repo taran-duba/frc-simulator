@@ -4,7 +4,8 @@
 //!
 //! The pass rule: no part is paired with a part that is not itself unless the pairing is named
 //! as not certain, and no setting of a joint lands on another part's joint without a line under
-//! Check. How often the user is asked is printed.
+//! Check. How often the user is asked is printed. A copy that is exactly where another one was
+//! cannot be told from it by its place: there the joint must be named by its mate.
 #[path = "support/cad.rs"]
 mod support;
 use frc_sim::cad::{links, revise, Assembly, MateKind};
@@ -39,6 +40,11 @@ impl Rng {
             }
         }
     }
+}
+/// The cases are the same on every run. RANDOM_SEED gives other ones.
+fn seed(usual: u64) -> u64 {
+    std::env::var("RANDOM_SEED")
+        .map_or(usual, |s| s.parse().expect("RANDOM_SEED is a whole number"))
 }
 /// One copy in a row: who it is, where, and under which name.
 #[derive(Clone)]
@@ -124,7 +130,7 @@ const CASES: usize = 2_800;
 
 #[test]
 fn no_part_is_paired_with_another_without_a_word() {
-    let mut rng = Rng(0x5EED_2026);
+    let mut rng = Rng(seed(0x5EED_2026));
     let tmp = tempfile::tempdir().unwrap();
     let mut tallies: Vec<Tally> = KINDS.iter().map(|_| Tally::default()).collect();
     let mut bad: Vec<String> = vec![];
@@ -315,10 +321,18 @@ fn no_part_is_paired_with_another_without_a_word() {
             let parts = &next.groups[j.group].parts;
             // The joint is still on the part it was set on. Parts that joined its group are
             // another matter, and are named under New.
-            if parts
-                .iter()
-                .any(|k| ib.get(&whose) == Some(k) || same_place.contains(k))
-            {
+            if parts.iter().any(|k| ib.get(&whose) == Some(k)) {
+                continue;
+            }
+            if parts.iter().any(|k| same_place.contains(k)) {
+                // The drawings do not tell these copies apart, and the names of the mates do.
+                let word = format!("but the mate J{whose} that held it is on");
+                if ib.contains_key(&whose) && !r.check.iter().any(|l| l.contains(&word)) {
+                    bad.push(said(format!(
+                        "joint J{whose} is on another copy than its mate, and Check does not say so: {:#?}",
+                        revise::summary(&r)
+                    )));
+                }
                 continue;
             }
             let name = &b.parts[parts[0] as usize].name;

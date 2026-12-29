@@ -2,7 +2,7 @@
 //! does not decide what it cannot know.
 #[path = "support/cad.rs"]
 mod support;
-use frc_sim::cad::{links, revise, Assembly, Joint, JointRole, PartSetup, Setup};
+use frc_sim::cad::{links, revise, Assembly, Axis, Joint, JointKind, JointRole, PartSetup, Setup};
 use support::{robot, Cad};
 
 fn at(a: &Assembly, name: &str) -> u32 {
@@ -1292,6 +1292,10 @@ fn travel_of_a_joint_on_an_arm_is_counted_against_the_arm() {
     for name in ["Shoulder", "Elbow"] {
         roller(&mut s, name).ratio = Some(50.);
     }
+    // The elbow's pivot was put 10 mm further out by hand, and the elbow comes first in the list.
+    roller(&mut s, "Elbow").origin[1] += 0.01;
+    s.joints.sort_by(|x, y| x.name.cmp(&y.name));
+    assert_eq!(s.joints[0].name, "Elbow");
     links::check(&a, &s).unwrap();
     let limits = |next: &Setup, name: &str| roller(&mut next.clone(), name).limits.unwrap();
     let near = |got: [f32; 2], want: [f32; 2]| {
@@ -1314,7 +1318,7 @@ fn travel_of_a_joint_on_an_arm_is_counted_against_the_arm() {
     );
     let elbow = roller(&mut next.clone(), "Elbow").clone();
     assert!(
-        revise::far_for_tests(elbow.origin, [0., 0.1, 1.2]) < 1e-3,
+        revise::far_for_tests(elbow.origin, [0., 0.11, 1.2]) < 1e-3,
         "{:?}",
         elbow.origin
     );
@@ -1402,6 +1406,12 @@ fn a_robot_that_was_turned_in_the_cad_is_the_same_robot() {
         motors: None,
         ratio: None,
     });
+    // A front the user chose, which is not what the app suggests.
+    s.front = if s.front == Axis::YPlus {
+        Axis::XPlus
+    } else {
+        Axis::YPlus
+    };
     links::check(&a, &s).unwrap();
     for (yaw, by) in [
         (0f32, [0.25, -0.1, 0.]),
@@ -1423,6 +1433,19 @@ fn a_robot_that_was_turned_in_the_cad_is_the_same_robot() {
             r.new
                 .iter()
                 .any(|l| l.starts_with("The whole robot is drawn")),
+            "{said}"
+        );
+        // Moved, the front is the user's. Turned, their front may be a side now.
+        let asked = (r.check.iter()).any(|l| l.contains("was read from the new CAD. Check them."));
+        let fresh = links::suggest(&b);
+        assert_eq!(asked, yaw != 0., "{said}");
+        assert_eq!(
+            (next.up, next.front),
+            if yaw == 0. {
+                (s.up, s.front)
+            } else {
+                (fresh.up, fresh.front)
+            },
             "{said}"
         );
         let (sin, cos) = yaw.sin_cos();
@@ -1649,5 +1672,283 @@ fn renamed_parts_other_shapes_and_large_families() {
         assert!(p.unsure.iter().all(|u| u.carried));
         // The checkers measured 2.5 s for 4,001 parts and 9 s for 12,001.
         assert!(took.as_secs_f32() < 1.5, "{n} copies took {took:?}");
+    }
+}
+
+/// A group of tubes on a hinge or a slider made by hand, on a frame that stays where it is.
+fn by_hand(
+    dir: &std::path::Path,
+    name: &str,
+    tubes: &[([f32; 3], [f32; 3])],
+    kind: JointKind,
+) -> (Assembly, Setup) {
+    let (mut c, frame) = frame(name);
+    for (k, at) in [[0.3, -0.25, 0.2], [-0.3, 0.2, 0.3], [-0.2, -0.2, 0.5]]
+        .iter()
+        .enumerate()
+    {
+        let size = [0.03 + 0.01 * k as f32, 0.04, 0.05];
+        let p = c.brick(&format!("Bot/Post {k}"), *at, size, 0.4);
+        c.fasten(p, frame);
+    }
+    for (k, (at, size)) in tubes.iter().enumerate() {
+        c.brick(&format!("Bot/Tube {k}"), *at, *size, 1.);
+    }
+    let (_, a) = c.write(dir);
+    let mut s = links::suggest(&a);
+    s.parts.clear();
+    s.groups = vec![frc_sim::cad::Group {
+        name: "Arm".into(),
+        parts: (0..tubes.len())
+            .map(|k| at(&a, &format!("Tube {k}")))
+            .collect(),
+    }];
+    s.joints = vec![Joint {
+        name: "Arm".into(),
+        kind,
+        role: JointRole::Other,
+        group: 0,
+        parent: None,
+        origin: [0., 0., 0.6],
+        axis: if kind == JointKind::Slider {
+            [0., 0., 1.]
+        } else {
+            Y
+        },
+        limits: Some([-0.5, 0.25]),
+        motor: None,
+        motors: None,
+        ratio: Some(20.),
+    }];
+    links::check(&a, &s).unwrap();
+    (a, s)
+}
+/// A turn is believed only when every part of the joint shows the same one: at its distance from
+/// the axis, by the same angle, and not slid along the axis against the others. Otherwise the
+/// travel stays as it was and the joint is named.
+#[test]
+fn a_turn_is_measured_only_when_every_part_shows_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let level = |y: f32| ([0.3, y, 0.6], [0.6, 0.05, 0.05]);
+    let raised = |y: f32| ([0., y, 0.9], [0.05, 0.05, 0.6]);
+    let hinge = JointKind::Revolute;
+    let (a, s) = by_hand(tmp.path(), "Arm", &[level(-0.1), level(0.1)], hinge);
+    let after = |name: &str, tubes: &[([f32; 3], [f32; 3])]| {
+        let (b, _) = by_hand(tmp.path(), name, tubes, hinge);
+        let (next, r) = revise::carry(&a, &s, &b);
+        assert_eq!(next.joints.len(), 1);
+        (next.joints[0].clone(), r)
+    };
+    let (j, r) = after("Both raised", &[raised(-0.1), raised(0.1)]);
+    let l = j.limits.unwrap();
+    assert!((l[0] - (QUARTER - 0.5)).abs() < 0.01, "{l:?} {:?}", r.check);
+    let longer = |y: f32| ([0., y, 0.95], [0.05, 0.05, 0.7]);
+    for (name, tubes) in [
+        ("One raised", [raised(-0.1), level(0.1)]),
+        ("Raised and longer", [longer(-0.1), longer(0.1)]),
+        (
+            "Raised and one slid along the axis",
+            [raised(-0.1), raised(0.15)],
+        ),
+    ] {
+        let (j, r) = after(name, &tubes);
+        assert_eq!(j.limits, s.joints[0].limits, "{name}: {:?}", r.check);
+        assert!(
+            (r.check.iter()).any(|l| l.starts_with("Arm: its parts are drawn in another position than before, and how far cannot be told")),
+            "{name}: {:?}",
+            r.check
+        );
+    }
+}
+/// A mechanism that was put somewhere else as one piece takes the axis that was set by hand with
+/// it. A slider that went partly along its own travel is named, because its stops may be meant
+/// from where it is now.
+#[test]
+fn an_axis_set_by_hand_goes_with_its_parts_when_they_move_as_one_piece() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tubes = |by: [f32; 3]| -> Vec<([f32; 3], [f32; 3])> {
+        [-0.1, 0.1]
+            .iter()
+            .map(|y| ([0.3 + by[0], y + by[1], 0.6 + by[2]], [0.6, 0.05, 0.05]))
+            .collect()
+    };
+    for (kind, by, named) in [
+        (JointKind::Revolute, [0.05, 0., 0.02], false),
+        (JointKind::Slider, [0.05, 0., 0.], false),
+        (JointKind::Slider, [0.05, 0., 0.02], true),
+    ] {
+        let (a, s) = by_hand(tmp.path(), "Arm", &tubes([0.; 3]), kind);
+        let (b, _) = by_hand(tmp.path(), "Arm rev B", &tubes(by), kind);
+        let (next, r) = revise::carry(&a, &s, &b);
+        let said = format!("{kind:?} moved {by:?}: {:#?}", revise::summary(&r));
+        let j = &next.joints[0];
+        let there: [f32; 3] = std::array::from_fn(|k| s.joints[0].origin[k] + by[k]);
+        assert!(revise::far_for_tests(j.origin, there) < 1e-4, "{said}");
+        assert_eq!(j.limits, s.joints[0].limits, "{said}");
+        assert!(
+            (r.new.iter()).any(|l| l.contains("moved") && l.contains("its axis went with them")),
+            "{said}"
+        );
+        assert_eq!(
+            (r.check.iter()).any(|l| l.contains("partly along its own travel")),
+            named,
+            "{said}"
+        );
+        assert_eq!(r.clean(), !named, "{said}");
+    }
+}
+
+/// A part that went to another subassembly is found again by its part number, and without one by
+/// its name, but only near where it was. Further away it counts as new.
+#[test]
+fn a_part_in_another_subassembly_is_found_by_its_number_or_name_nearby() {
+    let tmp = tempfile::tempdir().unwrap();
+    let drawn = |name: &str, path: &str, number: Option<&str>, x: f32| {
+        let (mut c, frame) = frame(name);
+        let p = c.brick(path, [x, 0., 0.3], [0.1, 0.006, 0.2], 0.4);
+        c.parts[p].part_number = number.map(Into::into);
+        c.fasten(p, frame);
+        c.write(tmp.path()).1
+    };
+    for (number, path) in [
+        // The same number under another name, and the same name without a number.
+        (Some("P-0012"), "Bot/Arm/Side"),
+        (None, "Bot/Arm/Plate"),
+    ] {
+        let a = drawn("Plate", "Bot/Intake/Plate", number, 0.2);
+        for (x, found) in [(0.23, true), (0.35, false)] {
+            let b = drawn("Plate rev B", path, number, x);
+            let p = revise::pairing(&a, &b);
+            assert_eq!(
+                p.map,
+                [Some(0), Some(1), found.then_some(2)],
+                "{path} at {x}"
+            );
+        }
+    }
+}
+
+/// Under another name a part is the same only when it is the one part of that shape in that
+/// place, and a copy that was in doubt among its own kind is not settled by it.
+#[test]
+fn a_new_name_settles_nothing_that_is_in_doubt() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Two thin sheets, each 0.75 mm from where the one was.
+    let sheets = |name: &str, all: &[(&str, f32)]| {
+        let (mut c, frame) = frame(name);
+        for (n, z) in all {
+            let p = c.brick(&format!("Bot/{n}"), [0., 0., *z], [0.2, 0.2, 0.001], 0.1);
+            c.fasten(p, frame);
+        }
+        c.write(tmp.path()).1
+    };
+    let a = sheets("Sheet", &[("Cover", 0.3)]);
+    let one = sheets("Sheet rev B", &[("Lid", 0.30075)]);
+    assert_eq!(revise::pair(&a, &one)[2], Some(2));
+    let two = sheets("Sheet rev C", &[("Lid", 0.30075), ("Base", 0.29925)]);
+    assert_eq!(revise::pair(&a, &two)[2], None);
+
+    // The first of three rollers went and the others moved a little, so which is which cannot be
+    // told. A spool of the same shape where the first one was does not change that.
+    let row = |name: &str, which: &[usize], by: f32, spool: bool| {
+        let (mut c, frame) = frame(name);
+        for (n, k) in which.iter().enumerate() {
+            let path = format!("Bot/Roller <{}>", n + 1);
+            let at = [0.1 + 0.1 * *k as f32, 0., 0.3 + by];
+            let r = c.drum(&path, at, 0.02, 0.4, 0.3);
+            c.parts[r].name = "Roller".into();
+            c.fasten(r, frame);
+        }
+        if spool {
+            let s = c.drum("Bot/Spool", [0.1, 0., 0.3], 0.02, 0.4, 0.3);
+            c.fasten(s, frame);
+        }
+        c.write(tmp.path()).1
+    };
+    let a = row("Row", &[0, 1, 2], 0., false);
+    let p = revise::pairing(&a, &row("Row rev B", &[1, 2], 0.005, true));
+    assert_eq!(p.map[2..], [None; 3]);
+    assert_eq!(p.unsure.iter().filter(|u| !u.carried).count(), 3);
+}
+
+/// A new mechanism drawn inside the arm's subassembly, but mated to the frame, is a joint of its
+/// own. It does not become a part of the arm.
+#[test]
+fn a_new_mechanism_does_not_join_the_group_its_folder_is_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let drawn = |name: &str, kicker: bool| {
+        let (mut c, frame) = frame(name);
+        let tube = c.brick("Bot/Arm/Tube", [0.3, 0., 0.6], [0.6, 0.05, 0.05], 1.);
+        c.mate(
+            "Shoulder",
+            MateKind::Revolute,
+            tube,
+            frame,
+            [0., 0., 0.6],
+            Y,
+        );
+        if kicker {
+            let at = [-0.2, 0., 0.3];
+            let k = c.drum("Bot/Arm/Kicker", at, 0.03, 0.3, 0.3);
+            c.mate("Kicker", MateKind::Revolute, k, frame, at, Y);
+        }
+        c.write(tmp.path()).1
+    };
+    let (a, b) = (drawn("Arm", false), drawn("Arm rev B", true));
+    let (next, r) = revise::carry(&a, &with_limits(&a, [-1., 0.]), &b);
+    let said = format!("{:#?}", revise::summary(&r));
+    let group = |name: &str| {
+        let j = roller(&mut next.clone(), name).clone();
+        next.groups[j.group].parts.clone()
+    };
+    assert_eq!(next.joints.len(), 2, "{said}");
+    assert_eq!(group("Shoulder"), [at(&b, "Tube")], "{said}");
+    assert_eq!(group("Kicker"), [at(&b, "Kicker")], "{said}");
+}
+
+/// A row moved by just its own spacing looks like one that lost its first roller and gained a
+/// last. The mates know better, so each joint that is now on another roller than its mate is
+/// named, with where the mate went.
+#[test]
+fn a_joint_whose_mate_went_to_another_copy_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    // `swapped` draws each mate from the frame's side.
+    let row = |name: &str, first: f32, swapped: bool| {
+        let (mut c, frame) = frame(name);
+        for k in 0..4 {
+            let at = [first + 0.1 * k as f32, 0., 0.3];
+            let r = c.drum(&format!("Bot/Roller <{}>", k + 1), at, 0.02, 0.4, 0.3);
+            c.parts[r].name = "Roller".into();
+            let (x, y) = if swapped { (frame, r) } else { (r, frame) };
+            c.mate(&format!("R{k}"), MateKind::Revolute, x, y, at, Y);
+        }
+        c.write(tmp.path()).1
+    };
+    for swapped in [false, true] {
+        let a = row("Row", 0.1, swapped);
+        let mut s = links::suggest(&a);
+        for (k, j) in s.joints.iter_mut().enumerate() {
+            j.ratio = Some(2. + k as f32);
+        }
+        let named = |r: &revise::Carried| {
+            (r.check.iter())
+                .filter(|l| l.contains("but the mate R"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let b = row("Row rev B", 0.2, swapped);
+        let (_, r) = revise::carry(&a, &s, &b);
+        assert_eq!(
+            named(&r),
+            [(1, 200, 300), (2, 300, 400), (3, 400, 500)].map(|(k, here, there)| format!(
+                "R{k}: it was carried to Roller at ({here}, 0, 300) mm, but the mate R{k} that held it is on Roller at ({there}, 0, 300) mm in the new CAD. Look at which is which: its motor, ratio and travel may belong there."
+            )),
+            "{:#?}",
+            revise::summary(&r)
+        );
+        // Moved by less, every joint is where its mate is.
+        let c = row("Row rev C", 0.14, swapped);
+        let (_, r) = revise::carry(&a, &s, &c);
+        assert!(named(&r).is_empty(), "{:?}", r.check);
     }
 }
