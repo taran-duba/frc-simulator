@@ -69,6 +69,15 @@ The log also shows what is still off:
 - **The drive draws too little.** With the logged motion the model needs 46 A on average and the robot took 77 A. The log cannot tell rolling drag, scrubbing, contact and pieces apart, so drag and efficiency were left alone.
 - **A simulated copy of that robot draws in peaks.** In a match on the 2026 field it averages about 80 A and the real one 137 A, but it is below 6.75 V more often: 0.8 to 5.3 s out in a match, against two brownouts of about 0.1 s each.
 
+### How the next fit is judged
+
+Written before the fit. There are three match logs of the same robot. The constants are fitted to two and judged on the third, once for each log.
+
+- **Aligning.** The current readings come 0.06 s after the voltage in all three logs. That is the shift at which the fast changes of the two match best.
+- **Smoothing.** Voltage and current are both averaged over the same 0.2 s around each moment, because the current is only read every 0.08 s.
+- **Starting charge.** From the voltage in the quiet time before the match, not fitted.
+- **Reported on the match left out**, over the teleop part: bias, rms error, time under 8 V and lowest voltage.
+
 ## The drive's current limit is a guess
 
 A CAD file shows the motors, not the limits set in code. An unknown drive gets 40 A of supply current per motor. The app names it as a guess until you set your own under Build, Drive.
