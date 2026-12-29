@@ -445,15 +445,20 @@ export class Session {
   }
 }
 /** Brings a saved mechanism to a later revision and opens it, unsaved: the old one stays on file until the user saves this one over it. */
-/** Why the cut list may not put another sketch in Prototype's place right now, or nothing. */
-export const bringGuard = (s: Session): string | null => (s.unsaved ? "The sketch that is open in Prototype has work you have not saved. Save it or close it there first." : null);
-/** What the choice "this is a new revision of X" is after an import ends: used up when it worked, kept when it did not, so the right file can be tried again. */
-export const revisesAfter = (choice: string, imported: boolean): string => (imported ? "" : choice);
 export async function bring(s: Session, name: string, to?: string): Promise<boolean> {
   const f = await s.follow(name, to);
   if (!f) return false;
   s.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
   return true;
+}
+/** Why the cut list may not put another sketch in Prototype's place right now, or nothing. */
+export const bringGuard = (s: Session): string | null => (s.unsaved ? "The sketch that is open in Prototype has work you have not saved. Save it or close it there first." : null);
+/** The cut list's own way to bring a mechanism to the revision `to`. Resolves to why it did not, or nothing. */
+export async function bringTo(s: Session, command: Command, game: string, name: string, to: string): Promise<string | null> {
+  const held = bringGuard(s);
+  if (held) return held;
+  await s.open(command, game);
+  return (await bring(s, name, to)) ? null : s.state.get().error || "It could not be brought to this revision.";
 }
 /** The one session of this app window. */
 export const session = new Session();

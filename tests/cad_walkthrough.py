@@ -188,6 +188,7 @@ def workflow(home, display, children):
         with zipfile.ZipFile(home / f'{revision}.fieldlab-robot', 'w', zipfile.ZIP_DEFLATED) as z:
             z.write(fixtures / f'{revision}.json', 'robot.json')
             z.write(home / f'{revision}.step', 'robot.step')
+    (home / 'bad.fieldlab-robot').write_text('not an export')
     # Where the walkthrough build looks for a file the user would pick.
     shutil.copy(home / 'team-parts.csv', library / 'team-parts.csv')
     season = json.loads((ROOT / 'seasons/arena.json').read_text())

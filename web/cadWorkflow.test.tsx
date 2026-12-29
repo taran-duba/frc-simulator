@@ -199,37 +199,46 @@ describe("the cut list's way to another revision", () => {
     expect(renderToStaticMarkup(<CutList id={"c".repeat(16)} version={0} units="metric" command={(async () => null) as never} initial={earlier as never} />)).not.toContain("Bring it to this revision");
   });
   it("asks for the revision by name and refuses while Prototype holds unsaved work", async () => {
-    const { Session, bring, bringGuard } = await import("./benchSession");
+    const { Session, bringTo, bringGuard } = await import("./benchSession");
     const { intake, engine } = await import("./benchFixture");
     const asked: unknown[] = [];
     const s = new Session({ check: 0, frames: 0, report: 0 });
-    await s.open((async (op: string, data?: unknown) => {
+    let refuse = "";
+    const command = (async (op: string, data?: unknown) => {
       if (op === "bench_follow") {
         asked.push(data);
+        if (refuse) throw refuse;
         return { name: "Intake", bench: intake, unchanged: true, notes: ["kept"], robot: "R rev C" };
       }
       if (op === "bench_report_status") return { done: 10, total: 10, report: engine.good };
       return op === "bench_presets" ? engine.presets : op === "bench_list" ? [] : null;
-    }) as never);
+    }) as never;
+    const go = () => bringTo(s, command, "arena", "Intake", "c".repeat(16));
+    // What the engine says when it cannot is said, and nothing is opened.
+    refuse = "E_FOLLOW a record is missing";
+    expect(await go()).toBe("A record is missing.");
+    expect(s.now).toBeNull();
+    refuse = "";
+    asked.length = 0;
     expect(bringGuard(s)).toBe(null);
-    expect(await bring(s, "Intake", "c".repeat(16))).toBe(true);
+    expect(await go()).toBe(null);
     expect(asked).toEqual([{ name: "Intake", to: "c".repeat(16) }]);
-    // Brought over and not saved yet: that is work to lose.
-    expect(bringGuard(s)).toContain("has work you have not saved");
+    // Brought over and not saved yet: that is work to lose, and nothing more is asked for.
+    expect(await go()).toContain("has work you have not saved");
+    expect(asked.length).toBe(1);
     // A sketch that was never saved, once it has a test: the checker's case.
     s.begin(intake);
     expect(bringGuard(s)).toBe(null);
     await s.test();
     expect(s.dirty).toBe(false);
     expect(bringGuard(s)).toContain("has work you have not saved");
+    // With a sweep and no test.
+    s.begin(intake);
+    s.state.set({ ...s.state.get(), sweeps: [{ bench: s.now!, swept: { sweep: { part: "front", knob: "Volts", values: [4] }, trials: 10, points: [], noise: false, says: [] } as never }] });
+    expect(bringGuard(s)).toContain("has work you have not saved");
     // And once it was edited.
     s.begin(intake);
     s.edit((b) => ({ ...b, width: 0.4 }));
     expect(bringGuard(s)).toContain("has work you have not saved");
-  });
-  it("uses up the revision choice when the import worked and keeps it when it did not", async () => {
-    const { revisesAfter } = await import("./benchSession");
-    expect(revisesAfter("a".repeat(16), true)).toBe("");
-    expect(revisesAfter("a".repeat(16), false)).toBe("a".repeat(16));
   });
 });

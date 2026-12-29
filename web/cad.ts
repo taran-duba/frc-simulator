@@ -110,7 +110,7 @@ export type ExporterInfo = { system: "windows" | "mac" | "other"; bundled: boole
 /** `cad_checklist`: the list for the cut (src/bench/cut.rs). */
 export type CutState = "Done" | "Open" | "Failed" | "Note";
 export type CutItem = { state: CutState; title: string; lines?: string[] };
-export type Checklist = { robot: string; revision: number; ready: boolean; says: string; /** Mechanisms with a current, passing test, and moving mechanisms with none. */ tested: string[]; untested: string[]; items: CutItem[]; mechanisms: { name: string; /** Last worked on in an earlier revision. */ earlier?: boolean; items: CutItem[] }[] };
+export type Checklist = { robot: string; revision: number; ready: boolean; says: string; /** Mechanisms with a current, passing test, and moving mechanisms with none. */ tested: string[]; untested: string[]; /** Of the untested, those the bench cannot test at all, such as a climber. */ beyond?: string[]; /** Named and not held against the robot: rollers with no motor, bare shafts with the joint they go along with, and the drive. */ idlers?: string[]; along?: string[]; drive?: string[]; items: CutItem[]; mechanisms: { name: string; /** Last worked on in an earlier revision. */ earlier?: boolean; items: CutItem[] }[] };
 export type RobotCadJoint = {
   name: string;
   kind: JointKind;

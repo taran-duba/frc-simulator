@@ -384,6 +384,10 @@
     const which = () => one('[aria-label="What the next import is"]');
     await choose(which, "a new revision of Team Robot rev A");
     check(/a new revision of Team Robot rev A/.test(text(which())), "the choice is made");
+    // A file that cannot be read uses nothing up: the right file dropped next is still a revision.
+    await drop("bad.fieldlab-robot");
+    await wait("the unreadable file refused", () => all(".alert:not(.success)").some(seen), 60);
+    check(/a new revision of Team Robot rev A/.test(text(which())), `the choice outlives an import that failed: ${text(which())}`);
     await drop("b.fieldlab-robot");
     // Revision B is here with its own setup, so carrying A's over to it is refused with the reason.
     await wait("the refusal", () => /already here with a setup of its own/.test(page().replace(/\s+/g, " ")), 120);
@@ -393,7 +397,7 @@
     // The same file again, with nothing chosen, simply opens it.
     await drop("b.fieldlab-robot");
     await wait("revision B open again", () => /Revision 2/.test(text(card("cad-revision") ?? document.body)), 120);
-    await pass("the revision choice is used once and then reset");
+    await pass("the revision choice outlives a failed import, is used once and then reset");
 
     check(!all(".alert:not(.success)").some(seen), "no error on the page");
     await report("PASS");
