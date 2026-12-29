@@ -249,8 +249,34 @@ fn driver_rules_2_keep_a_preset_bot_scoring_and_rules_1_stay_as_they_were() {
         s.robots[0].driver.as_mut().unwrap().rules = rules;
         s
     };
-    let sum = |s: &Season| (1..=3).map(|seed| points(&play(s, seed), 0)).sum::<i32>();
-    let (designed, first, fixed) = (sum(&season), sum(&with(None)), sum(&second));
+    // Points, and the longest time without a pickup while the match is on.
+    let one = |s: &Season, seed| {
+        let g = play(s, seed);
+        let mut ticks: Vec<u32> = (g.ledger.iter())
+            .filter(|e| e.robot == Some(0) && e.kind.starts_with("Pickup"))
+            .map(|e| e.tick)
+            .collect();
+        ticks.push(g.tick);
+        let gap = ticks.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
+        (points(&g, 0), gap)
+    };
+    // One match can go either way, and the same seed plays out differently on another platform,
+    // so this takes nine: the sum of the points and the median of the gaps.
+    let nine = |s: &Season| {
+        let all: Vec<_> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..3)
+                .map(|k| scope.spawn(move || [1, 2, 3].map(|n| one(s, 3 * k + n))))
+                .collect();
+            jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+        });
+        let mut gaps: Vec<u32> = all.iter().map(|m| m.1).collect();
+        gaps.sort();
+        let sum: i32 = all.iter().map(|m| m.0).sum();
+        println!("points {sum}, longest gaps {gaps:?}");
+        (sum, gaps[4])
+    };
+    let (designed, _) = nine(&season);
+    let ((first, before), (fixed, after)) = (nine(&with(None)), nine(&second));
     // Absent and 1 are the same rules, to the byte.
     let ledger = |s: &Season| serde_json::to_string(&play(s, 3).ledger).unwrap();
     assert_eq!(ledger(&with(None)), ledger(&with(Some(1))));
@@ -262,30 +288,7 @@ fn driver_rules_2_keep_a_preset_bot_scoring_and_rules_1_stay_as_they_were() {
         fixed * 10 > designed * 8,
         "an elite driver stays within a fifth of the unprofiled bot: {fixed} of {designed}"
     );
-    // The longest time without a pickup while the match is on. One match can go either way, and
-    // the same seed plays out differently on another platform, so this takes the median of nine.
-    // Over 24 seeds on Linux it is 58 s under the first rules and 19 s under rules 2.
-    let gap = |s: &Season, seed| {
-        let g = play(s, seed);
-        let mut ticks: Vec<u32> = (g.ledger.iter())
-            .filter(|e| e.robot == Some(0) && e.kind.starts_with("Pickup"))
-            .map(|e| e.tick)
-            .collect();
-        ticks.push(g.tick);
-        ticks.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0)
-    };
-    let median = |s: &Season| {
-        let mut gaps: Vec<u32> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = (0..3)
-                .map(|k| scope.spawn(move || [1, 2, 3].map(|n| gap(s, 3 * k + n))))
-                .collect();
-            jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
-        });
-        gaps.sort();
-        println!("longest gaps: {gaps:?}");
-        gaps[4]
-    };
-    let (before, after) = (median(&with(None)), median(&second));
+    // Over 24 seeds on Linux the median is 58 s under the first rules and 19 s under rules 2.
     assert!(before > 3500, "{before}");
     assert!(after < 3000, "{after}");
     // A value the engine does not know is refused.
