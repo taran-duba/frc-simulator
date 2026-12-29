@@ -194,6 +194,13 @@ Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `
 **Checked:** tests/walkthrough.py and tests/cad_walkthrough.py pass on Linux. The 3D camera menu has 20 entries now, so walkthrough.js counts 20 and visits the view from above. Two tests in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`) fail as they did at fb30692.
 
 **Open:** no current robot's log has been compared. The gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
+
+## December 28 (night): a STEP file is the first way in
+
+Build, From CAD now starts with one button, **Choose a STEP file**. The SolidWorks exporter, the Onshape link and the Pack and Go zip follow under Other ways in, each with what it keeps. A dropped SolidWorks file is answered with how to save a STEP file. The owner asked for this order.
+
+**Checked:** type check, web build, 759 web tests, and the page itself in a browser on its own: the STEP and SolidWorks buttons start the right import and the Onshape form opens. Not looked at inside the desktop app. No Rust changed.
+
 ## December 28 (later): main merged in
 
 Main at 4294707 (first steps, usage counts, pre-launch fixes) is merged into the robot CAD branch. Decided by hand:
