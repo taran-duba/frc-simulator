@@ -58,6 +58,8 @@ pub enum Kind {
     Alliance,
     /// A sweep of one parameter. Uses [`sweep::SweepSpec`], not [`ExperimentSpec`].
     Sensitivity,
+    /// One design, or two, at every execution level. Uses [`range::RangeSpec`].
+    Range,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -350,6 +352,10 @@ impl ExperimentSpec {
             "E_KIND a sensitivity sweep uses a sweep spec, not an experiment spec"
         );
         ensure!(
+            self.kind != Kind::Range,
+            "E_KIND an execution range uses a range spec, not an experiment spec"
+        );
+        ensure!(
             text(&self.name, 120),
             "E_NAME name must have 1 to 120 characters"
         );
@@ -490,7 +496,7 @@ impl ExperimentSpec {
                 "E_ALLIANCE focus robot {} must stay on the same alliance: its metrics and the score margin are read from that side in both arms",
                 self.slot
             ),
-            Kind::Sensitivity => {}
+            Kind::Sensitivity | Kind::Range => {}
         }
         ensure!(
             self.kind == Kind::SingleVariable || self.parameter.is_none(),
@@ -917,7 +923,7 @@ where
 /// single-variable experiment, the score margin of its alliance otherwise.
 pub fn primary_metric(kind: Kind) -> &'static str {
     match kind {
-        Kind::SingleVariable | Kind::Sensitivity => "focus.direct_points",
+        Kind::SingleVariable | Kind::Sensitivity | Kind::Range => "focus.direct_points",
         Kind::Archetype | Kind::Alliance => "match.margin",
     }
 }

@@ -1,8 +1,11 @@
 //! The execution range (`frc-sim experiment range`) and the corrected driver rules it uses.
 //! Shown on two bundled seasons with different pieces: arena (balls, six bots, goals that take
 //! turns) and sorting (a ball and a pearl, one robot, given a bot here).
-use frc_sim::experiment::range::{at_level, levels, order, run_range, Order, RangeSpec};
-use frc_sim::experiment::Options;
+use frc_sim::experiment::legacy::{read_record, Record};
+use frc_sim::experiment::range::{
+    at_level, levels, order, run_range, run_range_with, Order, RangeRecord, RangeSpec,
+};
+use frc_sim::experiment::{simulate, Options, Status, Stop};
 use frc_sim::model::{Bot, DriverProfile, Role, Season};
 use frc_sim::sim::{Game, Input};
 use std::sync::atomic::AtomicBool;
@@ -37,7 +40,19 @@ fn points(g: &Game, robot: usize) -> i32 {
         .map(|e| e.delta)
         .sum()
 }
-fn run(spec: &RangeSpec) -> frc_sim::experiment::range::RangeRecord {
+/// One design, or two, on the first `seeds` seeds, named by robot id.
+fn spec(name: &str, baseline: Season, variant: Option<Season>, seeds: u32) -> RangeSpec {
+    RangeSpec {
+        name: name.into(),
+        question: String::new(),
+        slot: 0,
+        baseline,
+        variant,
+        labels: vec![],
+        seeds: (1..=seeds).collect(),
+    }
+}
+fn run(spec: &RangeSpec) -> RangeRecord {
     let cancel = AtomicBool::new(false);
     let mut options = Options::new(&cancel);
     options.threads = Some(2);
@@ -89,18 +104,9 @@ fn levels_start_as_designed_and_only_touch_the_focus_robots_driver() {
 
 #[test]
 fn one_design_gets_a_range_on_two_games() {
-    for (k, (season, seeds)) in [(arena(), vec![1, 2, 3]), (sorting(), vec![1, 2, 3, 4, 5])]
-        .into_iter()
-        .enumerate()
-    {
+    for (k, (season, seeds)) in [(arena(), 3), (sorting(), 5)].into_iter().enumerate() {
         let id = season.id.clone();
-        let record = run(&RangeSpec {
-            name: "range".into(),
-            slot: 0,
-            baseline: season,
-            variant: None,
-            seeds,
-        });
+        let record = run(&spec("range", season, None, seeds));
         assert_eq!(record.order, Order::Single);
         assert_eq!(record.levels.len(), levels().unwrap().len());
         let span = &record.range[0];
@@ -115,13 +121,7 @@ fn one_design_gets_a_range_on_two_games() {
             .any(|l| l.contains("uncalibrated")));
         // Same spec, same record.
         if k == 1 {
-            let again = run(&RangeSpec {
-                name: "range".into(),
-                slot: 0,
-                baseline: sorting(),
-                variant: None,
-                seeds: vec![1, 2, 3, 4, 5],
-            });
+            let again = run(&spec("range", sorting(), None, 5));
             assert_eq!(
                 serde_json::to_string(&again.levels).unwrap(),
                 serde_json::to_string(&record.levels).unwrap()
@@ -139,13 +139,7 @@ fn two_designs_are_compared_at_every_level_and_the_order_is_named() {
     b.robots[0].preload = b.robots[0].preload.min(4);
     b.robots[0].profile.lanes = None;
     b.robots[0].profile.pickup_batch = None;
-    let record = run(&RangeSpec {
-        name: "hopper".into(),
-        slot: 0,
-        baseline: a.clone(),
-        variant: Some(b),
-        seeds: (1..=5).collect(),
-    });
+    let record = run(&spec("hopper", a.clone(), Some(b), 5));
     assert_eq!(record.robot, ["B1".to_string(), "B1-small".to_string()]);
     assert!(record.levels.iter().all(|l| l.paired.is_some()));
     assert_eq!(order(&record.levels), record.order);
@@ -153,15 +147,91 @@ fn two_designs_are_compared_at_every_level_and_the_order_is_named() {
     assert_eq!(record.order, Order::Holds, "{:?}", record.statements);
     assert!(record.statements[0].starts_with("The order holds at every execution level"));
     // The same design against itself shows no difference anywhere.
-    let same = run(&RangeSpec {
-        name: "same".into(),
-        slot: 0,
-        baseline: a.clone(),
-        variant: Some(a),
-        seeds: (1..=5).collect(),
-    });
+    let same = run(&spec("same", a.clone(), Some(a), 5));
     assert_eq!(same.order, Order::NoClearDifference);
     assert_eq!(same.robot, ["A (B1)".to_string(), "B (B1)".to_string()]);
+}
+
+/// The app keeps ranges beside its other experiments, so a record has to prove itself when read.
+#[test]
+fn a_stored_range_reads_back_and_an_edited_one_is_refused() {
+    let mut one = spec("stored", sorting(), Some(sorting()), 2);
+    one.labels = vec!["Our robot".into(), "The other one".into()];
+    one.question = "Which one?".into();
+    let record = run(&one);
+    assert_eq!(record.status, Status::Complete);
+    assert_eq!(record.robot, ["Our robot", "The other one"]);
+    let bytes = serde_json::to_vec_pretty(&record).unwrap();
+    let Record::Range(back) = read_record(&bytes).unwrap() else {
+        panic!("read as another kind of record");
+    };
+    assert_eq!(back.spec.question, "Which one?");
+    assert_eq!(serde_json::to_vec_pretty(&back).unwrap(), bytes);
+    let refused = |edit: &dyn Fn(&mut serde_json::Value)| {
+        let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        edit(&mut v);
+        match read_record(&serde_json::to_vec(&v).unwrap()) {
+            Ok(_) => panic!("accepted an edited record"),
+            Err(e) => format!("{e:#}"),
+        }
+    };
+    let e = refused(&|v| v["levels"][0]["baseline"]["values"][0] = 999.0.into());
+    assert!(e.contains("E_CHECKSUM"), "{e}");
+    // The first ranges had no checksum to prove anything with.
+    let e = refused(&|v| v["version"] = 1.into());
+    assert!(e.contains("Run the range again"), "{e}");
+    // A checksum made to fit does not hide figures the values do not give.
+    let mut forged = record.clone();
+    forged.range[0].designed += 50.;
+    forged.reseal().unwrap();
+    let e = match read_record(&serde_json::to_vec(&forged).unwrap()) {
+        Ok(_) => panic!("accepted forged figures"),
+        Err(e) => format!("{e:#}"),
+    };
+    assert!(e.contains("E_DERIVED"), "{e}");
+}
+
+#[test]
+fn a_cancelled_range_keeps_the_seeds_that_finished_at_every_level() {
+    let one = spec("cancelled", sorting(), None, 5);
+    let stop_after = |seeds: u32| {
+        let cancel = AtomicBool::new(false);
+        let mut options = Options::new(&cancel);
+        options.threads = Some(1);
+        run_range_with(&one, &options, |season, seed, slot, cancel, keep| {
+            if seed > seeds {
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                return Err(Stop::Cancelled);
+            }
+            simulate(season, seed, slot, cancel, keep)
+        })
+        .unwrap()
+    };
+    let record = stop_after(2).expect("two seeds finished");
+    assert_eq!(record.status, Status::Cancelled);
+    assert_eq!(record.seeds, [1, 2]);
+    assert!(record.levels.iter().all(|l| l.baseline.values.len() == 2));
+    assert!(
+        record.limitations[0].contains("2 of the 5"),
+        "{:?}",
+        record.limitations
+    );
+    assert!(read_record(&serde_json::to_vec(&record).unwrap()).is_ok());
+    assert!(stop_after(0).is_none(), "nothing finished, nothing to keep");
+}
+
+#[test]
+fn a_design_with_a_driver_of_its_own_says_what_as_designed_means() {
+    let elite = levels().unwrap().remove(1);
+    let own = at_level(&sorting(), 0, &elite).unwrap();
+    let has = |r: &RangeRecord, text: &str| r.limitations.iter().any(|l| l.contains(text));
+    let plain = run(&spec("plain", sorting(), None, 1));
+    assert!(!has(&plain, "driver settings of its own"));
+    let with = run(&spec("own", own.clone(), None, 1));
+    assert!(has(&with, "driver settings of its own"));
+    // Two designs with different drivers are not on equal terms at that one level.
+    let two = run(&spec("two", sorting(), Some(own), 1));
+    assert!(has(&two, "have different drivers"));
 }
 
 /// Driver rules 2 (model.rs). Under the first rules a preset stalled a bot for most of a match:
