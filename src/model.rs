@@ -576,8 +576,7 @@ record!(DriverProfile {
     /// the command, which with `congestion_awareness` above about 0.5 carries a bot past its
     /// shooting spot at full speed), and a bot waiting at its spot for a goal that is closed is
     /// not counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep
-    /// it banned after it opens). It also passes waypoints and picks firing spots as described at
-    /// the season's `engine_rules`. New work should set 2.
+    /// it banned after it opens). New work should set 2.
     #[serde(default, skip_serializing_if="Option::is_none")] rules:Option<u32>
 });
 impl DriverProfile {
@@ -855,9 +854,7 @@ record!(Season {
     /// is stuck with, instead of filling its hopper with pieces that block it; and the
     /// floor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed
     /// back up instead of out underneath; and a robot on a block that slides sideways is held
-    /// against the block, not against the field, so it rides with it. A bot also passes a waypoint
-    /// next to it instead of stopping to turn to it, and takes a firing spot where the robot fits.
-    /// With `soft_pieces`, a piece squashed past its
+    /// against the block, not against the field, so it rides with it. With `soft_pieces`, a piece squashed past its
     /// `max_squash` is also written to the ledger as `Crushed`. Every new game should set 2.
     #[serde(default, skip_serializing_if="Option::is_none")] engine_rules:Option<u32>,
     /// Always 1.

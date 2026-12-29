@@ -47,7 +47,7 @@ pub(super) struct Grid {
     // Cells around robots a stuck bot plans around, until the tick (Grid::detour).
     detour: Vec<bool>,
     detour_until: u32,
-    /// Treat a waypoint as a place to pass, not to arrive at: a bot under rules 2 or with `power`.
+    /// Treat a waypoint as a place to pass, not to arrive at: a bot with `power`.
     pub smooth: bool,
     // Where the leg after the current waypoint leads, and the way to face beside the waypoint.
     beyond: Vector<f32>,

@@ -1384,7 +1384,7 @@
           ]
         },
         "rules": {
-          "description": "Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved\nrobots and records replay exactly. 2 corrects two faults of the first rules: a dodge\nchanges the bot's direction and never raises its speed (the first rules add the push to\nthe command, which with `congestion_awareness` above about 0.5 carries a bot past its\nshooting spot at full speed), and a bot waiting at its spot for a goal that is closed is\nnot counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep\nit banned after it opens). It also passes waypoints and picks firing spots as described at\nthe season's `engine_rules`. New work should set 2.",
+          "description": "Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved\nrobots and records replay exactly. 2 corrects two faults of the first rules: a dodge\nchanges the bot's direction and never raises its speed (the first rules add the push to\nthe command, which with `congestion_awareness` above about 0.5 carries a bot past its\nshooting spot at full speed), and a bot waiting at its spot for a goal that is closed is\nnot counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep\nit banned after it opens). New work should set 2.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -4379,7 +4379,7 @@
       ]
     },
     "engine_rules": {
-      "description": "Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made\nbefore this setting replay exactly. 2 corrects three faults: a bot leaves a piece on the\nfloor when its alliance has nowhere open to score that type (every place station for it\nis taken or spoken for by a piece a teammate holds, and no goal takes it) and sets down one it\nis stuck with, instead of filling its hopper with pieces that block it; and the\nfloor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed\nback up instead of out underneath; and a robot on a block that slides sideways is held\nagainst the block, not against the field, so it rides with it. A bot also passes a waypoint\nnext to it instead of stopping to turn to it, and takes a firing spot where the robot fits.\nWith `soft_pieces`, a piece squashed past its\n`max_squash` is also written to the ledger as `Crushed`. Every new game should set 2.",
+      "description": "Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made\nbefore this setting replay exactly. 2 corrects three faults: a bot leaves a piece on the\nfloor when its alliance has nowhere open to score that type (every place station for it\nis taken or spoken for by a piece a teammate holds, and no goal takes it) and sets down one it\nis stuck with, instead of filling its hopper with pieces that block it; and the\nfloor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed\nback up instead of out underneath; and a robot on a block that slides sideways is held\nagainst the block, not against the field, so it rides with it. With `soft_pieces`, a piece squashed past its\n`max_squash` is also written to the ledger as `Crushed`. Every new game should set 2.",
       "format": "uint32",
       "minimum": 0,
       "type": [

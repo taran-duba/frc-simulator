@@ -357,9 +357,7 @@ impl Game {
                 acted: false,
                 grid: {
                     let mut grid = navigation::Grid::new(&season, r);
-                    let rules = season.driver_for(index).and_then(|d| d.rules);
-                    grid.smooth = rules.max(season.engine_rules) >= Some(2)
-                        || crate::power::Power::of(r).is_some();
+                    grid.smooth = crate::power::Power::of(r).is_some();
                     grid
                 },
                 inventory,
