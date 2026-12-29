@@ -953,8 +953,8 @@ impl Maker<'_> {
         self.finish(turners, walls, width, middle)
     }
 
-    /// Motors and gearing from the joints, then from the CAD's gear and belt relations, then
-    /// guessed.
+    /// Motors and gearing from the joints, then from the CAD's gear and belt relations. What is
+    /// left turns freely, or is guessed when the setup has no motor yet.
     fn drives(&mut self, turners: &mut [Turner]) {
         let joint = |t: &Turner| t.joint.map(|k| &self.s.joints[k]);
         let mut unknown = BTreeSet::new();
@@ -1015,8 +1015,16 @@ impl Maker<'_> {
             });
         }
         let shoots = |t: &Turner| t.role == JointRole::ShooterWheel;
-        let (mut own, mut along) = (vec![], vec![]);
+        let (mut own, mut along, mut idle) = (vec![], vec![], vec![]);
+        // With motors set for others, a joint without one says that it turns freely, and the
+        // bench runs it so. A shooter wheel never does, and with no motor set at all the setup
+        // is only not finished.
+        let set = turners.iter().any(|t| t.drive.is_some());
         for k in unknown {
+            if set && turners[k].joint.is_some() && !shoots(&turners[k]) {
+                idle.push(turners[k].name.clone());
+                continue;
+            }
             let with = (0..turners.len())
                 .filter(|e| {
                     turners[*e].drive.is_some() && shoots(&turners[*e]) == shoots(&turners[k])
@@ -1050,6 +1058,15 @@ impl Maker<'_> {
             self.notes.push(format!(
                 "No motor is set for {}. One {label} with a typical gear ratio is a guess. Set the motor and ratio on the joint, or here.",
                 list(own)
+            ));
+        }
+        if !idle.is_empty() {
+            let one = idle.len() == 1;
+            self.notes.push(format!(
+                "No motor is set for {}, so {} here. If {} driven, set the motor and ratio on the joint in step 2.",
+                list(idle),
+                if one { "it turns freely" } else { "they turn freely" },
+                if one { "it is" } else { "one is" }
             ));
         }
         if !along.is_empty() {

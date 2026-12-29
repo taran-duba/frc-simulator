@@ -28,6 +28,11 @@ impl Rng {
         self.next() % n
     }
 }
+/// The cases are the same on every run. RANDOM_SEED gives other ones.
+fn seed(usual: u64) -> u64 {
+    std::env::var("RANDOM_SEED")
+        .map_or(usual, |s| s.parse().expect("RANDOM_SEED is a whole number"))
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Class {
     Tested,
@@ -42,7 +47,7 @@ const CASES: u64 = 48;
 
 #[test]
 fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
-    let mut rng = Rng(20261229);
+    let mut rng = Rng(seed(20261229));
     let piece = (materials::pieces().iter())
         .find(|p| p.id == "2026-fuel")
         .unwrap()
@@ -213,7 +218,8 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
                 set("Upper roller", &|j| {
                     (j.motor, j.motors, j.ratio) = (None, None, None)
                 });
-                (Class::Tested, Class::Idler, Class::Along)
+                // Belted to the motor in the CAD, so it does not turn freely.
+                (Class::Tested, Class::Open, Class::Along)
             }
             4 => {
                 set("Shaft", &|j| j.ratio = Some(9.));

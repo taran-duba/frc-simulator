@@ -8,7 +8,7 @@ use frc_sim::bench::{
     Bench, Pivot,
 };
 use frc_sim::cad::{links, revise, Assembly, MateKind, PartSetup, Setup};
-use std::{collections::BTreeSet, path::Path, sync::atomic::AtomicBool};
+use std::{path::Path, sync::atomic::AtomicBool};
 use support::{robot, robot_at, Y};
 
 fn intake(dir: &Path, a: &Assembly, s: &Setup) -> Proof {
@@ -1060,15 +1060,14 @@ fn a_joint_that_is_only_geared_to_a_tested_roller_is_not_tested() {
         sweeps: vec![],
     };
     test(&mut half, cad(&dir, &a, &s));
+    assert!(half.report.as_ref().unwrap().success >= sweep::FEEDS);
     let l = list(cad(&dir, &a, &s), std::slice::from_ref(&half));
-    if half.report.as_ref().unwrap().success >= sweep::FEEDS {
-        assert_eq!(
-            l.untested,
-            ["Upper roller (intake roller)"],
-            "{}",
-            cut::text(&l)
-        );
-    }
+    assert_eq!(
+        l.untested,
+        ["Upper roller (intake roller)"],
+        "{}",
+        cut::text(&l)
+    );
     assert!(!l.ready);
 
     // An arm hinged on the upper roller's shaft line, not chosen: one mate line, no gearing.
@@ -1100,6 +1099,45 @@ fn a_joint_that_is_only_geared_to_a_tested_roller_is_not_tested() {
     );
     let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
     assert_eq!(l.untested, ["Shoulder (arm)"]);
+    assert!(!l.ready);
+
+    // A pulley that turns on the upper roller's own shaft line, mated to the roller and not
+    // geared to anything. With no role, the roller's motor and the roller's ratio it would pass
+    // for a bare shaft that goes along, if a shared line counted as gearing.
+    let sub = tempfile::tempdir().unwrap();
+    let (dir, a, mut s) = with(sub.path(), "Pulley robot", |c| {
+        let at = [0.48, 0.24, 0.335];
+        let roller = c
+            .parts
+            .iter()
+            .position(|p| p.name == "Upper roller")
+            .unwrap();
+        let p = c.drum("Bot/Extra/Idler pulley", at, 0.015, 0.01, 0.05);
+        c.mate(
+            "Idler pulley",
+            MateKind::Revolute,
+            p,
+            roller,
+            [0.48, 0., 0.335],
+            Y,
+        );
+    });
+    // With a pulley on it, the app takes the roller for an arm. The user puts that right.
+    joint(&mut s, "Upper roller").role = frc_sim::cad::JointRole::IntakeRoller;
+    let upper = joint(&mut s, "Upper roller").clone();
+    assert!(upper.motor.is_some() && upper.ratio.is_some());
+    let j = joint(&mut s, "Idler pulley");
+    (j.role, j.motor, j.motors, j.ratio) = (
+        frc_sim::cad::JointRole::Other,
+        upper.motor,
+        upper.motors,
+        upper.ratio,
+    );
+    links::check(&a, &s).unwrap();
+    let (proof, _) = picked(&dir, &a, &s, &[]);
+    let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+    assert!(l.tested.len() == 1, "{}", cut::text(&l));
+    assert_eq!(l.untested, ["Idler pulley (moving part)"], "{:?}", l.along);
     assert!(!l.ready);
 }
 
@@ -1162,10 +1200,12 @@ fn a_geared_roller_whose_joint_says_otherwise_is_not_tested() {
         test(&mut p2, c2);
         let l = list(c2, std::slice::from_ref(&p2));
         match change {
-            // No motor on the joint: it is named as turning freely and holds nothing back.
+            // No motor on the joint, and the CAD belts it to one: it neither turns freely nor
+            // ran as the setup states.
             2 => {
-                assert_eq!(l.idlers, ["Upper roller"]);
-                assert!(l.ready, "{}", cut::text(&l));
+                assert!(l.idlers.is_empty(), "{:?}", l.idlers);
+                assert_eq!(l.untested, ["Upper roller (intake roller)"]);
+                assert!(!l.ready, "{}", cut::text(&l));
             }
             // The motor shaft says 9:1 where the belt gives 1:1 to the motor: it does not go along.
             4 => {
@@ -1190,6 +1230,65 @@ fn a_geared_roller_whose_joint_says_otherwise_is_not_tested() {
     }
 }
 
+/// A roller with no motor holds nothing back only when it really turns freely: nothing in the CAD
+/// gears it to a motor, and the bench let it turn freely as well. A pass that needed a guessed
+/// drive on it is not this robot's.
+#[test]
+fn a_roller_without_a_motor_is_an_idler_only_when_nothing_turned_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    // A third roller above the way in, on nothing but its own axle.
+    let (dir, a, mut s) = with(tmp.path(), "Idler robot", |c| {
+        let at = [0.24, 0., 0.39];
+        let w = c.drum("Bot/Extra/Guide roller", at, 0.03, 0.3, 0.3);
+        c.mate("Guide roller", MateKind::Revolute, w, 0, at, Y);
+    });
+    let j = joint(&mut s, "Guide roller");
+    j.role = frc_sim::cad::JointRole::Feeder;
+    assert!(j.motor.is_none() && j.ratio.is_none(), "{j:?}");
+    let (proof, notes) = picked(&dir, &a, &s, &["Guide roller"]);
+    let guide = (proof.bench.rollers.iter())
+        .find(|r| r.id == "Guide roller")
+        .unwrap();
+    assert!(
+        guide.drive.is_none() && guide.follows.is_none(),
+        "{guide:?}"
+    );
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("No motor is set for Guide roller, so it turns freely here.")),
+        "{notes:?}"
+    );
+    assert!(proof.report.as_ref().unwrap().success >= sweep::FEEDS);
+    let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+    assert_eq!(l.idlers, ["Guide roller"]);
+    assert!(l.untested.is_empty() && l.ready, "{}", cut::text(&l));
+    let said = find(
+        &l.mechanisms[0].items,
+        "In the sketch, but not counted as tested",
+    );
+    assert_eq!(
+        said.lines,
+        ["Guide roller: the setup gives it no motor, so it turned freely on the bench."]
+    );
+
+    // The same with the upper roller, which the CAD belts to the motor: it does not turn freely.
+    joint(&mut s, "Upper roller").motor = None;
+    let (proof, _) = picked(&dir, &a, &s, &["Guide roller"]);
+    let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+    assert_eq!(l.untested, ["Upper roller (intake roller)"]);
+    assert_eq!(l.idlers, ["Guide roller"]);
+    assert!(!l.ready);
+    let why = find(&l.items, "Not tested on this revision: Upper roller");
+    assert!(
+        why.lines
+            .iter()
+            .any(|x| x.starts_with("Upper roller: the CAD gears it to a motor")),
+        "{:?}",
+        why.lines
+    );
+}
+
 /// Nothing guessed counts: a motor without a ratio, a roller without a joint, a setup without joints.
 #[test]
 fn a_guessed_ratio_or_a_roller_without_a_joint_is_not_tested() {
@@ -1209,29 +1308,26 @@ fn a_guessed_ratio_or_a_roller_without_a_joint_is_not_tested() {
     }
     test(&mut proof, cad(&dir, &a, &s2));
     let l = list(cad(&dir, &a, &s2), std::slice::from_ref(&proof));
-    if proof.report.as_ref().unwrap().success >= sweep::FEEDS {
-        let open = find(
-            &l.mechanisms[0].items,
-            "The test passed, but it drove no joint of the setup",
-        );
-        assert_eq!(open.state, State::Open);
-        let said = find(
-            &l.mechanisms[0].items,
-            "In the sketch, but not counted as tested",
-        );
-        assert!(
-            said.lines[0].contains("the setup gives it no gear ratio, so the bench guessed one"),
-            "{:?}",
-            said.lines
-        );
-    }
+    assert!(proof.report.as_ref().unwrap().success >= sweep::FEEDS);
+    let open = find(
+        &l.mechanisms[0].items,
+        "The test passed, but it drove no joint of the setup",
+    );
+    assert_eq!(open.state, State::Open);
+    let said = find(
+        &l.mechanisms[0].items,
+        "In the sketch, but not counted as tested",
+    );
+    assert!(
+        said.lines[0].contains("the setup gives it no gear ratio, so the bench guessed one"),
+        "{:?}",
+        said.lines
+    );
     assert!(!l.ready && l.tested.is_empty());
     // The upper roller's joint deleted, and then every joint: rollers without a joint.
     for all in [false, true] {
         let mut s3 = s.clone();
         s3.joints.retain(|j| !all && j.name != "Upper roller");
-        let used: BTreeSet<usize> = s3.joints.iter().map(|j| j.group).collect();
-        let _ = used;
         links::check(&a, &s3).unwrap();
         let mut proof = intake(&dir, &a, &s3);
         test(&mut proof, cad(&dir, &a, &s3));
@@ -1252,7 +1348,7 @@ fn the_drive_and_its_steering_are_not_bench_mechanisms() {
     let (dir, a, mut s) = with(tmp.path(), "Swerve robot", |c| {
         let at = [0.2, 0.2, 0.05];
         let fork = c.brick("Bot/Module/Fork", [0.2, 0.2, 0.12], [0.06, 0.06, 0.04], 0.3);
-        let az = c.mate(
+        c.mate(
             "Azimuth",
             MateKind::Revolute,
             fork,
@@ -1279,7 +1375,6 @@ fn the_drive_and_its_steering_are_not_bench_mechanisms() {
             b: shaft,
             ratio: 6.,
         });
-        let _ = az;
     });
     joint(&mut s, "Module wheel").role = frc_sim::cad::JointRole::DriveWheel;
     joint(&mut s, "Azimuth").role = frc_sim::cad::JointRole::Other;
@@ -1372,18 +1467,36 @@ fn a_pass_in_which_no_piece_met_the_roller_does_not_count() {
     assert_eq!(open.state, State::Open);
     assert!(!l.ready && l.tested.is_empty());
     assert_eq!(cut::text(&l).lines().nth(1), Some("NOT READY TO CUT."));
-    // The checker's start: past the front roller, heading for the upper one.
-    let mut past = drawn.clone();
-    // Where pieces start, moved by 3 cm: the same rule.
-    past.bench.feed.at[1] += 0.03;
-    frc_sim::bench::solve::check(&past.bench).unwrap();
-    test(&mut past, c);
-    let l = list(c, std::slice::from_ref(&past));
-    assert!(has(
-        &l.mechanisms[0].items,
-        "Where pieces start, how they arrive or the goal line was changed"
-    ));
-    assert!(!l.ready && l.tested.is_empty(), "{}", cut::text(&l));
+    // The checker's start, past the front roller and heading for the upper one, which passes
+    // with nothing in the front roller. Then only the place, by 3 cm, and only the speed.
+    let ([x, y], [u, v]) = (drawn.bench.feed.at, drawn.bench.feed.velocity);
+    for (at, velocity) in [
+        ([0.5, 0.22], [-1.5, 0.5]),
+        ([x, y + 0.03], [u, v]),
+        ([x, y], [u - 0.3, v]),
+    ] {
+        let mut past = drawn.clone();
+        (past.bench.feed.at, past.bench.feed.velocity) = (at, velocity);
+        if at == [0.5, 0.22] {
+            // It is a tight place: only without a spread along the path does a piece fit.
+            past.bench.feed.along = 0.;
+        }
+        frc_sim::bench::solve::check(&past.bench).unwrap();
+        test(&mut past, c);
+        if at == [0.5, 0.22] {
+            let r = past.report.as_ref().unwrap();
+            assert!(r.success >= sweep::FEEDS);
+            let front = r.loads.iter().find(|l| l.id == "Front roller").unwrap();
+            assert_eq!(front.tread, 0.);
+        }
+        let l = list(c, std::slice::from_ref(&past));
+        let open = find(
+            &l.mechanisms[0].items,
+            "Where pieces start, how they arrive or the goal line was changed",
+        );
+        assert_eq!(open.state, State::Open);
+        assert!(!l.ready && l.tested.is_empty(), "{}", cut::text(&l));
+    }
     // A roller that is not powered in the test is not tested either.
     let mut off = drawn.clone();
     for r in &mut off.bench.rollers {

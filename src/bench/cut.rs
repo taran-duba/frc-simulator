@@ -1109,13 +1109,6 @@ fn drove(
     j: &crate::cad::Joint,
     r: &Report,
 ) -> std::result::Result<(), String> {
-    let (Some(motor), Some(ratio)) = (&j.motor, j.ratio) else {
-        return Err(if j.motor.is_none() {
-            "the setup gives it no motor, so whatever turned it on the bench was a guess".into()
-        } else {
-            "the setup gives it no gear ratio, so the bench guessed one".into()
-        });
-    };
     let of = |id: &str| -> Option<(&Option<Motor>, &Option<(String, f32)>)> {
         (b.rollers
             .iter()
@@ -1130,6 +1123,15 @@ fn drove(
     };
     let Some((drive, follows)) = of(id) else {
         return Err("it is not in the sketch any more".into());
+    };
+    let (Some(motor), Some(ratio)) = (&j.motor, j.ratio) else {
+        return Err(if j.motor.is_some() {
+            "the setup gives it no gear ratio, so the bench guessed one".into()
+        } else if drive.is_none() && follows.is_none() {
+            "the setup gives it no motor, so it turned freely on the bench".into()
+        } else {
+            "the setup gives it no motor, and the bench turned it".into()
+        });
     };
     // Its own motor, or the motor of the roller the sketch gears it to, seen from this roller.
     let ran: Option<(Motor, f32)> = match (drive, follows) {
@@ -1843,8 +1845,18 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 | JointRole::ShooterWheel
                 | JointRole::Other
         );
+        // What the CAD gears to a motor does not turn freely, whatever the setup leaves out.
+        let driven = turns_freely
+            && (0..s.joints.len())
+                .any(|e| e != k && s.joints[e].motor.is_some() && geared(e, k).is_some());
+        if driven && roller {
+            reasons.insert(
+                k,
+                "the CAD gears it to a motor, and the setup gives it none. Set its motor and ratio in step 2".into(),
+            );
+        }
         // A shooter wheel without a motor is a setup that is not finished, not an idler.
-        if turns_freely && roller && j.role != JointRole::ShooterWheel {
+        if turns_freely && !driven && roller && j.role != JointRole::ShooterWheel {
             idlers.push(j.name.clone());
         } else if roller {
             open.push(named(k));
@@ -1878,7 +1890,7 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         items.push(item(
             State::Note,
             format!("Turn freely, with no motor in the setup: {}", idlers.join(", ")),
-            vec!["Taken as idlers, which hold nothing back. If one is driven, set its motor and ratio in step 2 and test it.".into()],
+            vec!["Taken as idlers, which hold nothing back: nothing in the CAD gears them to a motor, and the bench lets them turn freely. If one is driven, set its motor and ratio in step 2 and test it.".into()],
         ));
     }
     if !along.is_empty() {
