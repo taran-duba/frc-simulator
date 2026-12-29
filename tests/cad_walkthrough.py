@@ -189,6 +189,10 @@ def workflow(home, display, children):
             z.write(fixtures / f'{revision}.json', 'robot.json')
             z.write(home / f'{revision}.step', 'robot.step')
     (home / 'bad.fieldlab-robot').write_text('not an export')
+    # Revision B saved under another name: a third import that can take a setup over.
+    with zipfile.ZipFile(home / 'c.fieldlab-robot', 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('robot.json', (fixtures / 'b.json').read_text().replace('Team Robot rev B', 'Team Robot rev C'))
+        z.write(home / 'b.step', 'robot.step')
     # Where the walkthrough build looks for a file the user would pick.
     shutil.copy(home / 'team-parts.csv', library / 'team-parts.csv')
     season = json.loads((ROOT / 'seasons/arena.json').read_text())
@@ -205,7 +209,9 @@ def workflow(home, display, children):
     assert text.splitlines()[1] == 'ONLY PART OF THE ROBOT WAS TESTED.', text
     assert 'Not tested: ' in text and 'Shooter Wheel (shooter)' in text, text
     assert 'simulation result with a range, not a guarantee' in text, text
-    assert 'ready' not in text.lower(), text
+    # The word is there once, to say that the list cannot say it.
+    denied = 'this list cannot call the whole robot ready'
+    assert denied in text and 'ready' not in text.replace(denied, '').lower(), text
     rows = [l for l in (library / 'unknown-parts.csv').read_text().splitlines() if l and not l.startswith('#')]
     assert len(rows) == 2 and rows[1].startswith('Camera,'), rows
     print('the cut list, the template and the list of guessed parts are on disk')

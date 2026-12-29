@@ -30,7 +30,9 @@ instead of guessing. docs/BENCH_MODEL.md and docs/ROBOT_CAD_SOLIDWORKS.md descri
   revisions, 39 of readiness, 13 of the web page and 13 of the exporter. The one exception is the
   answer for a roller that is no longer in the sketch, which the CAD comparison blocks first.
 - **Older tests changed with their rule.** The geared roller without a motor is untested, not ready
-  (tests/cut_list.rs). The hinge travel test sets its pivot by hand and lists the child first.
+  (tests/cut_list.rs, tests/ready_random.rs). The hinge travel test sets its pivot by hand and lists
+  the child first. The window walkthrough expects the elevator under "The bench cannot test", and
+  the revision choice to stand after a refused import and to be used up by one that worked.
 - **Exporter.** The settings journal is one file for each SolidWorks process, holds what the user
   had and what the exporter set, is applied only while each setting is still one of those two
   (also when an earlier restore was refused in part),
@@ -38,6 +40,7 @@ instead of guessing. docs/BENCH_MODEL.md and docs/ROBOT_CAD_SOLIDWORKS.md descri
 - **App.** Sweeps on file survive a sweep of an edited design. The bring button refuses while
   Prototype holds any unsaved work. The revision choice is used up only by an import that worked.
   `bench_follow` with a named revision fails when a record on the way is missing.
+  A sketch that is kept takes the start of the pieces and the goal line of the new CAD, and says so.
 
 **Owner decisions taken, to confirm:** a deleted or added copy with the others nudged is asked
 about, not followed (a STEP file gives no way to tell it from the other reading). A row that moved
