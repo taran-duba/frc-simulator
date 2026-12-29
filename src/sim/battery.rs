@@ -75,7 +75,6 @@ impl Battery {
             Charge::Tired => (CAPACITY * 0.58, 0.018, 1.),
         };
         let full = f64::from(s.capacity.unwrap_or(capacity)) * 3600.;
-        let charge = f64::from(charge);
         Self {
             full,
             available: full * AVAILABLE * charge,
