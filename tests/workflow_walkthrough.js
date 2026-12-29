@@ -134,6 +134,11 @@
     await sleep(200);
     return modal;
   }
+  /** Step 1 of From CAD, wherever the page went after an import. */
+  const go1 = async () => {
+    if (!one('[aria-label="What the next import is"]')) await press("1. Get it");
+    await wait("step 1", () => one('[aria-label="What the next import is"]'));
+  };
   setInterval(() => one('dialog[data-testid="confirm"][open] [data-testid="confirm-yes"]')?.click(), 50);
 
   try {
@@ -146,7 +151,7 @@
 
     // --- 1. What to do about SolidWorks on this computer, and the team's own parts.
     await cad();
-    await press("SolidWorks file");
+    await press("Using SolidWorks? Keep your mates");
     const sw = await wait("the SolidWorks panel", () => card("cad-solidworks"));
     check(/has not been tried in a real SolidWorks yet/.test(text(sw)) && /fieldlab-export-log\.txt/.test(text(sw)), "it says it is untried and where its log goes");
     check(/runs on the Windows PC that has SolidWorks/.test(text(sw)), "it says where the exporter runs");
@@ -156,7 +161,7 @@
       await wait("the exporter saved", () => /Saved fieldlab-solidworks\.exe/.test(text(sw)));
     }
     await shot("w01-solidworks");
-    await press("SolidWorks file");
+    await press("Using SolidWorks? Keep your mates");
     const team = () => card("cad-team");
     await scroll(await wait("the team card", team));
     check(/Load a team catalog/.test(text(team())), "no catalog yet");
@@ -270,10 +275,9 @@
     await wait("the mechanism of the earlier revision", () => /Last worked on in an earlier revision, Team Robot rev A/.test(page().replace(/\s+/g, " ")));
     check(/Not ready to cut/.test(text(cut())), "revision B is not ready on revision A's test");
     await shot("w13a-cut-earlier-revision");
-    await nav("prototype");
-    await click("Open");
-    await press("Bring to new revision");
-    await wait("brought over", () => page().includes("Brought up to Team Robot rev B"));
+    // The list itself brings it to the revision it is on, whichever other revisions there are.
+    await press("Bring it to this revision");
+    await wait("brought over", () => page().includes("Brought up to Team Robot rev B"), 60);
     check(page().includes("Save it to keep it for this revision"), "it says it is not saved yet");
     check(page().includes("so the sketch was kept"), "the new CAD is the sketch that was tested");
     check(page().includes("Test it again on this one"), "and it says the test has to be run again");
@@ -370,6 +374,26 @@
     check(/Motor stalled/.test(text(one(".bench-report"))), "and it says the motor stalls");
     await shot("w17-stall-on-rings");
     await pass("the same robot on a second game, and a stall caught with that game's piece");
+
+    // --- 10. "This is a new revision of X" is for one import. Chosen and used, it is back at
+    // "a new robot", so the next file is not carried over from X without being asked.
+    await cad();
+    // The page opens the last robot by itself; step 1 comes after that.
+    await wait("the robot open", () => page().includes("Which way round"), 60);
+    await go1();
+    const which = () => one('[aria-label="What the next import is"]');
+    await choose(which, "a new revision of Team Robot rev A");
+    check(/a new revision of Team Robot rev A/.test(text(which())), "the choice is made");
+    await drop("b.fieldlab-robot");
+    // Revision B is here with its own setup, so carrying A's over to it is refused with the reason.
+    await wait("the refusal", () => /already here with a setup of its own/.test(page().replace(/\s+/g, " ")), 120);
+    await go1();
+    check(/a new robot/.test(text(which())), `the choice was for that one import: ${text(which())}`);
+    await shot("w18-revision-choice-reset");
+    // The same file again, with nothing chosen, simply opens it.
+    await drop("b.fieldlab-robot");
+    await wait("revision B open again", () => /Revision 2/.test(text(card("cad-revision") ?? document.body)), 120);
+    await pass("the revision choice is used once and then reset");
 
     check(!all(".alert:not(.success)").some(seen), "no error on the page");
     await report("PASS");

@@ -291,12 +291,20 @@ for the chosen parts (motor, ratio, catalog tread, parts left out, pose), a hash
 beside the mechanism, the piece and the number of tries. The cut list counts a result only while
 all of that is unchanged. Otherwise it is out of date and the list is not ready. A sweep counts
 as a shown margin only with at least 10 tries, the sketch among the values tried, a range of more
-than one value, and either every value feeding or 10 % of room to a value that failed with the
-best and worst value told apart. A value within 2 µm (or 0.0001 V, A or ratio) of the sketch's
+than one value, and 10 % of room to a value that failed, with the best and worst value told
+apart. A sweep in which every value fed found no edge: it is a note, not a margin, and blocks
+nothing. A new sweep of a setting replaces an earlier one only when it covers the values that one
+tried. A value within 2 µm (or 0.0001 V, A or ratio) of the sketch's
 own is run as the sketch itself.
 
+A joint of the setup counts as tested only when a current passing test drove it: its roller or
+belt was a moving element of the sketch, run with the motor and ratio the setup gives the joint,
+directly or through the CAD's gearing (`from_cad::made`, `Drove`). A part that was chosen but held
+still, drawn as a plate, out of the piece's way, or run with a guessed motor proves nothing about
+its joint. A goal line moved in front of a driven roller does not count either.
+
 The list never calls a robot ready of which only a part was tested: every moving joint of the
-setup without a current passing test is named, and every list says that a pass is a simulation
+setup without such a test is named, and every list says that a pass is a simulation
 result with a range, not a guarantee.
 
 On the team robot of `tests/workflow.rs` with the arena's ball the intake feeds 16 of 20 as drawn,
