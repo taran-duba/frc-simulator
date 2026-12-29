@@ -313,6 +313,7 @@ fn random_robots_with_moving_parts_play_whole_games_within_what_is_physical() {
     let done = done.into_inner().unwrap();
     assert_eq!(done.len(), runs.len());
     let (mut over, mut over_plain) = (0, 0);
+    let (mut all_out, mut all_picked) = (0, 0);
     for (text, ..) in &games {
         let id = serde_json::from_str::<Season>(text).unwrap().id;
         let of = || done.iter().filter(|d| runs[d.0].0.id == id);
@@ -322,11 +323,17 @@ fn random_robots_with_moving_parts_play_whole_games_within_what_is_physical() {
             out > 300 && picked > 0,
             "{id}: the parts came out ({out} ticks) and took pieces ({picked})"
         );
+        all_out += out;
+        all_picked += picked;
         let down: usize = of().map(|d| d.1.down).sum();
         assert_eq!(down, 0, "{id}: {down} robots ended on their side");
         over += of().map(|d| d.1.over).sum::<usize>();
         over_plain += of().map(|d| d.2).sum::<usize>();
     }
+    assert!(
+        all_out > 1000 && all_picked > 100,
+        "the parts came out ({all_out} ticks) and took pieces ({all_picked})"
+    );
     println!("times a piece passed the limit: {over} with moving parts, {over_plain} without");
     // Moving parts do not make fast pieces more common than they are without. Such a piece is a
     // rare event of the engine itself, and any change to a game deals its rare events anew, so
