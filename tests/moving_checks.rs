@@ -99,8 +99,13 @@ fn a_bot_with_an_intake_that_rides_on_an_elevator_plays() {
         for i in 0..s.robots.len() {
             let [l, w, h] = s.robots[i].profile.size;
             let mast = |name: &str, up: f32, parent: Option<usize>| {
-                let mut m = slide(name, "Elevator", [0., 0., 1.], up,
-                    brick([-0.05, -0.05, 0.1 - h / 2.], [0.05, 0.05, h / 2. - 0.02]));
+                let mut m = slide(
+                    name,
+                    "Elevator",
+                    [0., 0., 1.],
+                    up,
+                    brick([-0.05, -0.05, 0.1 - h / 2.], [0.05, 0.05, h / 2. - 0.02]),
+                );
                 if let Some(p) = parent {
                     m["parent"] = json!(p);
                 }
@@ -110,8 +115,16 @@ fn a_bot_with_an_intake_that_rides_on_an_elevator_plays() {
             if stages == 2 {
                 list.push(mast("Stage", 0.2, Some(0)));
             }
-            let mut intake = slide("Intake", "IntakeDeploy", [1., 0., 0.], 0.3,
-                brick([l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.], [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]));
+            let mut intake = slide(
+                "Intake",
+                "IntakeDeploy",
+                [1., 0., 0.],
+                0.3,
+                brick(
+                    [l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.],
+                    [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.],
+                ),
+            );
             intake["parent"] = json!(stages - 1);
             list.push(intake);
             s.robots[i] = fitted(&s.robots[i], json!(list));
@@ -141,19 +154,26 @@ fn limit(s: &Season, height: f32) -> Result<(), String> {
 #[test]
 fn limits_count_a_parent_at_mid_travel() {
     for name in ["slots", "range"] {
-        let mut s = lane(name, [1., 1., 0.], json!([
+        let mut s = lane(
+            name,
+            [1., 1., 0.],
+            json!([
             {"name": "Arm", "kind": "Revolute", "role": "Arm", "origin": [0, 0, 0], "axis": [0, -1, 0],
                 "stowed": 0, "extended": 3.14,
                 "solids": [brick([0., -0.02, -0.02], [0.25, 0.02, 0.02])]},
             {"name": "Telescope", "kind": "Slider", "role": "Arm", "origin": [0, 0, 0], "axis": [1, 0, 0],
                 "stowed": 0, "extended": 0.5, "parent": 0,
-                "solids": [brick([0., -0.02, -0.02], [0.25, 0.02, 0.02])]}]));
+                "solids": [brick([0., -0.02, -0.02], [0.25, 0.02, 0.02])]}]),
+        );
         if let Some(arm) = &mut s.robots[0].arm {
             arm.height = 0.2;
         }
         // Straight up, the telescope's tip is 0.25 + 0.5 m over the middle, which is 0.225 m up.
         let e = limit(&s, 0.9).unwrap_err();
-        assert!(e.contains("moving/1 (Telescope) reaches 0.9") && e.contains("(R1)"), "{name}: {e}");
+        assert!(
+            e.contains("moving/1 (Telescope) reaches 0.9") && e.contains("(R1)"),
+            "{name}: {e}"
+        );
         assert!(limit(&s, 0.97).is_err(), "{name}");
         limit(&s, 0.985).unwrap();
         // And in a match it does not get higher than the check said.
@@ -178,10 +198,14 @@ fn limits_count_a_parent_at_mid_travel() {
 #[test]
 fn limits_find_the_top_of_a_swing_exactly() {
     for name in ["slots", "range"] {
-        let mut s = lane(name, [1., 1., 0.], json!([
+        let mut s = lane(
+            name,
+            [1., 1., 0.],
+            json!([
             {"name": "Arm", "kind": "Revolute", "role": "Arm", "origin": [0, 0, 0], "axis": [0, -1, 0],
                 "stowed": 0, "extended": 3.6,
-                "solids": [brick([0., -0.02, -0.01], [0.25, 0.02, 0.01])]}]));
+                "solids": [brick([0., -0.02, -0.01], [0.25, 0.02, 0.01])]}]),
+        );
         if let Some(arm) = &mut s.robots[0].arm {
             arm.height = 0.2;
         }
@@ -198,15 +222,27 @@ fn limits_find_the_top_of_a_swing_exactly() {
 #[test]
 fn a_long_name_is_named_as_the_fault() {
     let name_of = |name: &str| {
-        let mut s = lane("range", [1., 1., 0.], json!([slide(name, "Arm", [0., 0., 1.], 0.3,
-            brick([-0.05, -0.05, -0.1], [0.05, 0.05, 0.1]))]));
+        let mut s = lane(
+            "range",
+            [1., 1., 0.],
+            json!([slide(
+                name,
+                "Arm",
+                [0., 0., 1.],
+                0.3,
+                brick([-0.05, -0.05, -0.1], [0.05, 0.05, 0.1])
+            )]),
+        );
         s.robots[0].profile.size[2] = 0.45;
         s.validate().map_err(|e| e.to_string())
     };
     // 38 characters, 83 bytes.
     name_of(&format!("Braço pivotante {}", "臂".repeat(22))).unwrap();
     let e = name_of(&"a".repeat(65)).unwrap_err();
-    assert_eq!(e, "E_CAD /robots/0/cad moving/0 has a name of 65 characters: shorten it to 64");
+    assert_eq!(
+        e,
+        "E_CAD /robots/0/cad moving/0 has a name of 65 characters: shorten it to 64"
+    );
 }
 
 /// A sliding intake whose underside is level with the robot's underside met the floor at once,
@@ -216,8 +252,20 @@ fn an_intake_level_with_the_floor_comes_out() {
     for (name, ticks) in [("range", 10), ("range", 100), ("slots", 15)] {
         let probe = game(name);
         let [l, w, h] = probe.robots[0].profile.size;
-        let mut s = lane(name, [1., 1., 0.], json!([slide("Intake", "IntakeDeploy", [1., 0., 0.], 0.3,
-            brick([l / 2. - 0.25, 0.06 - w / 2., -h / 2.], [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]))]));
+        let mut s = lane(
+            name,
+            [1., 1., 0.],
+            json!([slide(
+                "Intake",
+                "IntakeDeploy",
+                [1., 0., 0.],
+                0.3,
+                brick(
+                    [l / 2. - 0.25, 0.06 - w / 2., -h / 2.],
+                    [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]
+                )
+            )]),
+        );
         s.robots[0].profile.pickup_ticks = ticks;
         let radius = s.piece.radius;
         s.piece.spawns = vec![[3., 1., radius]];
@@ -225,17 +273,37 @@ fn an_intake_level_with_the_floor_comes_out() {
         for _ in 0..150 {
             g.step(held(true, false, 0.));
         }
-        assert_eq!(g.snapshot().robots[0].moving, vec![0.3], "{name}, {ticks} ticks");
+        assert_eq!(
+            g.snapshot().robots[0].moving,
+            vec![0.3],
+            "{name}, {ticks} ticks"
+        );
         for _ in 0..300 {
             g.step(held(true, false, 0.4));
         }
-        assert_eq!(g.snapshot().robots[0].inventory.len(), 1, "{name}, {ticks} ticks");
+        assert_eq!(
+            g.snapshot().robots[0].inventory.len(),
+            1,
+            "{name}, {ticks} ticks"
+        );
     }
     // Lower than the carpet gives way, it is refused with what to change.
     let probe = game("range");
     let [l, w, h] = probe.robots[0].profile.size;
-    let s = lane("range", [1., 1., 0.], json!([slide("Intake", "IntakeDeploy", [1., 0., 0.], 0.3,
-        brick([l / 2. - 0.25, 0.06 - w / 2., -h / 2. - 0.015], [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]))]));
+    let s = lane(
+        "range",
+        [1., 1., 0.],
+        json!([slide(
+            "Intake",
+            "IntakeDeploy",
+            [1., 0., 0.],
+            0.3,
+            brick(
+                [l / 2. - 0.25, 0.06 - w / 2., -h / 2. - 0.015],
+                [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]
+            )
+        )]),
+    );
     let e = s.validate().unwrap_err().to_string();
     assert!(e.contains("goes 0.015 m under the floor"), "{e}");
 }
@@ -248,8 +316,20 @@ fn a_fast_part_does_not_step_over_a_thin_wall_or_bar() {
     for name in ["range", "slots"] {
         let probe = game(name);
         let [l, w, h] = probe.robots[0].profile.size;
-        let mut s = lane(name, [1., 1., 0.], json!([slide("Intake", "IntakeDeploy", [1., 0., 0.], 0.6,
-            brick([l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.], [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]))]));
+        let mut s = lane(
+            name,
+            [1., 1., 0.],
+            json!([slide(
+                "Intake",
+                "IntakeDeploy",
+                [1., 0., 0.],
+                0.6,
+                brick(
+                    [l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.],
+                    [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]
+                )
+            )]),
+        );
         s.robots[0].profile.pickup_ticks = 1;
         let face = 1. + l / 2. + 0.2;
         s.blocks = serde_json::from_value(json!([{"id": "wall", "center": [face + 0.025, 1., 0.3],
@@ -261,14 +341,26 @@ fn a_fast_part_does_not_step_over_a_thin_wall_or_bar() {
         }
         let out = g.snapshot().robots[0].moving[0];
         // Its front starts 0.02 m inside the box.
-        assert!((0.2..=0.225).contains(&out), "{name}: the intake is {out} m out");
+        assert!(
+            (0.2..=0.225).contains(&out),
+            "{name}: the intake is {out} m out"
+        );
     }
     // A plate 0.03 m thick on a mast that rises 0.1 m a tick, under a bar 0.04 m thick.
     for k in 0..10 {
         let probe = game("slots");
         let h = probe.robots[0].profile.size[2];
-        let mut s = lane("slots", [1., 1., 0.], json!([slide("Mast", "Elevator", [0., 0., 1.], 1.5,
-            brick([-0.1, -0.1, h / 2. - 0.05], [0.1, 0.1, h / 2. - 0.02]))]));
+        let mut s = lane(
+            "slots",
+            [1., 1., 0.],
+            json!([slide(
+                "Mast",
+                "Elevator",
+                [0., 0., 1.],
+                1.5,
+                brick([-0.1, -0.1, h / 2. - 0.05], [0.1, 0.1, h / 2. - 0.02])
+            )]),
+        );
         let arm = s.robots[0].arm.as_mut().unwrap();
         (arm.place_ticks, arm.height) = (Some(30), 1.6);
         let under = 0.62 + 0.05 * k as f32;
@@ -282,7 +374,10 @@ fn a_fast_part_does_not_step_over_a_thin_wall_or_bar() {
         let up = g.snapshot().robots[0].moving[0];
         // The plate's top starts 0.02 m under the robot's top.
         let room = under - (h - 0.02);
-        assert!(up <= room + 0.005 && up > room - 0.02, "bar at {under}: up {up}, room {room}");
+        assert!(
+            up <= room + 0.005 && up > room - 0.02,
+            "bar at {under}: up {up}, room {room}"
+        );
     }
 }
 
@@ -301,9 +396,10 @@ fn a_swinging_intake_does_not_throw_pieces() {
                 s.robots[0].profile.pickup_ticks = ticks;
                 s.piece.spawns = vec![[3.47 + 0.015 * k as f32, 2.05, 0.09]];
                 if soft {
-                    s.piece.soft =
-                        serde_json::from_value(json!({"squash": 70, "damping": 0.1, "max_squash": 0.5}))
-                            .unwrap();
+                    s.piece.soft = serde_json::from_value(
+                        json!({"squash": 70, "damping": 0.1, "max_squash": 0.5}),
+                    )
+                    .unwrap();
                     s.soft_pieces = Some(true);
                 }
                 let mut g = start(&s);
@@ -317,7 +413,10 @@ fn a_swinging_intake_does_not_throw_pieces() {
             // The panel's edge moves at up to 1.5 rad in 0.1 s on a 0.4 m radius, 6 m/s, and
             // pushes with 60 N. A piece gets no more than its speed.
             let edge = 1.5 / (ticks as f32 * 0.01) * 0.4;
-            assert!(worst <= edge.min(3.) + 0.5, "soft {soft}, {ticks} ticks: {worst} m/s");
+            assert!(
+                worst <= edge.min(3.) + 0.5,
+                "soft {soft}, {ticks} ticks: {worst} m/s"
+            );
         }
     }
 }
@@ -349,7 +448,10 @@ fn a_swinging_intake_does_not_lift_its_robot_off_a_neighbour() {
                 rise = rise.max(g.snapshot().robots[i].pose.pos[2] - rest);
             }
         }
-        assert!(lean < 0.03 && rise < 0.01, "{name}, {ticks} ticks: lean {lean}, rise {rise}");
+        assert!(
+            lean < 0.03 && rise < 0.01,
+            "{name}, {ticks} ticks: lean {lean}, rise {rise}"
+        );
         // It stopped on the neighbour instead: not all the way down.
         let out = g.snapshot().robots[0].moving[0];
         assert!(out > 0. && out < 1.5, "{name}: {out}");
@@ -365,7 +467,11 @@ fn bots_with_swinging_intakes_stay_on_their_wheels() {
                 let mut s = game("yard");
                 s.soft_pieces = Some(soft);
                 for i in 0..s.robots.len() {
-                    let list = if parts { panel(&s.robots[i]) } else { json!([]) };
+                    let list = if parts {
+                        panel(&s.robots[i])
+                    } else {
+                        json!([])
+                    };
                     s.robots[i] = fitted(&s.robots[i], list);
                 }
                 s.validate().unwrap();
@@ -381,8 +487,14 @@ fn bots_with_swinging_intakes_stay_on_their_wheels() {
                 (lean, g.ledger.iter().filter(|e| e.kind == "Out").count())
             };
             let ((lean, out), (_, plain)) = (play(true), play(false));
-            assert!(lean < 0.98, "soft {soft}, seed {seed}: a robot leaned {lean} rad");
-            assert!(out <= plain + 1, "soft {soft}, seed {seed}: {out} pieces out, {plain} without");
+            assert!(
+                lean < 0.98,
+                "soft {soft}, seed {seed}: a robot leaned {lean} rad"
+            );
+            assert!(
+                out <= plain + 1,
+                "soft {soft}, seed {seed}: {out} pieces out, {plain} without"
+            );
         }
     }
 }
@@ -393,17 +505,37 @@ fn bots_with_swinging_intakes_stay_on_their_wheels() {
 fn a_failed_placement_drops_the_piece_past_the_robots_own_arm() {
     let probe = game("slots");
     let h = probe.robots[0].profile.size[2];
-    let mut arm = slide("Arm", "Arm", [1., 0., 0.], 0.45,
-        brick([0.1, -0.05, h / 2. - 0.1], [0.3, 0.05, h / 2. - 0.02]));
+    let mut arm = slide(
+        "Arm",
+        "Arm",
+        [1., 0., 0.],
+        0.45,
+        brick([0.1, -0.05, h / 2. - 0.1], [0.3, 0.05, h / 2. - 0.02]),
+    );
     arm["parent"] = json!(0);
-    let mut s = lane("slots", [3.84, 2., 0.], json!([
-        slide("Mast", "Elevator", [0., 0., 1.], 0.5, brick([-0.05, -0.05, 0.1 - h / 2.], [0.05, 0.05, h / 2. - 0.02])),
-        arm]));
+    let mut s = lane(
+        "slots",
+        [3.84, 2., 0.],
+        json!([
+            slide(
+                "Mast",
+                "Elevator",
+                [0., 0., 1.],
+                0.5,
+                brick([-0.05, -0.05, 0.1 - h / 2.], [0.05, 0.05, h / 2. - 0.02])
+            ),
+            arm
+        ]),
+    );
     s.robots[0].preload = 1;
     s.robots[0].reliability = serde_json::from_value(json!({"place_success": 0.0})).unwrap();
     let mut g = start(&s);
     let fast = fastest(&mut g, 400, held(false, true, 0.));
-    let failed = g.ledger.iter().filter(|e| e.kind == "Placement failed").count();
+    let failed = g
+        .ledger
+        .iter()
+        .filter(|e| e.kind == "Placement failed")
+        .count();
     let v = g.snapshot();
     assert_eq!((failed, v.robots[0].inventory.len()), (1, 0));
     let at = v.pieces.iter().flatten().next().unwrap();
