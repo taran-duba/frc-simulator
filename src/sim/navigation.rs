@@ -47,6 +47,11 @@ pub(super) struct Grid {
     // Cells around robots a stuck bot plans around, until the tick (Grid::detour).
     detour: Vec<bool>,
     detour_until: u32,
+    /// Treat a waypoint as a place to pass, not to arrive at: a bot under rules 2 or with `power`.
+    pub smooth: bool,
+    // Where the leg after the current waypoint leads, and the way to face beside the waypoint.
+    beyond: Vector<f32>,
+    face: Option<Vector<f32>>,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -72,6 +77,9 @@ impl Grid {
             brink: vec![],
             detour: vec![false; width * rows],
             detour_until: 0,
+            smooth: false,
+            beyond: Vector::zeros(),
+            face: None,
         };
         grid.survey(&s.blocks, r);
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
@@ -200,6 +208,10 @@ impl Grid {
             self.next = Route::Direct;
             self.until = 0;
         }
+    }
+    /// Whether a robot fits at `p`.
+    pub fn clear(&self, p: Vector<f32>) -> bool {
+        self.open[self.index(p)]
     }
     pub fn barred_at(&self, p: Vector<f32>) -> bool {
         self.barred[self.index(p)]
@@ -555,17 +567,44 @@ impl Grid {
         {
             self.next = self.plan(pos, end);
             self.until = tick + 22;
+            if let (true, Route::Via(v)) = (self.smooth, self.next) {
+                self.beyond = match self.plan(v, end) {
+                    Route::Direct => end,
+                    Route::Via(w) => w,
+                    Route::Blocked => v,
+                };
+            }
         }
+        self.face = None;
         // The last stretch goes straight, unless a wall stands between the bot and its target:
         // then it goes round like any other leg.
         if delta.norm() < 0.85 && !walled && !self.line_barred(pos, end) {
             return delta;
         }
         match self.next {
+            Route::Via(v) if self.smooth => {
+                let (leg, after) = (v - pos, self.beyond - v);
+                let (Some(way), Some(turn)) = (leg.try_normalize(1e-3), after.try_normalize(1e-3))
+                else {
+                    return leg;
+                };
+                if leg.norm() < self.turn {
+                    self.face = Some(after);
+                }
+                // The next leg counts by how straight on it goes, so the bot slows down for a
+                // corner and not for a waypoint on its way.
+                leg + way * after.norm() * way.dot(&turn).max(0.)
+            }
             Route::Via(v) => v - pos,
             Route::Blocked if self.bars => Vector::zeros(),
             _ => delta,
         }
+    }
+    /// The way a robot that can drive sideways faces while it follows `way`, the last answer of
+    /// `steer`. A waypoint closer than the robot is wide is not worth turning to: a few ticks
+    /// later the bot would turn back to the leg after it, so it faces that one at once.
+    pub fn facing(&self, way: Vector<f32>) -> Vector<f32> {
+        self.face.unwrap_or(way)
     }
 }
 #[cfg(test)]
@@ -632,6 +671,43 @@ mod tests {
             Route::Direct => panic!("drove straight through the wall"),
             Route::Blocked => panic!("blocked"),
         }
+    }
+    // A route that starts with a short step to the side. The bot used to turn to face that step,
+    // then turn back to the leg after it, drift off its cell while turning and start again.
+    #[test]
+    fn a_waypoint_beside_the_bot_is_passed_and_not_faced() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let half = s.robots[0].profile.size[1] / 2.;
+        s.blocks = vec![serde_json::from_value(serde_json::json!({"id": "wall",
+            "center": [4., 1.4 - half, 0.5], "size": [1., 1., 1.], "pitch": 0.0}))
+        .unwrap()];
+        let (from, to) = (vector![2.5, 1.7, 0.], vector![5.5, 1.7, 0.]);
+        let mut old = Grid::new(&s, &s.robots[0]);
+        let step = old.steer(0, from, to - from);
+        assert_eq!(old.facing(step), step);
+        let Route::Via(v) = old.next else {
+            panic!("the test needs a waypoint")
+        };
+        let near = v - vector![0.05, 0.2, 0.];
+        let mut g = Grid::new(&s, &s.robots[0]);
+        g.smooth = true;
+        for grid in [&mut old, &mut g] {
+            grid.next = Route::Via(v);
+            grid.beyond = vector![5.5, v.y, 0.];
+            grid.until = 100;
+        }
+        let (before, now) = (old.steer(1, near, to - near), g.steer(1, near, to - near));
+        assert!(old.facing(before).angle(&Vector::x()) > 1.);
+        assert!(g.facing(now).angle(&Vector::x()) < 0.1, "{now:?}");
+        // Same direction to drive in; the old one crawls up to the waypoint.
+        assert!(before.angle(&now) < 1e-3 && now.norm() > 2. * before.norm());
+        // Round a right angle there is nothing to carry over: it stops for the corner.
+        g.beyond = v + vector![-1., 0., 0.];
+        assert!((g.steer(2, near, to - near).norm() - before.norm()).abs() < 1e-3);
+        // Farther off it faces where it drives.
+        let far = v - vector![1.5, 0., 0.];
+        let way = g.steer(3, far, to - far);
+        assert_eq!(g.facing(way), way);
     }
     // A barrier that meets a low base with a gap narrower than the robot (Charged Up's, 1 cm
     // on the official CAD). A bot pressed into the corner used to plan its way out through

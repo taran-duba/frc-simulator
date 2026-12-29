@@ -355,7 +355,13 @@ impl Game {
                 progress: 0,
                 best: f32::INFINITY,
                 acted: false,
-                grid: navigation::Grid::new(&season, r),
+                grid: {
+                    let mut grid = navigation::Grid::new(&season, r);
+                    let rules = season.driver_for(index).and_then(|d| d.rules);
+                    grid.smooth = rules.max(season.engine_rules) >= Some(2)
+                        || crate::power::Power::of(r).is_some();
+                    grid
+                },
                 inventory,
                 pickup: 0,
                 fire: 0,
@@ -1912,17 +1918,19 @@ impl Game {
                 _ => previous_piece.filter(|_| chasing).map(|id| (id, 0)),
             };
             let pushed = d.memory.chase.is_some_and(|(_, n)| n >= 4);
+            // A robot without a `bot` block can be stuck on its way to a shot as well.
+            let pilot = r.bot.is_some() || (d.grid.smooth && !human);
             if self.tick > 0
                 && working
                 && (pushed || (pos - flat(d.anchor)).norm() < 0.14)
                 && (d.mode == "Collect"
-                    || (r.bot.is_some() && d.mode == "Aim" && !d.memory.command.fire && enabled))
+                    || (pilot && d.mode == "Aim" && !d.memory.command.fire && enabled))
             {
                 d.recover = self.tick + 65;
                 d.memory.retries += 1;
                 // Plan the next legs around the robots standing near it for a few seconds, so
                 // a blocked lane sends it the other way round.
-                if r.bot.is_some() {
+                if pilot {
                     let near: Vec<_> = traffic
                         .iter()
                         .filter(|(at, _)| (at - pos).norm() < 2.)
@@ -1951,7 +1959,12 @@ impl Game {
         if let Some(goal) = shadow {
             d.mode = "Defend".into();
             let nav = d.grid.steer(self.tick, pos, goal - pos);
-            return steer(nav, nav.y.atan2(nav.x), p.speed);
+            let ahead = if p.drive == Drive::Swerve {
+                d.grid.facing(nav)
+            } else {
+                nav
+            };
+            return steer(nav, ahead.y.atan2(ahead.x), p.speed);
         }
         // A bot shuttles only while its alliance cannot score (a stockpiling tactic) and once its
         // hopper is full; once it shuttles it lobs everything it holds.
@@ -2100,6 +2113,19 @@ impl Game {
                             d.grid.approach(flat(t.center), bearing, range, 0)
                         })
                 };
+                // The spot on the current bearing can lie in a block, or in a wall's shadow where the
+                // robot does not fit. Driving at it only presses the robot into the block.
+                let inside = |t: &Target| -> Option<Option<Vector<f32>>> {
+                    let delta = flat(t.center) - pos;
+                    let range = stand_off(t);
+                    let spot = flat(t.center)
+                        - delta.try_normalize(0.001).unwrap_or_else(Vector::x) * range;
+                    (d.grid.smooth && !d.grid.clear(spot)).then(|| {
+                        let bearing = delta.y.atan2(delta.x);
+                        d.grid
+                            .approach(flat(t.center), bearing, range, d.memory.retries)
+                    })
+                };
                 let options: Vec<(usize, &Target)> = self
                     .season
                     .targets
@@ -2208,7 +2234,9 @@ impl Game {
                     } else {
                         preferred
                     }
-                } else if let Some(Some(spot)) = free_stand(t).or_else(|| off_field(t)) {
+                } else if let Some(Some(spot)) =
+                    free_stand(t).or_else(|| off_field(t)).or_else(|| inside(t))
+                {
                     spot - pos
                 } else {
                     delta.try_normalize(0.001).unwrap_or_else(Vector::x) * (distance - range)
@@ -2293,7 +2321,7 @@ impl Game {
         };
         d.mode = "Collect".into();
         if r.bot.is_some() {
-            let speed = p.speed;
+            let (speed, sideways) = (p.speed, p.drive == Drive::Swerve);
             let Some((delta, face)) = self.collect(i, pos) else {
                 if fill {
                     // Nothing it may collect after all: shoot what it holds.
@@ -2301,8 +2329,10 @@ impl Game {
                 }
                 return Input::default();
             };
-            let nav = self.drivers[i].grid.steer(self.tick, pos, delta);
-            let facing = face.unwrap_or_else(|| nav.y.atan2(nav.x));
+            let grid = &mut self.drivers[i].grid;
+            let nav = grid.steer(self.tick, pos, delta);
+            let ahead = if sideways { grid.facing(nav) } else { nav };
+            let facing = face.unwrap_or_else(|| ahead.y.atan2(ahead.x));
             let mut cmd = steer(nav, facing - intake_yaw, speed);
             cmd.intake = true;
             return cmd;
