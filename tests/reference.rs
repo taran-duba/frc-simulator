@@ -298,6 +298,8 @@ fn assessed_match_recycles_and_ranks() {
     let mut returns = 0;
     let mut climbs = 0;
     let mut deltas = [0; 2];
+    let mut fuel = [0; 2];
+    let mut tower = [0; 2];
     for e in &g.ledger {
         deltas[e.side] += e.delta;
         if e.kind.starts_with("Throw ") {
@@ -308,10 +310,13 @@ fn assessed_match_recycles_and_ranks() {
         }
         if e.kind.starts_with("Entry ") {
             assert_eq!(crossings.remove(&e.piece.unwrap()).unwrap() + 30, e.tick);
+            assert!([0, 1].contains(&e.delta));
+            fuel[e.side] += e.delta;
         }
         if e.kind.starts_with("Climb ") {
             assert!([2000, 16600].contains(&e.tick));
             climbs += 1;
+            tower[e.side] += e.delta;
         }
         if e.kind == "Return" {
             returns += 1;
@@ -321,8 +326,20 @@ fn assessed_match_recycles_and_ranks() {
     assert_eq!(crossings.len(), snap.processing);
     assert_eq!(throws, 48);
     assert!(returns > 0 && climbs > 0);
-    // Re-pinned after speed-dialed bot aim (Dec 14): red now wins this seed; was [3, 0].
-    assert_eq!([snap.rules[0].ranking, snap.rules[1].ranking], [0, 3]);
+    // This fixture exercises a decisive win without bonus RP. Which alliance
+    // wins has varied across builds. Check attribution from actual credits.
+    assert_eq!(snap.entries, fuel.map(|n| n as u32));
+    assert_ne!(deltas[0], deltas[1]);
+    for side in 0..2 {
+        assert_eq!(deltas[side], fuel[side] + tower[side]);
+        assert!(fuel[side] < 100 && tower[side] < 50);
+        let expected = if deltas[side] > deltas[1 - side] {
+            3
+        } else {
+            0
+        };
+        assert_eq!(snap.rules[side].ranking, expected);
+    }
 }
 
 #[test]

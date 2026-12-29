@@ -310,16 +310,47 @@ fn bots_stuck_with_a_piece_that_has_no_node_left_set_it_down_under_engine_rules_
         while !g.done() {
             g.step(Input::default());
         }
-        let count = |kind: &str| g.ledger.iter().filter(|e| e.kind.starts_with(kind)).count();
-        (count("Place "), count("Put down"))
+        let kinds = g.snapshot().piece_types.unwrap();
+        let mut filled = std::collections::HashSet::new();
+        let mut put = 0;
+        for event in &g.ledger {
+            if let Some(id) = event.kind.strip_prefix("Place ") {
+                assert!(filled.insert(id), "node {id} scored twice");
+            } else if event.kind == "Put down" {
+                put += 1;
+                let kind = kinds[event.piece.unwrap()];
+                for node in s.stations.iter().flatten().filter(|t| {
+                    t.side == event.side
+                        && t.kind == Task::Place
+                        && s.piece_index(t.piece_type.as_deref()) == Some(kind)
+                }) {
+                    assert!(
+                        filled.contains(node.id.as_str()),
+                        "put down before {} filled",
+                        node.id
+                    );
+                }
+            }
+        }
+        (filled.len(), put)
     };
     let (before, none) = placed(&first);
     let (after, put) = placed(&second);
     assert_eq!(none, 0);
     assert!(put > 0, "a stuck piece is set down");
+    // The old rules can already fill 53 of 54 nodes. Requiring four more
+    // then demands 57 distinct placements in a 54-node grid.
+    let nodes = second
+        .stations
+        .iter()
+        .flatten()
+        .filter(|t| t.kind == Task::Place)
+        .count();
+    assert_eq!(nodes, 54);
+    assert_eq!(after, nodes);
     assert!(
-        after >= before + 4,
-        "seed 1 placed {before} under the first rules and {after} under rules 2"
+        after > before,
+        "the first rules already filled {before} nodes"
     );
 }
 

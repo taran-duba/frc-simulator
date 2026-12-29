@@ -714,3 +714,20 @@ fn a_point_that_one_plane_shows_to_be_clear_is_clear() {
     }
     assert!(clear > 5000 && through > 1000, "{clear} {through}");
 }
+
+#[test]
+fn a_new_deep_contact_cannot_turn_penetration_into_launch_speed() {
+    for h in [0.001, 0.0005] {
+        for closing in [0., 2., 15.] {
+            // A point discovered 30 mm inside a moving face would otherwise
+            // be pushed out at 30 or 60 m/s, depending on the substep.
+            let gap = -0.03;
+            let left = remaining_overlap(gap, 0., -closing, h);
+            let impulse = push_out(gap + left, 1., h, None);
+            assert!((impulse - closing - TAKEN_UP).abs() < 1e-10);
+            // A first touch needs only the actual stopping impulse.
+            assert_eq!(remaining_overlap(-h * closing, 0., -closing, h), 0.);
+            assert_eq!(remaining_overlap(0., 0.002, -closing, h), 0.002);
+        }
+    }
+}

@@ -295,6 +295,15 @@ static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 fn kept(overlap: f64, left: f64) -> f64 {
     (overlap * left).max(overlap - TAKEN_UP * H * (1. - left))
 }
+/// A new contact point can be much deeper than the overlap measured at the
+/// beginning of the tick, especially when a panel sweeps over a compressed
+/// piece. Resolve the full closing motion, but never turn the old penetration
+/// into an arbitrarily fast launch. Keep the geometric gap for the lever arm.
+fn remaining_overlap(gap: f64, kept: f64, normal_speed: f64, h: f64) -> f64 {
+    let closing = (-normal_speed).max(0.);
+    kept.max(-gap - h * (closing + TAKEN_UP))
+}
+
 /// Whether two sides push against each other.
 fn faces(a: &Side, b: &Side) -> bool {
     a.into.dot(&b.into) < -0.7
@@ -1601,6 +1610,7 @@ impl Soften {
             if gap + kept > 2. * h * speed.norm() + 1e-4 || gap < -THROUGH * two.mesh.thickness {
                 continue;
             }
+            let kept = remaining_overlap(gap, kept, speed.dot(&foot.face), h);
             let weight = one.mobility(i) + two.mobility_of(&foot.at);
             rows.push(Row {
                 soft: pair.one,
@@ -1753,6 +1763,7 @@ impl Soften {
                     continue;
                 }
                 let normal = turn * normal;
+                let kept = remaining_overlap(gap, kept, speed.dot(&normal), h);
                 let own = body.mobility(i as usize);
                 let weight = own + m.mobility(&p, &normal);
                 rows.push(Row {
