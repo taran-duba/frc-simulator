@@ -182,6 +182,12 @@ impl Grid {
     }
 }
 
+/// What pairing has found so far.
+struct Work {
+    map: Vec<Option<u32>>,
+    taken: Vec<bool>,
+    doubts: Vec<String>,
+}
 /// Pairs the copies of one family: parts of the old and the new import that share a key. One
 /// rule for copies that stayed, moved a little, moved far, were deleted or were inserted:
 ///
@@ -191,16 +197,8 @@ impl Grid {
 ///    of three rollers and lifting the other two is a shift of two, not three renumbered parts.
 /// 3. What is left is paired nearest first, within `most`. That is a guess whenever the family
 ///    has more than one copy, and the family is then named in `doubts`.
-fn family(
-    a: &Assembly,
-    b: &Assembly,
-    old: &[usize],
-    new: &[usize],
-    most: f32,
-    map: &mut [Option<u32>],
-    taken: &mut [bool],
-    doubts: &mut Vec<String>,
-) {
+fn family(a: &Assembly, b: &Assembly, old: &[usize], new: &[usize], most: f32, work: &mut Work) {
+    let Work { map, taken, doubts } = work;
     let take = |i: usize, k: usize, map: &mut [Option<u32>], taken: &mut [bool]| {
         map[i] = Some(k as u32);
         taken[k] = true;
@@ -341,9 +339,11 @@ pub fn pair(a: &Assembly, b: &Assembly) -> Vec<Option<u32>> {
 /// part that is still alone is the same part under another name when exactly one new part has
 /// its shape in its place.
 pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
-    let mut map = vec![None; a.parts.len()];
-    let mut taken = vec![false; b.parts.len()];
-    let mut doubts = vec![];
+    let mut work = Work {
+        map: vec![None; a.parts.len()],
+        taken: vec![false; b.parts.len()],
+        doubts: vec![],
+    };
     let (ra, rb) = (links::root(a), links::root(b));
     let plain = |p: &Part, root: usize| -> String {
         (p.path[root.min(p.path.len() - 1)..].iter())
@@ -363,22 +363,27 @@ pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
     for (key, most) in keys {
         let mut old: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (i, p) in a.parts.iter().enumerate() {
-            if let (true, Some(k)) = (map[i].is_none(), key(p, ra)) {
+            if let (true, Some(k)) = (work.map[i].is_none(), key(p, ra)) {
                 old.entry(k).or_default().push(i);
             }
         }
         let mut new: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for (k, p) in b.parts.iter().enumerate() {
-            if let (true, Some(key)) = (!taken[k], key(p, rb)) {
+            if let (true, Some(key)) = (!work.taken[k], key(p, rb)) {
                 new.entry(key).or_default().push(k);
             }
         }
         for (k, list) in old {
             if let Some(there) = new.get(&k) {
-                family(a, b, &list, there, most, &mut map, &mut taken, &mut doubts);
+                family(a, b, &list, there, most, &mut work);
             }
         }
     }
+    let Work {
+        mut map,
+        mut taken,
+        doubts,
+    } = work;
     // Under another name: the same shape in the same place.
     let free: Vec<usize> = (0..b.parts.len()).filter(|k| !taken[*k]).collect();
     let grid = Grid::new(RENAMED.0, free.iter().map(|k| (*k, centre(&b.parts[*k]))));

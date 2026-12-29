@@ -242,7 +242,6 @@ fn rows_and_cells_are_not_dropped_without_a_message() {
         parts: vec![1, 2],
     }];
     let filled = team::unknown_csv(&odd, "Robot")
-        .replace(",2,0.100,", ",2,0.100,")
         .lines()
         .map(|l| {
             if l.starts_with("10 spacer") {

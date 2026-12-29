@@ -987,7 +987,7 @@ pub fn unknown_csv(list: &[Unknown], robot: &str) -> String {
         let mut cells = vec![String::new(); COLUMNS.len()];
         // Never # first on a line: that is a comment, and a spreadsheet drops the quotes that
         // would say otherwise.
-        cells[0] = cell(&u.name.trim_start_matches('#').trim_start().to_string());
+        cells[0] = cell(u.name.trim_start_matches('#').trim_start());
         if u.name.trim_start().starts_with('#') && cells[0].is_empty() {
             cells[0] = "Part".into();
         }
