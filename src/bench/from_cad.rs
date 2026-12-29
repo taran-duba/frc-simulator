@@ -175,6 +175,26 @@ struct Maker<'a> {
     down: f64,
     robot: Option<([f64; 2], f64)>,
     notes: Vec<String>,
+    /// Joints of the setup that the bench really drives, each with the roller or belt (by its
+    /// place in the list) that it turns: with the joint's own motor and ratio, or through the
+    /// CAD's gearing from a joint that has them.
+    drove: Vec<(usize, usize)>,
+    /// Rollers that do not reach the piece on its way through. They prove nothing.
+    idle: BTreeSet<usize>,
+    /// `drove` by the names the rollers and belts got in the sketch.
+    named: Vec<Drove>,
+}
+/// A joint of the setup that a bench made from CAD drives, and the roller or belt it turns there.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Drove {
+    pub joint: usize,
+    pub element: String,
+}
+/// A bench made from CAD with what was assumed and what it really drives.
+pub struct Made {
+    pub bench: Bench,
+    pub notes: Vec<String>,
+    pub drove: Vec<Drove>,
 }
 
 /// Builds a bench from the chosen parts of an imported robot. The notes name every guess, and what
@@ -186,6 +206,17 @@ pub fn bench(
     parts: &[u32],
     piece: &BenchPiece,
 ) -> Result<(Bench, Vec<String>)> {
+    made(dir, a, s, parts, piece).map(|m| (m.bench, m.notes))
+}
+/// `bench`, with the joints of the setup that the sketch drives. A part that is only drawn, held
+/// still or out of the piece's way is not among them.
+pub fn made(
+    dir: &Path,
+    a: &Assembly,
+    s: &Setup,
+    parts: &[u32],
+    piece: &BenchPiece,
+) -> Result<Made> {
     links::check(a, s)?;
     ensure!(
         parts.iter().all(|p| (*p as usize) < a.parts.len()),
@@ -223,6 +254,9 @@ pub fn bench(
         down: 0.,
         robot: stand.robot,
         notes: vec![],
+        drove: vec![],
+        idle: BTreeSet::new(),
+        named: vec![],
     };
     if chosen.len() < parts.iter().collect::<BTreeSet<_>>().len() {
         m.notes
@@ -802,7 +836,7 @@ impl Maker<'_> {
         outlines(&faces)
     }
 
-    fn build(mut self, axles: Vec<Axle>) -> Result<(Bench, Vec<String>)> {
+    fn build(mut self, axles: Vec<Axle>) -> Result<Made> {
         let mut turners: Vec<Turner> = vec![];
         let mut rest: BTreeSet<usize> = self.mesh.keys().copied().collect();
         for x in &axles {
@@ -888,21 +922,53 @@ impl Maker<'_> {
         let joint = |t: &Turner| t.joint.map(|k| &self.s.joints[k]);
         let mut unknown = BTreeSet::new();
         for k in 0..turners.len() {
-            let own = joint(&turners[k])
-                .and_then(|j| Some((j.motor.clone()?, j.motors, j.ratio)))
-                .or_else(|| self.behind(turners[k].joint?));
+            let mine = joint(&turners[k]).and_then(|j| Some((j.motor.clone()?, j.motors, j.ratio)));
+            let source = match mine {
+                Some(_) => None,
+                None => turners[k].joint.and_then(|j| self.behind(j)),
+            };
+            let own = mine.or(source.as_ref().map(|s| s.1.clone()));
             // The same shaft line as an earlier roller must not get the motor a second time.
             let shared = (0..k)
                 .filter(|e| turners[*e].drive.is_some())
                 .find_map(|e| Some((e, self.geared(turners[e].joint?, turners[k].joint?)?)));
             if let Some((e, ratio)) = shared.filter(|s| (0.01..=100.).contains(&s.1)) {
                 turners[k].follows = Some((e, ratio));
+                // The CAD's gearing decides how this one turns. A motor or ratio on its own
+                // joint that says otherwise is not what the bench runs, and that is said.
+                let lead = turners[e].drive.as_ref();
+                let said = joint(&turners[k]).and_then(|j| Some((j.motor.as_deref()?, j.ratio)));
+                let agrees = match (said, lead) {
+                    (None, _) => true,
+                    (Some((motor, r)), Some(d)) => {
+                        let through = d.ratio / ratio;
+                        motor == d.motor && r.is_none_or(|r| (r - through).abs() <= 0.02 * through)
+                    }
+                    (Some(_), None) => false,
+                };
+                if agrees {
+                    self.drove.extend(turners[k].joint.map(|j| (j, k)));
+                } else if let (Some((motor, r)), Some(d)) = (said, lead) {
+                    let label =
+                        |id: &str| parts::motor(id).map_or(id.to_string(), |m| m.label.clone());
+                    self.notes.push(format!(
+                        "{} is geared to {} in the CAD, so it runs from that motor at {:.3} motor turns per turn. Its own joint says {}{}, which the bench does not use. Make the two agree: take the motor off the joint, or correct the gearing.",
+                        turners[k].name,
+                        turners[e].name,
+                        d.ratio / ratio,
+                        label(motor),
+                        r.map_or(String::new(), |r| format!(" at {r} : 1")),
+                    ));
+                }
                 continue;
             }
             let Some((motor, count, ratio)) = own else {
                 unknown.insert(k);
                 continue;
             };
+            // Driven as the setup says: by its own joint's motor, or by the joint it is geared to.
+            self.drove.extend(turners[k].joint.map(|j| (j, k)));
+            self.drove.extend(source.map(|s| (s.0, k)));
             let guess = self.gearing(&motor, &turners[k]);
             if ratio.is_none() {
                 self.notes.push(format!(
@@ -919,6 +985,22 @@ impl Maker<'_> {
                 efficiency: Some(EFFICIENCY),
                 on_arm: None,
             });
+        }
+        // A shaft that only carries the motor or a pulley, geared by the CAD to a roller that is
+        // driven here, turns with it at the CAD's ratio: it is the motor side of that roller.
+        let turning: BTreeSet<usize> = turners.iter().filter_map(|t| t.joint).collect();
+        for e in (0..self.s.joints.len()).filter(|e| !turning.contains(e)) {
+            let j = &self.s.joints[e];
+            let with = (0..turners.len()).find(|k| {
+                let lead = turners[*k].follows.map_or(*k, |f| f.0);
+                let same = (j.motor.as_ref(), turners[lead].drive.as_ref());
+                self.drove.iter().any(|d| d.1 == *k)
+                    && !matches!(same, (Some(m), Some(d)) if *m != d.motor)
+                    && turners[*k]
+                        .joint
+                        .is_some_and(|t| self.geared(t, e).is_some())
+            });
+            self.drove.extend(with.map(|k| (e, k)));
         }
         let shoots = |t: &Turner| t.role == JointRole::ShooterWheel;
         let (mut own, mut along) = (vec![], vec![]);
@@ -972,12 +1054,13 @@ impl Maker<'_> {
     }
     /// The motor on another joint that this one is geared to, with the turns it makes per turn of
     /// this one.
-    fn behind(&self, k: usize) -> Option<(String, Option<u32>, Option<f32>)> {
+    #[allow(clippy::type_complexity)]
+    fn behind(&self, k: usize) -> Option<(usize, (String, Option<u32>, Option<f32>))> {
         (0..self.s.joints.len()).filter(|e| *e != k).find_map(|e| {
             let j = &self.s.joints[e];
             let motor = j.motor.clone()?;
             let turns = self.geared(k, e)?;
-            Some((motor, j.motors, Some(j.ratio.unwrap_or(1.) * turns)))
+            Some((e, (motor, j.motors, Some(j.ratio.unwrap_or(1.) * turns))))
         })
     }
     fn gearing(&self, motor: &str, t: &Turner) -> f32 {
@@ -1029,7 +1112,7 @@ impl Maker<'_> {
         walls: Vec<(String, Vec<V2>)>,
         width: f64,
         middle: f64,
-    ) -> Result<(Bench, Vec<String>)> {
+    ) -> Result<Made> {
         let (tall, thick) = (self.half.z, self.half.x.min(self.half.z));
         let intake = turners.iter().any(|t| t.role == JointRole::IntakeRoller);
         let low = turners
@@ -1135,6 +1218,7 @@ impl Maker<'_> {
                         "{} does not seem to touch the piece on its way through. Check which way it turns.",
                         turners[k].name
                     ));
+                    self.idle.insert(k);
                     at.extend(nearest);
                 }
                 let sum: f64 = (at.iter())
@@ -1168,7 +1252,11 @@ impl Maker<'_> {
         );
         self.goal(&mut b, &way, &surfaces, thick);
         self.start(&mut b, &way, thick);
-        Ok((b, self.notes))
+        Ok(Made {
+            bench: b,
+            notes: self.notes,
+            drove: self.named,
+        })
     }
 
     /// A way for a mechanism that grips nothing: past the rollers from right to left, or upward.
@@ -1250,6 +1338,18 @@ impl Maker<'_> {
         };
         let p = |v: V2| [v.x, v.y].map(|x| ((x * 1e4).round() / 1e4) as f32);
         let ids: Vec<String> = turners.iter().map(|t| unique(&t.name)).collect();
+        // What idles drives nothing, and neither does what is geared only to it.
+        let live = |k: usize| !self.idle.contains(&k);
+        self.named = (self.drove.iter())
+            .filter(|(_, k)| live(*k) && turners[*k].follows.is_none_or(|(e, _)| live(e)))
+            .map(|(joint, k)| Drove {
+                joint: *joint,
+                element: ids[*k].clone(),
+            })
+            .collect();
+        self.named
+            .sort_by(|a, b| (a.joint, &a.element).cmp(&(b.joint, &b.element)));
+        self.named.dedup();
         let (mut rollers, mut belts) = (vec![], vec![]);
         let mut split: Vec<(String, Vec<[f32; 2]>)> = vec![];
         let half = width / 2.;
