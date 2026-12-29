@@ -605,3 +605,95 @@ fn pieces_a_robot_takes_enter_the_mouth_of_its_intake() {
         );
     }
 }
+
+/// An intake that meets a piece it does not take pushes it at its own speed. The speed used to
+/// be taken from one 1 cm stretch of the way, so no intake moved such a piece faster than
+/// 1 m/s and a 0.3 m slide took 32 ticks instead of 10.
+#[test]
+fn an_intake_pushes_a_piece_it_does_not_take_at_its_own_speed() {
+    for (name, ticks) in [("range", 10), ("slots", 15)] {
+        let probe = game(name);
+        let [l, w, h] = probe.robots[0].profile.size;
+        let mut s = lane(
+            name,
+            [3., 2., 0.],
+            json!([slide(
+                "Intake",
+                "IntakeDeploy",
+                [1., 0., 0.],
+                0.3,
+                brick(
+                    [l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.],
+                    [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]
+                )
+            )]),
+        );
+        s.robots[0].profile.pickup_ticks = ticks;
+        let mut other = s.piece.clone();
+        (other.id, other.spawns) = ("other".into(), vec![[3. + l / 2. + 0.12, 2., 0.09]]);
+        s.extra_pieces = Some(vec![other]);
+        let mut g = start(&s);
+        let mut took = 0;
+        while g.snapshot().robots[0].moving[0] < 0.3 && took < 100 {
+            g.step(held(true, false, 0.));
+            took += 1;
+        }
+        // The piece is light and 60 N brings it up to speed within a tick or two.
+        assert!(
+            took <= ticks + 4,
+            "{name}: out after {took} ticks, {ticks} asked"
+        );
+    }
+}
+
+/// `moving_extent` is never short of the truth and, for an arm of several hinges, close to it:
+/// within 3 mm for a link on two hinges and 4 cm for one on three, where it was 14 cm.
+#[test]
+fn the_reach_of_a_part_on_several_hinges_is_close() {
+    let link = |name: &str, at: f32, travel: f32, parent: Option<usize>| {
+        let mut m = json!({"name": name, "kind": "Revolute", "role": "Arm", "origin": [at, 0, 0],
+            "axis": [0, -1, 0], "stowed": 0, "extended": travel,
+            "solids": [brick([at, -0.1, -0.02], [at + 0.25, 0.1, 0.02])]});
+        if let Some(p) = parent {
+            m["parent"] = json!(p);
+        }
+        m
+    };
+    let list: Vec<CadMoving> = serde_json::from_value(json!([
+        link("Shoulder", 0., 1.6, None),
+        link("Elbow", 0.25, 2.4, Some(0)),
+        link("Wrist", 0.5, 2.4, Some(1)),
+        link("Finger", 0.75, 2.4, Some(2)),
+    ]))
+    .unwrap();
+    for (k, close) in [(0, 0.0005), (1, 0.002), (2, 0.003), (3, 0.04)] {
+        let e = moving_extent(&list, k);
+        // The truth from a grid of 25 positions of every joint below and at the part.
+        let n = 24usize;
+        let (mut x, mut top, mut low) = (0f32, f32::MIN, f32::MAX);
+        for combo in 0..(n + 1).pow(k as u32 + 1) {
+            let mut shares = vec![0.; 4];
+            let mut c = combo;
+            for share in shares.iter_mut().take(k + 1) {
+                *share = (c % (n + 1)) as f32 / n as f32;
+                c /= n + 1;
+            }
+            let pose = moving_poses(&list, &shares)[k];
+            for p in list[k].solids.iter().flatten() {
+                let v = pose * rapier3d::na::Point3::from(*p);
+                (x, top, low) = (x.max(v.x.abs()), top.max(v.z), low.min(v.z));
+            }
+        }
+        assert!(
+            e.x >= x && e.top >= top && e.low <= low,
+            "part {k}: short of the truth"
+        );
+        // The grid itself misses up to 0.75 m (1 - cos(0.05)), 1 mm, per joint.
+        let off = (e.x - x).max(e.top - top).max(low - e.low);
+        assert!(
+            off <= close + 0.001 * (k + 1) as f32,
+            "part {k}: {off} m too large"
+        );
+        assert!(e.slack <= close, "part {k}: slack {}", e.slack);
+    }
+}

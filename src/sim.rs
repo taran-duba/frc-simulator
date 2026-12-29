@@ -511,11 +511,19 @@ impl Game {
     /// robots at the end of a phase (a parking or zone award).
     fn earns_at_phase_end(&self, i: usize) -> bool {
         let side = self.season.robots[i].side;
-        let ctx = self.context(Trigger::RobotPhaseEnd, side, Some(i), None, None, None);
-        self.season.rules.iter().flatten().any(|rule| {
-            rule.on == Trigger::RobotPhaseEnd
-                && (rule.effects.iter()).any(|e| matches!(e, Effect::Award(n) if *n > 0))
-                && rule.when.test(&ctx)
+        let mut ctx = self.context(Trigger::RobotPhaseEnd, side, Some(i), None, None, None);
+        // The phase running now, and the phases straight after it in which the robots only
+        // coast: a robot is judged there where it stands now. Many games judge the end of the
+        // match in such a phase, once everything has come to rest.
+        let later = (self.phase + 1..self.season.phases.len())
+            .take_while(|k| self.season.phases[*k].control == Control::Coast);
+        std::iter::once(self.phase).chain(later).any(|k| {
+            ctx.phase = &self.season.phases[k].id;
+            self.season.rules.iter().flatten().any(|rule| {
+                rule.on == Trigger::RobotPhaseEnd
+                    && (rule.effects.iter()).any(|e| matches!(e, Effect::Award(n) if *n > 0))
+                    && rule.when.test(&ctx)
+            })
         })
     }
     /// What a rule condition can see for one event.

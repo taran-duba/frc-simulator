@@ -52,6 +52,9 @@ pub(super) struct Grid {
     spread: [f32; 2],
     // Open cells under a structure the stowed robot passes and the extended one does not.
     low: Vec<bool>,
+    // How far the robot's moving intake reaches past its box when out, m. Worked out once:
+    // the list never changes.
+    intake: f32,
 }
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
@@ -92,6 +95,15 @@ impl Grid {
                 }
             },
             low: vec![],
+            intake: {
+                let list = r.cad.as_ref().map_or(&[][..], |c| &c.moving);
+                (list.iter())
+                    .position(|m| m.role == crate::cad::JointRole::IntakeDeploy)
+                    .map_or(0., |k| {
+                        let far = crate::cad::moving_extent(list, k);
+                        (far.x - p.size[0] / 2.).max(far.y - p.size[1] / 2.).max(0.)
+                    })
+            },
         };
         grid.survey(&s.blocks, r);
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
@@ -246,6 +258,10 @@ impl Grid {
     /// Under, or within reach of, a structure the robot fits under only with its parts in.
     pub fn low_at(&self, p: Vector<f32>) -> bool {
         !self.low.is_empty() && self.low[self.index(p)]
+    }
+    /// How far the moving intake reaches past the robot's box when out, m.
+    pub fn intake_out(&self) -> f32 {
+        self.intake
     }
     pub fn barred_at(&self, p: Vector<f32>) -> bool {
         self.barred[self.index(p)]

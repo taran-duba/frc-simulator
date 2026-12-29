@@ -1157,20 +1157,30 @@ pub(crate) fn check_moving(
                 -low
             ));
         }
+        // A part on several hinges is measured a little too large. Say by how much at most,
+        // so a robot refused within that margin is not a mystery.
+        let slack = if e.slack > 0.001 {
+            format!(
+                " (it rides on hinges, so this figure may be up to {:.3} m too large)",
+                e.slack
+            )
+        } else {
+            String::new()
+        };
         let (most, source) = out.unwrap_or((MOVING_OUT, ""));
         if plan > most + 0.0005 {
             return Err(if source.is_empty() {
-                format!("{at} reaches {plan:.3} m past the robot's box when extended, and a robot_limits-free season accepts at most {MOVING_OUT} m: check the unit, axis and `extended`")
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack}, and a robot_limits-free season accepts at most {MOVING_OUT} m: check the unit, axis and `extended`")
             } else {
-                format!("{at} reaches {plan:.3} m past the robot's box when extended and this game allows {most:.3} m past the bumpers ({source}): shorten its travel (`extended`) or leave the entry out")
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack} and this game allows {most:.3} m past the bumpers ({source}): shorten its travel (`extended`) or leave the entry out")
             });
         }
         let (most, source) = up.unwrap_or((MOVING_UP, ""));
         if top > most + 0.0005 {
             return Err(if source.is_empty() {
-                format!("{at} reaches {top:.3} m above the floor when extended, and a season without a height limit accepts at most {MOVING_UP} m: check the unit, axis and `extended`")
+                format!("{at} reaches {top:.3} m above the floor when extended{slack}, and a season without a height limit accepts at most {MOVING_UP} m: check the unit, axis and `extended`")
             } else {
-                format!("{at} reaches {top:.3} m above the floor when extended and this game allows {most:.3} m ({source}): shorten its travel (`extended`) or leave the entry out")
+                format!("{at} reaches {top:.3} m above the floor when extended{slack} and this game allows {most:.3} m ({source}): shorten its travel (`extended`) or leave the entry out")
             });
         }
     }

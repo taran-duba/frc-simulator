@@ -819,7 +819,14 @@ impl Physics {
                 let next = poses_at(share);
                 met = (riders.iter())
                     .flat_map(|i| {
-                        self.part_meets(n, *i, &(body * before[*i]), &(body * next[*i]), to > now)
+                        self.part_meets(
+                            n,
+                            *i,
+                            &(body * before[*i]),
+                            &(body * next[*i]),
+                            to > now,
+                            cuts as f32,
+                        )
                     })
                     .collect();
                 if !met.is_empty() {
@@ -866,6 +873,7 @@ impl Physics {
         from: &Isometry<f32>,
         to: &Isometry<f32>,
         outward: bool,
+        cuts: f32,
     ) -> Vec<Met> {
         use rapier3d::parry::bounding_volume::BoundingVolume;
         let me = self.movers[n].body;
@@ -902,8 +910,9 @@ impl Physics {
                     let toward = c.compute_aabb().center() - middle;
                     (middle, toward.try_normalize(1e-6).unwrap_or_else(Vector::z))
                 });
-                // How fast that spot of the part moves on the robot.
-                let speed = (to * (from.inverse() * at) - at) / DT;
+                // How fast that spot of the part moves on the robot: this stretch is one of
+                // `cuts` it would cover in the tick.
+                let speed = (to * (from.inverse() * at) - at) * (cuts / DT);
                 out.push(Met {
                     body: c.parent().filter(|_| !ground(c)),
                     at,

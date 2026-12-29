@@ -131,9 +131,9 @@ impl Game {
             return;
         }
         let list = moving(r);
-        let Some(k) = (list.iter()).position(|m| m.role == JointRole::IntakeDeploy) else {
+        if !list.iter().any(|m| m.role == JointRole::IntakeDeploy) {
             return;
-        };
+        }
         let d = &self.drivers[i];
         let b = &self.world.bodies[d.body];
         let pos = flat((*b.translation()).into());
@@ -142,8 +142,7 @@ impl Game {
             return;
         }
         let [l, w, _] = r.profile.size;
-        let far = crate::cad::moving_extent(list, k);
-        let out = (far.x - l / 2.).max(far.y - w / 2.).max(0.);
+        let out = d.grid.intake_out();
         let speed = r.profile.speed * r.bot.as_ref().map_or(1., |b| b.speed_scale);
         let near =
             l.hypot(w) / 2. + out + speed * r.profile.pickup_ticks as f32 * crate::DT + AHEAD;

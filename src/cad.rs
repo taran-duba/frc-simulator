@@ -364,6 +364,9 @@ pub struct Extent {
     /// Highest and lowest z of any point.
     pub top: f32,
     pub low: f32,
+    /// How much too large the figures above may be, m: nothing for a part on the chassis or
+    /// on slides, a millimetre or two on one or two hinges, a few centimetres on three or more.
+    pub slack: f32,
 }
 /// The entry `k` rides on, then what that rides on, and so on. A parent that is not an earlier
 /// entry ends the chain, so a list that was never validated cannot loop here.
@@ -379,7 +382,7 @@ fn chain_of(list: &[CadMoving], k: usize) -> Vec<usize> {
 /// Its own joint is solved exactly: a point on a hinge moves on a circle, so along any direction
 /// it is `a + b cos q + c sin q`, whose greatest value over the travel is at an end or at the one
 /// angle where the circle peaks; a slide is greatest at an end. A hinge it rides on is stepped
-/// (64 steps for one, fewer for more), and for each the result is widened by the most a circle
+/// (64 steps for one, 40 for two, 16 for three, 8 beyond), and for each the result is widened by the most a circle
 /// can rise between two steps, `r (1 - cos(step / 2))`, with `r` no less than the point's
 /// distance from that hinge. So the result can be a little too large and is never too small.
 pub fn moving_extent(list: &[CadMoving], k: usize) -> Extent {
@@ -388,6 +391,7 @@ pub fn moving_extent(list: &[CadMoving], k: usize) -> Extent {
         y: 0.,
         top: f32::MIN,
         low: f32::MAX,
+        slack: 0.,
     };
     let Some(m) = list.get(k) else {
         return out;
@@ -398,8 +402,9 @@ pub fn moving_extent(list: &[CadMoving], k: usize) -> Extent {
         .count();
     let steps = match hinges {
         0 | 1 => 64,
-        2 => 16,
-        _ => 6,
+        2 => 40,
+        3 => 16,
+        _ => 8,
     };
     // How far a point of the part can be from the origin after its own joint and the joints
     // between it and an ancestor have moved it: the bound on `r` above.
@@ -500,6 +505,7 @@ pub fn moving_extent(list: &[CadMoving], k: usize) -> Extent {
     // Rounding in f32, and the step of the hinges it rides on.
     let margin = margin + 1e-5;
     Extent {
+        slack: margin,
         x: out.x + margin,
         y: out.y + margin,
         top: out.top + margin,

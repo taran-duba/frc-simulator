@@ -301,3 +301,28 @@ fn a_bot_that_already_counts_as_parked_does_not_back_out_of_the_zone() {
         assert_eq!(parked, 6, "seed {seed}");
     }
 }
+
+/// The same when the parking rule is judged in the phase after the endgame, in which the
+/// robots only coast, as games that wait for everything to come to rest do. Seeds 253 and 159
+/// each lost an award: the bot was only held where the rule of the running phase applied.
+#[test]
+fn a_bot_parked_for_a_rule_of_the_next_phase_does_not_back_out_either() {
+    let mut v = yard();
+    for rule in v["rules"].as_array_mut().unwrap() {
+        if rule["id"].as_str().unwrap().starts_with("parked_") {
+            let text = rule["when"]
+                .to_string()
+                .replace("\"endgame\"", "\"settle\"");
+            rule["when"] = serde_json::from_str(&text).unwrap();
+        }
+    }
+    let s = season(&v);
+    s.validate().unwrap();
+    for seed in [253, 159] {
+        let g = play(&s, seed);
+        let parked = (g.ledger.iter())
+            .filter(|e| e.kind.contains("parked_") && e.kind.ends_with("Award(4)"))
+            .count();
+        assert_eq!(parked, 6, "seed {seed}");
+    }
+}
