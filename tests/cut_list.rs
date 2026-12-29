@@ -1286,6 +1286,27 @@ fn a_roller_without_a_motor_is_an_idler_only_when_nothing_turned_it() {
         ["Guide roller: the setup gives it no motor, so it turned freely on the bench."]
     );
 
+    // A shooter wheel without a motor is a setup that is not finished, and what has stops or
+    // slides is no idler roller.
+    type Edit = fn(&mut frc_sim::cad::Joint);
+    let edits: [Edit; 3] = [
+        |j| j.role = frc_sim::cad::JointRole::ShooterWheel,
+        |j| j.limits = Some([-1., 1.]),
+        |j| j.kind = frc_sim::cad::JointKind::Slider,
+    ];
+    for (n, edit) in edits.into_iter().enumerate() {
+        let mut other = s.clone();
+        edit(joint(&mut other, "Guide roller"));
+        let l = list(cad(&dir, &a, &other), std::slice::from_ref(&proof));
+        assert!(l.idlers.is_empty(), "case {n}: {:?}", l.idlers);
+        assert!(
+            (l.untested.iter()).any(|u| u.starts_with("Guide roller (")),
+            "case {n}: {:?}",
+            l.untested
+        );
+        assert!(!l.ready, "case {n}");
+    }
+
     // The same with the upper roller, which the CAD belts to the motor: it does not turn freely.
     joint(&mut s, "Upper roller").motor = None;
     let (proof, _) = picked(&dir, &a, &s, &["Guide roller"]);
