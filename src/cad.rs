@@ -219,7 +219,10 @@ record!(PartSetup {
     #[serde(default, skip_serializing_if="Option::is_none")] team:Option<String>,
     /// True when it is left out because a team catalog row says so, not because the user did it.
     /// Such a mark goes away with the row.
-    #[serde(default, skip_serializing_if="std::ops::Not::not")] team_out:bool
+    #[serde(default, skip_serializing_if="std::ops::Not::not")] team_out:bool,
+    /// True when a team catalog row says to leave it out and the user put it back. The row is
+    /// then not applied to it again.
+    #[serde(default, skip_serializing_if="std::ops::Not::not")] team_in:bool
 });
 record!(Group {
     name: String,

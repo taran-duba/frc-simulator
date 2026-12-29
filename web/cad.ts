@@ -76,7 +76,7 @@ export type Setup = {
   /** The robot's weighed mass, kg. It scales every part so the total matches. */
   weighed?: number;
   /** `team` is the label of the team catalog row that set the part. */
-  parts: { part: number; mass?: number; catalog?: string; ignored?: boolean; team?: string; /** Left out by a team catalog row, not by the user. */ team_out?: boolean }[];
+  parts: { part: number; mass?: number; catalog?: string; ignored?: boolean; team?: string; /** Left out by a team catalog row, not by the user. */ team_out?: boolean; /** Put back by the user although a row leaves it out. */ team_in?: boolean }[];
   groups: CadGroup[];
   joints: SetupJoint[];
   /** Entries of the team's own catalog that parts here use. Written by the engine only. */
@@ -102,9 +102,9 @@ export type Carried = {
   new: string[];
 };
 /** `cad_team`: the team's own parts catalog, when one is loaded. */
-export type TeamStatus = { name: string; rows: number } | null;
+export type TeamStatus = { name: string; rows: number; /** Lines that start with # and look like a row. They were skipped as comments. */ skipped?: string[] } | null;
 /** What applying the team catalog to one robot did. */
-export type TeamApplied = { parts: number; rows: number; guessed_before: number; guessed_after: number; kept: number; unclear: { part: string; rows: string[] }[]; hollow: string[] };
+export type TeamApplied = { parts: number; rows: number; guessed_before: number; guessed_after: number; kept: number; unclear: { part: string; rows: string[] }[]; hollow: string[]; /** Parts a row leaves out that the user put back. */ put_back?: string[]; /** Joints that got their motor from the catalog, and joints whose motor is not what it gives. */ joints_set?: string[]; joints_differ?: string[] };
 /** `cad_exporter`: what this computer can do about SolidWorks. */
 export type ExporterInfo = { system: "windows" | "mac" | "other"; bundled: boolean; /** Custom properties this team keeps its part numbers in. */ numbers?: string[] };
 /** `cad_checklist`: the list for the cut (src/bench/cut.rs). */

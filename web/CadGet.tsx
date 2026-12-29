@@ -213,6 +213,11 @@ export function TeamCard({ team, load, forget, template }: { team: TeamStatus | 
               <b>{team.name}</b>, {team.rows} {team.rows === 1 ? "row" : "rows"}. Used for every robot you bring in.
             </span>
           </p>
+            {!!team.skipped?.length && (
+              <p className="review" data-testid="cad-team-skipped">
+                {team.skipped.length === 1 ? "1 line" : `${team.skipped.length} lines`} that {team.skipped.length === 1 ? "starts" : "start"} with # looked like a row and {team.skipped.length === 1 ? "was" : "were"} skipped as a comment: {team.skipped.slice(0, 3).join(" | ")}. If one is a part whose name starts with #, put the name in quotes or after another column, and load the file again.
+              </p>
+            )}
           <div className="action-row">
             <button type="button" onClick={load}>
               Load a newer file

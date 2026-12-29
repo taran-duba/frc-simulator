@@ -95,6 +95,7 @@ fn a_value_typed_by_hand_wins_and_a_removed_row_stops_counting() {
         ignored: false,
         team: None,
         team_out: false,
+        team_in: false,
     });
     s.parts.sort_by_key(|p| p.part);
     let (s, done) = team::apply(&t, &a, &s).unwrap();
@@ -204,15 +205,60 @@ fn a_row_with_an_empty_first_cell_is_not_shifted() {
     assert_eq!((t.parts.len(), t.parts[0].mass), (1, Some(0.05)));
 }
 
-/// R12: a part whose name starts with a number sign is a row, and a cell that would not be used
-/// is refused instead of dropped.
+/// A line that starts with # is a comment, always, as the template says. One that looks like a
+/// row is named, so a part called "#10 spacer" is not lost without a word, and a cell that would
+/// not be used is refused instead of dropped.
 #[test]
 fn rows_and_cells_are_not_dropped_without_a_message() {
+    // The checkers' files: a comment before the header, one between rows, a row switched off.
+    let t = read("#2023 season parts\npart_number,mass_kg\nTM-1,1\n#1 weigh these again\nTM-2,2\n");
+    assert_eq!((t.parts.len(), t.skipped.len()), (2, 0));
+    let t = read("label,part_number,name,catalog,kind,mass_g\n#2 in roller old,TM-0420,,,Wheel,999\n#old roller,TM-0421,,,Wheel,999\nPlate,TM-1,,,Structure,100\n");
+    assert_eq!(
+        t.parts.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+        ["Plate"]
+    );
+    assert_eq!(t.skipped, ["#2 in roller old,TM-0420,,,Wheel,999"]);
+    // A part whose name starts with # is skipped and named; in quotes it is a row.
     let t = read("name,mass_g\n#10 spacer,50\n# a comment\n#Example,1\nX1,3\n");
-    let names: Vec<&str> = t.parts.iter().map(|p| p.names[0].as_str()).collect();
-    assert_eq!(names, ["#10 spacer", "X1"]);
-    // The template's own comments and examples stay comments.
+    assert_eq!(
+        t.parts
+            .iter()
+            .map(|p| p.names[0].as_str())
+            .collect::<Vec<_>>(),
+        ["X1"]
+    );
+    assert_eq!(t.skipped, ["#10 spacer,50"]);
+    let t = read("name,mass_g\n\"#10 spacer\",50\nX1,3\n");
+    assert_eq!(t.parts[0].names, ["#10 spacer"]);
+    assert!(t.skipped.is_empty());
+    // The list of guessed parts the app writes never starts a row with #, so it reads back.
+    let odd = [team::Unknown {
+        name: "#10 spacer".into(),
+        part_number: None,
+        count: 2,
+        guessed: 0.1,
+        volume: 3.,
+        parts: vec![1, 2],
+    }];
+    let filled = team::unknown_csv(&odd, "Robot")
+        .replace(",2,0.100,", ",2,0.100,")
+        .lines()
+        .map(|l| {
+            if l.starts_with("10 spacer") {
+                l.replacen(",,,", ",,Fastener,", 1)
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let t = read(&filled);
+    assert_eq!((t.parts.len(), t.skipped.len()), (1, 0), "{filled}");
+    assert_eq!(t.parts[0].names, ["#10 spacer"]);
+    // The template's own comments and examples stay comments, and it still says so.
     assert!(read(&team::template()).parts.is_empty());
+    assert!(team::template().contains("Lines that start with # are skipped"));
     assert!(
         refused("part_number,kind,hardness_shore_a,wheel_width_mm\nTM-5,Wheel,35,50")
             .contains("without a wheel diameter")
@@ -323,6 +369,7 @@ fn leaving_out_by_a_row_is_undone_with_the_row() {
         ignored: true,
         team: None,
         team_out: false,
+        team_in: false,
     });
     let of = |s: &frc_sim::cad::Setup, id: u32| s.parts.iter().find(|p| p.part == id).cloned();
     let wrong = read("name,leave_out\nShelf,yes\nTower,yes\n");
@@ -352,4 +399,79 @@ fn leaving_out_by_a_row_is_undone_with_the_row() {
     assert_eq!(json(&team::apply(&wrong, &a, &s1).unwrap().0), json(&s1));
     assert_eq!(json(&team::apply(&wrong, &a, &s2).unwrap().0), json(&s1));
     assert_eq!(json(&team::apply(&right, &a, &s3).unwrap().0), json(&s2));
+}
+
+/// A part the user puts back after a row left it out stays in when the catalog is applied again.
+#[test]
+fn a_part_put_back_after_a_row_left_it_out_stays_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = drawn().write(tmp.path());
+    let shelf = a.parts.iter().find(|p| p.name == "Shelf").unwrap().id;
+    let t = read("name,leave_out\nShelf,yes\n");
+    let (mut s, _) = team::apply(&t, &a, &links::suggest(&a)).unwrap();
+    // What the page writes when the user puts it back.
+    let mine = s.parts.iter_mut().find(|p| p.part == shelf).unwrap();
+    assert!(mine.ignored && mine.team_out);
+    (mine.ignored, mine.team_out, mine.team_in) = (false, false, true);
+    links::check(&a, &s).unwrap();
+    for _ in 0..2 {
+        let (next, done) = team::apply(&t, &a, &s).unwrap();
+        let mine = next.parts.iter().find(|p| p.part == shelf).unwrap();
+        assert!(!mine.ignored && !mine.team_out && mine.team_in, "{mine:?}");
+        assert_eq!(done.put_back, ["Shelf"]);
+        s = next;
+    }
+    // Without the row there is nothing left to remember.
+    let (next, done) = team::apply(&read("name,mass_kg\nNothing here,1\n"), &a, &s).unwrap();
+    assert!(next.parts.iter().all(|p| p.part != shelf) && done.put_back.is_empty());
+}
+
+/// Loading the catalog says what it makes of the joints: one without a motor gets the team's
+/// motor that the CAD gears it to, and one that has another motor is named and left alone.
+#[test]
+fn applying_the_catalog_fills_or_names_joint_motors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = drawn().write(tmp.path());
+    let t = read(FILE);
+    // Set up without the catalog: nobody knew TM-0001 is a motor.
+    let plain = links::suggest(&a);
+    let front = |s: &frc_sim::cad::Setup| {
+        s.joints
+            .iter()
+            .find(|j| j.name == "Front roller")
+            .unwrap()
+            .clone()
+    };
+    assert!(front(&plain).motor.is_none());
+    let (s, done) = team::apply(&t, &a, &plain).unwrap();
+    let (want, _) = team::suggest(&t, &a).unwrap();
+    assert_eq!(
+        (front(&s).motor, front(&s).ratio),
+        (front(&want).motor, front(&want).ratio)
+    );
+    assert_eq!(front(&s).motor.as_deref(), Some("neo"));
+    assert!(
+        done.joints_set.iter().any(|j| j == "Front roller"),
+        "{:?}",
+        done.joints_set
+    );
+    assert!(done.joints_differ.is_empty());
+    // A joint that has another motor, as after a revision carried over without the catalog.
+    let mut kept = s.clone();
+    for j in kept.joints.iter_mut().filter(|j| j.name == "Front roller") {
+        (j.motor, j.ratio) = (Some("kraken-x60".into()), Some(20.));
+    }
+    let (next, done) = team::apply(&t, &a, &kept).unwrap();
+    assert_eq!(front(&next).motor.as_deref(), Some("kraken-x60"));
+    let line = done
+        .joints_differ
+        .iter()
+        .find(|l| l.starts_with("Front roller: the joint has"))
+        .expect("named");
+    assert!(
+        line.contains("at 20 : 1")
+            && line.contains(&format!("at {} : 1", front(&want).ratio.unwrap())),
+        "{line}"
+    );
+    assert!(done.joints_set.is_empty());
 }

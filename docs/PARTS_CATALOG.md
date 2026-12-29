@@ -107,7 +107,7 @@ empty file with what each column means, and the app saves the same file.
 Rules the file is held to, each refused with its row when broken:
 
 - A file may use commas, semicolons (with decimal commas) or tabs. A row may start with empty cells.
-- A line that starts with `#` is a comment, unless a digit follows at once: `#10 spacer` is a part.
+- A line that starts with `#` is a comment, always. One that starts with `#` and a digit and has more cells is named when the file is loaded, because it may be a part such as `#10 spacer`: put such a name in quotes, or in the name column behind a label. The list of guessed parts the app saves is written that way.
 - A motor row names a built-in motor in `catalog`. It takes a mass, and no kind other than Motor,
   ratio or teeth: the built-in id is where its speed and torque are looked up.
 - Hardness and wheel width need a wheel diameter or a built-in wheel. Ratio and teeth need a kind
@@ -116,7 +116,7 @@ Rules the file is held to, each refused with its row when broken:
 Loading a catalog replaces the one before. Applying it to a robot is repeatable: the same file
 gives the same setup, and a row that is corrected or removed takes back what it set, the part it
 left out included. A mass or part you set by hand stays, and so does the team entry it still
-names. A part you left out yourself stays out. The list of guessed parts that the app saves is
+names. A part you left out yourself stays out, and a part you put back after a row left it out stays in. With the catalog loaded, a joint without a motor gets the team motor the CAD gears it to, and a joint whose motor is not what the catalog gives is named and left as it is. The list of guessed parts that the app saves is
 meant to be copied into your catalog file, not loaded by itself: loaded alone it replaces the
 catalog, and the app then says how much of the robot became a guess again.
 

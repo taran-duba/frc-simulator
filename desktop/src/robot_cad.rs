@@ -132,7 +132,7 @@ pub(super) fn team_catalog() -> Result<Option<TeamCatalog>> {
 }
 fn team_status() -> Result<Value> {
     Ok(match team_catalog()? {
-        Some(t) => json!({"name": t.name, "rows": t.parts.len()}),
+        Some(t) => json!({"name": t.name, "rows": t.parts.len(), "skipped": t.skipped}),
         None => Value::Null,
     })
 }

@@ -669,6 +669,7 @@ pub fn suggest(a: &Assembly) -> Setup {
                 ignored: true,
                 team: None,
                 team_out: false,
+                team_in: false,
             })
             .collect(),
         groups: vec![],

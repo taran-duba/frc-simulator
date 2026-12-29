@@ -39,7 +39,10 @@ export function appliedText(a: TeamApplied, units: UnitSystem): string {
   const kept = a.kept ? ` ${a.kept} kept the value you set by hand.` : "";
   const unclear = a.unclear.length ? ` Left alone because two rows claim them: ${a.unclear.slice(0, 4).map((u) => `${u.part} (${u.rows.join(" and ")})`).join(", ")}.` : "";
   const hollow = a.hollow.length ? ` No mass from a material for parts without a solid: ${a.hollow.slice(0, 4).join(", ")}.` : "";
-  return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}` : `No part of this robot is in your team catalog.${unclear}`;
+  const back = a.put_back?.length ? ` Kept in the robot because you put ${a.put_back.length === 1 ? "it" : "them"} back, though a row leaves ${a.put_back.length === 1 ? "it" : "them"} out: ${a.put_back.slice(0, 4).join(", ")}.` : "";
+  const set = a.joints_set?.length ? ` ${a.joints_set.length === 1 ? "1 joint" : `${a.joints_set.length} joints`} had no motor and got the one your catalog names: ${a.joints_set.slice(0, 4).join(", ")}.` : "";
+  const differ = a.joints_differ?.length ? ` Not changed, check in step 2: ${a.joints_differ.slice(0, 3).join("; ")}.` : "";
+  return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}${back}${set}${differ}` : `No part of this robot is in your team catalog.${unclear}`;
 }
 /** Every note of the exporter starts with this (src/cad/import.rs FROM_EXPORTER). */
 const FROM_EXPORTER = "The exporter says: ";
