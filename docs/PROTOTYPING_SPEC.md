@@ -123,10 +123,18 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
   stretches of at most 1 cm, and it stops at the last pose that does not press it more than 3 mm
   deeper into anything: the field, a piece or another robot. What can move gets an impulse along
   the contact, no more than the part's force gives in one tick and no more than brings it up to
-  the part's speed; the robot gets the opposite impulse. So a part follows what gives way and
-  stalls against what does not. A move that does not press deeper is always allowed, so a part can
-  leave what it is in. The forces are estimates: 60 N for an intake, 150 N for an elevator or arm,
-  the robot's weight for a climber, less on a low battery.
+  the part's speed, or to 3 m/s if the part is faster (an estimate: a mechanism that meets a load
+  slows down, and the parts have no mass a load could slow); the robot gets the opposite impulse.
+  So a part follows what gives way and stalls against what does not. A move that does not press
+  deeper is always allowed, so a part can leave what it is in. The forces are estimates: 60 N for
+  an intake, 150 N for an elevator or arm, the robot's weight for a climber, less on a low battery.
+- A part on a hinge that has stopped, part way or fully out, gives way to more than the same
+  force. Before each step it is tested where the bodies are about to carry it. The part of the load
+  that acts against the joint is held up to the force; beyond it the part keeps pushing with that
+  force and is folded in as far as it is in the way (src/physics.rs `give_way`). The rest of the
+  load goes through the hinge into the robot: a level panel pushed on its end is rigid, and so is a
+  part at its outer stop that something stands on. A part that slides (an elevator, a telescope, a
+  sliding intake) stays where it stopped, whatever the load.
 - An intake is open where pieces enter. Its solids are filled slabs, so the pieces its robot
   takes pass through them and are taken anywhere from the bumper to the intake's front; walls,
   robots and pieces of a type it does not take still meet it.
@@ -136,13 +144,17 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
   2 mm under the floor. Over its whole travel, with what it rides on anywhere in its own travel, it
   must stay inside the season's `robot_limits.extension` and `robot_limits.height`; a season without
   them accepts up to 2 m past the box and 4 m above the floor. The reach is worked out exactly for
-  the part's own joint and never too small for the joints it rides on (`cad::moving_extent`).
+  the part's own joint and never too small for the joints it rides on (`cad::moving_extent`). A
+  link on three hinges can be given up to 4 cm too long, and a refusal says by how much at most.
 - The import makes an entry for every `IntakeDeploy`, `Elevator`, `Arm` and `Climber` joint with
-  travel limits. Which end is stowed comes from the role: an elevator, arm or climber is stowed
-  where its top is lowest, an intake where it reaches least past the frame; size only breaks a
-  tie. A joint's optional `stowed` in the setup says it outright, and the note names the end that
-  was taken. The robot is measured with these parts stowed, however they are drawn, and a part
-  that moves is left out of the chassis `solids`. Travel that ends under the floor is shortened to
+  travel limits. Which end is stowed comes from the role: an intake is stowed where it reaches
+  least past the frame, any other slide where its top is lowest. An arm or climber on a hinge may
+  stow upright, level or hanging, so it is stowed at the end that stays inside the frame and over
+  the floor, to 2 cm; when both ends do, or neither, the import takes the end nearer to the drawing
+  and a note says that it could not tell. A joint's optional `stowed` in the setup says it outright,
+  and the note names the end that was taken. The robot is measured with these parts stowed, however
+  they are drawn, and a part that moves is left out of the chassis `solids`. A part that cannot be
+  a moving part is measured and collides as drawn. Travel that ends under the floor is shortened to
   the floor, and travel beyond one turn or 3 m from the drawing is cut, each with a note. A joint
   without limits, or one that still could not be right, stays stowed with a note that names it and
   says what to change: one joint never fails the import. The solids are slabs along the part's
@@ -155,7 +167,10 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
 - A failed placement lets the piece go past the robot's own arm.
 - Known limits: the parts carry no mass, so the centre of mass does not move when an arm goes up;
   a rigid mast driven into a rigid bar at full speed tips the robot; the soft solver does not know
-  a part's own speed, only that it stops at a piece; zone rules judge the robot by its box.
+  a part's own speed, only that it stops at a piece; zone rules judge the robot by its box. With
+  soft pieces a robot still ends on its side now and then: in 2 of 340 crate yard matches with
+  swing-down intakes, in 2 of 340 with sliding ones, in none of 540 without. It stands on a squeezed ball for a moment, and a
+  neighbour's level intake, which is at its stop and carries it, slides underneath.
 
 A CAD robot is often larger than the box it replaces. When it does not fit its start, applying the
 CAD moves the start by up to 0.5 m and says by how much. If that is not enough it ends in `E_PLACE`.

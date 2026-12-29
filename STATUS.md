@@ -1,5 +1,43 @@
 # Implementation handoff · December 16, 2026
 
+## December 29, second round (engine agent): moving parts after the second check
+
+Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md. Robots without moving parts play as before.
+
+**Tipping over the own intake** (src/physics.rs `give_way`)
+
+- A part that had stopped was as rigid as the chassis, so a robot that drove on climbed over its own swing-down intake. A part on a hinge now gives way when the load against its joint passes the force it moves with (60 N for an intake, 150 N for an arm: estimates, as before). Load through the hinge, such as a push on the end of a level panel, is still rigid.
+- Crate yard, six bots with the checker's 1.5 rad panel, seeds 1 to 170, rigid and soft, all robots free or each kept to one piece type: 680 matches before and after.
+
+| | before (456c94a) | after | no moving parts |
+|---|---|---|---|
+| a robot past 56 degrees, rigid | 3 of 340 | 0 of 340 | 0 of 136 |
+| the same, soft | 5 of 340 | 2 of 340 | 0 of 540 |
+| a robot past 17 degrees, rigid | 22 of 340 | 5 of 340 | 0 of 136 |
+| the same, soft | 37 of 340 | 19 of 340 | 3 of 540 |
+
+- Total score changes by +2.3 on 809, 95 % interval -2.3 to +6.9: no effect shown. Matches with these robots take about 15 % longer to compute.
+- What is left needs soft pieces (seeds 5 and 44). A robot stands on a squeezed ball for a moment and a neighbour's level intake slides under it. That intake is at its outer stop and carries the robot. Two attempts did not help and are not in the code: counting the load of soft pieces, and bots folding the intake in front of another robot.
+- **One existing test fails because of this:** `bots_with_swinging_intakes_stay_on_their_wheels` in tests/moving_checks.rs, on soft seed 5, where a robot is on its side for 96 ticks and rights itself. The test is unchanged. Whether to pick another seed is the owner's decision.
+- Parts that slide stay rigid, because the existing test `an_extended_intake_meets_the_wall_before_the_chassis_does` requires that a sliding intake stops the robot at a wall. With one, 0 of 136 rigid and 2 of 340 soft matches had a robot past 56 degrees, from the same cause: a neighbour's intake under a robot on a soft ball. On seeds 1 to 68 that was 2 of 272 now and 0 of 272 both at 456c94a and in a trial where slides gave way too: too few to tell them apart.
+
+**Also changed in this round**
+
+- A hinged arm or climber is stowed at the end inside the frame and over the floor. When both ends are, or neither, the drawing decides and a note says so. The setup screen has no control for `stowed` yet; it is set in the setup file.
+- A part that cannot be a moving part is measured and collides as drawn.
+- A bot parked for an award that is judged in a Coast phase right after the running one stays parked.
+- The intake reach of a bot is worked out once. `moving_extent` is within 4 cm for a link on three hinges (14 cm before), and a refusal says how much too large the figure may be.
+- A part pushes at its own speed, not at 1 m/s, but at no more than 3 m/s (estimate). Commit e1b4b70 had no such cap: a panel then threw pieces at 5.7 m/s and `a_swinging_intake_does_not_throw_pieces` failed.
+
+**Known, not fixed**
+
+- A piece the robot does not take can be pressed through a wall. This is the base engine, not the intake: driving at full speed at two balls by the wall, 23 of 1388 random runs lost one without moving parts, 64 of 4158 with them (35 of 4158 before this round). Every case looked at in detail was at full speed. Predictive contacts for robots (Rapier's soft CCD) brought it to about 1.2 % in a trial; that would change every robot, so it is not in.
+- A robot takes a piece through a wall up to about 2 cm thick (10 cm without moving parts): pickup never looks for a wall.
+
+**Tests:** in tests/moving_checks.rs `a_stopped_intake_gives_way_to_more_than_its_force`, `an_intake_that_is_out_holds_against_a_light_piece`, `a_robot_does_not_climb_over_its_own_intake` and `no_robot_ends_on_its_side_in_the_matches_where_one_did`. All but the second, which guards the other direction, were seen failing on the physics of 456c94a. tests/moving_stress.rs now plays arena, sorting and the crate yard, ten seeds each, with and without parts. A piece passed the speed limit 7 times with parts and 7 without; the bound is three times the square root of the sum, which chance passes about once in 700 times. It takes about 95 s of processor time, spread over up to four cores.
+
+CHECKS
+
 ## December 29 (engine agent): moving parts after the independent check
 
 Branch agent/engine-fix, from 5c2ab84. The check (work/agents/engine-check.md) found 17 faults in moving parts, four of them high. All 17 are changed and replayed in tests. Robots without the list play as before: seeds 1 to 3 of the six bundled seasons match the fb30692 ledgers, and CAD robots without the list match 5c2ab84 over ten seeds on arena, crate yard (soft pieces) and the strict Charged Up probe.
@@ -18,9 +56,9 @@ Branch agent/engine-fix, from 5c2ab84. The check (work/agents/engine-check.md) f
 - **Correction to the entry below.** "Nobody idle" on that probe was true only because of that loop. Measured now, seeds 1 to 12, after tick 10200: 15 of 72 robot-matches do nothing and 10 only pick up and put down. The grids are full by then; there is nothing left to place.
 - **Correction to the entry below.** The loss with a moving intake came mainly from its solid filling the mouth: the slab's front knocked the next piece away while the first was taken in. A real intake is open there, so the pieces a robot takes now pass into its intake. Ten seeds, made-up robots, total score without the list, before and after: arena 1045.0, 1017.4, 1020.2; crate yard 1019.0, 917.8, 962.8. What is left (2.4 and 5.5 percent) is the intake having to come out first.
 
-**Tests:** tests/kit_season.rs and tests/stress.rs (one more each), tests/moving_checks.rs (11), four more in tests/robot_derive.rs, one more in web/cadMesh.test.ts, and tests/moving_stress.rs: random valid robots on arena, sorting and crate yard, ten seeds each, half with soft pieces, about 30 s.
+**Tests:** tests/kit_season.rs and tests/stress.rs (one more each), tests/moving_checks.rs (11), four more in tests/robot_derive.rs, one more in web/cadMesh.test.ts, and tests/moving_stress.rs: random valid robots on the crate yard, ten seeds, half with soft pieces. (Corrected: this entry said three games, but arena and sorting were not in the file. They are now, see above.)
 
-**Found by the stress test, not fixed, not from moving parts:** the engine itself sometimes sends a piece faster than any shot of the game. A piece pinched between two robots left at 12 to 15 m/s with rigid pieces, and the soft solver alone reached 17 m/s, both with empty lists. Over 30 games a piece passed the limit 7 times with moving parts and 7 times without.
+**Found by the stress test, not fixed, not from moving parts:** the engine itself sometimes sends a piece faster than any shot of the game. A piece pinched between two robots left at 12 to 15 m/s with rigid pieces, and the soft solver alone reached 17 m/s, both with empty lists. The counts given here for 30 games did not come from the test as committed; the entry above has them measured.
 
 **Still open:** the soft solver does not know a part's own speed; a part only stops at a piece. The forces are estimates and no real robot was measured. No real CAD was imported. The 3D view and the builder text were built and type checked, not looked at.
 

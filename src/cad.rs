@@ -234,8 +234,8 @@ record!(Joint {
     #[serde(default, skip_serializing_if="Option::is_none")] ratio:Option<f32>,
     /// Where the joint stands when the part is folded in, within `limits`: rad or m from the
     /// position drawn. Only read for a part that moves in a match. Absent: the import takes
-    /// the end of the travel its role suggests (an elevator down, an intake inside the frame)
-    /// and says which. Set it when that is the wrong end.
+    /// the end of the travel its role suggests (an elevator down, an intake or a hinged arm
+    /// inside the frame) and says which. Set it when that is the wrong end.
     #[serde(default, skip_serializing_if="Option::is_none")] stowed:Option<f32>
 });
 record!(Setup {
