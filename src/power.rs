@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 choice!(Charge { Fresh, Used, Tired });
 choice!(Neutral { Brake, Coast });
 record!(BatterySpec {
-    /// Fresh: healthy and fully charged. Used: healthy, but it has already played one match.
+    /// Fresh: healthy and fully charged. Used: healthy, but it has played one hard
+    /// match (5.4 of 18 Ah) and was not charged again.
     /// Tired: an old battery with less capacity and more resistance.
     charge: Charge,
     /// Measured internal resistance, ohm, as a battery tester shows it. Absent means the typical
@@ -104,10 +105,9 @@ const SHOOTER_SHARE: f32 = 0.75;
 /// v6.docs.ctr-electronics.com/en/2025/docs/yearly-changes/yearly-changelog.html
 pub const STATOR: f32 = 120.;
 pub const SUPPLY: f32 = 70.;
-/// Supply limit of a drive whose own is not known, A. Estimate: teams lower the default until the
-/// robot gets through a match without cutting out, and 40 A is where that motor controller settles
-/// after a second by itself. With the 70 A default, six such robots on fresh batteries spent 4 to
-/// 28 s of a match browned out (docs/POWER.md).
+/// Supply limit of a drive whose own is not known, A. Estimate: 40 A is where that motor controller
+/// settles after a second by itself. Matches hardly tell it from the 70 A default: that one browns
+/// typical robots out for 0.1 s a match and the scores are alike (docs/POWER.md).
 pub const TUNED: f32 = 40.;
 
 impl Power {
@@ -295,7 +295,8 @@ impl Power {
                 supply_limit: Some(SUPPLY),
             }
         });
-        // 20 A is the intake limit in CTRE's worked example of current limits.
+        // 20 A is the intake limit in CTRE's worked example of current limits. One 2026 robot's log
+        // shows 12 A for each of its two intake motors and 20 A for each of its two feed motors.
         let load = |amps| LoadMotors {
             motor: MOTOR.into(),
             count: 1,
@@ -311,7 +312,7 @@ impl Power {
             drive,
             shooter,
             intake: have("intake", r.can(Action::Intake)).then(|| load(20.)),
-            feeder: have("feeder", r.can(Action::Fire)).then(|| load(15.)),
+            feeder: have("feeder", r.can(Action::Fire)).then(|| load(20.)),
             arm: have("arm", r.can(Action::Place)).then(|| load(20.)),
             climber: have("climber", r.can(Action::Climb)).then(|| ClimbMotors {
                 motor: MOTOR.into(),

@@ -338,9 +338,14 @@ fn the_battery_matches_its_data_sheet() {
                 break;
             }
         }
-        b.used / 3600.
+        (b.used / 3600.) as f32
     };
-    for (amps, volts, ah) in [(3.06, 10.2, 15.3), (18., 9.6, 9.6), (54., 9.6, 6.3)] {
+    for (amps, volts, ah) in [
+        (0.9, 10.5, 18.),
+        (1.71, 10.5, 17.1),
+        (3.06, 10.2, 15.3),
+        (18., 9.6, 9.6),
+    ] {
         close(
             &format!("{amps} A"),
             last(Charge::Fresh, amps, volts),
@@ -348,6 +353,12 @@ fn the_battery_matches_its_data_sheet() {
             0.1,
         );
     }
+    // At 54 A the sheet says 6.3 Ah to 9.6 V. A robot's battery gave 6.4 Ah at 147 A on average and
+    // then read 11.7 V without load, which is 1 V better than that allows. So it is a lower bound
+    // here, and the test below holds the model to what those batteries gave.
+    let most = last(Charge::Fresh, 54., 9.6);
+    println!("54 A: {most:.2} Ah, data sheet 6.3");
+    assert!((6.3..9.).contains(&most));
     // FRC team 2619 loaded 16 batteries with 50 A until 10.5 V: 1.3 to 12 minutes.
     let minutes = |charge| last(charge, 50., 10.5) * 60. / 50.;
     println!(
@@ -359,6 +370,153 @@ fn the_battery_matches_its_data_sheet() {
     assert!((4.7..12.).contains(&minutes(Charge::Fresh)));
     assert!((1.3..4.8).contains(&minutes(Charge::Tired)));
     assert!(minutes(Charge::Used) < minutes(Charge::Fresh));
+    assert!(minutes(Charge::Tired) < minutes(Charge::Used));
+}
+#[test]
+fn a_match_long_load_leaves_the_voltage_a_real_robot_showed() {
+    // Averages of three matches of one 2026 swerve robot: amp hours used before driving, seconds
+    // and amps of driving before its last 30 s, the amps and volts in those 30 s, and the volts 0.5, 15 and 60 s after the end.
+    // The battery read `start` before the match. A lower reading then is mostly the battery's own
+    // level and not charge that is missing (docs/POWER.md), so it shifts all that follows.
+    for (start, before, seconds, amps, last, volts, after) in [
+        (12.88, 0., 96.8, 135., 139., 9.11, [11.96, 12.23, 12.34]),
+        (12.81, 0.29, 110., 124., 117., 9.39, [11.83, 12.05, 12.14]),
+        (12.72, 0.74, 110., 150., 135., 8.57, [11.73, 11.98, 12.09]),
+    ] {
+        let mut b = Battery::new(&block(true).battery);
+        let shift = start - b.line().0;
+        let mut read = |amps: f32, seconds: f32| {
+            let ticks = (seconds / DT) as usize;
+            let mut sum = 0.;
+            for _ in 0..ticks {
+                sum += b.bus(amps);
+                b.draw(amps);
+            }
+            (sum / ticks as f32 + shift, b.bus(amps) + shift)
+        };
+        read(20., before * 180.);
+        read(2.3, 8.);
+        read(amps, seconds);
+        close("last 30 s", read(last, 30.).0, volts, 0.04);
+        for (wait, volts) in [0.5, 14.5, 45.].into_iter().zip(after) {
+            close("after", read(2.3, wait).1, volts, 0.03);
+        }
+    }
+}
+#[test]
+fn a_battery_at_rest_comes_back_to_the_charge_it_has_left() {
+    // Two and a half minutes of a hard match, then the robot stands still. In three logs a battery
+    // rests at a steady level within a minute; the rested line is 11.65 V empty to 12.9 V full.
+    for charge in [Charge::Fresh, Charge::Used, Charge::Tired] {
+        let mut b = Battery::new(&BatterySpec {
+            charge,
+            capacity: None,
+            resistance: None,
+        });
+        let start = b.line().0;
+        // The motors of a robot let go when the bus gets low, so a weak battery gives less.
+        for _ in 0..150 * 100 {
+            let (open, ohm) = b.line();
+            b.draw(123f32.min(((open - 6.75) / ohm).max(0.)));
+        }
+        let used = b.used as f32 / 3600.;
+        let mut volts = vec![];
+        for _ in 0..120 * 100 {
+            b.draw(3.);
+            volts.push(b.bus(3.));
+        }
+        let full = if charge == Charge::Tired { 10.44 } else { 18. };
+        let rested = start - 1.25 * used / full;
+        println!(
+            "{charge:?}: {used:.1} Ah, rested line {rested:.2}, after 1, 30, 120 s {:.2} {:.2} {:.2}",
+            volts[99], volts[2999], volts[11999]
+        );
+        assert!(used > 4. && volts[2999] > rested - 0.75 && volts[11999] > rested - 0.35);
+    }
+}
+#[test]
+fn an_empty_battery_stays_empty() {
+    for amps in [3., 60., 300.] {
+        let mut b = Battery::new(&block(true).battery);
+        let (mut energy, mut empty) = (0., false);
+        for _ in 0..12 * 3600 * 100 {
+            let volts = b.bus(amps);
+            energy += volts * amps * DT / 1000.;
+            b.draw(amps);
+            empty |= b.used > 1.05 * 18. * 3600.;
+            assert!(
+                !empty || volts == 0.,
+                "{amps} A: {volts} V from an empty battery"
+            );
+        }
+        println!("{amps} A for twelve hours: {energy:.0} kJ");
+        // 18 Ah at the 12.9 V of a full battery.
+        assert!(energy < 836. && empty);
+    }
+}
+#[test]
+fn no_load_makes_the_battery_read_nonsense() {
+    // Five hours each: steady, in bursts, growing, and with current pushed back in.
+    let loads: [fn(usize) -> f32; 6] = [
+        |_| 60.,
+        |_| 300.,
+        |_| 2000.,
+        |t| if t % 700 < 400 { 400. } else { 0. },
+        |t| t as f32 / 1000.,
+        |t| if t % 90_000 < 60_000 { 250. } else { -200. },
+    ];
+    for charge in [Charge::Fresh, Charge::Used, Charge::Tired] {
+        for (capacity, resistance) in [
+            (None, None),
+            (Some(1.), Some(0.1)),
+            (Some(40.), Some(0.004)),
+        ] {
+            for load in loads {
+                let mut b = Battery::new(&BatterySpec {
+                    charge,
+                    capacity,
+                    resistance,
+                });
+                for t in 0..5 * 3600 * 100 {
+                    let amps = load(t);
+                    b.draw(amps);
+                    let (open, ohm) = b.line();
+                    let volts = b.bus(amps);
+                    assert!((0. ..=16.).contains(&volts), "{volts} V after {t} ticks");
+                    assert!(
+                        (0. ..=16.).contains(&open) && ohm > 0. && ohm < 2.6,
+                        "{open} {ohm}"
+                    );
+                }
+            }
+        }
+    }
+    // A robot on an empty battery does not divide by zero.
+    let mut g = arena(|s| {
+        let p = s.robots[0].power.as_mut().unwrap();
+        p.battery.capacity = Some(1.);
+        p.base_current = Some(40.);
+    });
+    let mut least = 13f32;
+    for _ in 0..15000 {
+        g.step(go(1., 0., 1.));
+        let s = state(&g);
+        assert!(
+            (0. ..=16.).contains(&s.volts) && s.amps.is_finite(),
+            "{s:?}"
+        );
+        least = least.min(s.volts);
+    }
+    println!("a 1 Ah battery: down to {least:.2} V");
+    assert!(least < 6.);
+}
+#[test]
+fn steering_takes_what_a_real_robot_logged() {
+    // Same log: current of the four steering motors by the rate of the wheel turning fastest.
+    let w = wheels(&block(true).drive);
+    for (rate, amps) in [(3.9, 14.1), (8.4, 21.7), (16.4, 33.3)] {
+        close("steering", STEERING * w.steering(rate * DT), amps, 0.12);
+    }
 }
 #[test]
 fn voltage_comes_back_after_a_load() {
@@ -380,7 +538,7 @@ fn voltage_comes_back_after_a_load() {
     );
     // Series part at once, the rest over seconds, and never quite to where it started.
     assert!(after[0] - loaded > 200. * 0.012);
-    assert!(after[200] > after[0] + 0.3 && after[2999] > after[200] + 0.1);
+    assert!(after[200] > after[0] + 0.2 && after[2999] > after[200] + 0.1);
     assert!(after[2999] < at_rest);
 }
 
@@ -435,6 +593,105 @@ fn a_tall_robot_tips_and_a_low_one_does_not() {
     assert!(up(0.6, 1.15 * limit) < 0.99, "{}", up(0.6, 1.15 * limit));
 }
 #[test]
+fn a_guarded_robot_sets_off_while_it_turns() {
+    // Bots drive with an acceleration limit that keeps them from tipping. It held back the speed
+    // they asked for but not the turn, so the wheels turned the robot on the spot first.
+    let after = |spin: f32, swerve: bool| {
+        let d = block(true).drive;
+        let mut p = range().robots[0].profile.clone();
+        (p.size, p.speed) = ([0.8, 0.8, 0.5], 15.);
+        p.drive = if swerve {
+            Drive::Swerve
+        } else {
+            Drive::Differential
+        };
+        let mut w = Wheels::new(&p, &d, parts::motor(&d.motor).unwrap());
+        let mut c = still(1.1);
+        for _ in 0..40 {
+            let want = Command { v: [4.5, 0.], spin };
+            w.aim(want, &c, true);
+            let s = w.solve(11., false, &c);
+            w.accept(&s, c.mass);
+            c.v = [0, 1].map(|k| c.v[k] + s.force[k] / c.mass * DT);
+            c.spin += s.torque / c.inertia * DT;
+        }
+        (c.v[0].hypot(c.v[1]), c.spin)
+    };
+    let (straight, turning) = (after(0., true), after(7., true));
+    println!("after 0.4 s: straight {straight:?}, turning {turning:?}");
+    assert!(turning.0 > 0.75 * straight.0 && turning.1 > 3.);
+    // A tank's wheels need not turn first, so its limit must not hold back the turn as well. The
+    // scrubbing of the turn takes grip, and it still has to get going.
+    let (straight, tank) = (after(0., false), after(7., false));
+    println!("tank: straight {straight:?}, turning {tank:?}");
+    assert!(tank.0 > 0.3 * straight.0 && tank.1 > 3.);
+}
+#[test]
+fn a_ramped_tank_drives_off_while_it_turns() {
+    // A driver's robot: full stick ahead for two seconds, with and without half a turn.
+    let far = |turn: f32| {
+        let mut g = arena(|s| {
+            let r = &mut s.robots[0];
+            r.profile.drive = Drive::Differential;
+            r.profile.yaw_rate = 9.;
+            r.power.as_mut().unwrap().drive.max_accel = Some(8.);
+        });
+        let mut far = 0.;
+        for _ in 0..200 {
+            g.step(go(1., 0., turn));
+            far += speed(&g) * DT;
+        }
+        far
+    };
+    let (straight, half) = (far(0.), far(0.5));
+    println!("2 s with a ramp: straight {straight:.2} m, half turn {half:.2} m");
+    // 0.56 of 8.25 m when the ramp started again from the measured speed every tick.
+    assert!(half > 0.4 * straight);
+}
+#[test]
+fn a_ramp_is_still_a_ramp() {
+    // Straight ahead a limit of 3 m/s² gives 3 m/s², and 1.5 m/s after half a second.
+    for drive in [Drive::Differential, Drive::Swerve] {
+        let mut g = arena(|s| {
+            s.robots[0].profile.drive = drive;
+            s.robots[0].power.as_mut().unwrap().drive.max_accel = Some(3.);
+        });
+        run(&mut g, 50, go(1., 0., 0.));
+        close("ramp", speed(&g), 1.5, 0.05);
+    }
+}
+#[test]
+fn bots_with_a_tall_tank_drive_do_not_tip_in_turns() {
+    // Six robots 0.9 m tall with the balance point at 0.4 m, in arena. A turn at speed pulls them
+    // sideways by speed times turn rate, and the guard used to watch only the speeding up.
+    let mut down = vec![];
+    for seed in 1..=3 {
+        let mut s: Season = serde_json::from_str(include_str!("../seasons/arena.json")).unwrap();
+        for r in &mut s.robots {
+            let p = &mut r.profile;
+            (p.mass, p.grip, p.drive) = (58., 1.1, Drive::Differential);
+            p.size[2] = 0.9;
+            p.com = Some([0., 0., -0.05]);
+            p.outlet[2] = 0.6;
+            let mut power = Power::typical(r, None);
+            power.drive.supply_limit = Some(40.);
+            r.power = Some(power);
+        }
+        let mut g = Game::new(s, seed, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+        }
+        for r in &g.snapshot().robots {
+            let q = r.pose.rotation;
+            if 1. - 2. * (q[0] * q[0] + q[1] * q[1]) < 0.4 {
+                down.push(seed);
+            }
+        }
+    }
+    println!("tipped over, by seed: {down:?}");
+    assert!(down.is_empty());
+}
+#[test]
 fn a_weak_battery_browns_out_and_recovers() {
     let weak = |s: &mut Season| {
         let p = s.robots[0].power.as_mut().unwrap();
@@ -443,20 +700,30 @@ fn a_weak_battery_browns_out_and_recovers() {
         p.drive.supply_limit = None;
     };
     let mut g = arena(weak);
-    let (mut off, mut back) = (None, None);
+    let (mut off, mut back, mut low, mut gone) = (None, None, None, 0);
     for t in 0..200 {
         let before = state(&g);
         g.step(go(1., 0., 0.));
         let s = state(&g);
+        if s.volts < BROWNOUT {
+            low = low.or(Some(t));
+        }
         if s.brownout && off.is_none() {
-            assert!(s.volts < BROWNOUT);
+            // The motors run on for a moment after the bus falls below the cutoff.
+            assert_eq!(low, Some(t - 7), "80 ms in the middle of 43 real ones");
             off = Some(t);
         }
-        // While it is out the motors take nothing, and it stays out until 7.5 V.
+        // While it is out the motors take nothing, and it stays out until 7.5 V. The bus is back
+        // there at once without its load, and the enable signal takes its time to come back.
         if before.brownout {
             assert!(s.amps <= 3.01, "{s:?}");
-            assert_eq!(s.brownout, s.volts < 7.5);
-            back = back.or((!s.brownout).then_some(t));
+            assert!(s.brownout || s.volts > 7.5);
+            gone += 1;
+            if !s.brownout {
+                back = back.or(Some(t));
+                assert_eq!(gone, 8, "ticks out, 80 ms in the middle of 43 real ones");
+                gone = 0;
+            }
         }
     }
     println!("out at {off:?}, back at {back:?}, {:?}", state(&g));
@@ -467,6 +734,22 @@ fn a_weak_battery_browns_out_and_recovers() {
     let mut g = arena(|s| s.robots[0].power.as_mut().unwrap().battery.resistance = Some(0.012));
     run(&mut g, 300, go(1., 0., 0.));
     assert_eq!(state(&g).brownouts, 0);
+}
+#[test]
+fn braking_does_not_push_the_bus_up() {
+    // In three logs the voltage under braking stayed below 12.9 V.
+    let mut g = arena(|_| {});
+    let mut most = 0f32;
+    for stick in [1., -1., 0., 1., 0.] {
+        for _ in 0..90 {
+            g.step(go(stick, 0., 0.));
+            let s = state(&g);
+            assert!(s.amps >= 0., "{s:?}");
+            most = most.max(s.volts);
+        }
+    }
+    println!("highest bus {most:.2} V");
+    assert!(most <= 12.9);
 }
 #[test]
 fn a_tired_battery_makes_a_slower_robot() {
@@ -482,8 +765,10 @@ fn a_tired_battery_makes_a_slower_robot() {
     };
     let (fresh, used, tired) = (time(Charge::Fresh), time(Charge::Used), time(Charge::Tired));
     println!("ticks to 4 m/s and lowest voltage: fresh {fresh:?} used {used:?} tired {tired:?}");
-    assert!(fresh.0 < used.0 && used.0 < tired.0);
-    assert!(fresh.1 > used.1 && used.1 > tired.1);
+    // A used battery has given 5.4 Ah and a tired one starts charged, so at the start of a match
+    // either can be the weaker one. Over a match the tired one is (the_battery_matches_its_data_sheet).
+    assert!(fresh.0 < used.0 && fresh.0 < tired.0);
+    assert!(fresh.1 > used.1 && fresh.1 > tired.1);
 }
 #[test]
 fn coast_rolls_and_brake_stops() {

@@ -35,6 +35,8 @@ const INSET: f32 = 0.07;
 const SHIFT: f32 = 0.04;
 /// A wheel this far off the surface carries nothing, m.
 const LIFTED: f32 = 0.02;
+/// How far a bot's ramp may run ahead of the robot, m/s. A choice, not a measurement.
+const LEAD: f32 = 0.2;
 /// Commands slower than this count as letting go, m/s at the wheel.
 const STILL: f32 = 0.01;
 /// Ticks above the lower supply limit before it applies: the 1 s default of a Talon FX.
@@ -122,6 +124,8 @@ pub struct Wheels {
     above: u32,
     neutral: Neutral,
     max_accel: Option<f32>,
+    /// Speed the ramp of a tank drive has got to, m/s. None while its motors are off.
+    ramp: Option<f32>,
     /// Half the distance between the axles and between the sides, m, for the load on each wheel.
     half: [f32; 2],
     /// Fastest the drive code asks a wheel to go, m/s.
@@ -155,15 +159,18 @@ impl Wheels {
             above: 0,
             neutral: d.neutral.unwrap_or(Neutral::Brake),
             max_accel: d.max_accel,
+            ramp: None,
             half,
             top: motor.free_speed * lever * 0.95,
             rolling: WHEEL + each * motor.rotor_inertia.unwrap_or(ROTOR) / (lever * lever),
             accel: [0.; 2],
         }
     }
-    /// How hard the steering works when a wheel turned by `angle` this tick, 0 to 1.
+    /// How hard the steering works when a wheel turned by `angle` this tick, 0 to 1. Turning a tyre
+    /// on carpet takes most of its torque however slow it goes: in a robot's log the current grows
+    /// with about the square root of the rate.
     pub fn steering(&self, angle: f32) -> f32 {
-        (angle / (STEER * DT)).min(1.)
+        (angle / (STEER * DT)).min(1.).sqrt()
     }
     /// Supply limit now, A per motor.
     fn supply(&self) -> f32 {
@@ -205,17 +212,47 @@ impl Wheels {
         load.map(|n| if sum > 1e-6 { weight * n / sum } else { 0. })
     }
     /// Turns a command into a direction and speed for every wheel and steers towards it. `guard`
-    /// keeps the acceleration below what would tip the robot; only bots drive with it.
+    /// keeps the robot below what would tip it, both speeding up and in a turn; only bots drive
+    /// with it.
     pub fn aim(&mut self, mut want: Command, c: &Chassis, guard: bool) {
+        // 0.8 is a margin for the load that has to swing across first.
+        let safe = |half: f32| 0.8 * GRAVITY * half / c.com[2];
         let mut limit = self.max_accel.unwrap_or(f32::INFINITY);
         if guard {
-            // 0.8 is a margin for the load that has to swing across first.
-            limit = limit.min(0.8 * GRAVITY * self.half[0].min(self.half[1]) / c.com[2]);
+            limit = limit.min(safe(self.half[0].min(self.half[1])));
+        }
+        if guard && !self.steers {
+            // A tank goes where it points, so turning pulls it sideways by speed times turn rate.
+            // Both give way alike, which keeps the bend, and the turn also waits for the speed
+            // the robot still has. A swerve's command turns with the robot and pulls less.
+            let side = safe(self.half[1]);
+            let share = (side / (want.v[0] * want.spin).abs().max(1e-6))
+                .sqrt()
+                .min(1.);
+            want.v[0] *= share;
+            let most = side / c.v[0].abs().max(1e-3);
+            want.spin = (want.spin * share).clamp(-most, most);
         }
         if limit.is_finite() {
-            let dv = [want.v[0] - c.v[0], want.v[1] - c.v[1]];
-            let scale = (limit * DT / dv[0].hypot(dv[1]).max(1e-6)).min(1.);
-            want.v = [c.v[0] + dv[0] * scale, c.v[1] + dv[1] * scale];
+            if self.steers {
+                let dv = [want.v[0] - c.v[0], want.v[1] - c.v[1]];
+                let scale = (limit * DT / dv[0].hypot(dv[1]).max(1e-6)).min(1.);
+                want.v = [c.v[0] + dv[0] * scale, c.v[1] + dv[1] * scale];
+                // The turn takes the same share of its step. Asked for all of it, the wheels point
+                // the way a robot spins on the spot and it does not set off until it has turned.
+                want.spin = c.spin + (want.spin - c.spin) * scale;
+            } else {
+                // A tank's ramp goes on from its last target, like the one in a motor controller.
+                // Scrubbing sideways takes most of its grip, and one step above the measured
+                // speed would never get it going.
+                let mut last = self.ramp.unwrap_or(c.v[0]);
+                if guard {
+                    // A bot that was held up must not shoot off once it is free.
+                    last = last.clamp(c.v[0] - LEAD, c.v[0] + LEAD);
+                }
+                want.v[0] = last + (want.v[0] - last).clamp(-limit * DT, limit * DT);
+                self.ramp = Some(want.v[0]);
+            }
         }
         let goal: [[f32; 2]; 4] = std::array::from_fn(|k| {
             let [x, y] = self.wheel[k].at;
@@ -251,6 +288,10 @@ impl Wheels {
             // A wheel still turning only drives the part that points the right way.
             w.goal = sign * speed * (turn - step).cos();
         }
+    }
+    /// The motors are off: the next ramp starts from the speed the robot then has.
+    pub fn rest(&mut self) {
+        self.ramp = None;
     }
     /// Least and most current through one motor at tyre speed `v` on a bus at `volts`.
     fn current(&self, volts: f32, v: f32) -> (f32, f32) {
@@ -434,6 +475,11 @@ impl Wheels {
             out.stator = out.stator.max(amps.abs());
             out.supply = out.supply.max(supply);
         }
+        // A braking motor feeds the others, but what the drive as a whole gives back does not reach
+        // the battery: three match logs show next to nothing of it (docs/POWER.md). It ends as
+        // heat.
+        out.heat += (-out.amps).max(0.) * volts;
+        out.amps = out.amps.max(0.);
         out.limited = out.stator >= 0.95 * self.stator || out.supply >= 0.95 * self.supply();
         out
     }
