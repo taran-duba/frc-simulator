@@ -1,5 +1,53 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 (workflow, second check): rules that fail safe
+
+Branch agent/workflow. The second independent check (work/agents/workflow-check-2.md) found ways
+round the inference in readiness and in revisions. Both are now short rules that say "not known"
+instead of guessing. docs/BENCH_MODEL.md and docs/ROBOT_CAD_SOLIDWORKS.md describe them.
+
+- **Tested.** `cut::checklist` decides it, not the bench maker. A joint is tested only when its own
+  roller or belt is in the sketch, ran with the motor, count and ratio the setup states, was
+  powered, and `Report.loads` shows a piece pressed into it. Gearing never makes another joint
+  tested. Every other joint is named: bare shafts that go along (`along`), rollers with no motor
+  (`idlers`, only when the CAD gears nothing with a motor to them; the bench then draws them free
+  instead of guessing a drive), the drive with its steering (`drive`), roles the bench cannot test (`beyond`), and
+  plainly untested. A roller without a joint, a pass that drove no joint, and a moved start or goal
+  line are open items. The idle-from-path rule and the goal-line geometry rule are deleted.
+- **Revisions.** `revise::pairing` undoes the one rigid motion of the whole robot, then pairs a
+  copy only when it is where one was, or when one reading of the copies that moved is clearly the
+  best (`Unsure.carried`, named under Check). With a copy added or deleted while others moved,
+  nothing is paired and the joints and masses are listed with the parts they may belong to.
+  Travel is shifted only when the joint's motion against its parent was measured (`went`);
+  otherwise the number stays and the joint is named. The CAD's own travel follows the new CAD.
+  A joint whose mate is on another copy in the new CAD is named, which is the only sign when a row
+  moved by just its spacing. Shared-shift voting, nearest-first pairing and the pair limit are deleted.
+- **Randomized tests.** `tests/revision_random.rs`: 2,800 revisions with known pairing on each of
+  four seeds, 0 wrong without a word; the user is asked in 12 to 13% and told of a carried pairing
+  in 26 to 27% more. `tests/ready_random.rs`: 48 random robots on each of three seeds, every joint
+  sorted as a separate oracle says. `RANDOM_SEED=<number>` gives other cases.
+- **Undo trials.** Each rule was switched off in a copy and a test failed, for 44 rules of
+  revisions, 39 of readiness, 13 of the web page and 13 of the exporter. The one exception is the
+  answer for a roller that is no longer in the sketch, which the CAD comparison blocks first.
+- **Older tests changed with their rule.** The geared roller without a motor is untested, not ready
+  (tests/cut_list.rs). The hinge travel test sets its pivot by hand and lists the child first.
+- **Exporter.** The settings journal is one file for each SolidWorks process, holds what the user
+  had and what the exporter set, is applied only while each setting is still one of those two
+  (also when an earlier restore was refused in part),
+  never when damaged, and stays when a restore is refused. Read at the start of every run.
+- **App.** Sweeps on file survive a sweep of an edited design. The bring button refuses while
+  Prototype holds any unsaved work. The revision choice is used up only by an import that worked.
+  `bench_follow` with a named revision fails when a record on the way is missing.
+
+**Owner decisions taken, to confirm:** a deleted or added copy with the others nudged is asked
+about, not followed (a STEP file gives no way to tell it from the other reading). A row that moved
+is followed and named unless a shift at most half as large pairs all but one copy. A part that is
+the only one of its name is itself even when its shape changed. A roller without a motor that
+nothing in the CAD gears to one counts as an idler and does not hold the list back.
+
+**Not verified:** the journal against a real SolidWorks (tests use the stand-in); whether the
+SolidWorks exporter's instance names reach the part paths, which would make copies certain.
+
 ## December 28 (integration): a STEP file is the first way in
 
 Owner decision. Build, From CAD opens with one button, **Choose a STEP file**, and says what a STEP file

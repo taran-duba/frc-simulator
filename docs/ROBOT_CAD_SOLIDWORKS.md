@@ -48,8 +48,13 @@ STEP settings to check by hand.
 
 Ctrl+C in the exporter's own window stops it the same way. Closing that window while SolidWorks
 writes the STEP file cannot be held off, so the exporter writes your STEP settings down before it
-changes them and the next export puts them back and says so. Until then SolidWorks has AP214,
-solids and one file.
+changes them, with what it changed them to, in a file of its own for that running SolidWorks.
+The next export from the same SolidWorks puts them back before it does anything else and says so,
+in its window and in step 2. It does that only while each setting is still the exporter's or
+already yours: if you chose others in between, those stand. A note it cannot read is never applied, and
+the export tells you to look at the settings. If SolidWorks refuses to take a setting back, the
+note stays for the next export and the message names the setting. Until then SolidWorks has
+AP214, solids and one file.
 
 **Your own part numbers.** The exporter looks for a part number in the custom properties `PartNo`,
 `Part Number`, `PartNumber`, `Part No`, `Part No.` and `Number`, first in the configuration the
@@ -115,20 +120,33 @@ Export again after a change in SolidWorks and import the new file. Fieldlab sees
 are the same as in a robot you already set up and offers to carry the setup over (or choose "a new
 revision of ..." before you import). Directions, joints, motors, ratios, masses, catalog choices
 and parts left out come over. Parts are told to be the same first by being unchanged: the same
-name or part number in the same place with the same shape. Then by their place in the assembly
-tree, by part number or name and nearest position, and by shape and position under another name.
-A copy of a part that occurs several times is only itself within 10 cm of where it was, because
-deleting one copy renumbers the others. Copies that moved further count as gone and new, and the
-card names the joints that went with them.
+name or part number in the same place with the same shape. A robot that was turned or moved as
+a whole in the CAD is put back first, so it is the same robot. A part that is the only one of
+its name is itself wherever it went, and a part with the same shape in the same place under
+another name is the same part.
+
+Copies of one part are harder, because a STEP file numbers them in file order and deleting one
+renumbers the rest. Fieldlab never takes a copy for the nearest one. A copy that is where one
+was is that one. Copies that moved are followed only when one reading is clearly the best: all
+of them moved by the same amount, or each moved much less than the way to the next copy. The
+card then says that they were taken to be the same. When a copy was added or deleted while
+others moved, or the row moved about as far as its own spacing, which copy is which cannot be
+told. Then nothing set on those copies is carried: the card lists each joint and mass with the
+parts it may belong to, and you set it again in step 2. A row that moved by exactly its own
+spacing puts copies just where others were, and the places cannot show that. The names of the
+mates can: when the mate that held a joint is on another copy now, the card names the joint and
+where its mate went. A plain STEP file has no mates, so there nothing can tell.
 A card says what was kept, what moved or changed shape, what is new and what could not be carried
 over. A joint value you never touched follows the new CAD; one you set stays, and the card says
 when the CAD now disagrees. That holds for a motor known only from your team catalog too, when the
 catalog is loaded. Travel you set is counted from the drawn position: when the new file is saved
 with the arm somewhere else, the numbers are shifted so the stops stay where they were, and the
-card asks you to check. A mate made again with its sides swapped does not reverse a joint. A new
+card asks you to check. How far a joint went is measured against what it rides on, so raising an
+arm does not change the travel of the wrist on it. When that cannot be measured, the numbers stay
+as they were and the card names the joint. Travel that comes from a mate and that you never
+changed is the new file's own. A mate made again with its sides swapped does not reverse a joint. A new
 joint between parts that were fixed before, a part that is now left out, and a mass that no longer
-fits its shape are listed to check. Nothing is decided between two equally good answers: such a
-part counts as new. Saved mechanisms follow with "Bring to new revision" on the Prototype page, through every revision
+fits its shape are listed to check. Nothing is decided between two equally good answers. Saved mechanisms follow with "Bring to new revision" on the Prototype page, through every revision
 in between, and have to be tested again there: a test counts only on the revision and setup it ran
 on. Until then the cut list of the new revision shows them as open.
 
