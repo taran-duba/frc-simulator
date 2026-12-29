@@ -183,10 +183,34 @@ impl Game {
         let widest = (self.season.pieces().map(|p| p.extent())).fold(radius, f32::max);
         2. * radius + widest + 0.1
     }
-    /// A piece of type `kind` resting at `at` stands in an outlet's way.
-    pub(super) fn at_outlet(&self, kind: usize, at: &Vector<f32>) -> bool {
+    /// The outlets alliance `side` has a reason to keep free: those a piece type comes out of
+    /// that it can still score. A goal's return gives back what went into the goal, whoever
+    /// owns the goal; a feeder counts only if it is the alliance's own. An outlet that only
+    /// hands out pieces with nowhere left to go is left alone, or clearing it would just call
+    /// the next such piece out, for ever.
+    pub(super) fn wanted_outlets(&self, side: usize) -> Vec<[f32; 2]> {
+        let open = |name: &Option<String>| {
+            (self.season.piece_index(name.as_deref()))
+                .is_some_and(|kind| self.free_places(side, kind) != Some(0))
+        };
+        (self.season.targets.iter())
+            .filter(|t| open(&t.piece_type))
+            .flat_map(|t| {
+                (t.return_to.iter().copied()).chain(t.outlets.iter().flatten().map(|e| e.position))
+            })
+            .chain(
+                (self.season.sources.iter().flatten())
+                    .filter(|s| s.side == side && open(&s.piece_type))
+                    .map(|s| s.outlet),
+            )
+            .map(|v| [v[0], v[1]])
+            .collect()
+    }
+    /// A piece of type `kind` resting at `at` stands in the way of an outlet that alliance
+    /// `side` wants free.
+    pub(super) fn at_outlet(&self, side: usize, kind: usize, at: &Vector<f32>) -> bool {
         let room = self.outlet_room(kind);
-        (self.outlets().iter()).any(|k| (k[0] - at.x).hypot(k[1] - at.y) < room)
+        (self.wanted_outlets(side).iter()).any(|k| (k[0] - at.x).hypot(k[1] - at.y) < room)
     }
     /// Engine rules 2: a bot with an arm that holds a piece with nowhere left to score
     /// (every place station for its type is taken and no goal takes it) sets it down on the

@@ -507,6 +507,17 @@ impl Game {
     ) {
         self.dispatch_event(on, side, robot, piece, objective, None);
     }
+    /// Whether robot `i`, judged where it stands now, would get points from a rule that judges
+    /// robots at the end of a phase (a parking or zone award).
+    fn earns_at_phase_end(&self, i: usize) -> bool {
+        let side = self.season.robots[i].side;
+        let ctx = self.context(Trigger::RobotPhaseEnd, side, Some(i), None, None, None);
+        self.season.rules.iter().flatten().any(|rule| {
+            rule.on == Trigger::RobotPhaseEnd
+                && (rule.effects.iter()).any(|e| matches!(e, Effect::Award(n) if *n > 0))
+                && rule.when.test(&ctx)
+        })
+    }
     /// What a rule condition can see for one event.
     fn context<'a>(
         &'a self,
@@ -1278,6 +1289,8 @@ impl Game {
             .park_choice(i)
             .filter(|&(j, spot)| self.park_due(i, j, spot))
             .map(|(j, spot)| (j, self.park_route(i, spot)));
+        let earns =
+            park.is_some() && self.season.engine_rules >= Some(2) && self.earns_at_phase_end(i);
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
@@ -1659,8 +1672,9 @@ impl Game {
                 return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
             }
             // Once for a station: a second back-out would only undo the pushing that
-            // sometimes gets a bot in.
-            if rules2 && d.memory.park_round != Some(j) {
+            // sometimes gets a bot in. And never from where it already earns what the phase's
+            // end gives a robot: a better place on the pad is not worth the award.
+            if rules2 && d.memory.park_round != Some(j) && !earns {
                 // Nearer than its own half diagonal it is on the spot as far as a neighbour
                 // lets it be, and stays.
                 let far = travel.norm() > p.size[0].hypot(p.size[1]) / 2.;
@@ -2430,7 +2444,7 @@ impl Game {
                     (self.free_places(side, kind) == Some(0)).then(|| self.outlet_room(kind))
                 })
                 .collect();
-            (closed, self.outlets())
+            (closed, self.wanted_outlets(side))
         } else {
             (vec![], vec![])
         };

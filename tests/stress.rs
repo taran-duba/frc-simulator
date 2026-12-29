@@ -322,3 +322,24 @@ fn bots_stuck_with_a_piece_that_has_no_node_left_set_it_down_under_engine_rules_
         "seed 1 placed {before} under the first rules and {after} under rules 2"
     );
 }
+
+/// Under engine rules 2 bots took pieces with nowhere to score off every outlet, the other
+/// alliance's feeders included, and each feeder then dropped the next one: about 47 pieces
+/// picked up and put down again per match. A bot now clears an outlet only if something it can
+/// still score comes out there. The grids still fill.
+#[test]
+fn bots_do_not_pick_up_and_put_down_useless_pieces_at_feeders_for_ever() {
+    let mut s: Season =
+        serde_json::from_str(include_str!("fixtures/stress/charged-up-strict.json")).unwrap();
+    s.engine_rules = Some(2);
+    for seed in [1, 2] {
+        let mut g = Game::new(s.clone(), seed, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+        }
+        let count = |kind: &str| g.ledger.iter().filter(|e| e.kind.starts_with(kind)).count();
+        let (put, placed) = (count("Put down"), count("Place "));
+        assert!(put <= 10, "seed {seed}: {put} pieces put down");
+        assert_eq!(placed, 54, "seed {seed}");
+    }
+}

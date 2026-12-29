@@ -286,3 +286,18 @@ fn a_piece_with_nowhere_to_score_is_taken_off_an_outlet_and_never_set_down_on_on
         );
     }
 }
+
+/// Seeds 253 and 329: a red bot stood inside the parking zone, short of its own spot, backed
+/// out to go round a teammate and did not get back in before the end. A bot that already earns
+/// what the end of the phase gives a robot stays where it is.
+#[test]
+fn a_bot_that_already_counts_as_parked_does_not_back_out_of_the_zone() {
+    let s = season(&yard());
+    for seed in [253, 329] {
+        let g = play(&s, seed);
+        let parked = (g.ledger.iter())
+            .filter(|e| e.kind.contains("parked_") && e.kind.ends_with("Award(4)"))
+            .count();
+        assert_eq!(parked, 6, "seed {seed}");
+    }
+}

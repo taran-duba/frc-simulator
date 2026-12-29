@@ -572,7 +572,7 @@ impl Game {
             // A piece with nowhere to score is left alone, unless it lies where pieces come
             // back into play: there it stops the returns, so a bot takes it away.
             if open.as_ref().is_some_and(|o| !o[ball.kind])
-                && !self.at_outlet(ball.kind, self.world.bodies[id].translation())
+                && !self.at_outlet(r.side, ball.kind, self.world.bodies[id].translation())
             {
                 continue;
             }
