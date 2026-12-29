@@ -472,28 +472,34 @@ namespace Fieldlab.SolidWorks.Tests
         }
 
         /// <summary>When SolidWorks will not take a setting back, the journal stays and the user is told.</summary>
-        [Fact]
-        public void A_refused_restore_keeps_the_journal_and_says_so()
+        [Theory]
+        [InlineData(75, "the format (AP203)")]
+        [InlineData(142, "the geometry setting")]
+        public void A_refused_restore_keeps_the_journal_and_says_so(int setting, string name)
         {
-            // At the end of an ordinary export.
+            // At the end of an ordinary export. The other settings are still put back.
             var top = Robot();
             var options = Journalled(top);
             Set(top.App, 203, 2, true);
-            top.WhileSaving = () => top.App.Refuses.Add(75);
+            top.WhileSaving = () => top.App.Refuses.Add(setting);
             var said = new List<string>();
             Exporter.Run(top.App, null, said.Add, options);
-            Assert.Equal((214, 2, true), Now(top.App));
+            Assert.Equal(setting == 75 ? (214, 2, true) : (203, 0, true), Now(top.App));
             Assert.True(File.Exists(File_(options)));
-            Assert.Contains(said, l => l.StartsWith("SolidWorks would not take back your STEP settings: the format (AP203).") && l.Contains("They were: format AP203"));
-            // The geometry and the one-file setting were still put back.
-            // And at the next run, while SolidWorks still refuses.
+            Assert.Contains(said, l => l.StartsWith("SolidWorks would not take back your STEP settings: " + name + ".") && l.Contains("They were: format AP203"));
+            // At the next run, while SolidWorks still refuses: one setting is the exporter's and two are the user's.
             top.WhileSaving = null;
-            Set(top.App, 214, 0, false);
-            File.WriteAllText(File_(options), Killed);
             said.Clear();
             Exporter.Run(top.App, null, said.Add, options);
-            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished, and SolidWorks would not take back your STEP settings: the format (AP203)."));
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished, and SolidWorks would not take back your STEP settings: " + name + "."));
             Assert.True(File.Exists(File_(options)));
+            // And once it takes the setting again.
+            top.App.Refuses.Clear();
+            said.Clear();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished. Your STEP settings from before it are back"));
+            Assert.Equal((203, 2, true), Now(top.App));
+            Assert.False(File.Exists(File_(options)));
         }
 
         /// <summary>A run that stops before the STEP step still puts an earlier run's settings back first.</summary>
@@ -511,6 +517,14 @@ namespace Fieldlab.SolidWorks.Tests
             Assert.Equal(Exporter.Stopped, e.Exit);
             Assert.Equal((203, 2, true), Now(top.App));
             Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished. Your STEP settings from before it are back"));
+            Assert.EndsWith("your SolidWorks settings are as they were.", e.Message);
+            // When SolidWorks will not take them back, a cancelled run does not say they are.
+            Set(top.App, 214, 0, false);
+            File.WriteAllText(File_(options), Killed);
+            top.App.Refuses.Add(75);
+            e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }, options));
+            Assert.Contains("could not be put back after an earlier export", e.Message);
+            Assert.DoesNotContain("as they were", e.Message);
         }
     }
 

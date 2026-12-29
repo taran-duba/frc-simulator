@@ -45,6 +45,7 @@ namespace Fieldlab.SolidWorks
             var journal = Journal.For(app, options.Journal, log);
             var recovered = Journal.Recover(app, journal, log);
             if (recovered != null) say(recovered);
+            options.SettingsLeft = journal != null && File.Exists(journal);
             options.Stop();
             object model = app.ActiveDoc;
             if (model == null) throw new ExportError(NoAssembly, "E_NO_ASSEMBLY", "No file is open in SolidWorks. Open the robot assembly and run this again.");
@@ -87,7 +88,7 @@ namespace Fieldlab.SolidWorks
                     notes.Add("The STEP export is set to use the coordinate system \"" + system + "\". If parts do not line up in Fieldlab, set it back to the default in SolidWorks (Save As, STEP, Options) and export again.");
                 say("Writing the STEP file. This can take minutes for a whole robot...");
                 var step = Path.Combine(work, "robot.step");
-                Step(app, m, step, notes, log, journal);
+                Step(app, m, step, notes, log, journal, options);
                 // SolidWorks cannot be stopped while it writes. Asked meanwhile, the export ends here,
                 // after everything of the user's was put back.
                 options.Stop();
@@ -139,7 +140,7 @@ namespace Fieldlab.SolidWorks
         /// "export selected"), so the selection is cleared for the save and made again afterwards.
         /// Settings and selection are put back whether the save works, fails or throws.
         /// </summary>
-        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file, Notes notes, Log log, string journal)
+        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file, Notes notes, Log log, string journal, Options options)
         {
             int errors = 0, warnings = 0;
             bool saved;
@@ -172,6 +173,7 @@ namespace Fieldlab.SolidWorks
                 // The journal goes only when SolidWorks took every setting back. Otherwise it stays
                 // for the next run, and the user is told which settings to look at.
                 List<string> refused = before.Apply(app, log);
+                options.SettingsLeft = refused.Count > 0;
                 if (refused.Count == 0) Journal.Done(journal);
                 else notes.Add("SolidWorks would not take back your STEP settings: " + string.Join(", ", refused) + ". Look at them under Save As, STEP, Options. They were: " + before.Words() + ".");
                 if (!cleared && (selected.Count > 0 || !counted))
@@ -202,6 +204,12 @@ namespace Fieldlab.SolidWorks
                 return s;
             }
             public bool Same(StepSettings o) => Ap == o.Ap && Shapes == o.Shapes && (!HasApart || !o.HasApart || Apart == o.Apart);
+            /// <summary>
+            /// Whether each of the three is still what the exporter set or already what the user
+            /// had: SolidWorks may have taken one back and refused another.
+            /// </summary>
+            public bool Between(StepSettings set, StepSettings before) => (Ap == set.Ap || Ap == before.Ap) && (Shapes == set.Shapes || Shapes == before.Shapes)
+                && (!HasApart || !set.HasApart || Apart == set.Apart || Apart == before.Apart);
             /// <summary>Values SolidWorks can have. Anything else in a journal is damage and is never written into SolidWorks.</summary>
             public bool Sound => (Ap == 203 || Ap == 214 || Ap == 242) && Shapes >= 0 && Shapes <= 3;
             public string Words() => "format AP" + Ap + ", geometry setting " + Shapes + (HasApart ? ", one file for each part " + (Apart ? "on" : "off") : "");
@@ -227,8 +235,8 @@ namespace Fieldlab.SolidWorks
         /// The STEP settings from before an export, kept on disk while they are changed, so that a
         /// run that is ended from outside can be put right by the next. A journal belongs to one
         /// SolidWorks process: its number is in the file's name and in the file. It also holds what
-        /// the exporter changed the settings to, and it is used only while SolidWorks still has
-        /// exactly those: settings the user has chosen since are the user's.
+        /// the exporter changed the settings to, and it is used only while each setting is still one
+        /// of the two: settings the user has chosen since are the user's.
         /// </summary>
         static class Journal
         {
@@ -290,10 +298,10 @@ namespace Fieldlab.SolidWorks
                     return "An earlier export of this SolidWorks was ended before it finished, and its note of your STEP settings cannot be read. Look at them under Save As, STEP, Options: the exporter sets AP214, solids and one file.";
                 }
                 var now = StepSettings.Read(app);
-                if (!now.Same(set))
+                if (now.Same(before) || !now.Between(set, before))
                 {
-                    // Changed since: those are the user's own choice now.
-                    log.Add("A journal of STEP settings from an earlier run was left alone: the settings were changed since.");
+                    // Changed since: those are the user's own choice now. Or nothing is left to put back.
+                    log.Add("A journal of STEP settings from an earlier run was not used: the settings were changed since.");
                     Done(file);
                     return null;
                 }
