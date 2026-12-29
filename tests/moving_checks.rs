@@ -159,7 +159,7 @@ fn limits_count_a_parent_at_mid_travel() {
             [1., 1., 0.],
             json!([
             {"name": "Arm", "kind": "Revolute", "role": "Arm", "origin": [0, 0, 0], "axis": [0, -1, 0],
-                "stowed": 0, "extended": 3.14,
+                "stowed": 0, "extended": 3.1,
                 "solids": [brick([0., -0.02, -0.02], [0.25, 0.02, 0.02])]},
             {"name": "Telescope", "kind": "Slider", "role": "Arm", "origin": [0, 0, 0], "axis": [1, 0, 0],
                 "stowed": 0, "extended": 0.5, "parent": 0,

@@ -86,15 +86,13 @@ struct Met {
     into: Vector<f32>,
     speed: Vector<f32>,
 }
+/// Where two shapes touch and the direction from the first into the second.
+type Touch = (Point<f32>, Vector<f32>);
 /// How deep `shape` at `at` is in collider `c`, m, with where they touch and the direction from
 /// the shape into the collider. Zero when they are apart. A collider of several convex parts is
 /// measured part by part. For a shape whose depth cannot be measured (a mesh) the depth is
 /// infinite where they overlap.
-fn depth(
-    at: &Isometry<f32>,
-    shape: &dyn Shape,
-    c: &Collider,
-) -> (f32, Option<(Point<f32>, Vector<f32>)>) {
+fn depth(at: &Isometry<f32>, shape: &dyn Shape, c: &Collider) -> (f32, Option<Touch>) {
     use rapier3d::parry::query;
     let one = |pose: &Isometry<f32>, other: &dyn Shape| match query::contact(
         at, shape, pose, other, 0.,
