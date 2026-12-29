@@ -1,5 +1,5 @@
 mod cli_bench;
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use frc_sim::experiment::{self, legacy::Record, parameters, sweep, Options, Progress, Status};
 use frc_sim::{model::Season, package::*, sim::*};
@@ -1056,11 +1056,14 @@ fn seed_ranges(text: &str) -> Result<Vec<u32>> {
     let mut out = vec![];
     for part in text.split(',') {
         let (a, b) = part.split_once('-').unwrap_or((part, part));
-        let (a, b): (u32, u32) = (a.trim().parse()?, b.trim().parse()?);
-        ensure!(
-            a <= b && b - a < 64,
-            "E_SEEDS {part}: a range runs low-high"
-        );
+        let number = |s: &str| {
+            s.trim()
+                .parse::<u32>()
+                .with_context(|| format!("E_SEEDS {part:?} is not a seed or a range such as 1-10"))
+        };
+        let (a, b) = (number(a)?, number(b)?);
+        ensure!(a <= b, "E_SEEDS {part}: a range runs low-high");
+        ensure!(b - a < 64, "E_SEEDS {part}: at most 64 seeds in one run");
         out.extend(a..=b);
     }
     ensure!((1..=64).contains(&out.len()), "E_SEEDS give 1 to 64 seeds");
@@ -1088,8 +1091,9 @@ fn note_fall(fallen: &mut Option<u32>, tick: u32, up: f32) {
 fn seeds_command(season: Season, text: &str, events: Option<PathBuf>) -> Result<serde_json::Value> {
     let seeds = seed_ranges(text)?;
     if let Some(dir) = &events {
+        // The empty directory an interrupted run leaves behind may be used again.
         ensure!(
-            !dir.exists(),
+            !dir.exists() || std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none()),
             "E_EXISTS {} already exists. Choose a new --events directory",
             dir.display()
         );

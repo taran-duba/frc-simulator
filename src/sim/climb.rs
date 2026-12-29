@@ -156,6 +156,22 @@ impl Game {
             let stations = self.season.stations.as_deref().unwrap();
             let bottom = self.bottom(i);
             let phase = |t: &Station| t.assessment.as_ref().map(|a| a.phase.clone());
+            // On a ladder the rungs are apart in plan view. The robot counts for the bar it holds,
+            // and only for one it has swung to: `station` drops a robot latched out of reach.
+            let top = stations[j]
+                .ladder
+                .as_ref()
+                .and_then(|_| bars(&self.season.robots[i], stations, &stations[j]))
+                .and_then(|path| path.get(d.ascent.as_ref()?.step).map(|bar| bar[2] + 0.001))
+                .unwrap_or(stations[j].center[2]);
+            let at = *self.world.bodies[d.body].translation();
+            let in_reach = |t: &Station| {
+                let gap = Vector::from(t.center) - at;
+                self.season.robots[i]
+                    .arm
+                    .as_ref()
+                    .is_some_and(|arm| gap.x.hypot(gap.y) <= arm.reach && gap.z.abs() <= arm.height)
+            };
             let best = stations
                 .iter()
                 .enumerate()
@@ -163,7 +179,8 @@ impl Game {
                     same_site(&stations[j], t)
                         && phase(t) == phase(&stations[j])
                         && t.phases == stations[j].phases
-                        && t.center[2] <= stations[j].center[2]
+                        && t.center[2] <= top
+                        && in_reach(t)
                         && t.assessment.as_ref().is_some_and(|a| {
                             bottom > a.clearance
                                 && self

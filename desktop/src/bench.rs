@@ -43,6 +43,9 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 /// Counts starts and stops. Getting a run ready takes a while, and whatever was asked for since
 /// then goes first.
 static ASKED: AtomicU64 = AtomicU64::new(0);
+/// Frames the live runs have solved, for the test that a run nobody reads waits.
+#[cfg(test)]
+pub(super) static SOLVED: AtomicU64 = AtomicU64::new(0);
 
 /// A report being worked out, or the last one.
 struct Job {
@@ -99,6 +102,8 @@ pub(super) fn go(asked: u64, mut run: solve::Run) -> Result<()> {
         .spawn(move || loop {
             let trial = run.done().then(|| run.trial());
             let last = trial.is_some();
+            #[cfg(test)]
+            SOLVED.fetch_add(1, Ordering::SeqCst);
             // Fails once nobody reads any more.
             if send.send((run.frame(), trial)).is_err() || last {
                 return;

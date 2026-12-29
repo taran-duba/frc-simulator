@@ -34,6 +34,8 @@ type Props = {
   turn?: (i: number, heading: number) => void;
   add?: (x: number, y: number) => void;
   onError: (s: string) => void;
+  /** Leaves the 3D view when it cannot be drawn. */
+  no3d?: () => void;
 };
 /** Per-vertex colors for the CAD mesh from each part's triangle count and color; null when no part has one. */
 /**
@@ -468,6 +470,7 @@ export function Plan({
       }}
       onPointerUp={(e) => {
         if (
+          e.button ||
           moving.current !== -1 ||
           turning.current !== -1 ||
           !add ||
@@ -499,10 +502,17 @@ export function Perspective(props: Props) {
     const div = host.current!,
       s = info.project.season,
       [l, w] = s.field;
-    const renderer = new T.WebGLRenderer({
-      antialias: true,
-      preserveDrawingBuffer: true,
-    });
+    let renderer: T.WebGLRenderer;
+    try {
+      renderer = new T.WebGLRenderer({
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+    } catch {
+      props.onError("3D needs WebGL, which this computer isn't offering right now. Showing 2D instead.");
+      props.no3d?.();
+      return;
+    }
     renderer.debug.onShaderError = (gl, program, vs, fs) =>
       props.onError(
         [

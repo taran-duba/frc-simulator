@@ -159,6 +159,41 @@ fn converts_alike(c: &Cache) -> bool {
         ]
         .contains(&c.converter.as_str())
 }
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
+/// Ends the converter and the process doing its work. The packaged converter is a launcher that
+/// runs itself again as a child: killing only the launcher leaves the conversion running.
+fn stop(child: &mut std::process::Child) -> Result<()> {
+    let id = child.id().to_string();
+    #[cfg(windows)]
+    let mut end = {
+        let mut end = Command::new("taskkill");
+        std::os::windows::process::CommandExt::creation_flags(&mut end, NO_WINDOW);
+        end.args(["/T", "/F", "/PID", &id]);
+        end
+    };
+    // The launcher passes SIGTERM on to its child and then removes its unpacked files.
+    #[cfg(not(windows))]
+    let mut end = {
+        let mut end = Command::new("kill");
+        end.args(["-TERM", &id]);
+        end
+    };
+    let _ = end
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let asked = Instant::now();
+    while child.try_wait()?.is_none() {
+        if asked.elapsed() > Duration::from_secs(3) {
+            let _ = child.kill();
+            child.wait()?;
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
 pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_json::Value> {
     ensure!(
         matches!(
@@ -167,7 +202,8 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
                 .unwrap_or("")
                 .to_lowercase()
                 .as_str(),
-            "step" | "stp"
+            // txt: browsers can add it when they save FIRST's file, which is served as text.
+            "step" | "stp" | "txt"
         ),
         "E_STEP extension"
     );
@@ -266,6 +302,11 @@ pub(crate) fn run_converter(
 ) -> Result<()> {
     // The packaged converter unpacks itself, about 300 MB, and cleans up only when it ends by itself.
     let unpacked = TempDir::new()?;
+    // A windowed app has no console to share, so Windows would open one for the converter.
+    #[cfg(windows)]
+    if !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
+    }
     let mut child = command
         .env("TMPDIR", unpacked.path())
         .env("TEMP", unpacked.path())
@@ -305,8 +346,7 @@ pub(crate) fn run_converter(
             return Ok(());
         }
         if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > seconds {
-            let _ = child.kill();
-            child.wait()?;
+            stop(&mut child)?;
             ensure!(
                 cancel.load(Ordering::Relaxed),
                 "E_STOP reading the CAD took longer than {} minutes, so it was stopped",

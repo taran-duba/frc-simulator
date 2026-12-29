@@ -97,6 +97,28 @@ export function NumberBox({
   );
 }
 
+/**
+ * A plain number input that keeps what is being typed. Writing the value back on each keystroke
+ * would turn "-90" into "90": a lone "-" reads as empty and the old number would return.
+ */
+export function NumberCell({ label, value, className, onChange }: { label: string; value: number; className?: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      step="any"
+      className={className}
+      aria-label={label}
+      value={text ?? value}
+      onChange={(e) => {
+        setText(e.target.value);
+        if (e.target.value !== "" && Number.isFinite(+e.target.value)) onChange(+e.target.value);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+
 /** One spec-sheet row: label and hint, the control, its value, and what it means. */
 export function SpecRow({
   p,

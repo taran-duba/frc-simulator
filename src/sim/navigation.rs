@@ -331,12 +331,12 @@ impl Grid {
         let along = |lo: f32| {
             vector![
                 if normal.x == 0. {
-                    piece.x.clamp(lo, l - lo)
+                    piece.x.clamp(lo.min(l / 2.), (l - lo).max(l / 2.))
                 } else {
                     piece.x
                 },
                 if normal.y == 0. {
-                    piece.y.clamp(lo, w - lo)
+                    piece.y.clamp(lo.min(w / 2.), (w - lo).max(w / 2.))
                 } else {
                     piece.y
                 },

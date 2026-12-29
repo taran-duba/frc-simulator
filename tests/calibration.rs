@@ -831,6 +831,35 @@ fn holdout_rule_needs_an_independent_holdout_dataset() {
     assert!(!r.conclusion.contains("Validated against"));
 }
 
+/// REBUILT and REEFSCAPE declare a starting line, and other games buttons. The empty test arena
+/// has neither, so they must not stop the scenarios from running.
+#[test]
+fn model_validate_runs_on_a_game_with_a_starting_line_and_buttons() {
+    let mut s = range();
+    let r = s.robots[0].start;
+    s.start_zones = Some(vec![StartZone {
+        side: s.robots[0].side,
+        source: "G303".into(),
+        min: [r[0] - 0.1, 0., 0.],
+        max: [r[0] + 0.1, s.field[1], 2.],
+    }]);
+    s.buttons = Some(vec![Button {
+        label: None,
+        id: "amplify".into(),
+        side: 0,
+    }]);
+    let plain = check::validate(
+        &range(),
+        0,
+        Some(&fitted()),
+        &dataset("validation-holdout.json"),
+    );
+    let game = check::validate(&s, 0, Some(&fitted()), &dataset("validation-holdout.json"));
+    let (plain, game) = (plain.unwrap(), game.unwrap());
+    assert!(plain.conclusion.contains("Validated against holdout"));
+    assert_eq!(game.conclusion, plain.conclusion);
+}
+
 #[test]
 fn model_validate_runs_the_engine_and_reports_per_metric_errors() {
     let s = range();

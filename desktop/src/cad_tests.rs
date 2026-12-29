@@ -354,10 +354,14 @@ fn a_live_bench_waits_for_its_reader_and_ends() -> Result<()> {
     let shape = op("bench_start", json!({"bench": bench, "seed": 1}))?;
     assert!(shape["shape"]["nodes"].as_u64().unwrap() > 0);
     // Left alone it solves no more than half a second ahead.
-    thread::sleep(Duration::from_millis(1500));
+    // Counted where they are solved: a read makes room, so the run goes on while it is read and
+    // a read can return more than were waiting.
+    let solved = || bench::SOLVED.load(std::sync::atomic::Ordering::SeqCst);
+    wait("the run to fill its half second", || solved() >= 50);
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(solved(), 50, "frames solved ahead");
     let ahead = read(200);
-    let n = ahead["frames"].as_array().unwrap().len();
-    assert!((1..=51).contains(&n), "{n} frames ahead");
+    assert!(ahead["frames"].as_array().unwrap().len() >= 49);
     let mut times: Vec<f64> = vec![];
     let mut take = |v: &Value| {
         times.extend(
