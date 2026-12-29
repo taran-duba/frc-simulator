@@ -205,19 +205,29 @@ fn engine_rules_2_do_not_change_how_a_game_with_open_goals_plays() {
     let mut second = arena.clone();
     second.engine_rules = Some(2);
     second.validate().unwrap();
+    // Over 48 seeds on Linux the totals are 0.5 % apart. A single match differs by 49 points of
+    // 1038, so three matches missed 5 % by chance in 7 of 100 draws; sixteen in fewer than 1 of 1000.
     let total = |s: &Season| -> i32 {
-        (1..=3)
-            .map(|seed| {
-                let g = play(s, seed);
-                assert!(g.snapshot().fault.is_none());
-                g.snapshot().score.iter().sum::<i32>()
-            })
-            .sum()
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..4u32)
+                .map(|k| {
+                    scope.spawn(move || {
+                        let one = |n| {
+                            let g = play(s, 4 * k + n);
+                            assert!(g.snapshot().fault.is_none());
+                            g.snapshot().score.iter().sum::<i32>()
+                        };
+                        (1..=4).map(one).sum::<i32>()
+                    })
+                })
+                .collect();
+            jobs.into_iter().map(|j| j.join().unwrap()).sum()
+        })
     };
     let (a, b) = (total(&arena), total(&second));
     assert!(
         (a - b).abs() * 20 < a,
-        "within 5 % over three matches: {a} and {b}"
+        "within 5 % over sixteen matches: {a} and {b}"
     );
     let mut bad = arena;
     bad.engine_rules = Some(3);

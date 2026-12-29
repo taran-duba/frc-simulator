@@ -36,7 +36,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
       # No reference/reefscape features: those need official assets that are not in git.
-      - run: cargo test --release --locked --workspace
+      - run: cargo test --release --locked --workspace --no-fail-fast
       - name: CLI smoke on the bundled synthetic season (asset-free part of tests/cli.sh)
         run: |
           $cli = "target/release/frc-sim.exe"
