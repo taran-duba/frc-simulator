@@ -232,8 +232,9 @@ describe("the cut list's way to another revision", () => {
     await s.test();
     expect(s.dirty).toBe(false);
     expect(bringGuard(s)).toContain("has work you have not saved");
-    // With a sweep and no test.
-    s.begin(intake);
+    // With a sweep and no test. Another design, because the test above is still remembered.
+    s.begin({ ...intake, width: 0.33 });
+    expect(bringGuard(s)).toBe(null);
     s.state.set({ ...s.state.get(), sweeps: [{ bench: s.now!, swept: { sweep: { part: "front", knob: "Volts", values: [4] }, trials: 10, points: [], noise: false, says: [] } as never }] });
     expect(bringGuard(s)).toContain("has work you have not saved");
     // And once it was edited.
