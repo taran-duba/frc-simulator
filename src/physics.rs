@@ -68,6 +68,59 @@ fn chassis(r: &Robot) -> SharedShape {
             .collect(),
     )
 }
+/// A moving part may overlap what it touches by this much before it counts as pressed in, m.
+/// A robot at rest sits about 1 mm into the carpet, and a contact at rest is never exactly zero.
+/// Estimate.
+const SKIN: f32 = 0.003;
+/// The longest stretch of a moving part's way that is taken without a test, m: no corner of it
+/// moves farther between two tests. Thinner than any field element or part the kit describes,
+/// so nothing is stepped over. Estimate.
+const SWEEP: f32 = 0.01;
+/// The fastest a moving part brings what it meets up to, m/s: a mechanism that meets a load
+/// slows down, and the parts have no speed of their own that a load could take away. Estimate:
+/// a 0.3 m stroke in 0.1 s, about the quickest a robot's intake is.
+const PUSHED: f32 = 3.;
+/// How many pieces in a row a part can press against what is behind them. Estimate: a row of
+/// more buckles.
+const BACKED: usize = 4;
+/// Something a moving part would be pressed into.
+struct Met {
+    what: ColliderHandle,
+    /// The body it belongs to, when that can move. None for the field's structure.
+    body: Option<RigidBodyHandle>,
+    /// Where they touch, the direction from the part into it, and how fast that spot of the
+    /// part moves on its robot. World frame.
+    at: Point<f32>,
+    into: Vector<f32>,
+    speed: Vector<f32>,
+}
+/// Where two shapes touch and the direction from the first into the second.
+type Touch = (Point<f32>, Vector<f32>);
+/// How deep `shape` at `at` is in collider `c`, m, with where they touch and the direction from
+/// the shape into the collider. Zero when they are apart. A collider of several convex parts is
+/// measured part by part. For a shape whose depth cannot be measured (a mesh) the depth is
+/// infinite where they overlap.
+fn depth(at: &Isometry<f32>, shape: &dyn Shape, c: &Collider) -> (f32, Option<Touch>) {
+    use rapier3d::parry::query;
+    let one = |pose: &Isometry<f32>, other: &dyn Shape| match query::contact(
+        at, shape, pose, other, 0.,
+    ) {
+        Ok(Some(k)) => ((-k.dist).max(0.), Some((k.point1, *k.normal1))),
+        Ok(None) => (0., None),
+        Err(_) => match query::intersection_test(at, shape, pose, other) {
+            Ok(true) => (f32::INFINITY, None),
+            _ => (0., None),
+        },
+    };
+    match c.shape().as_compound() {
+        Some(parts) => parts
+            .shapes()
+            .iter()
+            .map(|(local, part)| one(&(c.position() * local), part.as_ref()))
+            .fold((0., None), |a, b| if b.0 > a.0 { b } else { a }),
+        None => one(c.position(), c.shape()),
+    }
+}
 /// State of one robot that opted into the force-limited drivetrain (FIDELITY_SPEC 2.1).
 /// Robots without `drivetrain` have no entry and keep the legacy arithmetic untouched.
 struct Traction {
@@ -173,6 +226,62 @@ pub struct Physics {
     moving: Vec<(usize, RigidBodyHandle, Isometry<f32>)>,
     /// Present when the season's pieces deform.
     soften: Option<Box<soften::Soften>>,
+    /// Robots whose CAD lists moving parts.
+    movers: Vec<Movers>,
+    /// Piece type ids in season order, when some robot has an intake that moves. Empty
+    /// otherwise, and then no collider has collision groups of its own.
+    kinds: Vec<String>,
+}
+/// A robot whose intake is a moving part. Such an intake is open where pieces enter: a real one
+/// is two side plates and rollers, and a piece goes in under or between them. Its solids here
+/// are filled slabs, so they let the pieces this robot takes pass and stop everything else:
+/// walls, robots, and pieces of a type it does not take.
+fn has_mouth(r: &Robot) -> bool {
+    r.can(Action::Intake)
+        && (r.cad.iter().flat_map(|c| &c.moving))
+            .any(|m| m.role == crate::cad::JointRole::IntakeDeploy)
+}
+/// The collision group of the pieces of type `kind`. Types beyond 31 share groups.
+fn mouth(kind: usize) -> Group {
+    Group::from_bits_truncate(1 << (kind % 31 + 1))
+}
+/// The moving parts of one CAD robot (`RobotCad::moving`): further colliders on the robot's
+/// body, after the chassis, each put where its joint stands. They have no mass of their own,
+/// so the robot keeps the mass, centre of mass and inertia its profile states.
+struct Movers {
+    body: RigidBodyHandle,
+    list: Vec<crate::cad::CadMoving>,
+    /// Share of its travel each part stands at: 0 stowed, 1 extended.
+    at: Vec<f32>,
+    colliders: Vec<Vec<ColliderHandle>>,
+    /// The most each part pushes with, N, as of the last tick its mechanism ran, and how much
+    /// of what that gives in one tick it has already pushed with this tick, N s.
+    force: Vec<f32>,
+    used: Vec<f32>,
+}
+impl Movers {
+    /// Where every part is in the robot frame with part `k` at `share` and the others as now.
+    fn poses(&self, k: usize, share: f32) -> Vec<Isometry<f32>> {
+        let mut at = self.at.clone();
+        at[k] = share;
+        crate::cad::moving_poses(&self.list, &at)
+    }
+    /// Part `k` and everything that rides on it.
+    fn riders(&self, k: usize) -> Vec<usize> {
+        (k..self.list.len())
+            .filter(|i| {
+                std::iter::successors(Some(*i), |j| self.list[*j].parent.filter(|p| p < j))
+                    .any(|j| j == k)
+            })
+            .collect()
+    }
+    /// The farthest any corner of these parts is from one set of poses to another, m.
+    fn travel(&self, riders: &[usize], a: &[Isometry<f32>], b: &[Isometry<f32>]) -> f32 {
+        (riders.iter())
+            .flat_map(|i| (self.list[*i].solids.iter().flatten()).map(move |p| (*i, *p)))
+            .map(|(i, p)| (a[i] * Point::from(p) - b[i] * Point::from(p)).norm())
+            .fold(0f32, f32::max)
+    }
 }
 /// A block rules move along a line (`Block::slide`), as a kinematic body.
 struct Slider {
@@ -194,12 +303,13 @@ pub(crate) struct Contacts {
 impl Physics {
     pub(crate) fn contacts(&self, id: RigidBodyHandle) -> Contacts {
         let mut result = Contacts::default();
-        let own = self.bodies[id].colliders()[0];
-        for pair in self
-            .narrow
-            .contact_pairs_with(own)
-            .filter(|p| p.has_any_active_contact)
-        {
+        // The chassis, then any moving parts: what an extended intake touches, the robot touches.
+        let all = self.bodies[id].colliders();
+        for (own, pair) in all.iter().flat_map(|own| {
+            (self.narrow.contact_pairs_with(*own))
+                .filter(|p| p.has_any_active_contact)
+                .map(move |p| (*own, p))
+        }) {
             let other = &self.colliders[if pair.collider1 == own {
                 pair.collider2
             } else {
@@ -216,6 +326,23 @@ impl Physics {
             } else if other.user_data > 0 {
                 result.blocks.push(other.user_data as usize - 1);
             }
+        }
+        // With moving parts two robots can meet in more than one pair of colliders.
+        if !self.movers.is_empty() {
+            let mut seen = vec![];
+            result.robots.retain(|b| {
+                !seen.contains(b) && {
+                    seen.push(*b);
+                    true
+                }
+            });
+            seen.clear();
+            result.pieces.retain(|b| {
+                !seen.contains(b) && {
+                    seen.push(*b);
+                    true
+                }
+            });
         }
         result
     }
@@ -240,6 +367,11 @@ impl Physics {
             surface_grip: s.surface_grip.unwrap_or(1.),
             soften: soften::Soften::new(s),
             carry: s.engine_rules >= Some(2),
+            kinds: if s.robots.iter().any(has_mouth) {
+                s.pieces().map(|p| p.id.clone()).collect()
+            } else {
+                vec![]
+            },
             ..Self::default()
         };
         let [l, w] = s.field;
@@ -588,6 +720,50 @@ impl Physics {
         let collider = self
             .colliders
             .insert_with_parent(chassis, id, &mut self.bodies);
+        if let Some(list) = (r.cad.as_ref().map(|c| &c.moving)).filter(|l| !l.is_empty()) {
+            let at = vec![0.; list.len()];
+            let poses = crate::cad::moving_poses(list, &at);
+            let mut colliders = vec![];
+            for (m, pose) in list.iter().zip(&poses) {
+                let mut own = vec![];
+                // The pieces an intake takes go through its mouth (`has_mouth`).
+                let mut open = Group::ALL;
+                if has_mouth(r) && m.role == crate::cad::JointRole::IntakeDeploy {
+                    for (kind, id) in self.kinds.iter().enumerate() {
+                        let takes =
+                            (r.allowed_pieces.as_ref()).map_or(kind == 0, |ids| ids.contains(id));
+                        if takes {
+                            open.remove(mouth(kind));
+                        }
+                    }
+                }
+                for q in &m.solids {
+                    let points: Vec<_> = q.iter().map(|v| Point::from(*v)).collect();
+                    let part = ColliderBuilder::new(
+                        SharedShape::convex_hull(&points)
+                            .expect("validated: the points enclose a volume"),
+                    )
+                    .position(*pose)
+                    .density(0.)
+                    .friction(SKID)
+                    .friction_combine_rule(CoefficientCombineRule::Min)
+                    .collision_groups(InteractionGroups::new(Group::ALL, open));
+                    own.push(
+                        self.colliders
+                            .insert_with_parent(part, id, &mut self.bodies),
+                    );
+                }
+                colliders.push(own);
+            }
+            self.movers.push(Movers {
+                body: id,
+                list: list.clone(),
+                force: vec![0.; at.len()],
+                used: vec![0.; at.len()],
+                at,
+                colliders,
+            });
+        }
         // With `power` the motors make the force, and only the response delays of `drivetrain` count.
         let delays = rig.is_some().then_some(Drivetrain {
             max_force: 10.,
@@ -614,6 +790,490 @@ impl Physics {
             });
         }
         id
+    }
+    /// Share of its travel each moving part of a robot stands at. Empty for a robot without any.
+    pub(crate) fn parts(&self, id: RigidBodyHandle) -> &[f32] {
+        (self.movers.iter().find(|m| m.body == id)).map_or(&[], |m| &m.at)
+    }
+    /// Moves each part of a robot toward the share `goal` of its travel, by at most `step`,
+    /// pushing with at most `force` newtons.
+    ///
+    /// A part is driven like a mechanism with a force limit, not placed. Its way to the new
+    /// pose is tested in stretches of at most `SWEEP`, and it stops at the last pose that does
+    /// not press it deeper than `SKIN` into anything: the field's structure, a piece or
+    /// another robot. What it stops at and can move (a piece, a robot) gets an impulse along
+    /// the contact, no more than the force allows in one tick and no more than brings it up to
+    /// the part's own speed; the robot that owns the part gets the opposite impulse. So a part
+    /// follows what gives way, stalls against what does not, and never appears inside either.
+    /// A move that does not press deeper is always allowed, so a part can leave what it is in.
+    pub(crate) fn move_parts(
+        &mut self,
+        id: RigidBodyHandle,
+        goal: &[f32],
+        step: &[f32],
+        force: &[f32],
+    ) {
+        let Some(n) = self.movers.iter().position(|m| m.body == id) else {
+            return;
+        };
+        let body = *self.bodies[id].position();
+        for k in 0..self.movers[n].list.len() {
+            let push = force.get(k).copied().unwrap_or(0.).max(0.);
+            self.movers[n].force[k] = push;
+            let m = &self.movers[n];
+            let now = m.at[k];
+            let reach = step.get(k).copied().unwrap_or(0.).max(0.);
+            let want = goal.get(k).copied().unwrap_or(0.).clamp(0., 1.);
+            let to = now + (want - now).clamp(-reach, reach);
+            if to == now {
+                continue;
+            }
+            let riders = m.riders(k);
+            let (first, last) = (m.poses(k, now), m.poses(k, to));
+            // The farthest any corner travels decides how many stretches the way is cut into.
+            let travel = m.travel(&riders, &first, &last);
+            let cuts = ((travel / SWEEP).ceil() as usize).clamp(1, 64);
+            let mut reached = now;
+            let mut before = first;
+            let mut met: Vec<Met> = vec![];
+            for cut in 1..=cuts {
+                // The last stretch ends at `to` itself: rounding must not take it past the end.
+                let share = if cut == cuts {
+                    to
+                } else {
+                    now + (to - now) * cut as f32 / cuts as f32
+                };
+                let next = self.movers[n].poses(k, share);
+                met = (riders.iter())
+                    .flat_map(|i| {
+                        self.part_meets(
+                            n,
+                            *i,
+                            &(body * before[*i]),
+                            &(body * next[*i]),
+                            to > now,
+                            cuts as f32,
+                        )
+                    })
+                    .collect();
+                if !met.is_empty() {
+                    break;
+                }
+                (reached, before) = (share, next);
+            }
+            if reached != now {
+                self.place_part(n, k, &riders, &before, reached);
+            }
+            // What stopped it is pushed, within what the force can do in one tick.
+            let mut left = push * DT;
+            let mut pushed: Vec<RigidBodyHandle> = vec![];
+            for hit in met {
+                let Some(other) = hit.body.filter(|b| !pushed.contains(b)) else {
+                    continue;
+                };
+                pushed.push(other);
+                let speed = hit.speed.cap_magnitude(PUSHED);
+                let own = self.bodies[id].velocity_at_point(&hit.at) + speed;
+                let body = &self.bodies[other];
+                let closing = (own - body.velocity_at_point(&hit.at)).dot(&hit.into);
+                // Pushed one way now and another in the next tick, as between a panel and the
+                // floor, a thing still gets no faster than what pushes it.
+                let (now, most) = (body.linvel(), own.norm().max(body.linvel().norm()));
+                let along = now.dot(&hit.into);
+                let room = (along * along - now.norm_squared() + most * most).max(0.);
+                let gain = closing.min(room.sqrt() - along);
+                let push = (body.mass() * gain).min(left);
+                if push <= 0. {
+                    continue;
+                }
+                left -= push;
+                self.bodies[other].apply_impulse_at_point(hit.into * push, hit.at, true);
+                self.bodies[id].apply_impulse_at_point(-hit.into * push, hit.at, true);
+            }
+            self.movers[n].used[k] = push * DT - left;
+        }
+    }
+    /// Puts part `k` and its riders where they are with it at `share` of its travel.
+    fn place_part(
+        &mut self,
+        n: usize,
+        k: usize,
+        riders: &[usize],
+        at: &[Isometry<f32>],
+        share: f32,
+    ) {
+        let Self {
+            movers, colliders, ..
+        } = self;
+        for i in riders {
+            for own in &movers[n].colliders[*i] {
+                colliders[*own].set_position_wrt_parent(at[*i]);
+            }
+        }
+        movers[n].at[k] = share;
+    }
+    /// Lets hinged parts that are out be pushed back by more than their mechanism can hold.
+    ///
+    /// The contact solver knows no force limit: to it a part that has stopped is as rigid as
+    /// the chassis, and a robot that drove on climbed over its own intake. So before each step
+    /// every such part is looked at where the bodies are about to carry it. What it would be
+    /// pressed into, or what already presses on it, asks for an impulse; the share of it that
+    /// acts against the joint is held up to the force the part moves with, the same for both.
+    /// Beyond that the part pushes with that force and folds in far enough not to be in the
+    /// way. The rest of the impulse goes through the hinge into the robot: a level panel
+    /// pushed on its end stays rigid, and so does a part that is stowed.
+    ///
+    /// A part that slides stays where it stopped. Its force acts along its way, so what pushes
+    /// a sliding intake back pushes along the floor and lifts nothing.
+    fn give_way(&mut self) {
+        for n in 0..self.movers.len() {
+            for k in (0..self.movers[n].list.len()).rev() {
+                let hinge = self.movers[n].list[k].kind == crate::cad::JointKind::Revolute;
+                if hinge && self.movers[n].at[k] > 0. {
+                    self.give_part(n, k);
+                }
+            }
+            self.movers[n].used.fill(0.);
+        }
+    }
+    fn give_part(&mut self, n: usize, k: usize) {
+        let m = &self.movers[n];
+        let (id, now, most) = (m.body, m.at[k], m.force[k] * DT);
+        let riders = m.riders(k);
+        let body = *self.bodies[id].position();
+        let still = m.poses(k, now);
+        let behind = m.poses(k, now - 0.01);
+        // The share of a push in the direction `into`, from the part, that folding it in eases.
+        let eased = |i: usize, at: &Point<f32>, into: &Vector<f32>| {
+            let spot = (body * still[i]).inverse() * at;
+            let back = (body * behind[i]) * spot - at;
+            back.try_normalize(1e-6).map_or(0., |back| -back.dot(into))
+        };
+        // What pressed on it in the last step. More than it can hold: it gives, and the robot
+        // comes down as it would without the part.
+        let mut load = 0.;
+        for i in &riders {
+            for own in &m.colliders[*i] {
+                for pair in self.narrow.contact_pairs_with(*own) {
+                    let sign = if pair.collider1 == *own { 1. } else { -1. };
+                    for f in &pair.manifolds {
+                        let push: f32 = f.points.iter().map(|p| p.data.impulse).sum();
+                        let spots = &f.data.solver_contacts;
+                        if push <= 0. || spots.is_empty() {
+                            continue;
+                        }
+                        let at = spots.iter().map(|c| c.point.coords).sum::<Vector<f32>>()
+                            / spots.len() as f32;
+                        load += push * eased(*i, &at.into(), &(f.data.normal * sign));
+                    }
+                }
+            }
+        }
+        let fall = if load > most {
+            vector![0., 0., -9.81 * DT]
+        } else {
+            Vector::zeros()
+        };
+        let next = |w: &Self| {
+            Isometry::translation(0., 0., fall.z * DT)
+                * w.bodies[id].predict_position_using_velocity(DT)
+        };
+        let going = next(self);
+        let hits: Vec<(usize, Met)> = (riders.iter())
+            .flat_map(|i| {
+                let near = self.part_nears(n, *i, &(body * still[*i]), &(going * still[*i]));
+                near.into_iter().map(|hit| (*i, hit))
+            })
+            .collect();
+        let mut left = (most - m.used[k]).max(0.);
+        let mut stronger: Vec<ColliderHandle> = vec![];
+        let mut given = vec![];
+        for (i, hit) in hits {
+            let mut share = eased(i, &hit.at, &hit.into);
+            // One spot says too little about a face: a level panel that meets a wall flat with
+            // its end is above its hinge at one edge and below it at the other, so folding
+            // presses one of them deeper. What counts is whether the whole part gets out.
+            let there = self.drift(&self.colliders[hit.what]).inverse() * going;
+            let deep = |poses: &[Isometry<f32>]| {
+                (m.colliders[i].iter())
+                    .map(|own| {
+                        let shape = self.colliders[*own].shape();
+                        depth(&(there * poses[i]), shape, &self.colliders[hit.what]).0
+                    })
+                    .fold(0f32, f32::max)
+            };
+            let spot = (body * still[i]).inverse() * hit.at;
+            let moved = ((body * behind[i]) * spot - hit.at).norm();
+            let out = (deep(&still) - deep(&behind)) / moved.max(1e-6);
+            if out.is_finite() {
+                share = share.min(out);
+            }
+            let other = (hit.body).map_or(Vector::zeros(), |b| {
+                self.bodies[b].velocity_at_point(&hit.at)
+            });
+            let own = self.bodies[id].velocity_at_point(&hit.at) + fall;
+            let closing = (own - other).dot(&hit.into);
+            if share <= 1e-3 || closing <= 0. {
+                continue;
+            }
+            // The impulse that stops them from closing. A piece that cannot get out of the
+            // way asks for as much as what is behind it.
+            let mine = self.mobility(id, &hit.at, &hit.into);
+            let its = (hit.body).map_or(0., |b| self.mobility(b, &hit.at, &hit.into));
+            let free = closing / (mine + its);
+            let stop = match hit.body {
+                Some(b) if self.backed(b, id, &hit.into, BACKED) => closing / mine,
+                _ => free,
+            };
+            if stop * share <= left {
+                left -= stop * share;
+                continue;
+            }
+            let push = free.min(left / share);
+            left -= push * share;
+            stronger.push(hit.what);
+            given.push((hit, push));
+        }
+        if stronger.is_empty() {
+            return;
+        }
+        for (hit, push) in given {
+            if let Some(b) = hit.body {
+                self.bodies[b].apply_impulse_at_point(hit.into * push, hit.at, true);
+            }
+            self.bodies[id].apply_impulse_at_point(-hit.into * push, hit.at, true);
+        }
+        // It folds in until what is stronger no longer reaches it in this step. A soft piece
+        // may stay as squeezed as it is.
+        let going = next(self);
+        let clear = |poses: &[Isometry<f32>]| {
+            stronger.iter().all(|what| {
+                let c = &self.colliders[*what];
+                let soft = (c.parent()).is_some_and(|b| self.deformed().any(|(s, _)| s == b));
+                let there = self.drift(c).inverse() * going;
+                riders.iter().all(|i| {
+                    self.movers[n].colliders[*i].iter().all(|own| {
+                        let shape = self.colliders[*own].shape();
+                        let kept = if soft {
+                            depth(&(body * still[*i]), shape, c).0
+                        } else {
+                            0.
+                        };
+                        depth(&(there * poses[*i]), shape, c).0 <= kept + 1e-4
+                    })
+                })
+            })
+        };
+        let m = &self.movers[n];
+        let way = m.travel(&riders, &still, &m.poses(k, 0.));
+        let cuts = ((way / SWEEP).ceil() as usize).clamp(1, 64);
+        let (mut reached, mut before) = (now, still.clone());
+        for cut in 1..=cuts {
+            let share = now * (1. - cut as f32 / cuts as f32);
+            let poses = m.poses(k, share);
+            // It does not fold into something else on its way.
+            let blocked = riders.iter().any(|i| {
+                self.part_meets(n, *i, &(body * before[*i]), &(body * poses[*i]), false, 1.)
+                    .iter()
+                    .any(|hit| !stronger.contains(&hit.what))
+            });
+            if blocked {
+                break;
+            }
+            let last = std::mem::replace(&mut reached, share);
+            before = poses;
+            if clear(&before) {
+                // No farther than it has to.
+                let mut pressed = last;
+                for _ in 0..5 {
+                    let middle = (pressed + reached) / 2.;
+                    let poses = m.poses(k, middle);
+                    if clear(&poses) {
+                        (reached, before) = (middle, poses);
+                    } else {
+                        pressed = middle;
+                    }
+                }
+                break;
+            }
+        }
+        if reached != now {
+            self.place_part(n, k, &riders, &before, reached);
+        }
+    }
+    /// Speed a unit impulse at `at` along `along` gives that spot of a body, 1/kg. 0: it does
+    /// not move.
+    fn mobility(&self, id: RigidBodyHandle, at: &Point<f32>, along: &Vector<f32>) -> f32 {
+        let b = &self.bodies[id];
+        if !b.is_dynamic() {
+            return 0.;
+        }
+        let root = (b.mass_properties().local_mprops).world_inv_inertia_sqrt(b.rotation());
+        1. / b.mass() + (root * (at - b.center_of_mass()).cross(along)).norm_squared()
+    }
+    /// Whether piece `id` has something behind it, seen along `into`, that does not give way:
+    /// the field, a robot other than `me`, or up to `more` pieces in a row before one of those.
+    fn backed(
+        &self,
+        id: RigidBodyHandle,
+        me: RigidBodyHandle,
+        into: &Vector<f32>,
+        more: usize,
+    ) -> bool {
+        let own = self.bodies[id].colliders()[0];
+        if self.colliders[own].user_data != PIECE {
+            return false;
+        }
+        self.narrow.contact_pairs_with(own).any(|pair| {
+            let (other, sign) = if pair.collider1 == own {
+                (pair.collider2, 1.)
+            } else {
+                (pair.collider1, -1.)
+            };
+            // A pair outlives a piece that was just taken until the next step.
+            let Some(c) = self.colliders.get(other) else {
+                return false;
+            };
+            c.parent() != Some(me)
+                && pair.manifolds.iter().any(|f| {
+                    !f.data.solver_contacts.is_empty() && (f.data.normal * sign).dot(into) > FLOOR
+                })
+                && match c.parent().filter(|_| c.user_data == PIECE) {
+                    Some(next) => more > 0 && self.backed(next, me, into, more - 1),
+                    None => true,
+                }
+        })
+    }
+    /// What the body of a collider is about to do in this step, as a motion of the world.
+    fn drift(&self, c: &Collider) -> Isometry<f32> {
+        match c.parent().map(|b| &self.bodies[b]) {
+            Some(b) if b.is_dynamic() => {
+                b.predict_position_using_velocity(DT) * b.position().inverse()
+            }
+            _ => Isometry::identity(),
+        }
+    }
+    /// What part `i` of mover `n` meets on its way from the world pose `from` to `to` while the
+    /// other bodies move as they are about to: every collider it gets deeper into, where it
+    /// first does.
+    fn part_nears(&self, n: usize, i: usize, from: &Isometry<f32>, to: &Isometry<f32>) -> Vec<Met> {
+        use rapier3d::parry::bounding_volume::BoundingVolume;
+        let me = self.movers[n].body;
+        let mut out = vec![];
+        for own in &self.movers[n].colliders[i] {
+            let (shape, groups) = (
+                self.colliders[*own].shape(),
+                self.colliders[*own].collision_groups(),
+            );
+            let corners = shape.compute_local_aabb().vertices();
+            for (what, c) in self.colliders.iter() {
+                if c.parent() == Some(me) || !groups.test(c.collision_groups()) {
+                    continue;
+                }
+                // As seen from the other thing, which is then where it is now.
+                let to = self.drift(c).inverse() * to;
+                if !(shape.compute_swept_aabb(from, &to)).intersects(&c.compute_aabb()) {
+                    continue;
+                }
+                let way = (corners.iter())
+                    .map(|p| (from * p - to * p).norm())
+                    .fold(0f32, f32::max);
+                let cuts = ((way / SWEEP).ceil() as usize).clamp(1, 64);
+                let (was, _) = depth(from, shape, c);
+                for cut in 1..=cuts {
+                    let t = cut as f32 / cuts as f32;
+                    let at = Isometry::from_parts(
+                        (from.translation.vector.lerp(&to.translation.vector, t)).into(),
+                        from.rotation.nlerp(&to.rotation, t),
+                    );
+                    let (deep, touch) = depth(&at, shape, c);
+                    if deep <= was + 1e-4 {
+                        continue;
+                    }
+                    if let Some((at, into)) = touch {
+                        out.push(Met {
+                            what,
+                            body: c.parent().filter(|_| !ground(c)),
+                            at,
+                            into,
+                            speed: Vector::zeros(),
+                        });
+                    }
+                    break;
+                }
+            }
+        }
+        out
+    }
+    /// What part `i` of mover `n` would be pressed into by going from the world pose `from` to
+    /// `to`: every collider of another body or of the field that it would be deeper in than
+    /// `SKIN`, and deeper than it is now.
+    fn part_meets(
+        &self,
+        n: usize,
+        i: usize,
+        from: &Isometry<f32>,
+        to: &Isometry<f32>,
+        outward: bool,
+        cuts: f32,
+    ) -> Vec<Met> {
+        use rapier3d::parry::bounding_volume::BoundingVolume;
+        let me = self.movers[n].body;
+        let mut out = vec![];
+        for own in &self.movers[n].colliders[i] {
+            let shape = self.colliders[*own].shape();
+            let bounds = shape.compute_aabb(to);
+            for (what, c) in self.colliders.iter() {
+                if c.parent() == Some(me)
+                    || !self.colliders[*own]
+                        .collision_groups()
+                        .test(c.collision_groups())
+                    || !bounds.intersects(&c.compute_aabb())
+                {
+                    continue;
+                }
+                let (deep, touch) = depth(to, shape, c);
+                if deep <= SKIN {
+                    continue;
+                }
+                let (was, _) = depth(from, shape, c);
+                // A shape with no depth to measure counts as deep wherever it is touched: such
+                // a part may fold in through it, never out.
+                let deeper = if deep.is_finite() {
+                    deep > was + 1e-4
+                } else {
+                    was <= SKIN || outward
+                };
+                if !deeper {
+                    continue;
+                }
+                let middle = bounds.center();
+                let (at, into) = touch.unwrap_or_else(|| {
+                    let toward = c.compute_aabb().center() - middle;
+                    (middle, toward.try_normalize(1e-6).unwrap_or_else(Vector::z))
+                });
+                // How fast that spot of the part moves on the robot: this stretch is one of
+                // `cuts` it would cover in the tick.
+                let speed = (to * (from.inverse() * at) - at) * (cuts / DT);
+                out.push(Met {
+                    what,
+                    body: c.parent().filter(|_| !ground(c)),
+                    at,
+                    into,
+                    speed,
+                });
+            }
+        }
+        out
+    }
+    /// A sphere of radius `r` at `at` touches nothing but, perhaps, the moving parts of robot
+    /// `id`: a piece that leaves that robot's own arm is not held back by the arm.
+    pub(crate) fn clear_of(&self, at: V, r: f32, id: RigidBodyHandle) -> bool {
+        let own: Vec<ColliderHandle> = (self.movers.iter())
+            .filter(|m| m.body == id)
+            .flat_map(|m| m.colliders.iter().flatten().copied())
+            .collect();
+        self.clear_but(at, r, &own)
     }
     /// The electrical side of a robot with `power`.
     pub(crate) fn rig(&self, id: RigidBodyHandle) -> Option<&Rig> {
@@ -763,6 +1423,13 @@ impl Physics {
         } else {
             ColliderBuilder::ball(p.radius)
         };
+        // Only a field with an intake that moves tells piece types apart for collisions.
+        let collider = match self.kinds.iter().position(|id| *id == p.id) {
+            Some(kind) => {
+                collider.collision_groups(InteractionGroups::new(mouth(kind), Group::ALL))
+            }
+            None => collider,
+        };
         self.colliders.insert_with_parent(
             collider
                 .user_data(PIECE)
@@ -778,12 +1445,16 @@ impl Physics {
         id
     }
     pub fn clear(&self, at: V, r: f32) -> bool {
+        self.clear_but(at, r, &[])
+    }
+    fn clear_but(&self, at: V, r: f32, skip: &[ColliderHandle]) -> bool {
         let sphere = Ball::new(r);
         let pos = Isometry::translation(at[0], at[1], at[2]);
         let bounds = sphere.compute_aabb(&pos);
-        !self.colliders.iter().any(|(_, c)| {
+        !self.colliders.iter().any(|(handle, c)| {
             use rapier3d::parry::bounding_volume::BoundingVolume;
-            bounds.intersects(&c.compute_aabb())
+            !skip.contains(&handle)
+                && bounds.intersects(&c.compute_aabb())
                 && rapier3d::parry::query::intersection_test(&pos, &sphere, c.position(), c.shape())
                     .unwrap_or(true)
         })
@@ -877,11 +1548,6 @@ impl Physics {
         let g = vector![0., 0., -drivetrain::GRAVITY];
         Some(g - n * g.dot(&n))
     }
-    /// Drives one robot toward a planar velocity and yaw rate for this tick.
-    ///
-    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
-    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
-    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
     /// Velocity of the sliding block a robot stands on, in the floor plane. None on anything
     /// that is not moving, and always under the first engine rules.
     fn ground_velocity(&self, id: RigidBodyHandle) -> Option<Vector<f32>> {
@@ -911,6 +1577,11 @@ impl Physics {
         }
         None
     }
+    /// Drives one robot toward a planar velocity and yaw rate for this tick.
+    ///
+    /// Legacy robots: a velocity change capped at `min(accel, grip g) DT`, applied as a
+    /// mass-scaled impulse, and a 12 rad/s² yaw slew. Robots with `drivetrain` use the
+    /// force-limited response of FIDELITY_SPEC 2.1 instead; see `sim::drivetrain`.
     pub fn drive(&mut self, id: RigidBodyHandle, p: &Profile, desired: Vector<f32>, turn: f32) {
         let slot = self.traction.iter().position(|t| t.body == id);
         // The command is delayed before the support gate: it ages whether or not the wheels grip.
@@ -994,6 +1665,7 @@ impl Physics {
     }
     pub fn step(&mut self) {
         self.move_slides();
+        self.give_way();
         let mut soften = self.soften.take();
         if let Some(s) = &mut soften {
             s.prepare(self);

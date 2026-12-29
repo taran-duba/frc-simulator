@@ -1542,6 +1542,7 @@ pub fn carry_with(
             match how {
                 Went::Along(x) if x.abs() > tol => {
                     next.limits = Some([limits[0] - x, limits[1] - x]);
+                    next.stowed = j.stowed.map(|q| (q - x).clamp(limits[0] - x, limits[1] - x));
                     r.check.push(format!(
                         "{}: it is drawn {} further along its travel than before. Its travel was shifted by that much so the stops stay where they were. Check it.",
                         j.name,
@@ -1580,6 +1581,16 @@ pub fn carry_with(
                 next.limits = n.limits;
                 r.new.push(format!(
                     "{}: its travel changed in the CAD and was followed.",
+                    j.name
+                ));
+            }
+            // Where it stands folded in was counted along the old travel. With another travel or
+            // the axis pointing the other way it may be the wrong end, so the import decides again.
+            let flipped = untouched && !own_limits && vec(n.axis).dot(&vec(j.axis)) < 0.;
+            if next.stowed.is_some() && cad_limits && (n.limits != w.limits || flipped) {
+                next.stowed = None;
+                r.check.push(format!(
+                    "{}: its travel changed in the CAD, so the folded position you set was dropped. Set it again if the import picks the wrong end.",
                     j.name
                 ));
             }

@@ -70,6 +70,17 @@ export function outEnd(j: RobotCadJoint, middle: XYZ): number {
 /** The end farthest from how the CAD is drawn: an elevator drawn down goes up. */
 export const farEnd = ([lo, hi]: [number, number]) => (Math.abs(lo) > Math.abs(hi) ? lo : hi);
 
+/**
+ * Joints the drawing must not move for looks. Once a robot has parts the engine moves, every
+ * intake deploy, elevator, arm and climber joint is the engine's: one with an entry stands where
+ * the snapshot says, one without (no travel limits, or more than eight) stays stowed there too.
+ */
+export function heldJoints(cad: Pick<RobotCad, "joints" | "moving">): Set<number> {
+  if (!cad.moving?.length) return new Set();
+  const roles = ["IntakeDeploy", "Elevator", "Arm", "Climber"];
+  return new Set(cad.joints.flatMap((j, i) => (roles.includes(j.role) ? [i] : [])));
+}
+
 export type Doing = {
   /** m/s in the robot's own directions, and rad/s to the left. */
   velocity: [number, number];
@@ -85,7 +96,7 @@ export type Doing = {
 const roller = 25,
   flywheel = 60;
 /** Moves every joint one drawn step. True while something is still on its way. */
-export function animate(joints: RobotCadJoint[], at: number[], outs: number[], half: number, d: Doing, dt: number): boolean {
+export function animate(joints: RobotCadJoint[], at: number[], outs: number[], half: number, d: Doing, dt: number, held?: Set<number>): boolean {
   let busy = false;
   const ease = (i: number, to: number, rate: number) => {
     const gap = to - at[i],
@@ -94,6 +105,8 @@ export function animate(joints: RobotCadJoint[], at: number[], outs: number[], h
     busy ||= at[i] !== to;
   };
   joints.forEach((j, i) => {
+    // The engine moves this one and says where it is: nothing to make up.
+    if (held?.has(i)) return;
     const travel = j.limits ? j.limits[1] - j.limits[0] : 0;
     switch (j.role) {
       case "DriveWheel": {
@@ -176,6 +189,18 @@ export function cadRobot(r: Robot, cad: RobotCad, color: string, most: number, l
     return g;
   });
   cad.joints.forEach((j, i) => (j.parent === undefined || j.parent === null ? group : movers[j.parent]).add(movers[i]));
+  // Parts the engine moves (cad.moving). In the simple shape each is its own solids; in the full
+  // model its joint is set from the snapshot instead of being animated for looks.
+  const moving = cad.moving ?? [];
+  const held = heldJoints(cad);
+  const shapes = moving.map((m) => {
+    const g = new T.Group();
+    g.matrixAutoUpdate = false;
+    const solid = solidsGeometry(m.solids);
+    if (solid) g.add(new T.Mesh(solid, new T.MeshStandardMaterial({ color: "#c9ced3", flatShading: true, side: T.DoubleSide })));
+    return g;
+  });
+  moving.forEach((m, k) => (m.parent === undefined || m.parent === null ? simple : shapes[m.parent]).add(shapes[k]));
 
   load(cad.id)
     .then(({ mesh, parts, position, color: tints }) => {
@@ -218,8 +243,15 @@ export function cadRobot(r: Robot, cad: RobotCad, color: string, most: number, l
     .catch(() => {});
   return {
     group,
-    step(d: Doing, dt: number) {
-      const busy = animate(cad.joints, at, outs, c / 2, d, dt);
+    /** `positions` is the snapshot's joint position of each moving part; absent, they are stowed. */
+    step(d: Doing, dt: number, positions?: number[]) {
+      const busy = animate(cad.joints, at, outs, c / 2, d, dt, held);
+      moving.forEach((m, k) => {
+        const q = positions?.[k] ?? m.stowed;
+        if (m.joint !== undefined && m.joint !== null) at[m.joint] = q;
+        jointMotion(m, q, shapes[k].matrix);
+        shapes[k].matrixWorldNeedsUpdate = true;
+      });
       movers.forEach((g, i) => {
         jointMotion(cad.joints[i], at[i], g.matrix);
         g.matrixWorldNeedsUpdate = true;

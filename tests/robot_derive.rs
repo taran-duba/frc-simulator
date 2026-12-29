@@ -481,8 +481,13 @@ fn the_derived_robot_matches_the_drawing() {
             (&build["bumper_mass"], &build["battery_mass"]),
             (&serde_json::json!(8.0), &serde_json::json!(6.0))
         );
+        // The intake reaches past the front, but it moves in a match and collides where it
+        // is: no note may say that walls pass through it.
         assert!(
-            d.notes.iter().any(|n| n.contains("past the front")),
+            d.notes
+                .iter()
+                .any(|n| n.contains("Intake plate is stowed at -1.50 rad"))
+                && !d.notes.iter().any(|n| n.contains("walls pass through")),
             "{:?}",
             d.notes
         );
@@ -1091,6 +1096,7 @@ fn topped(boxes: &[(V, V)]) -> Robot {
         inertia: None,
         joints: vec![],
         hidden: vec![],
+        moving: vec![],
     });
     r
 }
@@ -1397,4 +1403,674 @@ fn a_cad_block_that_cannot_collide_is_refused() {
             "{what}: {e}"
         );
     }
+}
+
+/// The made-up robot's intake swings on a pivot with travel limits and is drawn folded out,
+/// 0.25 m past the front; its elevator slides 0.7 m up. The import makes both moving parts:
+/// stowed is the end of the travel where the part fits the robot's size. On the field the
+/// intake then meets a wall where it is, and a pivot without limits stays stowed and is named.
+#[test]
+fn an_imported_robot_gets_its_moving_parts() {
+    for (kind, to) in [
+        (SourceKind::Onshape, same as fn(V) -> V),
+        (SourceKind::SolidWorks, y_up),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = robot(kind, to).write(dir.path());
+        let s = links::suggest(&a);
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        let m = &d.cad.moving;
+        assert_eq!(m.len(), 2, "{m:?}");
+        let (intake, lift) = (&m[0], &m[1]);
+        assert_eq!(
+            (intake.role, intake.kind, intake.stowed, intake.extended),
+            (JointRole::IntakeDeploy, JointKind::Revolute, -1.5, 0.)
+        );
+        assert_eq!(
+            (lift.role, lift.kind, lift.stowed, lift.extended),
+            (JointRole::Elevator, JointKind::Slider, 0., 0.7)
+        );
+        for part in m {
+            let j = &d.cad.joints[part.joint.unwrap()];
+            assert_eq!((j.role, &j.name), (part.role, &part.name));
+            assert!((1..=8).contains(&part.solids.len()));
+        }
+        // On its way out the roller swings 0.364 m round the pivot at x = 0.3, so it passes
+        // 0.694 m from the middle before it comes to rest 0.25 m past the bumper. Up, the hook
+        // is 1.24 m high.
+        let far = cad::moving_reach(m);
+        assert!((far[0] - 0.694).abs() < 0.01, "{far:?}");
+        assert!((far[2] + 0.45 - 1.24).abs() < 0.01, "{far:?}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.starts_with("Parts that move in a match and collide where they are")),
+            "{:?}",
+            d.notes
+        );
+
+        // In a game: it validates, and the intake meets the far wall before the bumper does.
+        let mut lane = range();
+        lane.blocks.clear();
+        lane.piece.spawns.clear();
+        lane.robots[0].start = [1., 1., 0.];
+        let lane = derive::apply_in(&lane, 0, &d, &[]).unwrap();
+        lane.validate().unwrap();
+        let reach = |intake: bool| {
+            let mut g = Game::new(lane.clone(), 1, Some(0)).unwrap();
+            g.sandbox().unwrap();
+            for _ in 0..700 {
+                g.step(Input {
+                    x: 1.,
+                    intake,
+                    ..Input::default()
+                });
+            }
+            let v = g.snapshot();
+            (v.robots[0].pose.pos[0], v.robots[0].moving.clone())
+        };
+        let ((stowed, folded), (out, open)) = (reach(false), reach(true));
+        assert_eq!((folded, open), (vec![-1.5, 0.], vec![0., 0.]));
+        assert!((stowed - (10. - 0.43)).abs() < 0.03, "{stowed}");
+        assert!((stowed - out - 0.25).abs() < 0.03, "{stowed} and {out}");
+
+        // Without travel limits on the pivot the intake stays stowed, and a note says so.
+        let mut s = s;
+        s.joints
+            .iter_mut()
+            .find(|j| j.role == JointRole::IntakeDeploy)
+            .unwrap()
+            .limits = None;
+        let d = derive::derive(dir.path(), &a, &s).unwrap();
+        assert_eq!(d.cad.moving.len(), 1);
+        assert_eq!(d.cad.moving[0].role, JointRole::Elevator);
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("no travel limits in the CAD, so it stays stowed in matches")),
+            "{:?}",
+            d.notes
+        );
+    }
+}
+
+/// A frame with bumpers (0.86 by 0.82 m) on four wheels and a post of this height at the back,
+/// for the cases an independent check found in the import of moving parts. Returns the frame.
+fn cart(c: &mut Cad, post: f32) -> usize {
+    let frame = c.brick(
+        "Bot/Frame/Rail left",
+        [0., 0.3175, 0.075],
+        [0.7, 0.025, 0.05],
+        2.,
+    );
+    for (name, at, size) in [
+        (
+            "Bot/Frame/Rail right",
+            [0., -0.3175, 0.075],
+            [0.7, 0.025, 0.05],
+        ),
+        (
+            "Bot/Frame/Rail front",
+            [0.3375, 0., 0.075],
+            [0.025, 0.61, 0.05],
+        ),
+        (
+            "Bot/Frame/Rail back",
+            [-0.3375, 0., 0.075],
+            [0.025, 0.61, 0.05],
+        ),
+        (
+            "Bot/Bumpers/Bumper left",
+            [0., 0.37, 0.125],
+            [0.86, 0.08, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper right",
+            [0., -0.37, 0.125],
+            [0.86, 0.08, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper front",
+            [0.39, 0., 0.125],
+            [0.08, 0.66, 0.13],
+        ),
+        (
+            "Bot/Bumpers/Bumper back",
+            [-0.39, 0., 0.125],
+            [0.08, 0.66, 0.13],
+        ),
+        (
+            "Bot/Frame/Post",
+            [-0.25, 0., post / 2. + 0.025],
+            [0.05, 0.05, post - 0.05],
+        ),
+    ] {
+        let i = c.brick(name, at, size, 2.);
+        c.fasten(i, frame);
+    }
+    for x in [-0.25, 0.25] {
+        for y in [-0.27, 0.27] {
+            let at = [x, y, 0.0508];
+            let w = c.drum("Bot/Drive/Wheel", at, 0.0508, 0.03, 0.2);
+            c.mate("Revolute 1", MateKind::Revolute, w, frame, at, Y);
+        }
+    }
+    frame
+}
+/// The cart with one more part on a limited mate, imported with that joint given `role`.
+#[allow(clippy::too_many_arguments)]
+fn carted(
+    post: f32,
+    path: &str,
+    at: V,
+    size: V,
+    kind: MateKind,
+    origin: V,
+    axis: V,
+    limits: [f32; 2],
+    role: JointRole,
+    stowed: Option<f32>,
+) -> (tempfile::TempDir, Assembly, Setup, Derived) {
+    leaning(
+        post, path, at, size, 0., kind, origin, axis, limits, role, stowed,
+    )
+}
+/// The same with the part leaning about Y by `lean` (1 is 45 degrees), for a part drawn at mid
+/// travel.
+#[allow(clippy::too_many_arguments)]
+fn leaning(
+    post: f32,
+    path: &str,
+    at: V,
+    size: V,
+    lean: f32,
+    kind: MateKind,
+    origin: V,
+    axis: V,
+    limits: [f32; 2],
+    role: JointRole,
+    stowed: Option<f32>,
+) -> (tempfile::TempDir, Assembly, Setup, Derived) {
+    let mut c = Cad::new(SourceKind::Onshape, same);
+    let frame = cart(&mut c, post);
+    let part = c.beam(path, at, size, lean, 1.);
+    let mate = c.mate("Moves", kind, part, frame, origin, axis);
+    c.mates[mate].limits = Some(limits);
+    let dir = tempfile::tempdir().unwrap();
+    let a = c.write(dir.path());
+    let mut s = links::suggest(&a);
+    let j = s.joints.iter_mut().find(|j| j.limits.is_some()).unwrap();
+    (j.role, j.stowed) = (role, stowed);
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    (dir, a, s, d)
+}
+fn applies_everywhere(d: &Derived) {
+    for text in [
+        include_str!("../seasons/range.json"),
+        include_str!("../seasons/arena.json"),
+        include_str!("../seasons/slots.json"),
+    ] {
+        let s: Season = serde_json::from_str(text).unwrap();
+        derive::apply_in(&s, 0, d, &[]).unwrap().validate().unwrap();
+    }
+}
+
+/// An elevator drawn raised was imported upside down, and one drawn at mid travel lost the
+/// lower half of its travel: a tie on size went to the position drawn. The stowed end now
+/// comes from the role (an elevator is stowed where it is lowest), and the robot is measured
+/// with it stowed. The setup can say the end outright.
+#[test]
+fn an_elevator_is_stowed_low_however_it_is_drawn() {
+    let carriage = |post: f32, z: f32, limits: [f32; 2], stowed: Option<f32>| {
+        carted(
+            post,
+            "Bot/Elevator/Carriage",
+            [-0.2, 0., z],
+            [0.05, 0.3, 0.1],
+            MateKind::Slider,
+            [-0.2, 0., z],
+            Z,
+            limits,
+            JointRole::Elevator,
+            stowed,
+        )
+    };
+    for (post, z, limits, want, tall) in [
+        (0.9, 0.85, [-0.6, 0.], (-0.6, 0.), 0.9),
+        // The robot is 0.95 m tall as drawn only because the carriage is up.
+        (0.5, 0.9, [-0.6, 0.], (-0.6, 0.), 0.5),
+        (0.9, 0.55, [-0.3, 0.3], (-0.3, 0.3), 0.9),
+        (0.9, 0.25, [0., 0.6], (0., 0.6), 0.9),
+    ] {
+        let (_dir, _, _, d) = carriage(post, z, limits, None);
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "post {post}, drawn at {z}");
+        assert!(
+            (numbers(&d, "/profile/size")[2] - tall).abs() < 0.002,
+            "post {post}"
+        );
+        assert!(
+            d.notes.iter().any(|n| n.contains("(where it is lowest)")),
+            "{:?}",
+            d.notes
+        );
+        applies_everywhere(&d);
+    }
+    // A carriage that is stowed up, because the setup says so.
+    let (_dir, _, _, d) = carriage(0.9, 0.85, [-0.6, 0.], Some(0.));
+    let m = &d.cad.moving[0];
+    assert_eq!((m.stowed, m.extended), (0., -0.6));
+    assert!(d.notes.iter().any(|n| n.contains("(as the setup says)")));
+    // And a stowed position outside the travel is refused by the setup's own check.
+    let (dir, a, mut s, _) = carriage(0.9, 0.85, [-0.6, 0.], None);
+    s.joints
+        .iter_mut()
+        .find(|j| j.limits.is_some())
+        .unwrap()
+        .stowed = Some(0.2);
+    let e = derive::derive(dir.path(), &a, &s).unwrap_err().to_string();
+    assert!(
+        e.contains("stowed position outside its travel limits"),
+        "{e}"
+    );
+}
+
+/// An intake drawn out on a robot lower than the folded intake was imported inside out, or
+/// with its tip cut off at the drawn height, so it never reached past the bumper. The stowed
+/// end of an intake now comes from its reach past the frame alone, and the robot is as tall as
+/// its folded intake.
+#[test]
+fn an_intake_drawn_out_on_a_low_robot_is_stowed_folded_and_keeps_its_reach() {
+    for post in [0.3, 0.35, 0.45, 0.9] {
+        let (_dir, _, _, d) = carted(
+            post,
+            "Bot/Intake/Intake plate",
+            [0.5, 0., 0.2],
+            [0.4, 0.5, 0.02],
+            MateKind::Revolute,
+            [0.3, 0., 0.2],
+            Y,
+            [-1.55, 0.],
+            JointRole::IntakeDeploy,
+            None,
+        );
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), (-1.55, 0.), "post {post}");
+        // Folded, the plate stands 0.4 m over its hinge at 0.2 m.
+        let tall = numbers(&d, "/profile/size")[2];
+        assert!(
+            (tall - post.max(0.6)).abs() < 0.012,
+            "post {post}: {tall} m tall"
+        );
+        // Out, its tip is 0.7 m from the middle: 0.27 m past the bumper.
+        let far = cad::moving_reach(&d.cad.moving)[0];
+        assert!((far - 0.705).abs() < 0.01, "post {post}: reaches {far}");
+        assert!(d
+            .notes
+            .iter()
+            .any(|n| n.contains("(where it reaches least past the frame)")));
+        applies_everywhere(&d);
+
+        // On the field the intake meets the wall 0.27 m before the bumper would.
+        let mut lane = range();
+        lane.blocks.clear();
+        lane.piece.spawns.clear();
+        lane.robots[0].start = [1., 1., 0.];
+        let lane = derive::apply_in(&lane, 0, &d, &[]).unwrap();
+        let mut g = Game::new(lane, 1, Some(0)).unwrap();
+        g.sandbox().unwrap();
+        for _ in 0..700 {
+            g.step(Input {
+                x: 1.,
+                intake: true,
+                ..Input::default()
+            });
+        }
+        let gap = 10. - 0.43 - g.snapshot().robots[0].pose.pos[0];
+        assert!(
+            (gap - 0.27).abs() < 0.03,
+            "post {post}: {gap} m from the wall"
+        );
+    }
+}
+
+/// A part that moves does not also stay in the chassis where it was drawn: an intake drawn
+/// folded up to 0.6 m on a 0.3 m robot left a solid at 0.6 m that stopped the robot at a bar
+/// with the intake down.
+#[test]
+fn a_moving_part_leaves_the_chassis_solids() {
+    let (_dir, _, _, d) = carted(
+        0.3,
+        "Bot/Intake/Intake plate",
+        [0.36, 0., 0.4],
+        [0.02, 0.5, 0.4],
+        MateKind::Revolute,
+        [0.36, 0., 0.2],
+        Y,
+        [0., 1.55],
+        JointRole::IntakeDeploy,
+        None,
+    );
+    let m = &d.cad.moving[0];
+    assert_eq!((m.stowed, m.extended), (0., 1.55));
+    let tall = numbers(&d, "/profile/size")[2];
+    assert!((tall - 0.6).abs() < 0.012, "{tall}");
+    // No chassis solid reaches above the post any more.
+    let top = (d.cad.solids.iter().flatten())
+        .map(|p| p[2] + tall / 2.)
+        .fold(0f32, f32::max);
+    assert!(top < 0.32, "a chassis solid reaches {top} m");
+    // A bar 0.42 m up: with the intake down the robot passes, folded up it is stopped.
+    let mut lane = range();
+    lane.blocks = vec![serde_json::from_value(serde_json::json!(
+        {"id": "bar", "center": [4., 1., 0.47], "size": [0.1, 1.6, 0.1], "pitch": 0.0}
+    ))
+    .unwrap()];
+    lane.piece.spawns.clear();
+    lane.robots[0].start = [1., 1., 0.];
+    let lane = derive::apply_in(&lane, 0, &d, &[]).unwrap();
+    let run = |intake: bool| {
+        let mut g = Game::new(lane.clone(), 1, Some(0)).unwrap();
+        g.sandbox().unwrap();
+        for _ in 0..600 {
+            g.step(Input {
+                x: 0.4,
+                intake,
+                ..Input::default()
+            });
+        }
+        g.snapshot().robots[0].pose.pos[0]
+    };
+    let (down, up) = (run(true), run(false));
+    assert!(down > 5. && up < 4., "down {down}, folded {up}");
+}
+
+/// One joint that cannot be right as a moving part does not fail the import. An intake whose
+/// end stop is under the floor stops at the floor; travel limits beyond a full turn are cut;
+/// each with a note that names the joint.
+#[test]
+fn a_joint_that_cannot_be_right_does_not_fail_the_import() {
+    // The plate's tip would be 0.07 m under the floor at 0.4 rad.
+    let (_dir, _, _, d) = carted(
+        0.9,
+        "Bot/Intake/Intake plate",
+        [0.5, 0., 0.1],
+        [0.4, 0.5, 0.02],
+        MateKind::Revolute,
+        [0.3, 0., 0.1],
+        Y,
+        [-1.55, 0.4],
+        JointRole::IntakeDeploy,
+        None,
+    );
+    let m = &d.cad.moving[0];
+    assert!(
+        m.stowed == -1.55 && (0.15..0.26).contains(&m.extended),
+        "{m:?}"
+    );
+    assert!(
+        d.notes.iter().any(|n| n
+            .starts_with("Moves would go under the floor before the end of its travel (0.40 rad)")),
+        "{:?}",
+        d.notes
+    );
+    applies_everywhere(&d);
+    // Limits of ten radians either way.
+    let (_dir, _, _, d) = carted(
+        0.9,
+        "Bot/Arm/Arm tube",
+        [0.1, 0., 0.5],
+        [0.3, 0.04, 0.04],
+        MateKind::Revolute,
+        [-0.05, 0., 0.5],
+        Y,
+        [-10., 10.],
+        JointRole::Arm,
+        None,
+    );
+    let m = &d.cad.moving[0];
+    assert!(m.stowed.abs() <= 6.3 && m.extended.abs() <= 6.3, "{m:?}");
+    assert!(
+        d.notes.iter().any(|n| n.starts_with(
+            "Moves has travel limits of -10 to 10 rad. In matches it moves from -6.29 to 6.29"
+        )),
+        "{:?}",
+        d.notes
+    );
+    applies_everywhere(&d);
+    // A slide of 3.2 m.
+    let (_dir, _, _, d) = carted(
+        0.9,
+        "Bot/Elevator/Carriage",
+        [-0.2, 0., 0.3],
+        [0.05, 0.3, 0.1],
+        MateKind::Slider,
+        [-0.2, 0., 0.3],
+        Z,
+        [0., 3.2],
+        JointRole::Elevator,
+        None,
+    );
+    assert_eq!(d.cad.moving[0].extended, 3.);
+    applies_everywhere(&d);
+    // A name of 38 characters and 83 bytes.
+    let mut c = Cad::new(SourceKind::Onshape, same);
+    let frame = cart(&mut c, 0.9);
+    let part = c.brick("Bot/Arm/Arm tube", [0.1, 0., 0.5], [0.3, 0.04, 0.04], 1.);
+    let name = format!("Braço pivotante {}", "臂".repeat(22));
+    let mate = c.mate(&name, MateKind::Revolute, part, frame, [-0.05, 0., 0.5], Y);
+    c.mates[mate].limits = Some([-1.5, 1.]);
+    let dir = tempfile::tempdir().unwrap();
+    let a = c.write(dir.path());
+    let mut s = links::suggest(&a);
+    s.joints
+        .iter_mut()
+        .find(|j| j.limits.is_some())
+        .unwrap()
+        .role = JointRole::Arm;
+    let d = derive::derive(dir.path(), &a, &s).unwrap();
+    assert_eq!(d.cad.moving.len(), 1);
+    applies_everywhere(&d);
+}
+
+/// An arm or climber on a hinge may stow upright, level or hanging, so its height says nothing
+/// about which end is stowed: the end that stays inside the frame is. Taking the lowest end
+/// imported an upright arm inside out, cut it off at the bumper and measured the robot at the
+/// height of its post.
+#[test]
+fn a_hinged_arm_is_stowed_at_the_end_inside_the_frame() {
+    let tube = "Bot/Arm/Arm tube";
+    let hinge = MateKind::Revolute;
+    // Stowed upright over a hinge at x 0.2, z 0.25; out, level through the front. Drawn
+    // upright, out, and half way; and once as a climber.
+    for (at, size, lean, limits, want, role) in [
+        (
+            [0.2, 0., 0.5],
+            [0.04, 0.04, 0.5],
+            0.,
+            [0., 1.57],
+            (0., 1.57),
+            JointRole::Arm,
+        ),
+        (
+            [0.45, 0., 0.25],
+            [0.5, 0.04, 0.04],
+            0.,
+            [-1.57, 0.],
+            (-1.57, 0.),
+            JointRole::Arm,
+        ),
+        (
+            [0.377, 0., 0.427],
+            [0.04, 0.04, 0.354],
+            1.,
+            [-0.785, 0.785],
+            (-0.785, 0.785),
+            JointRole::Arm,
+        ),
+        (
+            [0.2, 0., 0.5],
+            [0.04, 0.04, 0.5],
+            0.,
+            [0., 1.57],
+            (0., 1.57),
+            JointRole::Climber,
+        ),
+    ] {
+        let (_dir, _, _, d) = leaning(
+            0.3,
+            tube,
+            at,
+            size,
+            lean,
+            hinge,
+            [0.2, 0., 0.25],
+            Y,
+            limits,
+            role,
+            None,
+        );
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        let tall = numbers(&d, "/profile/size")[2];
+        assert!((tall - 0.75).abs() < 0.03, "drawn at {at:?}: {tall} m tall");
+        let far = cad::moving_reach(&d.cad.moving)[0];
+        assert!((far - 0.7).abs() < 0.03, "drawn at {at:?}: reaches {far}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("(the end that stays inside the frame)"))
+                && !d
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("could not tell") || n.contains("cut off")),
+            "{:?}",
+            d.notes
+        );
+        applies_everywhere(&d);
+    }
+    // Stowed hanging from a hinge at x 0.2, z 0.6 on a taller post; out, level through the
+    // front. Drawn hanging and drawn out.
+    for (at, size, limits, want) in [
+        ([0.2, 0., 0.35], [0.04, 0.04, 0.5], [-1.57, 0.], (0., -1.57)),
+        ([0.45, 0., 0.6], [0.5, 0.04, 0.04], [0., 1.57], (1.57, 0.)),
+    ] {
+        let (_dir, _, _, d) = carted(
+            0.65,
+            tube,
+            at,
+            size,
+            hinge,
+            [0.2, 0., 0.6],
+            Y,
+            limits,
+            JointRole::Arm,
+            None,
+        );
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        assert!((numbers(&d, "/profile/size")[2] - 0.65).abs() < 0.03);
+        assert!((cad::moving_reach(&d.cad.moving)[0] - 0.7).abs() < 0.03);
+        applies_everywhere(&d);
+    }
+    // Level inside the frame at one end and upright at the other: both ends are inside, so
+    // the import cannot tell. It follows the drawing and says so, until the setup says.
+    for (at, size, limits, want) in [
+        (
+            [-0.05, 0., 0.25],
+            [0.5, 0.04, 0.04],
+            [-1.57, 0.],
+            (0., -1.57),
+        ),
+        ([-0.3, 0., 0.5], [0.04, 0.04, 0.5], [0., 1.57], (0., 1.57)),
+    ] {
+        let case = |stowed: Option<f32>| {
+            carted(
+                0.3,
+                tube,
+                at,
+                size,
+                hinge,
+                [-0.3, 0., 0.25],
+                Y,
+                limits,
+                JointRole::Arm,
+                stowed,
+            )
+            .3
+        };
+        let d = case(None);
+        let m = &d.cad.moving[0];
+        assert_eq!((m.stowed, m.extended), want, "drawn at {at:?}");
+        assert!(
+            d.notes.iter().any(|n| n
+                .starts_with("The import could not tell which end of the travel of Moves")
+                && n.contains("set `stowed` on the joint")),
+            "{:?}",
+            d.notes
+        );
+        applies_everywhere(&d);
+        let d = case(Some(want.1));
+        assert_eq!(
+            (d.cad.moving[0].stowed, d.cad.moving[0].extended),
+            (want.1, want.0)
+        );
+        assert!(!d.notes.iter().any(|n| n.contains("could not tell")));
+    }
+    // An arm drawn upright whose far end is under the floor is stowed upright, keeps its
+    // height, and its travel ends at the floor.
+    let (_dir, _, _, d) = carted(
+        0.3,
+        tube,
+        [0.2, 0., 0.65],
+        [0.04, 0.04, 0.6],
+        hinge,
+        [0.2, 0., 0.35],
+        Y,
+        [0., std::f32::consts::PI],
+        JointRole::Arm,
+        None,
+    );
+    let m = &d.cad.moving[0];
+    assert!(m.stowed == 0. && (1.9..2.3).contains(&m.extended), "{m:?}");
+    assert!((numbers(&d, "/profile/size")[2] - 0.95).abs() < 0.03);
+    applies_everywhere(&d);
+}
+
+/// A part that cannot be a moving part is measured and collides as it is drawn. The height
+/// used to be taken with it folded, before it was decided that it stays: a carriage drawn at
+/// 1.5 m on a 1 m post left a robot 1 m tall, and two notes that contradicted each other.
+#[test]
+fn a_part_that_stays_stowed_is_measured_as_drawn() {
+    // It could slide 3 m up from where it is drawn, to 4.5 m: no robot is that tall.
+    let (_dir, _, _, d) = carted(
+        1.,
+        "Bot/Elevator/Carriage",
+        [-0.2, 0., 1.4],
+        [0.05, 0.3, 0.2],
+        MateKind::Slider,
+        [-0.2, 0., 1.4],
+        Z,
+        [-0.5, 3.],
+        JointRole::Elevator,
+        None,
+    );
+    assert!(d.cad.moving.is_empty());
+    let tall = numbers(&d, "/profile/size")[2];
+    assert!((tall - 1.5).abs() < 0.01, "{tall}");
+    let top = (d.cad.solids.iter().flatten())
+        .map(|p| p[2] + tall / 2.)
+        .fold(0f32, f32::max);
+    assert!(
+        (top - 1.5).abs() < 0.02,
+        "the chassis solids end at {top} m"
+    );
+    assert!(
+        d.notes.iter().any(|n| n.starts_with(
+            "Moves stays stowed in matches, because as a moving part it would be refused"
+        )) && !d.notes.iter().any(|n| n.contains("Moves is stowed at")),
+        "{:?}",
+        d.notes
+    );
+    applies_everywhere(&d);
 }

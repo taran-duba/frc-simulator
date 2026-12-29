@@ -1,5 +1,119 @@
 # Implementation handoff · December 16, 2026
 
+## December 29, second round (engine agent): moving parts after the second check
+
+Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md. Robots without moving parts play as before.
+
+**Tipping over the own intake** (src/physics.rs `give_way`)
+
+- A part that had stopped was as rigid as the chassis, so a robot that drove on climbed over its own swing-down intake. A part on a hinge now gives way when the load against its joint passes the force it moves with (60 N for an intake, 150 N for an arm: estimates, as before). Load through the hinge, such as a push on the flat end of a level panel, is still rigid.
+- Crate yard, six bots with the checker's 1.5 rad panel, seeds 1 to 170, rigid and soft, all robots free or each kept to one piece type: 680 matches before and after.
+
+| | before (456c94a) | after | no moving parts |
+|---|---|---|---|
+| a robot past 56 degrees, rigid | 3 of 340 | 1 of 340 | 0 of 136 |
+| the same, soft | 5 of 340 | 0 of 340 | 0 of 540 |
+| a robot past 17 degrees, rigid | 22 of 340 | 3 of 340 | 0 of 136 |
+| the same, soft | 37 of 340 | 14 of 340 | 3 of 540 |
+
+- Total score changes by +1.3 on 809, 95 % interval -3.6 to +6.2: no effect shown. Matches with these robots took 4 to 14 % more processor time in a sample of ten.
+- Left: rigid pieces, each robot kept to one type, seed 76. Robot 0 tips at tick 10,867 with its panel stopped half way out and no other robot near, and stays down. The cause was not traced. Matches are chaotic, so other seeds can still tip.
+- At full speed against a step a robot nods by up to 0.11 rad when the end of its intake hits, and comes back down. Before it stayed up at 0.29 rad.
+- Tried and left out: counting the load of soft pieces, and bots folding the intake in front of another robot. Neither made a difference that could be told from chance.
+- Parts that slide stay rigid, because the existing test `an_extended_intake_meets_the_wall_before_the_chassis_does` requires that a sliding intake stops the robot at a wall. With one, 0 of 136 rigid and 2 of 340 soft matches had a robot past 56 degrees, from the same cause: a neighbour's intake under a robot on a soft ball. On seeds 1 to 68 that was 2 of 272 now and 0 of 272 both at 456c94a and in a trial where slides gave way too: too few to tell them apart.
+
+**Also changed in this round**
+
+- A hinged arm or climber is stowed at the end inside the frame and over the floor. When both ends are, or neither, the drawing decides and a note says so. The setup screen has no control for `stowed` yet; it is set in the setup file.
+- A part that cannot be a moving part is measured and collides as drawn.
+- A bot parked for an award that is judged in a Coast phase right after the running one stays parked.
+- The intake reach of a bot is worked out once. `moving_extent` is within 4 cm for a link on three hinges (14 cm before), and a refusal says how much too large the figure may be.
+- A part pushes at its own speed, not at 1 m/s, but at no more than 3 m/s (estimate). Commit e1b4b70 had no such cap: a panel then threw pieces at 5.7 m/s and `a_swinging_intake_does_not_throw_pieces` failed.
+
+**Known, not fixed**
+
+- A piece the robot does not take can be pressed through a wall. The base engine does it too: driving at two balls by the wall, 23 of 1388 random runs lost one without moving parts. With swing-down intakes an earlier build of the new rule lost more (46 of 2771) than with the rule switched off (17 of 2771), so the rule probably makes it more common. The final build was not measured.
+- A robot takes a piece through a wall up to about 2 cm thick (10 cm without moving parts): pickup never looks for a wall.
+
+**Tests:** in tests/moving_checks.rs `a_stopped_intake_gives_way_to_more_than_its_force`, `an_intake_that_is_out_holds_against_a_light_piece`, `a_robot_does_not_climb_over_its_own_intake` and `no_robot_ends_on_its_side_in_the_matches_where_one_did`. All but the second, which guards the other direction, were seen failing on the physics of 456c94a. tests/moving_stress.rs now plays arena, sorting and the crate yard, ten seeds each, with and without parts. A piece passed the speed limit 7 times with parts and 7 without; the bound is three times the square root of the sum, which chance passes about once in 700 times. It takes about 95 s of processor time, spread over up to four cores.
+
+Checks: see the merge; on this branch the last full run was on 6892988, before the last change to `give_way`.
+
+## December 29 (engine agent): moving parts after the independent check
+
+Branch agent/engine-fix, from 5c2ab84. The check (work/agents/engine-check.md) found 17 faults in moving parts, four of them high. All 17 are changed and replayed in tests. Robots without the list play as before: seeds 1 to 3 of the six bundled seasons match the fb30692 ledgers, and CAD robots without the list match 5c2ab84 over ten seeds on arena, crate yard (soft pieces) and the strict Charged Up probe.
+
+**Shared causes**
+
+- **A part was placed, not driven.** Each tick it appeared at its next pose, and the contact solver threw out whatever was there: soft pieces at up to 31 m/s, its own robot onto its side. Now its way is tested in stretches of 1 cm and it stops at the last pose that does not press it more than 3 mm deeper into anything. What can move gets an impulse of at most the part's force over one tick, the robot the opposite one (src/physics.rs `move_parts`). The forces are estimates: 60 N for an intake, 150 N for an elevator or arm, the robot's weight for a climber.
+- **The stowed end came from the drawing.** It now comes from the role: lowest top for an elevator, arm or climber, least reach past the frame for an intake. A joint's new optional `stowed` in the setup says it outright. The robot is measured with its moving parts stowed, and a moving part leaves the chassis solids (src/cad/moving.rs `plan` and `finish`, src/cad/derive.rs).
+- **Limits were sampled.** `cad::moving_extent` is exact over a part's own travel and never short over the joints it rides on.
+- **One bad joint failed the import.** Travel under the floor is shortened to the floor, travel beyond a turn or 3 m is cut, and what still cannot be right stays stowed with a note that names the joint.
+
+**Second list of the check** (work/agents/engine-check-2.md)
+
+- A bot that already earns what the end of the phase gives a robot no longer backs out to reach its own spot. Crate yard seeds 253 and 329 lost a parking award that way; both now park six.
+- Under rules 2 a bot clears an outlet only if something its alliance can still score comes out there, and never the other alliance's feeders. Strict Charged Up probe with rules 2, seeds 1 to 12: 566 pieces put down before, 39 now, all 648 placements, 342.3 points a match against 337.8.
+- **Correction to the entry below.** "Nobody idle" on that probe was true only because of that loop. Measured now, seeds 1 to 12, after tick 10200: 15 of 72 robot-matches do nothing and 10 only pick up and put down. The grids are full by then; there is nothing left to place.
+- **Correction to the entry below.** The loss with a moving intake came mainly from its solid filling the mouth: the slab's front knocked the next piece away while the first was taken in. A real intake is open there, so the pieces a robot takes now pass into its intake. Ten seeds, made-up robots, total score without the list, before and after: arena 1045.0, 1017.4, 1020.2; crate yard 1019.0, 917.8, 962.8. What is left (2.4 and 5.5 percent) is the intake having to come out first.
+
+**Tests:** tests/kit_season.rs and tests/stress.rs (one more each), tests/moving_checks.rs (11), four more in tests/robot_derive.rs, one more in web/cadMesh.test.ts, and tests/moving_stress.rs: random valid robots on the crate yard, ten seeds, half with soft pieces. (Corrected: this entry said three games, but arena and sorting were not in the file. They are now, see above.)
+
+**Found by the stress test, not fixed, not from moving parts:** the engine itself sometimes sends a piece faster than any shot of the game. A piece pinched between two robots left at 12 to 15 m/s with rigid pieces, and the soft solver alone reached 17 m/s, both with empty lists. The counts given here for 30 games did not come from the test as committed; the entry above has them measured.
+
+**Still open:** the soft solver does not know a part's own speed; a part only stops at a piece. The forces are estimates and no real robot was measured. No real CAD was imported. The 3D view and the builder text were built and type checked, not looked at.
+
+**Checks (Linux, shared machine, load about 10 on 4 cores)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (756 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 ledgers; CAD robots without the list identical to 5c2ab84 over ten seeds on arena and the strict Charged Up probe. Crate yard differs from 5c2ab84, as it must: it runs under rules 2, which the parking and outlet fixes change.
+- `cargo test --workspace --release --features reference --no-fail-fast`, run once: 729 passed, 4 failed, 8 ignored. `source_match_and_boundaries` fails as before (3,884,174 triangles on Linux against the pinned 3,883,038). The other three, `imported_project_restart` (counted twice, it runs itself as a child) and `cancelled_conversion_does_not_publish_an_incomplete_cache`, failed because this worktree's fixtures were links and the code refuses links (`E_PATH expected directory`). With the fixtures copied, `--test reference` gives 18 passed and the one known failure. `imported_project_restart` passes on its own.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
+## December 28, third pass (engine agent): parking, moving parts, soft heaps
+
+Branch agent/engine. Matches without the new data or `engine_rules: 2` are unchanged: seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
+
+**1. Crate yard: the robot that no longer parked, and a starved match** (both under `engine_rules: 2`)
+
+- Seed 6: the third blue bot came to rest behind two parked teammates and pushed against one to the end. The planning grid knows no robots. A bot that stands still short of its parking spot now backs out once and plans round the robots near it (src/sim.rs, Park).
+- Found on the way, seed 26: a crate with no dock left lay on the red goal's return outlet. The goal held back every ball that went in, and both alliances stopped at about 170 points. A bot now takes a piece with nowhere to score off an outlet, and sets pieces down clear of outlets, stations and parking spots (src/sim/reliability.rs, src/sim/bot.rs).
+- 40 seeds: parking awards 236 of 240 before and 240 after, mean score 491.6 to 500.1 before and 505.0 to 501.3 after, one starved match before and none after. Before commit 4cd0010 it was 479.7 to 488.7. Strict Charged Up probe with rules 2, seeds 1 to 10: 540 placements and 169.3 to 168.8 (533 and 166.5 to 162.4 before), nobody idle.
+- Still true: a piece pushed onto a return outlet by a robot blocks that goal in any game without rules 2, and for any robot that may not take that piece.
+- tests/kit_season.rs: two new tests.
+
+**2. Moving parts collide where they are** (docs/PROTOTYPING_SPEC.md 3.4)
+
+- `Robot.cad.moving`, optional, at most 8: joint kind, axis, origin, `stowed`, `extended`, role and convex solids. Each part is a further collider on the robot's body and is put where its joint stands every tick (src/physics.rs `move_parts`, src/sim/parts.rs).
+- An intake goes out while the robot collects, an elevator or arm while it places or climbs, a climber while it climbs. Travel time: `pickup_ticks` for an intake, half the arm's placing or climbing time for the others, slower on a low battery.
+- A part on its way out stops at floor, walls and blocks, and pushes pieces and robots. The intake collects where its front is, from half way out.
+- The validator holds the list to `profile.size` when stowed and to the season's `robot_limits.extension` and `height` when out; without them to 2 m past the box and 4 m above the floor.
+- The CAD import makes the list from joints with travel limits (src/cad/moving.rs). A joint without limits stays stowed and a note says so.
+- Bots keep the intake in until a piece is near, and under a structure only the stowed robot fits under.
+- The snapshot carries the joint positions and the 3D view draws the parts there (web/cadRobot.ts).
+- Ten seeds with made-up robots, without and with the list: arena 520.2 to 524.8 and 500.7 to 532.9; crate yard 511.2 to 507.8 and 469.8 to 466.4. No robot idle in either. Strict Charged Up probe: 133.0 to 132.5 and 138.4 to 130.6, all six idle in the last third either way.
+- tests/moving_parts.rs (range and slots, bots on the arena), tests/robot_derive.rs `an_imported_robot_gets_its_moving_parts`, a grid test in src/sim/navigation.rs.
+- Limits: the parts have no mass, so the centre of mass does not move with an arm; a rigid mast driven into a rigid bar at full speed tips the robot over, at walking pace it stops and leans; zone rules still judge the robot by its box; the solids of a moving part fill its hollows; no real CAD was imported, only made-up robots; the 3D drawing was built and type checked, not looked at.
+
+**3. Soft heaps** (src/physics/soften.rs)
+
+- Profile of the worst steps, 72 balls, 24 soft, about 110 touching pairs: searching the pairs for points that could meet about 40 % of a step, contacts between pieces 22 %, the contact solver 15 %, contacts with rigid bodies 9 %, moving the pieces 6 %.
+- The pairs are now searched on up to four threads. Same result to the bit on one thread or four (new test); crate yard and arena ledgers with soft pieces unchanged.
+- Back to back, load 4 to 6 on 4 cores, two runs each: 72 balls worst step 23.6 and 23.5 ms before, 20.3 and 19.0 ms after, steps over 10 ms 74 and 65 before, 59 and 55 after; 96 balls 41.5 and 41.1 before, 31.6 and 35.2 after.
+- **The aim of 10 ms at 72 balls is not reached.** What is left is spread over the search, the contacts and a solver that works one contact after the other. On a machine with free cores the search should gain more than it did here; that was not measured.
+
+**Checks, on the final commit (Linux, shared machine)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (755 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 717 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (3,884,174 triangles on Linux against the pinned 3,883,038), as before.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
+**Owner decisions**
+
+- A robot whose CAD has moving parts scores less with bots than the same robot as a box (crate yard 8 % less over ten seeds), because the intake must come out first and pieces are taken at its front. Keep, or let the import leave the list out until asked?
+- Travel times are taken from `pickup_ticks` and half the arm's time. Should a moving part get its own time in the data?
+- Should zone rules (parking, protected zones) judge a robot by its extended shape? They use the box today.
+- Soft heaps: accept about 20 ms worst steps in a 72 ball heap, or allow an approximation behind an opt-in (fewer soft pieces at once, or a coarser search)?
+
 ## December 29 (range-ui): the driver range and advice on a game, in the app
 
 Branch agent/range-ui, on top of agent/integration c93ccc7.
@@ -96,6 +210,7 @@ Branch agent/integration, on top of agent/engine c603abd.
 
 - **The driver presets use `driver.rules: 2`** (data/driver-presets.json; owner decision). Arena, Experienced preset: 118 before, 191 after. A robot saved from a preset before this takes the new rules when it is opened in the builder and is not marked as edited (`current` in web/fidelity.ts). Saved matches and records keep the profile they hold; a comparison rerun with a preset gives new numbers.
 - **"My code sets no limits"** under Build, Drive (web/Battery.tsx, `controllerLimits` in web/driving.ts): a drive whose code sets no current limit gets those its motor controller has by itself, 120 A stator, 70 A supply and 40 A after a second on a Kraken or Falcon, 80 A on a NEO. The guess for an unknown drive stays 40 A.
+
 
 ## December 28 (engine agent): a range instead of one number, advice for new games, engine rules 2
 

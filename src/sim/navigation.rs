@@ -56,6 +56,14 @@ pub(super) struct Grid {
     // before it can leave its line.
     brake: f32,
     swing: f32,
+    // How far the robot's moving parts reach past its box and above the floor at most, m.
+    // Zero without moving parts.
+    spread: [f32; 2],
+    // Open cells under a structure the stowed robot passes and the extended one does not.
+    low: Vec<bool>,
+    // How far the robot's moving intake reaches past its box when out, m. Worked out once:
+    // the list never changes.
+    intake: f32,
 }
 /// Speed a bot asks for per metre to go, 1/s: the most `drive` in sim.rs turns a distance into.
 const GAIN: f32 = 2.;
@@ -92,6 +100,30 @@ impl Grid {
                 f32::INFINITY
             } else {
                 p.yaw_rate
+            },
+            spread: {
+                let list = r.cad.as_ref().map_or(&[][..], |c| &c.moving);
+                let far = crate::cad::moving_reach(list);
+                if list.is_empty() {
+                    [0.; 2]
+                } else {
+                    [
+                        (far[0] - p.size[0] / 2.)
+                            .max(far[1] - p.size[1] / 2.)
+                            .max(0.),
+                        far[2] + p.size[2] / 2.,
+                    ]
+                }
+            },
+            low: vec![],
+            intake: {
+                let list = r.cad.as_ref().map_or(&[][..], |c| &c.moving);
+                (list.iter())
+                    .position(|m| m.role == crate::cad::JointRole::IntakeDeploy)
+                    .map_or(0., |k| {
+                        let far = crate::cad::moving_extent(list, k);
+                        (far.x - p.size[0] / 2.).max(far.y - p.size[1] / 2.).max(0.)
+                    })
             },
         };
         grid.survey(&s.blocks, r);
@@ -177,6 +209,28 @@ impl Grid {
                     })
             })
             .collect();
+        let [out, top] = self.spread;
+        self.low = if top > p.size[2] {
+            let room = self.turn + out;
+            (0..self.open.len())
+                .map(|i| {
+                    let v = self.point(i);
+                    blocks.iter().any(|b| {
+                        let (sin, cos) = b.pitch.sin_cos();
+                        let (sy, cy) = b.yaw.unwrap_or_default().sin_cos();
+                        let (dx, dy) = (b.center[0] - v.x, b.center[1] - v.y);
+                        let under =
+                            b.center[2] - (sin.abs() * b.size[0] + cos.abs() * b.size[2]) / 2.;
+                        (p.size[2]..top).contains(&under)
+                            && (dx * cy + dy * sy).abs()
+                                < (b.size[0] * cos.abs() + b.size[2] * sin.abs()) / 2. + room
+                            && (dy * cy - dx * sy).abs() < b.size[1] / 2. + room
+                    })
+                })
+                .collect()
+        } else {
+            vec![]
+        };
         self.solids = blocks
             .iter()
             .filter(|b| {
@@ -225,6 +279,14 @@ impl Grid {
     /// Whether a robot fits at `p`.
     pub fn clear(&self, p: Vector<f32>) -> bool {
         self.open[self.index(p)]
+    }
+    /// Under, or within reach of, a structure the robot fits under only with its parts in.
+    pub fn low_at(&self, p: Vector<f32>) -> bool {
+        !self.low.is_empty() && self.low[self.index(p)]
+    }
+    /// How far the moving intake reaches past the robot's box when out, m.
+    pub fn intake_out(&self) -> f32 {
+        self.intake
     }
     pub fn barred_at(&self, p: Vector<f32>) -> bool {
         self.barred[self.index(p)]
@@ -670,6 +732,39 @@ mod tests {
             serde_json::from_value(serde_json::json!([{"rule":"foul","side":0,"phases":phases}]))
                 .unwrap();
         Grid::new(&s, &s.robots[0])
+    }
+    // A bar the stowed robot passes under and its raised intake does not: the cells under it and
+    // within the intake's reach of it are low, for that robot only.
+    #[test]
+    fn cells_under_a_bar_only_the_stowed_robot_fits_under_are_low() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        s.blocks = vec![serde_json::from_value(serde_json::json!({"id": "bar",
+            "center": [5., 2.5, 0.7], "size": [0.2, 5., 0.1], "pitch": 0.0}))
+        .unwrap()];
+        let plain = Grid::new(&s, &s.robots[0]);
+        assert!(!plain.low_at(vector![5., 2.5, 0.]));
+        let [l, w, h] = s.robots[0].profile.size;
+        let corners = |lo: [f32; 3], hi: [f32; 3]| -> Vec<V> {
+            (0..8)
+                .map(|k| std::array::from_fn(|i| if k >> i & 1 == 0 { lo[i] } else { hi[i] }))
+                .collect()
+        };
+        // An intake that swings up about a pivot at the front, to about 0.3 m above the robot.
+        s.robots[0].cad = serde_json::from_value(serde_json::json!({
+            "id": "0123456789abcdef", "name": "Boxes", "base": h, "solids": [],
+            "placement": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1]},
+            "moving": [{"name": "Intake", "kind": "Revolute", "role": "IntakeDeploy",
+                "origin": [l / 2. - 0.05, 0, h / 2. - 0.05], "axis": [0, 1, 0],
+                "stowed": 0, "extended": 1.5,
+                "solids": [corners([l / 2. - 0.4, -0.2, h / 2. - 0.1], [l / 2. - 0.02, 0.2, h / 2. - 0.02])]}]
+        }))
+        .unwrap();
+        s.validate().unwrap();
+        let _ = w;
+        let g = Grid::new(&s, &s.robots[0]);
+        assert!(g.spread[1] > 0.65 && g.spread[1] < 0.9, "{:?}", g.spread);
+        assert!(g.low_at(vector![5., 2.5, 0.]) && g.low_at(vector![4.4, 1., 0.]));
+        assert!(!g.low_at(vector![3., 2.5, 0.]) && !g.low_at(vector![7., 2.5, 0.]));
     }
     // A target just behind a thin wall (a barrier rail, a fence) is within the short last
     // stretch that used to go straight, so the bot pressed into the wall all match. It now

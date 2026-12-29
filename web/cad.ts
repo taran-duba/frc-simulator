@@ -67,6 +67,8 @@ export type SetupJoint = {
   motor?: string;
   motors?: number;
   ratio?: number;
+  /** Joint position when the part is folded in, within `limits`. Absent: the import picks the end by the role and says which. */
+  stowed?: number;
 };
 export type Setup = {
   version: number;
@@ -134,6 +136,16 @@ export type RobotCad = {
   inertia?: XYZ;
   joints: RobotCadJoint[];
   hidden?: [number, number][];
+  /** Parts that move in a match and collide where they are. The snapshot says where each stands. */
+  moving?: RobotCadMoving[];
+};
+/** Rust `CadMoving`: `solids` are given at joint position 0; `joint` is its entry of `joints`. */
+export type RobotCadMoving = Pick<RobotCadJoint, "name" | "kind" | "role" | "origin" | "axis"> & {
+  stowed: number;
+  extended: number;
+  parent?: number | null;
+  joint?: number | null;
+  solids: XYZ[][];
 };
 export type Derived = { cad: RobotCad; findings: Finding[]; notes: string[] };
 export type CadEntry = { id: string; name: string; kind: SourceKind; parts: number; mass: number; imported: string };

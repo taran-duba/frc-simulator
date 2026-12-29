@@ -553,6 +553,37 @@ fn a_heap_against_the_wall_stays_on_the_field() {
         assert!(squash < 0.8 && gain < 0.02, "{k}: {squash} {gain}");
     }
 }
+/// The pairs of a heap are searched on several threads. One thread or four, every body ends in
+/// the same place to the bit.
+#[test]
+fn a_heap_ends_the_same_on_one_thread_and_on_four() {
+    let s = season();
+    let run = |threads: usize| {
+        super::THREADS.store(threads, std::sync::atomic::Ordering::Relaxed);
+        let mut w = Physics::field(&s);
+        for n in 0..72 {
+            let [x, z, y] = [n / 24, n / 6 % 4, n % 6].map(|v| 0.077 + 0.154 * v as f32);
+            w.ball(&s.piece, [x, 3.538 + y, z], [0.; 3]);
+        }
+        charge(&mut w, &s.robots[0], 0.57, 3.55);
+        let mut soft = 0;
+        for _ in 0..45 {
+            w.step();
+            soft = soft.max(w.deformed().count());
+        }
+        super::THREADS.store(0, std::sync::atomic::Ordering::Relaxed);
+        let ends: Vec<[u32; 7]> = (w.bodies.iter())
+            .map(|(_, b)| {
+                let (t, r) = (b.translation(), b.rotation().coords);
+                [t.x, t.y, t.z, r.x, r.y, r.z, r.w].map(f32::to_bits)
+            })
+            .collect();
+        (soft, ends)
+    };
+    let (one, four) = (run(1), run(4));
+    assert!(one.0 >= 20, "only {} pieces turned soft", one.0);
+    assert_eq!(one, four);
+}
 /// `cargo test --release --locked -p frc-sim --lib -- --ignored --nocapture bench_a_heap`
 #[test]
 #[ignore = "benchmark, run on demand"]

@@ -780,6 +780,39 @@ fn travel_the_user_set_follows_the_pose_the_arm_is_drawn_in() {
     );
     assert!(r.clean(), "{:?}", r.check);
 }
+/// The folded position is counted along the travel, so it goes where the travel goes.
+#[test]
+fn the_folded_position_goes_with_the_travel() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = arm("Arm", false, Y).write(tmp.path());
+    let (_, b) = arm("Arm rev B", true, Y).write(tmp.path());
+    let mut s = with_limits(&a, [-QUARTER, 0.]);
+    roller(&mut s, "Shoulder").stowed = Some(0.);
+    let (mut next, _) = revise::carry(&a, &s, &b);
+    let j = roller(&mut next, "Shoulder");
+    let (limits, stowed) = (j.limits.unwrap(), j.stowed.unwrap());
+    assert!(
+        (stowed - limits[1]).abs() < 1e-4 && stowed > 1.5,
+        "{stowed} {limits:?}"
+    );
+    // The CAD's own travel changes: the old position may lie outside it, so it is dropped and named.
+    let with = |name: &str, limits| {
+        let mut c = arm(name, false, Y);
+        c.mates.last_mut().unwrap().limits = Some(limits);
+        c.write(tmp.path()).1
+    };
+    let (a, b) = (with("Arm C", [-QUARTER, 0.]), with("Arm D", [-1., -0.5]));
+    let mut s = links::suggest(&a);
+    roller(&mut s, "Shoulder").stowed = Some(0.);
+    let (mut next, r) = revise::carry(&a, &s, &b);
+    let j = roller(&mut next, "Shoulder");
+    assert_eq!((j.limits, j.stowed), (Some([-1., -0.5]), None));
+    assert!(
+        r.check.iter().any(|l| l.contains("folded position")),
+        "{:?}",
+        r.check
+    );
+}
 /// R3: a mate made again with its sides swapped points the axis the other way. The travel does
 /// not reverse, and nothing is said to have moved.
 #[test]
@@ -1096,6 +1129,7 @@ fn kept_travel_is_measured_from_the_parts_not_from_where_the_axis_is() {
             motor: Some("kraken-x60".into()),
             motors: Some(1),
             ratio: Some(100.),
+            stowed: None,
         });
         links::check(a, &s).unwrap();
         s
@@ -1194,6 +1228,7 @@ fn kept_travel_is_measured_from_the_parts_not_from_where_the_axis_is() {
         motor: None,
         motors: None,
         ratio: None,
+        stowed: None,
     });
     links::check(&a, &s).unwrap();
     let (next, r) = revise::carry(&a, &s, &b);
@@ -1405,6 +1440,7 @@ fn a_robot_that_was_turned_in_the_cad_is_the_same_robot() {
         motor: None,
         motors: None,
         ratio: None,
+        stowed: None,
     });
     // A front the user chose, which is not what the app suggests.
     s.front = if s.front == Axis::YPlus {
@@ -1719,6 +1755,7 @@ fn by_hand(
         motor: None,
         motors: None,
         ratio: Some(20.),
+        stowed: None,
     }];
     links::check(&a, &s).unwrap();
     (a, s)

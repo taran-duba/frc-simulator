@@ -1049,7 +1049,149 @@ pub(crate) fn inertia_ok(inertia: &V, size: V, mass: f32) -> bool {
             .all(|(i, b)| (0.02 * b..=3.01 * b).contains(i))
 }
 /// `Robot.cad` against the profile it was derived for. The text after the code is the reason.
-fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
+/// How far a moving part may reach when no `robot_limits` say: past the box in plan, and above
+/// the floor, m. Wide enough for any robot, narrow enough to catch a wrong unit or axis.
+pub(crate) const MOVING_OUT: f32 = 2.;
+pub(crate) const MOVING_UP: f32 = 4.;
+/// How far under the floor a moving part may be drawn, m. The engine lets a part overlap the
+/// floor by 3 mm before it counts as blocked (physics.rs `SKIN`), so a part lower than this
+/// would never come out.
+pub(crate) const MOVING_UNDER: f32 = 0.002;
+/// Greatest joint position of a moving part: a full turn, or 3 m.
+pub(crate) const MOVING_TURN: f32 = 6.3;
+pub(crate) const MOVING_SLIDE: f32 = 3.;
+/// `Robot.cad.moving`: each part inside the robot's size when stowed, and over its whole travel
+/// inside the season's extension and height limits (the bounds above where it declares none).
+pub(crate) fn check_moving(
+    list: &[crate::cad::CadMoving],
+    joints: usize,
+    size: V,
+    limits: Option<&crate::limits::RobotLimits>,
+    bumper: f32,
+) -> Result<(), String> {
+    use crate::cad::{moving_poses, CadMoving, JointKind};
+    if list.len() > 8 {
+        return Err("at most 8 moving parts: leave out the ones that matter least".into());
+    }
+    let finite = |v: &V| v.iter().all(|x| x.is_finite() && x.abs() <= 10.);
+    for (k, m) in list.iter().enumerate() {
+        let at = format!("moving/{k} ({})", m.name);
+        if m.name.chars().count() > 64 {
+            return Err(format!(
+                "moving/{k} has a name of {} characters: shorten it to 64",
+                m.name.chars().count()
+            ));
+        }
+        if !CadMoving::moves(m.role) {
+            return Err(format!(
+                "{at} has role {:?}, which does not move in a match: use IntakeDeploy, Elevator, Arm or Climber, or leave the entry out",
+                m.role
+            ));
+        }
+        let span = if m.kind == JointKind::Revolute {
+            MOVING_TURN
+        } else {
+            MOVING_SLIDE
+        };
+        if !finite(&m.origin)
+            || !finite(&m.axis)
+            || ((m.axis.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.).abs() >= 0.01
+            || !(m.stowed.abs() <= span && m.extended.abs() <= span)
+            || (m.extended - m.stowed).abs() < 1e-4
+        {
+            return Err(format!(
+                "{at} needs a finite origin, a unit axis, and stowed and extended positions that differ, within {span} (rad for Revolute, m for Slider)"
+            ));
+        }
+        if m.parent.is_some_and(|p| p >= k) || m.joint.is_some_and(|j| j >= joints) {
+            return Err(format!(
+                "{at}: parent must be an earlier moving entry and joint an entry of joints"
+            ));
+        }
+        if !(1..=8).contains(&m.solids.len()) {
+            return Err(format!("{at} needs 1 to 8 solids"));
+        }
+        for (n, s) in m.solids.iter().enumerate() {
+            if !(4..=32).contains(&s.len()) || !s.iter().all(finite) || !encloses(s) {
+                return Err(format!(
+                    "{at} solids/{n} needs 4 to 32 finite points that enclose a volume"
+                ));
+            }
+        }
+    }
+    // Stowed, everything is inside the box the rest of the engine plans with.
+    let reach = |shares: &[f32], k: usize| {
+        let pose = moving_poses(list, shares)[k];
+        let mut far = [0f32; 3];
+        let mut low = f32::MAX;
+        for p in list[k].solids.iter().flatten() {
+            let v = pose * rapier3d::na::Point3::from(*p);
+            for i in 0..3 {
+                far[i] = far[i].max(if i < 2 { v[i].abs() } else { v[i] } - size[i] / 2.);
+            }
+            low = low.min(v.z + size[2] / 2.);
+        }
+        (far, low)
+    };
+    let stowed = vec![0.; list.len()];
+    let out = (limits.and_then(|l| l.extension.as_ref()))
+        .map(|l| ((l.max - bumper).max(0.), l.source.as_str()));
+    let up = (limits.and_then(|l| l.height.as_ref())).map(|l| (l.max, l.source.as_str()));
+    for (k, m) in list.iter().enumerate() {
+        let at = format!("moving/{k} ({})", m.name);
+        let (far, _) = reach(&stowed, k);
+        if !far.iter().all(|x| x.is_finite() && *x <= 0.02) {
+            return Err(format!(
+                "{at} is outside the robot's size ({:?} m) when stowed: set `stowed` to the position where it is folded in, or make the size larger",
+                size
+            ));
+        }
+        // Over its whole travel and that of what it rides on, by a method that is never short
+        // of the truth (`moving_extent`).
+        let e = crate::cad::moving_extent(list, k);
+        let plan = (e.x - size[0] / 2.).max(e.y - size[1] / 2.).max(0.);
+        let (top, low) = (e.top + size[2] / 2., e.low + size[2] / 2.);
+        if !(plan.is_finite() && top.is_finite()) || low < -MOVING_UNDER {
+            return Err(format!(
+                "{at} goes {:.3} m under the floor on its way out: check its axis and origin, or shorten its travel (`extended`) to where it meets the floor",
+                -low
+            ));
+        }
+        // A part on several hinges is measured a little too large. Say by how much at most,
+        // so a robot refused within that margin is not a mystery.
+        let slack = if e.slack > 0.001 {
+            format!(
+                " (it rides on hinges, so this figure may be up to {:.3} m too large)",
+                e.slack
+            )
+        } else {
+            String::new()
+        };
+        let (most, source) = out.unwrap_or((MOVING_OUT, ""));
+        if plan > most + 0.0005 {
+            return Err(if source.is_empty() {
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack}, and a robot_limits-free season accepts at most {MOVING_OUT} m: check the unit, axis and `extended`")
+            } else {
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack} and this game allows {most:.3} m past the bumpers ({source}): shorten its travel (`extended`) or leave the entry out")
+            });
+        }
+        let (most, source) = up.unwrap_or((MOVING_UP, ""));
+        if top > most + 0.0005 {
+            return Err(if source.is_empty() {
+                format!("{at} reaches {top:.3} m above the floor when extended{slack}, and a season without a height limit accepts at most {MOVING_UP} m: check the unit, axis and `extended`")
+            } else {
+                format!("{at} reaches {top:.3} m above the floor when extended{slack} and this game allows {most:.3} m ({source}): shorten its travel (`extended`) or leave the entry out")
+            });
+        }
+    }
+    Ok(())
+}
+fn check_cad(
+    c: &crate::cad::RobotCad,
+    q: &Profile,
+    limits: Option<&crate::limits::RobotLimits>,
+    bumper: f32,
+) -> Result<(), String> {
     let near = |v: &V| {
         v.iter()
             .zip(q.size)
@@ -1112,6 +1254,7 @@ fn check_cad(c: &crate::cad::RobotCad, q: &Profile) -> Result<(), String> {
             ));
         }
     }
+    check_moving(&c.moving, c.joints.len(), q.size, limits, bumper)?;
     let q = c.placement;
     if !finite(&q.position)
         || !((q.rotation.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.)
@@ -1951,7 +2094,9 @@ impl Season {
                 a.id
             );
             if let Some(cad) = &a.cad {
-                check_cad(cad, q).map_err(|e| anyhow::anyhow!("E_CAD /robots/{i}/cad {e}"))?;
+                let bumper = a.build.clone().unwrap_or_default().bumper;
+                check_cad(cad, q, self.robot_limits.as_ref(), bumper)
+                    .map_err(|e| anyhow::anyhow!("E_CAD /robots/{i}/cad {e}"))?;
             }
             let (pos, shape) = footprint(a);
             for (other, object) in self.robots[..i]

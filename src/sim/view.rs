@@ -87,7 +87,14 @@ fn readable(id: &str) -> String {
         .map_or(String::new(), |a| a.to_uppercase().chain(c).collect())
 }
 /// Whether the intake of `r` reaches a piece at `v` from the middle of the robot, in its own axes.
-pub(super) fn at_intake(r: &Robot, piece: &Piece, v: Vector<f32>) -> bool {
+/// `moving` is where a moving intake stands now (`parts::intake_out`): then the reach ends at
+/// the front of the intake where it is, and it takes nothing until it is far enough out.
+pub(super) fn at_intake(
+    r: &Robot,
+    piece: &Piece,
+    v: Vector<f32>,
+    moving: Option<(f32, bool)>,
+) -> bool {
     let p = &r.profile;
     let rad = piece.extent();
     let [l, w, _] = p.size;
@@ -102,8 +109,13 @@ pub(super) fn at_intake(r: &Robot, piece: &Piece, v: Vector<f32>) -> bool {
         .as_ref()
         .and_then(|e| e.intake_width)
         .unwrap_or(width);
+    let reach = match moving {
+        Some((_, false)) => return false,
+        Some((out, true)) => parts::intake_reach(out, piece),
+        None => p.intake + rad,
+    };
     x >= -0.01
-        && x <= p.intake + rad
+        && x <= reach
         && y.abs() < width / 2. + rad
         && (v.z + p.size[2] / 2. <= rad * 2. + 0.07
             || (r
@@ -195,6 +207,7 @@ impl Game {
     fn piece_waiting(&self, i: usize) -> bool {
         let r = &self.season.robots[i];
         let b = &self.world.bodies[self.drivers[i].body];
+        let moving = self.intake_now(i);
         self.balls.iter().any(|ball| {
             let Life::Free(id) = ball.life else {
                 return false;
@@ -206,6 +219,7 @@ impl Game {
                     self.season.piece_at(ball.kind),
                     b.rotation().inverse()
                         * (self.world.bodies[id].translation() - b.translation()),
+                    moving,
                 )
         })
     }

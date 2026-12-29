@@ -6,6 +6,7 @@ pub mod drivetrain;
 pub mod electrics;
 mod fouls;
 mod navigation;
+mod parts;
 pub mod random;
 pub mod reliability;
 mod source;
@@ -103,6 +104,11 @@ pub struct RobotState {
     /// What its battery and motors do now. Present only for robots with `power`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub power: Option<electrics::PowerState>,
+    /// Where each moving part of the robot's CAD (`cad.moving`, same order) stands now: its
+    /// joint position, rad for a hinge and m for a slide. The parts collide there, and the 3D
+    /// view draws them there. Absent for a robot without moving parts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moving: Vec<f32>,
 }
 #[derive(Serialize)]
 pub struct Snapshot {
@@ -504,6 +510,25 @@ impl Game {
         objective: Option<usize>,
     ) {
         self.dispatch_event(on, side, robot, piece, objective, None);
+    }
+    /// Whether robot `i`, judged where it stands now, would get points from a rule that judges
+    /// robots at the end of a phase (a parking or zone award).
+    fn earns_at_phase_end(&self, i: usize) -> bool {
+        let side = self.season.robots[i].side;
+        let mut ctx = self.context(Trigger::RobotPhaseEnd, side, Some(i), None, None, None);
+        // The phase running now, and the phases straight after it in which the robots only
+        // coast: a robot is judged there where it stands now. Many games judge the end of the
+        // match in such a phase, once everything has come to rest.
+        let later = (self.phase + 1..self.season.phases.len())
+            .take_while(|k| self.season.phases[*k].control == Control::Coast);
+        std::iter::once(self.phase).chain(later).any(|k| {
+            ctx.phase = &self.season.phases[k].id;
+            self.season.rules.iter().flatten().any(|rule| {
+                rule.on == Trigger::RobotPhaseEnd
+                    && (rule.effects.iter()).any(|e| matches!(e, Effect::Award(n) if *n > 0))
+                    && rule.when.test(&ctx)
+            })
+        })
     }
     /// What a rule condition can see for one event.
     fn context<'a>(
@@ -1179,6 +1204,7 @@ impl Game {
                         .map(|_| d.mech.arm_until.saturating_sub(self.tick)),
                     driver: self.driver_report(i),
                     power: self.world.rig(d.body).map(|x| x.state()),
+                    moving: self.part_positions(i),
                 })
                 .collect(),
             free: self
@@ -1275,6 +1301,8 @@ impl Game {
             .park_choice(i)
             .filter(|&(j, spot)| self.park_due(i, j, spot))
             .map(|(j, spot)| (j, self.park_route(i, spot)));
+        let earns =
+            park.is_some() && self.season.engine_rules >= Some(2) && self.earns_at_phase_end(i);
         let fill = self.tops_up(i);
         let (yaw_lag, move_lag) = self.lags(i);
         // Yaw acceleration limit of a force-model robot, for the heading loops (driver::turn).
@@ -1643,10 +1671,53 @@ impl Game {
             }
             return cmd;
         }
-        if let Some((_, (goal, straight))) = park.filter(|_| !human) {
+        if let Some((j, (goal, straight))) = park.filter(|_| !human) {
             // Parking is driving onto the spot and holding it; rules judge the result.
             d.mode = "Park".into();
             let travel = goal - pos;
+            // Engine rules 2: a bot short of its spot and standing still is behind a robot
+            // (often a teammate already parked between it and the spot). The grid knows no
+            // robots, so it would push against that one to the end. It backs out and plans
+            // round the robots near it, as a bot jammed on the way to a station does.
+            let rules2 = self.season.engine_rules >= Some(2) && !straight;
+            if rules2 && self.tick < d.recover {
+                return back_out(
+                    d,
+                    profile.is_some(),
+                    self.seed as usize + i,
+                    pos,
+                    yaw,
+                    p.speed,
+                );
+            }
+            // Once for a station: a second back-out would only undo the pushing that
+            // sometimes gets a bot in. And never from where it already earns what the phase's
+            // end gives a robot: a better place on the pad is not worth the award.
+            if rules2 && d.memory.park_round != Some(j) && !earns {
+                // Nearer than its own half diagonal it is on the spot as far as a neighbour
+                // lets it be, and stays.
+                let far = travel.norm() > p.size[0].hypot(p.size[1]) / 2.;
+                match d.memory.jam {
+                    Some((k, at, since)) if k == j && far => {
+                        if self.tick >= since + JAM_TICKS {
+                            d.memory.jam = Some((j, pos, self.tick));
+                            if (pos - at).norm() < 0.14 {
+                                d.recover = self.tick + 65;
+                                d.memory.park_round = Some(j);
+                                let near: Vec<_> = traffic
+                                    .iter()
+                                    .filter(|(v, _)| (v - pos).norm() < 2.)
+                                    .copied()
+                                    .collect();
+                                d.grid.detour(&near, self.tick.saturating_add(400));
+                                let parity = self.seed as usize + i;
+                                return back_out(d, profile.is_some(), parity, pos, yaw, p.speed);
+                            }
+                        }
+                    }
+                    _ => d.memory.jam = far.then_some((j, pos, self.tick)),
+                }
+            }
             let heading = if p.drive == Drive::Differential && travel.norm() > 0.3 {
                 travel.y.atan2(travel.x)
             } else {
@@ -2423,18 +2494,23 @@ impl Game {
         })
     }
     fn actuate(&mut self, i: usize, cmd: Input) {
-        // Engine rules 2: a bot's intake leaves a piece type that has nowhere left to score.
-        let closed: Vec<bool> = if self.season.engine_rules >= Some(2)
+        // Engine rules 2: a bot's intake leaves a piece type that has nowhere left to score,
+        // except a piece within this distance of an outlet, which it takes out of the way.
+        let (closed, outlets): (Vec<Option<f32>>, Vec<[f32; 2]>) = if self.season.engine_rules
+            >= Some(2)
             && self.season.robots[i].bot.is_some()
             && self.human != Some(i)
             && cmd.intake
         {
             let side = self.season.robots[i].side;
-            (0..self.season.pieces().count())
-                .map(|kind| self.free_places(side, kind) == Some(0))
-                .collect()
+            let closed = (0..self.season.pieces().count())
+                .map(|kind| {
+                    (self.free_places(side, kind) == Some(0)).then(|| self.outlet_room(kind))
+                })
+                .collect();
+            (closed, self.wanted_outlets(side))
         } else {
-            vec![]
+            (vec![], vec![])
         };
         let ready = self.transfer_remaining(&self.drivers[i]) == 0;
         let d = &mut self.drivers[i];
@@ -2567,6 +2643,7 @@ impl Game {
         {
             let batch = p.pickup_batch.unwrap_or(1) as usize;
             let (at, turn) = (*b.translation(), *b.rotation());
+            let moving = parts::intake_out(r, self.world.parts(d.body));
             // Each piece the intake reaches for is one attempt, in piece order, and takes one
             // place of the batch whether or not it is acquired.
             let mut tried = Vec::new();
@@ -2578,8 +2655,11 @@ impl Game {
                 if !r.accepts(&self.season, ball.kind) || ball.owner.is_some_and(|o| o != side) {
                     continue;
                 }
-                if closed.get(ball.kind).copied().unwrap_or(false) {
-                    continue;
+                if let Some(room) = closed.get(ball.kind).copied().flatten() {
+                    let v = self.world.bodies[handle].translation();
+                    if !(outlets.iter()).any(|k| (k[0] - v.x).hypot(k[1] - v.y) < room) {
+                        continue;
+                    }
                 }
                 // Where catching a piece a goal just released is a foul, a bot lets it land.
                 if ball.fresh
@@ -2598,7 +2678,7 @@ impl Game {
                 {
                     continue;
                 }
-                if view::at_intake(r, piece, v) {
+                if view::at_intake(r, piece, v, moving) {
                     let success = rel.and_then(|x| x.intake_success);
                     if d.mech.succeeds(success, self.seed, random::INTAKE, i) {
                         self.world.remove(handle);
@@ -2835,7 +2915,9 @@ impl Game {
                 let kept = d.grid.keep_out(here, vector![cmd.x, cmd.y, 0.]);
                 (cmd.x, cmd.y) = (kept.x, kept.y);
             }
+            self.stow_for_travel(i, &mut cmd);
             self.load_power(i, &cmd);
+            self.move_parts(i, &cmd);
             if self.season.phases[self.phase].control == Control::Coast {
                 if self.drivers[i].task.is_some_and(|(_, _, latched)| latched) {
                     self.station(i, Input::default());

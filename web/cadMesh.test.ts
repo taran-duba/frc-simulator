@@ -4,7 +4,7 @@ import * as T from "three";
 import type { CadPart, RobotCadJoint } from "./cad";
 import type { XYZ } from "./geometry";
 import { affordable, jointMotion, partColors, pickIndices, pickPart, placed, standing, turned } from "./cadMesh";
-import { animate, farEnd, isBumper, outEnd, rolling, solidsGeometry, steers, steerTo, type Doing } from "./cadRobot";
+import { animate, farEnd, heldJoints, isBumper, outEnd, rolling, solidsGeometry, steers, steerTo, type Doing } from "./cadRobot";
 import { pieceMatrix } from "./pieceShape";
 
 const boxAt = (x: number) => new T.BoxGeometry(1, 1, 1).translate(x, 0, 0);
@@ -94,6 +94,25 @@ describe("moving joints on the field", () => {
     expect(at[2]).toBeCloseTo(0.05);
     expect(farEnd([-1.2, 0.1])).toBe(-1.2);
     expect(outEnd(joint("IntakeDeploy", { origin: [0.3, 0, 0], limits: [-1.5, 0] }), [0.3, 0, 0.3])).toBe(0 as number);
+  });
+  it("leaves a joint the engine moves where the snapshot put it", () => {
+    const joints = [joint("IntakeRoller", {}), joint("Elevator", { kind: "Slider", axis: [0, 0, 1], limits: [0, 0.7] })];
+    const at = [0, 0.31];
+    // Asked to lift for looks, but the engine holds this joint: it stays, and nothing is on its way.
+    expect(animate(joints, at, [0, 0], 0.2, { ...still, lift: 1 }, 0.05, new Set([1]))).toBe(false);
+    expect(at[1]).toBe(0.31);
+  });
+  it("holds every joint of a moving role once the engine moves any, also one without an entry", () => {
+    const lift = { kind: "Slider" as const, axis: [0, 0, 1] as XYZ, limits: [0, 0.3] as [number, number] };
+    const joints = [joint("Climber", lift), joint("Climber", lift), joint("IntakeRoller", {})];
+    expect([...heldJoints({ joints })]).toEqual([]);
+    const moving = [{ ...joints[0], stowed: 0, extended: 0.3, joint: 0, solids: [] }];
+    const held = heldJoints({ joints, moving });
+    expect([...held]).toEqual([0, 1]);
+    // Climbing for looks: the ninth hook, which the engine keeps stowed, is not drawn up.
+    const at = [0, 0, 0];
+    expect(animate(joints, at, [0, 0, 0], 0.2, { ...still, climb: 1 }, 0.05, held)).toBe(false);
+    expect(at.slice(0, 2)).toEqual([0, 0]);
   });
   it("draws the collision solids and tells bumpers from brackets", () => {
     const cube = Array.from({ length: 8 }, (_, k) => [k & 1, (k >> 1) & 1, (k >> 2) & 1] as XYZ);

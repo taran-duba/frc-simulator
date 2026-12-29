@@ -273,6 +273,25 @@ struct Rest {
 }
 /// How much of an overlap from before the step is still let be: it is taken up evenly over the
 /// step, or at the most allowed.
+/// The parts of one collider, and where on its body it was when they were made.
+type Kept = (ColliderHandle, Isometry<f32>, Arc<[Part]>);
+/// Pairs each thread should have before another thread is worth starting. Estimate: starting a
+/// thread costs about as much as searching a few pairs.
+const SHARE: usize = 24;
+/// How many threads search `pairs` pairs: one for a few, at most four, and never more than the
+/// machine has.
+fn workers(pairs: usize) -> usize {
+    static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let cores = *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let most = match THREADS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => cores.min(4),
+        n => n,
+    };
+    (pairs / SHARE).clamp(1, most)
+}
+/// Threads to search with whatever the machine has, for the test that shows the number does
+/// not change a result. 0: as many as the machine has, up to four.
+static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 fn kept(overlap: f64, left: f64) -> f64 {
     (overlap * left).max(overlap - TAKEN_UP * H * (1. - left))
 }
@@ -393,7 +412,7 @@ pub(super) struct Soften {
     pieces: Vec<Option<(RigidBodyHandle, usize, u8)>>,
     soft: Vec<Soft>,
     /// Convex parts of each collider seen so far, by its index.
-    solids: Vec<Option<(ColliderHandle, Arc<[Part]>)>>,
+    solids: Vec<Option<Kept>>,
     /// Bodies pushed last step, with what else accelerated them.
     pulls: Vec<(RigidBodyHandle, Twist)>,
     /// Speeds before Rapier, and the impulses given, of bodies pushed this step.
@@ -434,6 +453,11 @@ fn lightness(b: &RigidBody) -> M3 {
 }
 /// The label of the first block of the season is the mark of a piece too, but a fixed block has no
 /// body.
+/// Whether two colliders collide at all: the mouth of a moving intake lets the pieces it takes
+/// through (physics.rs `has_mouth`).
+fn passes(a: &Collider, b: &Collider) -> bool {
+    a.collision_groups().test(b.collision_groups())
+}
 fn is_piece(c: &Collider) -> bool {
     c.user_data == PIECE && c.parent().is_some()
 }
@@ -1036,7 +1060,7 @@ impl Soften {
             for (id, _) in crowd.near(&bounds) {
                 let c = &w.colliders[id];
                 let robot = c.user_data == 0 && c.parent().is_some();
-                if id == own || robot {
+                if id == own || robot || !passes(&w.colliders[own], c) {
                     continue;
                 }
                 let beside = c.parent().filter(|_| is_piece(c));
@@ -1186,21 +1210,22 @@ impl Soften {
         if self.solids.len() <= at {
             self.solids.resize_with(at + 1, || None);
         }
-        if let Some((_, p)) = self.solids[at].as_ref().filter(|s| s.0 == id) {
-            return p.clone();
-        }
         let c = &w.colliders[id];
         let pose = match c.position_wrt_parent() {
             Some(p) => *p,
             None => *c.position(),
         };
+        // A moving part of a robot changes its place on the body, so it is kept with its pose.
+        if let Some((_, _, p)) = (self.solids[at].as_ref()).filter(|s| s.0 == id && s.1 == pose) {
+            return p.clone();
+        }
         let mut out = vec![];
         parts(c.shape(), &pose, &mut out);
         if c.user_data == 0 && c.parent().is_none() {
             out.iter_mut().for_each(close);
         }
         let out: Arc<[Part]> = out.into();
-        self.solids[at] = Some((id, out.clone()));
+        self.solids[at] = Some((id, pose, out.clone()));
         out
     }
     /// Lists the parts and surface points that could meet during this step.
@@ -1244,7 +1269,7 @@ impl Soften {
             let mut found = vec![];
             for (i, (id, c, from, to, sweep)) in around.iter().enumerate() {
                 let r = ahead + sweep;
-                if (0..3).any(|a| low[a] - r > to[a] || high[a] + r < from[a]) {
+                if (0..3).any(|a| low[a] - r > to[a] || high[a] + r < from[a]) || !passes(own, c) {
                     continue;
                 }
                 found.push((i, *id, mix(own, c), r, c.parent().is_none()));
@@ -1371,7 +1396,7 @@ impl Soften {
                 }
                 let bounds = c.compute_aabb().loosened(reach);
                 for (id, _) in crowd.near(&bounds) {
-                    if id == *own || seen.contains(&id) {
+                    if id == *own || seen.contains(&id) || !passes(c, &w.colliders[id]) {
                         continue;
                     }
                     let other = &w.colliders[id];
@@ -1428,6 +1453,39 @@ impl Soften {
             }
         }
         out
+    }
+    /// `search` for every pair. In a heap this is the largest single cost of a step, and each
+    /// pair is searched on its own: it reads the pieces and writes only itself. So the pairs
+    /// are shared out over a few threads, and the result is the same to the bit as one after
+    /// the other, whatever the number of threads.
+    fn search_all(&self, skins: &[Skin], pairs: &mut [Pair], span: f64) -> Vec<f64> {
+        let threads = workers(pairs.len());
+        if threads < 2 {
+            return (pairs.iter_mut())
+                .map(|p| self.search(skins, p, span))
+                .collect();
+        }
+        let size = pairs.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            let mut chunks = pairs.chunks_mut(size);
+            let first = chunks.next();
+            let rest: Vec<_> = chunks
+                .map(|chunk| {
+                    scope.spawn(move || -> Vec<f64> {
+                        (chunk.iter_mut())
+                            .map(|p| self.search(skins, p, span))
+                            .collect()
+                    })
+                })
+                .collect();
+            let mut out: Vec<f64> = (first.into_iter().flatten())
+                .map(|p| self.search(skins, p, span))
+                .collect();
+            for h in rest {
+                out.extend(h.join().expect("a search does not panic"));
+            }
+            out
+        })
     }
     /// Lists the points of one soft piece that could touch another over the next `span` seconds,
     /// each with the nearest surface point of that one. Returns how far the deepest is inside.
@@ -1604,9 +1662,9 @@ impl Soften {
                     true => vec![],
                     false => self.soft.iter().map(|s| Skin::new(&s.body)).collect(),
                 };
-                for p in &mut pairs {
-                    let deep = self.search(&skins, p, h * SEARCH as f64);
-                    if k == 0 {
+                let deep = self.search_all(&skins, &mut pairs, h * SEARCH as f64);
+                if k == 0 {
+                    for (p, deep) in pairs.iter_mut().zip(deep) {
                         p.overlap = deep;
                     }
                 }
