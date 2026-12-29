@@ -1,5 +1,13 @@
 # Implementation handoff · December 16, 2026
 
+## PR 13 review on Linux x86-64
+
+- Shared engine changes in `src/sim/electrics.rs`, `src/sim.rs` and `src/sim/station.rs`. Powered shots now use loaded wheel speed, angular impulse, outlet rotation and hood spin. Each lane spends the remaining wheel energy. Voltage constrains stalled loads and the climber pays copper losses before lifting. A replay of the tall differential bots showed robot 4 tipping near climbing robot 5 at tick 14,422 of seed 3. Powered bots now make space for a climbing teammate. No changes to season-specific rules, schema or asset files.
+- Read [the calculations, input hashes, limits and measurements](docs/PR13_PHYSICS.md) and [power equations](docs/POWER.md). The exact Linux x86-64 triangle count in `tests/reference.rs` was confirmed by a fresh conversion. The test also pins the source hash and checks the filtered mesh against the total. The original Mac count remains.
+- Updated `kit/AGENT_PROMPT.md`, `kit/MECHANICS.md`, `web/agentPrompt.ts` and the prompt test. Re-export the kit and copy the new prompt together. It calls for a physics audit, centre clearance, justified soft material data, controlled positive and negative cases, comparison of definition and package, and validation after extracting the ZIP. No separate agent has rehearsed a new game with this prompt yet.
+- `npm ci`, `npm run cad`, `npm test` (832 passed with release CLI), `npm run build`, `cargo fmt --all --check`, `cargo clippy --locked -p frc-sim --all-targets --features reference -- -D warnings`, `work/venv/bin/python tests/robot_step.py`, `work/venv/bin/python tests/cube.py`, `sh kit/reference.sh` and `sh tests/cli.sh` passed. Schema matched. `target/release/frc-sim validate-season --definition FILE` and `smoke --definition FILE --seed 42` passed on all six bundled synthetic seasons and samples/rebuilt/season.json. `seeds --definition seasons/slots.json` repeated 42 identically. Full-field and frontend checks used the standard release CLI before the bot clearance adjustment, which only affects powered bots.
+- Pending hardware measurements and live workflows remain as listed below. The desktop workspace requires WebKitGTK 4.1 development files unavailable here. Next verify real robot shots, lift current and crowded contact behavior independently of the tuning data.
+
 ## December 29 (merge): battery, moving parts, revisions, driver range
 
 Branches agent/driving, agent/workflow, agent/engine-fix and agent/range-ui are merged. Their entries follow below.

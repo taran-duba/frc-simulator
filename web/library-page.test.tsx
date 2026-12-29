@@ -60,6 +60,11 @@ describe("the coding-agent prompt", async () => {
     expect(intro).toContain("If there are none, carry on");
     expect(intro).toContain("carry on with the provisional layout");
     expect(kit).toContain("provisional-layout --alignment");
+    expect(kit).toContain("soft_pieces: true");
+    expect(kit).toContain("work/physics.csv");
+    expect(kit).toContain("smoke --expect");
+    expect(intro).toContain("validate-season --package on the extracted folder");
+    expect(intro).toContain("omit the installable zip");
     expect(intro).toContain("no level was named");
   });
 });

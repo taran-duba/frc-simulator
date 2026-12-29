@@ -1,5 +1,9 @@
 # V1 release acceptance — 15 confirmed gates
 
+## PR 13 supplemental evidence
+
+Linux x86-64, rustc 1.101.0. [Review calculations and fixture hashes](docs/PR13_PHYSICS.md). The release CLI converted the pinned field without missing faces. All 32 landmarks aligned. The reference regression `source_match_and_boundaries` passed with the measured Linux triangle count. CLI integration, the definition/package ZIP replay, six synthetic smoke runs, STEP cube and robot import, 832 web tests, typecheck and build passed. The unchanged three-seed tall differential bot test passed after the climbing clearance adjustment. The final CLI reproduced the draft13 seed 42 ledger. These are supplemental checks. Hardware calibration, desktop packaging and a fresh kickoff rehearsal remain separate.
+
 Supplemental development evidence · [REEFSCAPE checkpoint](evidence/reef14.log). Bundled CLI study1 runs completed 15,600 ticks with 144 pieces for seeds 42, 43, 42 (287–320, 291–286, 287–320, seed 42 ledger repeated). Packaged STEP import, both native walkthroughs (including paused removal of a seated piece and the Controls menu) and the draft13 regression passed with no ledger drift. This is a hand-authored study on a changed engine: K01 and the original release gates remain unchanged.
 
 All gates below were explicitly confirmed by the owner. Partial runs documented below. NOT RUN means full acceptance has not been attempted. Replace status with PASS, FAIL or BLOCKED plus actual command, fixture/build/OS details and artifact/log location. A test written but never run is not evidence. Record physical hardware tests separately where an agent cannot access the device. Do not waive gates without the owner's explicit decision.

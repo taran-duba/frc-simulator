@@ -15,7 +15,7 @@ If the manual gives different values by event level and no level was named, use 
 
 Make a new empty folder in the current folder, outside KIT_ROOT, and work there; work/ and export/ below are inside it. Start with "$KIT_ROOT/frc-sim" --help.
 
-Deliverable: do not install into the app. When the package validates, copy the import-season output folder (season.json, apriltags.json, assets/, manifest.json, validation.json) to export/<id>@<revision>/ and zip that folder as export/<id>@<revision>.zip with the folder at the top of the zip. Fieldlab installs either one from "Add a game". Put the manual audit, review summary and human review checklist in export/ beside them, not inside the package folder. Finish by telling me the export paths.
+Deliverable: do not install into the app. Export only after validation, registration and the verification checks below succeed. A provisional layout must be clearly labeled and awaits official alignment. If blocked, return the evidence and failed definition with the exact blockers and omit the installable zip. On success, copy the import-season output folder (season.json, apriltags.json, assets/, manifest.json, validation.json) to export/<id>@<revision>/ and zip that folder as export/<id>@<revision>.zip with the folder at the top of the zip. Extract the zip in a fresh directory and run validate-season --package on the extracted folder. Fieldlab installs either one from "Add a game". Put the manual audit, review summary and human review checklist in export/ beside them, not inside the package folder. Finish by telling me the export paths.
 
 Instructions:
 
