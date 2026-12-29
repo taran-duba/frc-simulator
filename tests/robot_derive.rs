@@ -2018,7 +2018,7 @@ fn a_hinged_arm_is_stowed_at_the_end_inside_the_frame() {
         hinge,
         [0.2, 0., 0.35],
         Y,
-        [0., 3.14],
+        [0., std::f32::consts::PI],
         JointRole::Arm,
         None,
     );

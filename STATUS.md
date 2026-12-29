@@ -6,19 +6,20 @@ Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md
 
 **Tipping over the own intake** (src/physics.rs `give_way`)
 
-- A part that had stopped was as rigid as the chassis, so a robot that drove on climbed over its own swing-down intake. A part on a hinge now gives way when the load against its joint passes the force it moves with (60 N for an intake, 150 N for an arm: estimates, as before). Load through the hinge, such as a push on the end of a level panel, is still rigid.
+- A part that had stopped was as rigid as the chassis, so a robot that drove on climbed over its own swing-down intake. A part on a hinge now gives way when the load against its joint passes the force it moves with (60 N for an intake, 150 N for an arm: estimates, as before). Load through the hinge, such as a push on the flat end of a level panel, is still rigid.
 - Crate yard, six bots with the checker's 1.5 rad panel, seeds 1 to 170, rigid and soft, all robots free or each kept to one piece type: 680 matches before and after.
 
 | | before (456c94a) | after | no moving parts |
 |---|---|---|---|
-| a robot past 56 degrees, rigid | 3 of 340 | 0 of 340 | 0 of 136 |
-| the same, soft | 5 of 340 | 2 of 340 | 0 of 540 |
-| a robot past 17 degrees, rigid | 22 of 340 | 5 of 340 | 0 of 136 |
-| the same, soft | 37 of 340 | 19 of 340 | 3 of 540 |
+| a robot past 56 degrees, rigid | 3 of 340 | 1 of 340 | 0 of 136 |
+| the same, soft | 5 of 340 | 0 of 340 | 0 of 540 |
+| a robot past 17 degrees, rigid | 22 of 340 | 3 of 340 | 0 of 136 |
+| the same, soft | 37 of 340 | 14 of 340 | 3 of 540 |
 
-- Total score changes by +2.3 on 809, 95 % interval -2.3 to +6.9: no effect shown. Matches with these robots take about 15 % longer to compute.
-- What is left needs soft pieces (seeds 5 and 44). A robot stands on a squeezed ball for a moment and a neighbour's level intake slides under it. That intake is at its outer stop and carries the robot. Two attempts did not help and are not in the code: counting the load of soft pieces, and bots folding the intake in front of another robot.
-- **One existing test fails because of this:** `bots_with_swinging_intakes_stay_on_their_wheels` in tests/moving_checks.rs, on soft seed 5, where a robot is on its side for 96 ticks and rights itself. The test is unchanged. Whether to pick another seed is the owner's decision.
+- Total score changes by +1.3 on 809, 95 % interval -3.6 to +6.2: no effect shown. Matches with these robots took 4 to 14 % more processor time in a sample of ten.
+- Left: rigid pieces, each robot kept to one type, seed 76. Robot 0 tips at tick 10,867 with its panel stopped half way out and no other robot near, and stays down. The cause was not traced. Matches are chaotic, so other seeds can still tip.
+- At full speed against a step a robot nods by up to 0.11 rad when the end of its intake hits, and comes back down. Before it stayed up at 0.29 rad.
+- Tried and left out: counting the load of soft pieces, and bots folding the intake in front of another robot. Neither made a difference that could be told from chance.
 - Parts that slide stay rigid, because the existing test `an_extended_intake_meets_the_wall_before_the_chassis_does` requires that a sliding intake stops the robot at a wall. With one, 0 of 136 rigid and 2 of 340 soft matches had a robot past 56 degrees, from the same cause: a neighbour's intake under a robot on a soft ball. On seeds 1 to 68 that was 2 of 272 now and 0 of 272 both at 456c94a and in a trial where slides gave way too: too few to tell them apart.
 
 **Also changed in this round**
@@ -31,12 +32,12 @@ Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md
 
 **Known, not fixed**
 
-- A piece the robot does not take can be pressed through a wall. This is the base engine, not the intake: driving at full speed at two balls by the wall, 23 of 1388 random runs lost one without moving parts, 64 of 4158 with them (35 of 4158 with the new rule for hinges switched off, so for swing-down intakes it made this more common: 46 of 2771 against 17). Every case looked at in detail was at full speed. Predictive contacts for robots (Rapier's soft CCD) brought it to about 1.2 % in a trial; that would change every robot, so it is not in.
+- A piece the robot does not take can be pressed through a wall. The base engine does it too: driving at two balls by the wall, 23 of 1388 random runs lost one without moving parts. With swing-down intakes an earlier build of the new rule lost more (46 of 2771) than with the rule switched off (17 of 2771), so the rule probably makes it more common. The final build was not measured.
 - A robot takes a piece through a wall up to about 2 cm thick (10 cm without moving parts): pickup never looks for a wall.
 
 **Tests:** in tests/moving_checks.rs `a_stopped_intake_gives_way_to_more_than_its_force`, `an_intake_that_is_out_holds_against_a_light_piece`, `a_robot_does_not_climb_over_its_own_intake` and `no_robot_ends_on_its_side_in_the_matches_where_one_did`. All but the second, which guards the other direction, were seen failing on the physics of 456c94a. tests/moving_stress.rs now plays arena, sorting and the crate yard, ten seeds each, with and without parts. A piece passed the speed limit 7 times with parts and 7 without; the bound is three times the square root of the sum, which chance passes about once in 700 times. It takes about 95 s of processor time, spread over up to four cores.
 
-CHECKS
+Checks: see the merge; on this branch the last full run was on 6892988, before the last change to `give_way`.
 
 ## December 29 (engine agent): moving parts after the independent check
 

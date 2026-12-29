@@ -789,9 +789,10 @@ fn an_intake_that_is_out_holds_against_a_light_piece() {
         }
     }
 }
-/// A robot that drives at a low step with its intake coming down on it leans no further than the
-/// same robot without an intake. It used to climb over its own intake and stay there, up to
-/// 0.29 rad up: a part that has stopped was as rigid as the chassis.
+/// A robot that drives at a low step with its intake coming down on it ends with its wheels on
+/// the floor. It used to climb over its own intake and stay there, up to 0.29 rad up: a part that
+/// has stopped was as rigid as the chassis. At full speed it may nod when the end of the intake
+/// meets the step, by up to 0.11 rad here, because a push along the plate does not fold it.
 #[test]
 fn a_robot_does_not_climb_over_its_own_intake() {
     for name in ["range", "slots"] {
@@ -808,15 +809,15 @@ fn a_robot_does_not_climb_over_its_own_intake() {
                 g.step(held(true, false, if t < 30 { 0. } else { 1. }));
                 lean = lean.max(tilt(&g, 0));
             }
-            lean
+            (lean, tilt(&g, 0))
         };
         for (shape, list) in intakes(&game(name).robots[0]) {
             for h in [0.1, 0.2, 0.25, 0.3] {
                 for gap in [0.1, 0.15, 0.2, 0.25] {
                     let (plain, with) = (run(&json!([]), h, gap), run(&list, h, gap));
                     assert!(
-                        with < plain + 0.05,
-                        "{name}, {shape}, step {h} m high {gap} m ahead: {with} rad, {plain} without"
+                        with.0 < plain.0 + 0.15 && with.1 < 0.03,
+                        "{name}, {shape}, step {h} m high {gap} m ahead: most and last {with:?} rad, {plain:?} without"
                     );
                 }
             }

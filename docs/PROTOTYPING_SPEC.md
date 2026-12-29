@@ -167,10 +167,10 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
 - A failed placement lets the piece go past the robot's own arm.
 - Known limits: the parts carry no mass, so the centre of mass does not move when an arm goes up;
   a rigid mast driven into a rigid bar at full speed tips the robot; the soft solver does not know
-  a part's own speed, only that it stops at a piece; zone rules judge the robot by its box. With
-  soft pieces a robot still ends on its side now and then: in 2 of 340 crate yard matches with
-  swing-down intakes, in 2 of 340 with sliding ones, in none of 540 without. It stands on a squeezed ball for a moment, and a
-  neighbour's level intake, which is at its stop and carries it, slides underneath.
+  a part's own speed, only that it stops at a piece; zone rules judge the robot by its box. A
+  robot still ends on its side now and then: in 1 of 680 crate yard matches with swing-down
+  intakes, and in 2 of 340 with sliding ones and soft pieces, where a neighbour's intake slid
+  under a robot that stood on a squeezed ball.
 
 A CAD robot is often larger than the box it replaces. When it does not fit its start, applying the
 CAD moves the start by up to 0.5 m and says by how much. If that is not enough it ends in `E_PLACE`.

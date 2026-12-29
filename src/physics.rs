@@ -989,7 +989,25 @@ impl Physics {
         let mut stronger: Vec<ColliderHandle> = vec![];
         let mut given = vec![];
         for (i, hit) in hits {
-            let share = eased(i, &hit.at, &hit.into);
+            let mut share = eased(i, &hit.at, &hit.into);
+            // One spot says too little about a face: a level panel that meets a wall flat with
+            // its end is above its hinge at one edge and below it at the other, so folding
+            // presses one of them deeper. What counts is whether the whole part gets out.
+            let there = self.drift(&self.colliders[hit.what]).inverse() * going;
+            let deep = |poses: &[Isometry<f32>]| {
+                (m.colliders[i].iter())
+                    .map(|own| {
+                        let shape = self.colliders[*own].shape();
+                        depth(&(there * poses[i]), shape, &self.colliders[hit.what]).0
+                    })
+                    .fold(0f32, f32::max)
+            };
+            let spot = (body * still[i]).inverse() * hit.at;
+            let moved = ((body * behind[i]) * spot - hit.at).norm();
+            let out = (deep(&still) - deep(&behind)) / moved.max(1e-6);
+            if out.is_finite() {
+                share = share.min(out);
+            }
             let other = (hit.body).map_or(Vector::zeros(), |b| {
                 self.bodies[b].velocity_at_point(&hit.at)
             });
