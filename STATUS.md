@@ -1,5 +1,35 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 (engine agent): moving parts after the independent check
+
+Branch agent/engine-fix, from 5c2ab84. The check (work/agents/engine-check.md) found 17 faults in moving parts, four of them high. All 17 are changed and replayed in tests. Robots without the list play as before: seeds 1 to 3 of the six bundled seasons match the fb30692 ledgers, and CAD robots without the list match 5c2ab84 over ten seeds on arena, crate yard (soft pieces) and the strict Charged Up probe.
+
+**Shared causes**
+
+- **A part was placed, not driven.** Each tick it appeared at its next pose, and the contact solver threw out whatever was there: soft pieces at up to 31 m/s, its own robot onto its side. Now its way is tested in stretches of 1 cm and it stops at the last pose that does not press it more than 3 mm deeper into anything. What can move gets an impulse of at most the part's force over one tick, the robot the opposite one (src/physics.rs `move_parts`). The forces are estimates: 60 N for an intake, 150 N for an elevator or arm, the robot's weight for a climber.
+- **The stowed end came from the drawing.** It now comes from the role: lowest top for an elevator, arm or climber, least reach past the frame for an intake. A joint's new optional `stowed` in the setup says it outright. The robot is measured with its moving parts stowed, and a moving part leaves the chassis solids (src/cad/moving.rs `plan` and `finish`, src/cad/derive.rs).
+- **Limits were sampled.** `cad::moving_extent` is exact over a part's own travel and never short over the joints it rides on.
+- **One bad joint failed the import.** Travel under the floor is shortened to the floor, travel beyond a turn or 3 m is cut, and what still cannot be right stays stowed with a note that names the joint.
+
+**Second list of the check** (work/agents/engine-check-2.md)
+
+- A bot that already earns what the end of the phase gives a robot no longer backs out to reach its own spot. Crate yard seeds 253 and 329 lost a parking award that way; both now park six.
+- Under rules 2 a bot clears an outlet only if something its alliance can still score comes out there, and never the other alliance's feeders. Strict Charged Up probe with rules 2, seeds 1 to 12: 566 pieces put down before, 39 now, all 648 placements, 342.3 points a match against 337.8.
+- **Correction to the entry below.** "Nobody idle" on that probe was true only because of that loop. Measured now, seeds 1 to 12, after tick 10200: 15 of 72 robot-matches do nothing and 10 only pick up and put down. The grids are full by then; there is nothing left to place.
+- **Correction to the entry below.** The loss with a moving intake came mainly from its solid filling the mouth: the slab's front knocked the next piece away while the first was taken in. A real intake is open there, so the pieces a robot takes now pass into its intake. Ten seeds, made-up robots, total score without the list, before and after: arena 1045.0, 1017.4, 1020.2; crate yard 1019.0, 917.8, 962.8. What is left (2.4 and 5.5 percent) is the intake having to come out first.
+
+**Tests:** tests/kit_season.rs and tests/stress.rs (one more each), tests/moving_checks.rs (11), four more in tests/robot_derive.rs, one more in web/cadMesh.test.ts, and tests/moving_stress.rs: random valid robots on arena, sorting and crate yard, ten seeds each, half with soft pieces, about 30 s.
+
+**Found by the stress test, not fixed, not from moving parts:** the engine itself sometimes sends a piece faster than any shot of the game. A piece pinched between two robots left at 12 to 15 m/s with rigid pieces, and the soft solver alone reached 17 m/s, both with empty lists. Over 30 games a piece passed the limit 7 times with moving parts and 7 times without.
+
+**Still open:** the soft solver does not know a part's own speed; a part only stops at a piece. The forces are estimates and no real robot was measured. No real CAD was imported. The 3D view and the builder text were built and type checked, not looked at.
+
+**Checks (Linux, shared machine, load about 10 on 4 cores)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (756 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 ledgers; CAD robots without the list identical to 5c2ab84 over ten seeds on arena and the strict Charged Up probe. Crate yard differs from 5c2ab84, as it must: it runs under rules 2, which the parking and outlet fixes change.
+- `cargo test --workspace --release --features reference --no-fail-fast`, run once: 729 passed, 4 failed, 8 ignored. `source_match_and_boundaries` fails as before (3,884,174 triangles on Linux against the pinned 3,883,038). The other three, `imported_project_restart` (counted twice, it runs itself as a child) and `cancelled_conversion_does_not_publish_an_incomplete_cache`, failed because this worktree's fixtures were links and the code refuses links (`E_PATH expected directory`). With the fixtures copied, `--test reference` gives 18 passed and the one known failure. `imported_project_restart` passes on its own.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
 ## December 28, third pass (engine agent): parking, moving parts, soft heaps
 
 Branch agent/engine. Matches without the new data or `engine_rules: 2` are unchanged: seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
