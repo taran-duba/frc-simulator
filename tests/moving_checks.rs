@@ -513,7 +513,8 @@ fn a_failed_placement_drops_the_piece_past_the_robots_own_arm() {
         "Arm",
         [1., 0., 0.],
         0.45,
-        brick([0.1, -0.05, h / 2. - 0.1], [0.3, 0.05, h / 2. - 0.02]),
+        // From behind the robot's middle, so it covers every spot between the seat and the robot.
+        brick([-0.2, -0.05, h / 2. - 0.1], [0.3, 0.05, h / 2. - 0.02]),
     );
     arm["parent"] = json!(0);
     let mut s = lane(
@@ -574,7 +575,7 @@ fn pieces_a_robot_takes_enter_the_mouth_of_its_intake() {
         (
             s.robots[0].profile.pickup_ticks,
             s.robots[0].profile.capacity,
-        ) = (60, 4);
+        ) = (130, 4);
         let radius = s.piece.radius;
         s.piece.spawns = vec![[2.5, 1., radius], [2.75, 1., radius]];
         if soft {
@@ -587,11 +588,11 @@ fn pieces_a_robot_takes_enter_the_mouth_of_its_intake() {
         for _ in 0..80 {
             g.step(held(true, false, 0.));
         }
-        // It drives on at about 0.35 m/s, so its front passes the second piece by about 0.1 m
-        // before the pause ends. The piece is inside the intake by then and is taken from
+        // It drives on at about 0.35 m/s, so its front passes the second piece by about 0.2 m
+        // before the pause ends, less than the intake is deep. The piece is inside the intake by then and is taken from
         // there: it was never pushed ahead.
         let mut ahead = 0f32;
-        for _ in 0..400 {
+        for _ in 0..500 {
             g.step(held(true, false, 0.1));
             if let Some(at) = g.snapshot().pieces[1] {
                 ahead = ahead.max(at[0] - 2.75);
