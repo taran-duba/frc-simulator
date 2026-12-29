@@ -118,6 +118,14 @@ describe("starting a range", () => {
     expect(d.request!.robots).toHaveLength(1);
     expect(plan({ source: key, sourceA: key }).errors.join()).toContain("same robot");
   });
+  it("a robot nobody drives has no driver to change, and the form says so before the engine does", () => {
+    const still = robots.map((r, i) => (i ? r : { ...r, bot: null }));
+    const c = check({ ...emptyForm(0), kind: "Range" }, still, "metric", [], 7, season);
+    expect(c.request).toBeNull();
+    expect(c.errors.join()).toContain("B1 has no bot driving it in this game");
+    // Other comparisons are left as they were.
+    expect(check({ ...emptyForm(0), kind: "Archetype", source: "robot:3" }, still, "metric", [], 7, season).errors).toEqual([]);
+  });
   it("the form offers no second robot by default and explains the levels", () => {
     const html = (f: Form, step?: number) =>
       words(<NewExperiment form={f} set={() => {}} robots={robots} units="metric" saved={[]} plan={null} planError="" running={false} run={() => {}} season={season} step={step} />);

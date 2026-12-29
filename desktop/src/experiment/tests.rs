@@ -727,7 +727,7 @@ fn a_library_folder_deleted_while_the_app_runs_comes_back() -> Result<()> {
     fs::remove_dir_all(lab.store.dir())?;
     assert!(lab.store.list()?.is_empty());
     fs::remove_dir_all(lab.store.dir())?;
-    lab.store.save(&stored, None)?;
+    lab.store.save(&stored, None, None)?;
     assert_eq!(lab.store.list()?.len(), 1);
     Ok(())
 }
@@ -1357,5 +1357,243 @@ fn fidelity_parameters_plan_and_unusable_ones_are_refused_with_the_reason() -> R
     }
     // Nothing was started.
     assert!(lab.status(&Value::Null)?.is_null());
+    Ok(())
+}
+
+/// Robot 0 of the arena, with a different top speed.
+fn slower() -> Value {
+    let mut robot = json!(arena().robots[0]);
+    robot["profile"]["speed"] = json!(1.5);
+    robot
+}
+fn range_request(seeds: u32, variant: Option<Value>) -> Value {
+    let robots: Vec<Value> = variant
+        .into_iter()
+        .map(|r| json!({"slot":0,"robot":r}))
+        .collect();
+    let seeds: Vec<u32> = (1..=seeds).collect();
+    json!({"kind":"Range","slot":0,"name":"Our range","seeds":seeds,"robots":robots})
+}
+const LEVELS: usize = 4;
+
+#[test]
+fn a_range_of_two_designs_runs_saves_lists_and_reopens() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (lab, shared) = (lab(dir.path()), session());
+    let mut request = range_request(5, Some(slower()));
+    request["labels"] = json!(["Fast", "Slow"]);
+    request["question"] = json!("Which drivetrain?");
+    let plan = call(&lab, &shared, "experiment_plan", request.clone())?;
+    assert_eq!(plan["trials"], 5 * 2 * LEVELS);
+    assert_eq!(plan["levels"].as_array().unwrap().len(), LEVELS);
+    let started = call(&lab, &shared, "experiment_start", request)?;
+    assert_eq!(started["total"], 5 * 2 * LEVELS);
+    let done = wait(&lab, started["job"].as_str().unwrap()).pop().unwrap();
+    assert_eq!(done["state"], "complete", "{done}");
+    assert_eq!(done["completed"], 5 * 2 * LEVELS);
+    let id = done["record"]["id"].as_str().unwrap();
+    let list = call(&lab, &shared, "experiment_list", Value::Null)?;
+    let row = &list[0];
+    assert_eq!(
+        (&row["kind"], &row["name"], &row["question"]),
+        (
+            &json!("Range"),
+            &json!("Our range"),
+            &json!("Which drivetrain?")
+        )
+    );
+    assert_eq!(row["run"], done["record"]["run"]);
+    assert!(row["verdict"].is_null(), "a range has no verdict of A or B");
+    let open = call(&lab, &shared, "experiment_open", json!({ "id": id }))?;
+    let record = &open["record"];
+    assert_eq!(open["verified"], true);
+    assert_eq!(record["robot"], json!(["Fast", "Slow"]));
+    assert_eq!(row["order"], record["order"]);
+    // The app adds nothing to what the engine finds for the same designs and seeds.
+    let mut spec: xp::range::RangeSpec = serde_json::from_value(record["spec"].clone())?;
+    assert_eq!(spec.seeds, [1, 2, 3, 4, 5]);
+    spec.name = "Rerun".into();
+    let idle = AtomicBool::new(false);
+    let again = xp::range::run_range(&spec, &xp::Options::new(&idle))?;
+    assert_eq!(record["levels"], json!(again.levels));
+    assert_eq!(record["order"], json!(again.order));
+    assert_eq!(record["statements"], json!(again.statements));
+    // Renaming and exporting treat it like any other experiment.
+    call(
+        &lab,
+        &shared,
+        "experiment_rename",
+        json!({"id":id,"name":"Renamed"}),
+    )?;
+    let open = call(&lab, &shared, "experiment_open", json!({ "id": id }))?;
+    assert_eq!(open["name"], "Renamed");
+    let out = dir.path().join("range.json");
+    call_with(
+        &lab,
+        &shared,
+        "experiment_export",
+        json!({ "id": id }),
+        &out,
+    )?;
+    assert!(matches!(
+        read_record(&fs::read(&out)?)?,
+        xp::legacy::Record::Range(_)
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_range_keeps_whole_seeds_or_nothing() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let shared = session();
+    let lab_a = lab_with(dir.path(), gated(2));
+    let job = call(&lab_a, &shared, "experiment_start", range_request(6, None))?["job"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    wait_until(&lab_a, &job, 2 * LEVELS as u64);
+    call(&lab_a, &shared, "experiment_cancel", json!({ "job": job }))?;
+    let done = wait(&lab_a, &job).pop().unwrap();
+    assert_eq!(done["state"], "cancelled", "{done}");
+    let row = &done["record"];
+    assert_eq!(row["status"], "Cancelled");
+    assert_eq!((&row["seeds"], &row["covered"]), (&json!(6), &json!(2)));
+    let other = tempfile::tempdir()?;
+    let lab_b = lab_with(other.path(), gated(0));
+    let job = call(&lab_b, &shared, "experiment_start", range_request(2, None))?["job"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call(&lab_b, &shared, "experiment_cancel", json!({ "job": job }))?;
+    let done = wait(&lab_b, &job).pop().unwrap();
+    assert_eq!(done["state"], "cancelled", "{done}");
+    assert!(done["record"].is_null());
+    assert!(lab_b.store.list()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_range_request_takes_one_or_two_whole_robots() -> Result<()> {
+    let season = arena();
+    let plan = |data: Value| request::plan(&request::parse(&data)?, &season);
+    let refused = |data: Value| match plan(data) {
+        Ok(_) => panic!("accepted"),
+        Err(e) => format!("{e:#}"),
+    };
+    let with = |key: &str, value: Value| {
+        let mut r = range_request(3, None);
+        r[key] = value;
+        r
+    };
+    assert_eq!(plan(range_request(3, None))?.total(), 3 * LEVELS);
+    assert_eq!(plan(range_request(3, Some(slower())))?.total(), 6 * LEVELS);
+    assert!(refused(with("parameter", json!("speed"))).contains("E_REQUEST"));
+    assert!(refused(with("labels", json!(["one", "two"]))).contains("E_RANGE"));
+    let two = json!([{"slot":0,"robot":slower()},{"slot":1,"robot":slower()}]);
+    assert!(refused(with("robots", two)).contains("two designs"));
+    let same = json!(season.robots[0]);
+    assert!(refused(range_request(3, Some(same))).contains("E_IDENTICAL"));
+    assert!(refused(range_request(31, None)).contains("E_SEEDS"));
+    // The first design may be a saved robot too, alone on the field.
+    let mut alone = range_request(3, Some(slower()));
+    let mut first = slower();
+    first["profile"]["speed"] = json!(3.);
+    alone["baseline"] = first;
+    alone["field"] = json!("Solo");
+    let (mut req, mut solo) = (request::parse(&alone)?, season.clone());
+    request::line_up(&mut req, &mut solo, &season.robots)?;
+    let request::Plan::Range { spec, .. } = request::plan(&req, &solo)? else {
+        panic!("not a range")
+    };
+    assert_eq!(spec.baseline.robots.len(), 1);
+    assert_eq!(spec.baseline.robots[0].profile.speed, 3.);
+    let variant = spec.variant.unwrap();
+    assert_eq!(variant.robots[0].profile.speed, 1.5);
+    assert_eq!(
+        variant.robots[0].driver.as_ref().and_then(|d| d.pacing),
+        Some(true)
+    );
+    Ok(())
+}
+
+/// Advice on the game comes from the matches the run played anyway: no extra match, and the
+/// saved record holds nothing it would not hold otherwise.
+#[test]
+fn a_run_reports_what_its_own_matches_showed_about_the_game() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = played.clone();
+    let lab = lab_with(
+        dir.path(),
+        Arc::new(
+            move |season: &Season, seed, slot, cancel: &AtomicBool, keep| {
+                count.fetch_add(1, Ordering::Relaxed);
+                xp::simulate(season, seed, slot, cancel, keep)
+            },
+        ),
+    );
+    // A goal nobody can score in is what the matches should show.
+    let shared = session();
+    {
+        let mut s = shared.lock().unwrap();
+        let mut project = s.project();
+        let mut attic = project.season.targets[0].clone();
+        attic.id = "attic".into();
+        attic.center = [5., 4.5, 3.];
+        attic.radius = 0.2;
+        project.season.targets.push(attic);
+        s.reset(project, None)?;
+    }
+    for (request, matches) in [
+        (speed_request(json!([1, 2])), 4),
+        (range_request(2, None), 2 * LEVELS),
+    ] {
+        played.store(0, Ordering::Relaxed);
+        let id = finished_id(&lab, &shared, request);
+        assert_eq!(played.load(Ordering::Relaxed), matches);
+        let open = call(&lab, &shared, "experiment_open", json!({ "id": id }))?;
+        assert_eq!(open["advice"]["matches"], 2, "{}", open["advice"]);
+        // The same two matches, played again here, give the same advice.
+        let record = &open["record"];
+        let season: Season = serde_json::from_value(
+            record
+                .pointer("/spec/baseline/season")
+                .unwrap_or(&record["spec"]["baseline"])
+                .clone(),
+        )?;
+        let games: Vec<Game> = [1, 2]
+            .map(|seed| {
+                let mut g = Game::new(season.clone(), seed, None).unwrap();
+                while !g.done() {
+                    g.step(Input::default());
+                }
+                g
+            })
+            .into();
+        let seen: Vec<_> = games
+            .iter()
+            .map(|g| frc_sim::advice::Played { ledger: &g.ledger })
+            .collect();
+        let expected = json!(frc_sim::advice::matches(&season, &seen));
+        assert_eq!(open["advice"]["found"], expected);
+        assert!(expected.to_string().contains("attic"), "{expected}");
+        // Renaming keeps it.
+        call(
+            &lab,
+            &shared,
+            "experiment_rename",
+            json!({"id":id,"name":"Kept"}),
+        )?;
+        let open = call(&lab, &shared, "experiment_open", json!({ "id": id }))?;
+        assert_eq!(open["advice"]["matches"], 2);
+        assert!(!fs::read_to_string(record_file(&lab, &id))?.contains("\"advice\""));
+    }
+    // An imported copy was not run here, so nothing is claimed about its matches.
+    let id = lab.store.list()?[0]["id"].as_str().unwrap().to_string();
+    let copy = dir.path().join("copy.json");
+    fs::copy(record_file(&lab, &id), &copy)?;
+    let (entry, _) = lab.store.import(&copy)?;
+    let open = call(&lab, &shared, "experiment_open", json!({ "id": entry.id }))?;
+    assert!(open.get("advice").is_none());
     Ok(())
 }

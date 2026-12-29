@@ -1,7 +1,8 @@
 //! Background experiment jobs on the core multi-seed engine.
 //!
 //! `start` takes a plan built from a copy of the project, spawns one coordinator thread and
-//! returns at once. The coordinator calls the core `run_with` / `run_sweep_with`, which runs the
+//! returns at once. The coordinator calls the core `run_with`, `run_sweep_with` or
+//! `run_range_with`, which runs the
 //! trials on its own bounded scoped pool, and saves the record in the library when it finishes.
 //! The project lock is never held by a job: the plan already owns its seasons.
 //!
@@ -13,9 +14,11 @@ use super::request::Plan;
 use super::store::{new_id, timestamp, Entry, Store};
 use super::*;
 use anyhow::bail;
+use frc_sim::advice;
 use frc_sim::experiment::{
-    self as xp, metrics::TrialMetrics, ArmId, ExperimentSpec, Kind, Options, Provenance, Run,
-    Status, Stop, Trial,
+    self as xp,
+    metrics::{LedgerEvent, TrialMetrics},
+    ArmId, ExperimentSpec, Kind, Options, Provenance, Run, Status, Stop, Trial,
 };
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -53,6 +56,8 @@ struct Inner {
     finished: Option<Duration>,
     /// Experiments: metrics of finished trials by seed, for the partial summary.
     pairs: BTreeMap<u32, [Option<TrialMetrics>; 2]>,
+    /// Ledgers of the finished matches the advice about the game is read from, by seed.
+    played: BTreeMap<u32, Vec<Event>>,
     failures: Vec<JobFailure>,
     record: Option<Entry>,
     record_status: Option<Status>,
@@ -243,7 +248,7 @@ impl Lab {
                     },
                 ))
             }
-            Plan::Sweep { .. } => None,
+            Plan::Sweep { .. } | Plan::Range { .. } => None,
         };
         let job = Arc::new(Job {
             id: format!("job-{}", table.0),
@@ -260,6 +265,7 @@ impl Lab {
                 completed: 0,
                 finished: None,
                 pairs: BTreeMap::new(),
+                played: BTreeMap::new(),
                 failures: vec![],
                 record: None,
                 record_status: None,
@@ -305,6 +311,34 @@ impl Lab {
     }
 }
 
+/// A kept event as the engine's own type, which the advice reads.
+fn event(e: LedgerEvent) -> Event {
+    Event {
+        id: e.id,
+        tick: e.tick,
+        phase: e.phase,
+        kind: e.kind,
+        robot: e.robot,
+        piece: e.piece,
+        side: e.side,
+        delta: e.delta,
+    }
+}
+/// What the job's own matches of the first design show about the game. `None` when no full
+/// match was kept: one robot alone leaves most of any game unused.
+fn seen(job: &Job, season: &Season) -> Option<Value> {
+    let played = std::mem::take(&mut job.lock().played);
+    let full = (0..2).all(|side| season.robots.iter().any(|r| r.side == side));
+    if played.is_empty() || !full {
+        return None;
+    }
+    let matches: Vec<advice::Played> = played
+        .values()
+        .map(|ledger| advice::Played { ledger })
+        .collect();
+    Some(json!({"matches":matches.len(),"found":advice::matches(season, &matches)}))
+}
+
 /// Runs one job on the calling (coordinator) thread and saves its record.
 fn execute(
     job: &Job,
@@ -330,8 +364,20 @@ fn execute(
                    arm: Option<ArmId>,
                    cancel: &AtomicBool,
                    slot: usize,
-                   keep: bool| {
-        let result = catch_unwind(AssertUnwindSafe(|| trial(season, seed, slot, cancel, keep)));
+                   keep: bool,
+                   watch: bool| {
+        let mut result = catch_unwind(AssertUnwindSafe(|| {
+            trial(season, seed, slot, cancel, keep || watch)
+        }));
+        if let (true, Ok(Ok(run))) = (watch, &mut result) {
+            let events = if keep {
+                run.events.clone()
+            } else {
+                run.events.take()
+            };
+            let events = events.unwrap_or_default().into_iter().map(event).collect();
+            job.lock().played.insert(seed, events);
+        }
         let error = match &result {
             Ok(Ok(run)) => {
                 if let Some(arm) = arm {
@@ -352,7 +398,7 @@ fn execute(
             Err(payload) => resume_unwind(payload),
         }
     };
-    let (bytes, status, kept) = match plan {
+    let (bytes, status, kept, advice) = match plan {
         Plan::Experiment { spec, .. } => {
             let record = xp::run_with(&spec, &options, |season, seed, slot, cancel, keep| {
                 let arm = if std::ptr::eq(season, &spec.baseline.season) {
@@ -360,21 +406,44 @@ fn execute(
                 } else {
                     ArmId::Variant
                 };
-                observe(season, seed, Some(arm), cancel, slot, keep)
+                let watch = arm == ArmId::Baseline;
+                observe(season, seed, Some(arm), cancel, slot, keep, watch)
             })?;
             (
                 serde_json::to_vec_pretty(&record)?,
                 record.status,
                 record.trials.len(),
+                seen(job, &spec.baseline.season),
             )
         }
         Plan::Sweep { spec, .. } => {
             let record =
                 xp::sweep::run_sweep_with(&spec, &options, |season, seed, slot, cancel, keep| {
-                    observe(season, seed, None, cancel, slot, keep)
+                    observe(season, seed, None, cancel, slot, keep, false)
                 })?;
             let kept = record.points.first().map_or(0, |p| p.trials.len());
-            (serde_json::to_vec_pretty(&record)?, record.status, kept)
+            (
+                serde_json::to_vec_pretty(&record)?,
+                record.status,
+                kept,
+                None,
+            )
+        }
+        Plan::Range { spec, .. } => {
+            let record =
+                xp::range::run_range_with(&spec, &options, |season, seed, slot, cancel, keep| {
+                    // The core asks for the events of the first design's matches as designed.
+                    observe(season, seed, None, cancel, slot, false, keep)
+                })?;
+            match record {
+                Some(record) => (
+                    serde_json::to_vec_pretty(&record)?,
+                    record.status,
+                    record.seeds.len(),
+                    seen(job, &spec.baseline),
+                ),
+                None => (vec![], Status::Cancelled, 0, None),
+            }
         }
     };
     if kept == 0 {
@@ -385,7 +454,7 @@ fn execute(
         );
         return Ok(());
     }
-    let entry = store.save(&bytes, Some(&job.run))?;
+    let entry = store.save(&bytes, Some(&job.run), advice)?;
     let (state, message) = match status {
         Status::Complete => (State::Complete, None),
         Status::Partial => (

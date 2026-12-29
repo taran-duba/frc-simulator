@@ -986,6 +986,7 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
     }
   } else if (r && (f.kind === "Archetype" || f.kind === "Range")) {
     const range = f.kind === "Range";
+    if (range && !r.bot) errors.push(`${r.id} has no bot driving it in this game, so there is no driver to change. Choose another robot, or open a game with bots.`);
     const play = (x: Robot): Robot => ({
       ...x,
       // Both builds keep their front bumper on the chosen spot, whatever their length.

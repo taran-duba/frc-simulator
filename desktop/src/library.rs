@@ -94,6 +94,16 @@ pub(super) fn delete(name: &str) -> Result<()> {
     fs::remove_file(file)?;
     Ok(())
 }
+/// Advice on an installed game, from its definition alone, without opening it. A game that no
+/// longer validates says why and has no advice.
+pub(super) fn advice(name: &str) -> Result<Value> {
+    advice_in(&installed(name)?)
+}
+fn advice_in(package: &Path) -> Result<Value> {
+    let season: Season = load(&package.join("season.json"))?;
+    let v = report(&season);
+    Ok(json!({"valid":v["valid"],"error":v["error"],"advice":v["advice"]}))
+}
 pub(super) fn revision(mut project: Project, revision: &str) -> Result<Project> {
     ensure!(valid_id(revision), "Invalid revision");
     let base = installed(
@@ -133,6 +143,27 @@ mod tests {
         for name in ["CONE", "COM10", "COM", "null", "comb", "robot-1"] {
             assert!(!device(name), "{name}");
         }
+    }
+    #[test]
+    fn an_installed_game_gives_the_advice_validation_prints() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut season = range().season;
+        let put = |s: &Season| fs::write(dir.path().join("season.json"), json!(s).to_string());
+        put(&season)?;
+        let v = advice_in(dir.path())?;
+        assert_eq!(v["valid"], true);
+        assert_eq!(v["advice"], json!(frc_sim::advice::season(&season)));
+        assert!(!v["advice"].as_array().unwrap().is_empty(), "{v}");
+        season.phases.clear();
+        put(&season)?;
+        let v = advice_in(dir.path())?;
+        assert_eq!(v["valid"], false);
+        assert!(v["error"].is_string());
+        assert_eq!(v["advice"], json!([]));
+        for name in ["../x@y", "no-revision"] {
+            assert!(advice(name).is_err(), "{name}");
+        }
+        Ok(())
     }
     #[test]
     fn summary_names_the_game_and_survives_unreadable_files() -> Result<()> {
