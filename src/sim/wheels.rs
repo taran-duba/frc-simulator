@@ -218,6 +218,9 @@ impl Wheels {
             let dv = [want.v[0] - c.v[0], want.v[1] - c.v[1]];
             let scale = (limit * DT / dv[0].hypot(dv[1]).max(1e-6)).min(1.);
             want.v = [c.v[0] + dv[0] * scale, c.v[1] + dv[1] * scale];
+            // The turn takes the same share of its step. Asked for all of it, the wheels point the
+            // way a robot spins on the spot and it does not set off until it has turned.
+            want.spin = c.spin + (want.spin - c.spin) * scale;
         }
         let goal: [[f32; 2]; 4] = std::array::from_fn(|k| {
             let [x, y] = self.wheel[k].at;

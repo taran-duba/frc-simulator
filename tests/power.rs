@@ -464,6 +464,27 @@ fn a_tall_robot_tips_and_a_low_one_does_not() {
     assert!(up(0.6, 1.15 * limit) < 0.99, "{}", up(0.6, 1.15 * limit));
 }
 #[test]
+fn a_guarded_robot_sets_off_while_it_turns() {
+    // Bots drive with an acceleration limit that keeps them from tipping. It held back the speed
+    // they asked for but not the turn, so the wheels turned the robot on the spot first.
+    let after = |spin: f32| {
+        let mut w = wheels(&block(true).drive);
+        let mut c = still(1.1);
+        for _ in 0..40 {
+            let want = Command { v: [4.5, 0.], spin };
+            w.aim(want, &c, true);
+            let s = w.solve(11., false, &c);
+            w.accept(&s, c.mass);
+            c.v = [0, 1].map(|k| c.v[k] + s.force[k] / c.mass * DT);
+            c.spin += s.torque / c.inertia * DT;
+        }
+        (c.v[0].hypot(c.v[1]), c.spin)
+    };
+    let (straight, turning) = (after(0.), after(7.));
+    println!("after 0.4 s: straight {straight:?}, turning {turning:?}");
+    assert!(turning.0 > 0.75 * straight.0 && turning.1 > 3.);
+}
+#[test]
 fn a_weak_battery_browns_out_and_recovers() {
     let weak = |s: &mut Season| {
         let p = s.robots[0].power.as_mut().unwrap();
