@@ -105,6 +105,9 @@
   margin: 0;
   padding: 0;
 }
+.cad-more {
+  margin: 8px 0 0;
+}
 .cad-ways {
   display: flex;
   flex-direction: column;

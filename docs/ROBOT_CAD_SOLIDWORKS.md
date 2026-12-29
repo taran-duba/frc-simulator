@@ -8,6 +8,16 @@ API. Please do the [5-minute check](#the-5-minute-check) the first time and tell
 `YourRobot.fieldlab-robot`, that Fieldlab imports on any computer. It needs Windows 10 or 11 and a
 SolidWorks that is already running. Nothing has to be installed. It does not use the network.
 
+## You may not need this
+
+A plain STEP file is the quickest way in, and it is the first button under Build, From CAD. In
+SolidWorks use **File, Save As** and pick STEP. It carries the shape and the part names. You then say
+what moves and check the weight in Fieldlab.
+
+The exporter also carries your mates, masses and part numbers, which a STEP file does not. It pays off
+when the CAD keeps changing and you would otherwise set the joints up again. Fieldlab cannot do this from an
+uploaded SolidWorks file: the format is private, and reading the mates takes a running SolidWorks.
+
 ## Steps
 
 1. In SolidWorks, open the robot's top assembly. Open it as **Resolved** if you can. Pose it the way

@@ -1,4 +1,4 @@
-/** Step 1 of From CAD: the robots on this computer, and four ways to bring one in. */
+/** Step 1 of From CAD: a STEP file from any CAD program first, then the ways that keep more, then the robots on this computer. */
 import { useEffect, useState, type FormEvent } from "react";
 import type { CadEntry, OnshapeStatus, RobotSource } from "./cad";
 import { sources, type Trouble } from "./cadText";
@@ -7,13 +7,12 @@ import { stopping, type Importing } from "./cadImport";
 import { Icon, Switch, Tip } from "./ui";
 import { show, type UnitSystem } from "./units";
 
-export type Way = "onshape" | "solidworks" | "pack" | "step";
-/** Each way in, with what survives it. Order is from most kept to least. */
+export type Way = "onshape" | "solidworks" | "pack";
+/** The ways that need more than a file, under the STEP button. Each says what the extra work keeps. */
 export const ways: { id: Way; title: string; keeps: string }[] = [
-  { id: "onshape", title: "Onshape link", keeps: "Keeps moving joints, masses and colors." },
-  { id: "solidworks", title: "SolidWorks file", keeps: "Keeps moving joints and masses. Needs the file our exporter makes on a computer with SolidWorks." },
-  { id: "pack", title: "SolidWorks zip through Onshape", keeps: "Shape and part names only. For a Pack and Go zip when nobody near you has SolidWorks." },
-  { id: "step", title: "STEP file", keeps: "Shape and part names only. Every CAD program can save one." },
+  { id: "solidworks", title: "Using SolidWorks? Keep your mates", keeps: "Also keeps masses. Choose the file that our exporter makes on the computer with SolidWorks. There is nothing to install." },
+  { id: "onshape", title: "Using Onshape? Keep your mates", keeps: "Also keeps masses and colors. Paste a link to the assembly. Needs an Onshape API key the first time." },
+  { id: "pack", title: "Only have a SolidWorks Pack and Go zip?", keeps: "Your own Onshape account converts it. Shape and part names only." },
 ];
 
 export function Problem({ t, units, close }: { t: Trouble; units?: UnitSystem; close?: () => void }) {
@@ -142,7 +141,7 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
   }, [zip]);
   const pick = (w: Way) => {
     dismiss();
-    if (w === "step" || w === "solidworks") {
+    if (w === "solidworks") {
       setWay(null);
       start({ source: w });
     } else setWay(way === w ? null : w);
@@ -159,74 +158,85 @@ export function GetRobot({ entries, open, keys, importing, units, choose, remove
         ) : (
           <>
             {importing.trouble && <Problem t={importing.trouble} units={units} close={dismiss} />}
+            <button
+              type="button"
+              className="choice primary"
+              onClick={() => {
+                dismiss();
+                setWay(null);
+                start({ source: "step" });
+              }}
+            >
+              <b>Choose a STEP file</b>
+              <span>Works with every CAD program. You can also drop the file on this page.</span>
+              <Icon name="upload" />
+            </button>
+            <p className="note">In SolidWorks, open the whole robot and use File, Save As, STEP. A STEP file has the shape and part names. You then set what moves, and check the weight.</p>
+            <h4 className="cad-more">Other ways in</h4>
             <ul className="cad-ways">
-              {ways.map((w) => {
-                const form = w.id === "onshape" || w.id === "pack";
-                return (
-                  <li key={w.id}>
-                    <button type="button" className="choice" aria-expanded={form ? way === w.id : undefined} onClick={() => pick(w.id)}>
-                      <b>{w.title}</b>
-                      <span>{w.keeps}</span>
-                      <Icon name={form ? (way === w.id ? "close" : "arrow") : "upload"} />
-                    </button>
-                    {way === w.id && w.id === "onshape" && (
-                      <div className="cad-panel">
-                        {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}
-                        <form
-                          className="cad-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            start({ source: "onshape", link: String(new FormData(e.currentTarget).get("link")).trim() });
-                          }}
-                        >
-                          <label className="cad-tall">
-                            Link to the assembly
-                            <input name="link" type="url" required disabled={!keys?.saved} placeholder="https://cad.onshape.com/documents/..." spellCheck={false} />
-                          </label>
-                          <div className="action-row">
-                            <button className="primary" disabled={!keys?.saved}>
-                              Import
-                            </button>
-                            <small className="note">{keys?.saved ? "Open the assembly tab and copy the whole address. Nothing is uploaded." : "Save your keys first."}</small>
-                          </div>
-                        </form>
-                      </div>
-                    )}
-                    {way === w.id && w.id === "pack" && (
-                      <div className="cad-panel">
-                        <p className="review">
-                          This uploads the whole zip to <b>your own Onshape account</b>, where Onshape turns it into parts. Fieldlab reads them back and then deletes the upload.
-                        </p>
-                        {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}
-                        {keys?.saved && <p className="note">For this, the key also needs permission to write and delete documents.</p>}
-                        <div className="cad-consent">
-                          <Switch name="Allow a public document" label={openly ? "Yes, public is fine" : "No"} on={openly} set={allowPublic} />
-                          <p>
-                            <b>Allow a public document?</b> A free Onshape account can only make public ones. Anyone could find and copy your robot until the upload is deleted. Leave this off and Fieldlab stops before it uploads anything public.
-                          </p>
-                        </div>
-                        <label>
-                          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-                          Keep the converted robot in my Onshape account
+              {ways.map((w) => (
+                <li key={w.id}>
+                  <button type="button" className="choice" aria-expanded={w.id === "solidworks" ? undefined : way === w.id} onClick={() => pick(w.id)}>
+                    <b>{w.title}</b>
+                    <span>{w.keeps}</span>
+                    <Icon name={w.id === "solidworks" ? "upload" : way === w.id ? "close" : "arrow"} />
+                  </button>
+                  {way === w.id && w.id === "onshape" && (
+                    <div className="cad-panel">
+                      {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}
+                      <form
+                        className="cad-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          start({ source: "onshape", link: String(new FormData(e.currentTarget).get("link")).trim() });
+                        }}
+                      >
+                        <label className="cad-tall">
+                          Link to the assembly
+                          <input name="link" type="url" required disabled={!keys?.saved} placeholder="https://cad.onshape.com/documents/..." spellCheck={false} />
                         </label>
                         <div className="action-row">
-                          <button type="button" className="primary" disabled={!keys?.saved} onClick={() => {
-                              start({ source: "pack", keep, public: openly, ...(zip ? { paths: [zip] } : {}) });
-                              // The yes was for this upload only.
-                              allowPublic(false);
-                            }}>
-                            {zip ? `Upload ${zip.split(/[\\/]/).pop()}` : "Choose the zip and upload"}
+                          <button className="primary" disabled={!keys?.saved}>
+                            Import
                           </button>
-                          {!keys?.saved && <small className="note">Save your keys first.</small>}
+                          <small className="note">{keys?.saved ? "Open the assembly tab and copy the whole address. Nothing is uploaded." : "Save your keys first."}</small>
                         </div>
-                        <p className="note">In SolidWorks use File, Pack and Go, flatten to a single folder, and give the zip the same name as the robot's assembly.</p>
+                      </form>
+                    </div>
+                  )}
+                  {way === w.id && w.id === "pack" && (
+                    <div className="cad-panel">
+                      <p className="review">
+                        This uploads the whole zip to <b>your own Onshape account</b>, where Onshape turns it into parts. Fieldlab reads them back and then deletes the upload.
+                      </p>
+                      {keys?.saved ? <Saved host={keys.host} forget={forgetKeys} /> : <KeyForm save={saveKeys} />}
+                      {keys?.saved && <p className="note">For this, the key also needs permission to write and delete documents.</p>}
+                      <div className="cad-consent">
+                        <Switch name="Allow a public document" label={openly ? "Yes, public is fine" : "No"} on={openly} set={allowPublic} />
+                        <p>
+                          <b>Allow a public document?</b> A free Onshape account can only make public ones. Anyone could find and copy your robot until the upload is deleted. Leave this off and Fieldlab stops before it uploads anything public.
+                        </p>
                       </div>
-                    )}
-                  </li>
-                );
-              })}
+                      <label>
+                        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                        Keep the converted robot in my Onshape account
+                      </label>
+                      <div className="action-row">
+                        <button type="button" className="primary" disabled={!keys?.saved} onClick={() => {
+                            start({ source: "pack", keep, public: openly, ...(zip ? { paths: [zip] } : {}) });
+                            // The yes was for this upload only.
+                            allowPublic(false);
+                          }}>
+                          {zip ? `Upload ${zip.split(/[\\/]/).pop()}` : "Choose the zip and upload"}
+                        </button>
+                        {!keys?.saved && <small className="note">Save your keys first.</small>}
+                      </div>
+                      <p className="note">In SolidWorks use File, Pack and Go, flatten to a single folder, and give the zip the same name as the robot's assembly.</p>
+                    </div>
+                  )}
+                </li>
+              ))}
             </ul>
-            <p className="note">You can also drop a file on this page.</p>
           </>
         )}
       </div>

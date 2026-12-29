@@ -1,5 +1,11 @@
 # Implementation handoff · December 16, 2026
 
+## December 28 (night): a STEP file is the first way in
+
+Build, From CAD now starts with one button, **Choose a STEP file**. The SolidWorks exporter, the Onshape link and the Pack and Go zip follow under Other ways in, each with what it keeps. A dropped SolidWorks file is answered with how to save a STEP file. The owner asked for this order.
+
+**Checked:** type check, web build, 759 web tests, and the page itself in a browser on its own: the STEP and SolidWorks buttons start the right import and the Onshape form opens. Not looked at inside the desktop app. No Rust changed.
+
 ## December 28 (later): main merged in
 
 Main at 4294707 (first steps, usage counts, pre-launch fixes) is merged into the robot CAD branch. Decided by hand:

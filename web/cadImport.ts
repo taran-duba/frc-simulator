@@ -63,7 +63,7 @@ export function dropped(paths: string[]): { source: "step" | "solidworks" | "pac
   if (known.length > 1) return "Drop one robot file at a time.";
   if (known.length) return known[0];
   return paths.some((p) => /\.(sldasm|sldprt)$/i.test(p))
-    ? "A SolidWorks file by itself leaves out the other parts. Run the Fieldlab exporter in SolidWorks, or make a zip with File, Pack and Go."
+    ? "Fieldlab cannot read a SolidWorks file. In SolidWorks use File, Save As, STEP and drop that here. To keep mates and masses too, use the exporter under Using SolidWorks."
     : "Drop a STEP file (.step or .stp), a .fieldlab-robot file or a SolidWorks Pack and Go zip.";
 }
 
