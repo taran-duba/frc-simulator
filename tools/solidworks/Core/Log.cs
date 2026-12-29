@@ -31,8 +31,12 @@ namespace Fieldlab.SolidWorks
         public void Stop()
         {
             if (!string.IsNullOrEmpty(CancelFile) && File.Exists(CancelFile))
-                throw new ExportError(Exporter.Stopped, "E_CANCELLED", "Stopped because it was cancelled. Nothing in your model was changed, and your SolidWorks settings are as they were.");
+                throw new ExportError(SettingsLeft ? Exporter.StoppedNotRestored : Exporter.Stopped, "E_CANCELLED", SettingsLeft
+                    ? "Stopped because it was cancelled. Nothing in your model was changed. Your STEP settings in SolidWorks could not be put back after an earlier export: look at them under Save As, STEP, Options."
+                    : "Stopped because it was cancelled. Nothing in your model was changed, and your SolidWorks settings are as they were.");
         }
+        /// <summary>Whether STEP settings of an earlier export are still waiting to be put back. The exporter sets it.</summary>
+        public bool SettingsLeft;
         /// <summary>
         /// Why nothing can be written at this place, or null when it can: its folder is there and
         /// the place is not itself a folder. Asked before the export, which takes minutes.

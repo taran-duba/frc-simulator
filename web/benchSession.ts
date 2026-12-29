@@ -146,8 +146,9 @@ export class Session {
     // Only the last two designs tested are remembered. Back at the sketch that is on file, its
     // own test is the one on file.
     const filed = !run && file && kept && onFile.report && sameDesign(kept, bench) ? { bench: kept, report: onFile.report, stamp: onFile.stamp } : undefined;
-    const swept = sweeps.filter((w) => sameDesign(w.bench, bench)).map((w) => w.swept);
-    return { test: run ?? filed, swept: swept.length || !filed ? swept : onFile.sweeps };
+    // Sweeps of every design stay in memory, the file's own among them, so back at a design its
+    // sweeps are still there.
+    return { test: run ?? filed, swept: sweeps.filter((w) => sameDesign(w.bench, bench)).map((w) => w.swept) };
   }
   /** Whether saving would change the file: the sketch, or a test or sweep run since. */
   get dirty(): boolean {
@@ -158,6 +159,17 @@ export class Session {
     if (!file) return false;
     const { test, swept } = this.results(doc.now);
     return test?.report !== onFile.report || swept.length !== onFile.sweeps.length || swept.some((w, k) => w !== onFile.sweeps[k]);
+  }
+  /**
+   * Whether opening something else would lose work: a change to a saved sketch, or a sketch that
+   * was never saved and has been edited, tested or swept.
+   */
+  get unsaved(): boolean {
+    const { doc, file } = this.state.get();
+    if (!doc) return false;
+    if (file) return this.dirty;
+    const { test, swept } = this.results(doc.now);
+    return doc.past.length > 0 || !!test || swept.length > 0;
   }
   /** Called when the page opens. */
   async open(command: Command, game?: string) {
@@ -385,7 +397,7 @@ export class Session {
           const ends = (w: Swept) => [w.points[0]?.value ?? 0, w.points[w.points.length - 1]?.value ?? 0];
           const [first, last] = ends(s.swept);
           const replaced = (w: SweptOn) => w.swept.sweep.part === sweep.part && w.swept.sweep.knob === sweep.knob && first <= ends(w.swept)[0] && last >= ends(w.swept)[1];
-          return end({ sweeps: [...this.state.get().sweeps.filter((w) => sameDesign(w.bench, bench) && !replaced(w)), { bench, swept: s.swept }] });
+          return end({ sweeps: [...this.state.get().sweeps.filter((w) => !(sameDesign(w.bench, bench) && replaced(w))), { bench, swept: s.swept }] });
         }
         this.state.set({ sweepJob: { ...this.state.get().sweepJob!, done: s.done, total: s.total || 1 } });
         await wait(this.pause.report);
@@ -438,6 +450,15 @@ export async function bring(s: Session, name: string, to?: string): Promise<bool
   if (!f) return false;
   s.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
   return true;
+}
+/** Why the cut list may not put another sketch in Prototype's place right now, or nothing. */
+export const bringGuard = (s: Session): string | null => (s.unsaved ? "The sketch that is open in Prototype has work you have not saved. Save it or close it there first." : null);
+/** The cut list's own way to bring a mechanism to the revision `to`. Resolves to why it did not, or nothing. */
+export async function bringTo(s: Session, command: Command, game: string, name: string, to: string): Promise<string | null> {
+  const held = bringGuard(s);
+  if (held) return held;
+  await s.open(command, game);
+  return (await bring(s, name, to)) ? null : s.state.get().error || "It could not be brought to this revision.";
 }
 /** The one session of this app window. */
 export const session = new Session();

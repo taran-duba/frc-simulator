@@ -40,9 +40,9 @@ export const headline = (list: Checklist) =>
   : /^Not ready/.test(list.says) ? "Not ready to cut."
   : list.tested.length ? "Only part of the robot was tested."
   : "Not ready to cut.";
-export function CutList({ id, version, units, command, toPrototype, bring }: { id: string; /** Changes when the setup was saved, so the list is asked for again. */ version: number; units: UnitSystem; command: Command; toPrototype?: () => void; /** Brings a saved mechanism of an earlier revision to this one and opens it. Resolves to why it could not, or nothing. */ bring?: (name: string, to: string) => Promise<string | null> }) {
+export function CutList({ id, version, units, command, toPrototype, bring, initial }: { /** The list to show until the engine has answered. */ initial?: Checklist; id: string; /** Changes when the setup was saved, so the list is asked for again. */ version: number; units: UnitSystem; command: Command; toPrototype?: () => void; /** Brings a saved mechanism of an earlier revision to this one and opens it. Resolves to why it could not, or nothing. */ bring?: (name: string, to: string) => Promise<string | null> }) {
   const [said, say] = useState("");
-  const [list, setList] = useState<Checklist | null>(null);
+  const [list, setList] = useState<Checklist | null>(initial ?? null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   useEffect(() => {

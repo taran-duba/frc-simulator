@@ -297,15 +297,25 @@ nothing. A new sweep of a setting replaces an earlier one only when it covers th
 tried. A value within 2 µm (or 0.0001 V, A or ratio) of the sketch's
 own is run as the sketch itself.
 
-A joint of the setup counts as tested only when a current passing test drove it: its roller or
-belt was a moving element of the sketch, run with the motor and ratio the setup gives the joint,
-directly or through the CAD's gearing (`from_cad::made`, `Drove`). A part that was chosen but held
-still, drawn as a plate, out of the piece's way, or run with a guessed motor proves nothing about
-its joint. A goal line moved in front of a driven roller does not count either.
+A joint of the setup counts as tested only when all of this holds (`cut::checklist`, `drove`):
+its own roller or belt is an element of the sketch; the setup states a motor and a ratio for the
+joint, and the bench ran that element with that motor, that number of motors and that ratio, its
+own or through the roller it is geared to; the motor was powered; and the recorded trials show
+that a piece pressed into it (`Report.loads`, the deepest squash of its tread), not merely that
+the drawn path passes it. A roller of the sketch with no joint, a test that drove no joint, and a
+start or goal line moved from what the CAD gives keep the mechanism open. Gearing and a shared
+shaft line never make another joint tested.
 
-The list never calls a robot ready of which only a part was tested: every moving joint of the
-setup without such a test is named, and every list says that a pass is a simulation
-result with a range, not a guarantee.
+Every other joint is named in one of five lists and never passed over. A bare shaft, with only
+gears, pulleys, bearings or a motor on it, no role of its own, the same motor and a ratio that
+agrees with the CAD's gearing, goes along with the tested joint it drives. A roller with no motor
+in the setup holds nothing back when nothing in the CAD gears it to one; the bench then lets it
+turn freely too. Wheels, the forks they steer on and shafts
+geared to them are the drive, which the bench does not test. A role the bench cannot test, such
+as a climber, an arm or an elevator, stays untested, so such a robot is never called ready as a
+whole: the list then says which mechanisms passed and which the bench cannot speak for.
+Everything else is simply not tested. Every list says that a pass is a simulation result with a
+range, not a guarantee.
 
 On the team robot of `tests/workflow.rs` with the arena's ball the intake feeds 16 of 20 as drawn,
 20 of 20 with its front roller 10 to 30 mm lower, and loses pieces again at 40 mm. With the stack

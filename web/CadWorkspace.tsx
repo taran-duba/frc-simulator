@@ -9,7 +9,7 @@ import { changesOf, Done, Findings, type Applied } from "./CadApply";
 import { Facing, Weight } from "./CadCheck";
 import { GetRobot, Problem } from "./CadGet";
 import { dropped, importing, lastOpen } from "./cadImport";
-import { bring, session as bench } from "./benchSession";
+import { bringTo, session as bench } from "./benchSession";
 import { Joints } from "./CadJoints";
 import { Parts } from "./CadParts";
 import { addJoint, carried, groupOf, jointOf, override, toFrame, toggled, toJoint } from "./cadSetup";
@@ -402,6 +402,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
   useEffect(() => {
     if (!run.done) return;
     const id = run.done;
+    // The choice was for this import, which worked. One that failed or was cancelled keeps it.
+    setRevises("");
     importing.clear();
     setZip(null);
     void refresh().then(() => openRobot(id, "check"));
@@ -418,7 +420,6 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       if (source === "pack") setZip(path);
       else {
         void importing.start(droppedSource({ source, path }, revisesNow.current));
-        setRevises("");
       }
     };
     return () => {
@@ -633,8 +634,6 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             start={(s) => {
               setProblem(null);
               void importing.start(s);
-              // The choice is for this one import. The next robot is a new robot until said otherwise.
-              setRevises("");
             }}
             cancel={importing.cancel}
             dismiss={importing.clear}
@@ -715,11 +714,9 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             toPrototype={toPrototype}
             bring={async (name, to) => {
               // The Prototype page has one sketch open at a time, and this would take its place.
-              if (bench.dirty) return "The sketch that is open in Prototype has changes you have not saved. Save it or close it there first.";
-              await bench.open(command, season.id);
-              if (!(await bring(bench, name, to))) return bench.state.get().error || "It could not be brought to this revision.";
-              toPrototype?.();
-              return null;
+              const no = await bringTo(bench, command, season.id, name, to);
+              if (!no) toPrototype?.();
+              return no;
             }}
           />
         )}

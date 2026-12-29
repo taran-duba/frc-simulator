@@ -156,6 +156,32 @@ impl Cad {
     pub fn fasten(&mut self, a: usize, b: usize) {
         self.mate("Fastened", MateKind::Fastened, a, b, [0.; 3], [0., 0., 1.]);
     }
+    /// The same robot drawn somewhere else: turned about Z by `yaw` and then moved by `by`.
+    /// Every part keeps its shape, so its volume and mass, and gets the box of where it is now.
+    pub fn turned(mut self, yaw: f32, by: V) -> Self {
+        let (sin, cos) = yaw.sin_cos();
+        let spin = |v: V| -> V { [cos * v[0] - sin * v[1], sin * v[0] + cos * v[1], v[2]] };
+        let place = |v: V| -> V { std::array::from_fn(|k| spin(v)[k] + by[k]) };
+        for p in self.positions.chunks_mut(3) {
+            p.copy_from_slice(&place([p[0], p[1], p[2]]));
+        }
+        for part in &mut self.parts {
+            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+            let corners =
+                &self.indices[part.first as usize * 3..(part.first + part.count) as usize * 3];
+            for i in corners {
+                for k in 0..3 {
+                    let x = self.positions[*i as usize * 3 + k];
+                    (lo[k], hi[k]) = (lo[k].min(x), hi[k].max(x));
+                }
+            }
+            (part.r#box, part.com) = ([lo, hi], place(part.com));
+        }
+        for m in &mut self.mates {
+            (m.origin, m.axis) = (place(m.origin), spin(m.axis));
+        }
+        self
+    }
     /// Writes the folder the importer would, under its own id.
     pub fn write(self, parent: &Path) -> (PathBuf, Assembly) {
         let le = |v: &[f32]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();

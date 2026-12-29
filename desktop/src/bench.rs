@@ -431,22 +431,22 @@ fn follow(data: &Value) -> Result<Value> {
     };
     // From revision to revision, as far as the imports here go.
     let (mut at, mut notes, mut unchanged, mut robot) = (origin.cad, vec![], true, None);
-    for step in 0..records.len() {
-        let wanted = route.as_ref().map(|r| r.get(step));
-        if wanted == Some(None) {
-            break;
-        }
+    // With a place to go, one step for each revision on the way, and every one of them must be
+    // here. Without, as far as the records go.
+    let steps = route.as_ref().map_or(records.len(), Vec::len);
+    for step in 0..steps {
+        let wanted = route.as_ref().map(|r| &r[step]);
         let next: Vec<&(
             std::time::SystemTime,
             PathBuf,
             frc_sim::cad::revise::Carried,
         )> = (records.iter())
-            .filter(|r| r.2.from == at && wanted.flatten().is_none_or(|id| *id == r.2.to))
+            .filter(|r| r.2.from == at && wanted.is_none_or(|id| *id == r.2.to))
             .collect();
         let Some((_, dir, carried)) = next.first() else {
             ensure!(
                 route.is_none(),
-                "E_FOLLOW a revision between this mechanism's and that one is not on this computer any more"
+                "E_FOLLOW the record of a revision between this mechanism's and that one is not on this computer any more, so the mechanism cannot be brought over part by part. Make the sketch again from this revision: step 2, choose its parts, To Prototype"
             );
             break;
         };

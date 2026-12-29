@@ -309,7 +309,7 @@
     check(/Only part of the robot was tested\./.test(text(cut())), `the headline: ${text(cut())}`);
     check(!/ready to cut/i.test(text(cut())), `nothing says ready: ${text(cut())}`);
     check(/Tested and passing on this revision: Team Robot rev A mechanism \(ball/.test(text(cut())), "it names what was tested, with the piece");
-    check(/Not tested: .*Elevator Carriage \(elevator\).*Shooter Wheel \(shooter\).*Feeder Roller \(feeder\)/.test(text(cut())), `it names what was not: ${text(cut())}`);
+    check(/Not tested: .*Shooter Wheel \(shooter\).*Feeder Roller \(feeder\)\. The bench cannot test: Elevator Carriage \(elevator\)\./.test(text(cut())), `it names what was not: ${text(cut())}`);
     check(/simulation result with a range, not a guarantee/.test(text(cut())), "and what a pass is worth");
     await scroll(cut());
     await shot("w14-cut-tested");
@@ -375,7 +375,7 @@
     await shot("w17-stall-on-rings");
     await pass("the same robot on a second game, and a stall caught with that game's piece");
 
-    // --- 10. "This is a new revision of X" is for one import. Chosen and used, it is back at
+    // --- 10. "This is a new revision of X" is for one import that works. Used, it is back at
     // "a new robot", so the next file is not carried over from X without being asked.
     await cad();
     // The page opens the last robot by itself; step 1 comes after that.
@@ -384,16 +384,25 @@
     const which = () => one('[aria-label="What the next import is"]');
     await choose(which, "a new revision of Team Robot rev A");
     check(/a new revision of Team Robot rev A/.test(text(which())), "the choice is made");
+    // A file that cannot be read uses nothing up: the right file dropped next is still a revision.
+    await drop("bad.fieldlab-robot");
+    await wait("the unreadable file refused", () => all(".alert:not(.success)").some(seen), 60);
+    check(/a new revision of Team Robot rev A/.test(text(which())), `the choice outlives an import that failed: ${text(which())}`);
     await drop("b.fieldlab-robot");
     // Revision B is here with its own setup, so carrying A's over to it is refused with the reason.
     await wait("the refusal", () => /already here with a setup of its own/.test(page().replace(/\s+/g, " ")), 120);
+    await go1();
+    check(/a new revision of Team Robot rev A/.test(text(which())), `nothing was carried over, so the choice stands: ${text(which())}`);
+    // A file that takes the setup over uses it up.
+    await drop("c.fieldlab-robot");
+    await wait("revision C with the setup of A", () => /Revision 2/.test(text(card("cad-revision") ?? document.body)) && page().includes("Team Robot rev C"), 120);
     await go1();
     check(/a new robot/.test(text(which())), `the choice was for that one import: ${text(which())}`);
     await shot("w18-revision-choice-reset");
     // The same file again, with nothing chosen, simply opens it.
     await drop("b.fieldlab-robot");
     await wait("revision B open again", () => /Revision 2/.test(text(card("cad-revision") ?? document.body)), 120);
-    await pass("the revision choice is used once and then reset");
+    await pass("the revision choice outlives a failed import, is used once and then reset");
 
     check(!all(".alert:not(.success)").some(seen), "no error on the page");
     await report("PASS");

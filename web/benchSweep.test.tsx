@@ -137,3 +137,14 @@ it("keeps a typed inch fraction in the sweep's From and To boxes", async () => {
   // What is shown before anyone types is short: 0.59055 in is not written with six decimals.
   expect(String(resync(false, "", shownIn(0.015, inch), BOX_STEP))).toBe("0.5906");
 });
+
+// The panel itself, not a copy of its box: the first range in inches is shown with four decimals.
+it("shows the sweep's own From and To with four decimals in the panel", async () => {
+  const { SweepPanel } = await import("./BenchSweep");
+  const { Session } = await import("./benchSession");
+  const s = new Session({ check: 0, frames: 0, report: 0 });
+  s.begin(intake);
+  const html = renderToStaticMarkup(<SweepPanel session={s} units="imperial" blocked={false} />);
+  expect(html).toContain('value="-0.5906"');
+  expect(html).toContain('value="0.5906"');
+});

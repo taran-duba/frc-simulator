@@ -365,14 +365,20 @@ namespace Fieldlab.SolidWorks.Tests
 
     public class JournalTests
     {
-        static FakeDoc Robot()
+        static FakeDoc Robot(FakeApp app = null)
         {
             var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "fieldlab-journal-" + Guid.NewGuid().ToString("N"))).FullName;
             var top = new FakeDoc(Path.Combine(folder, "Team robot.SLDASM"));
             top.Add("Base-1", Part("Base", kg: 5), Frame.Identity, p => p.Fixed = true);
-            top.App = new FakeApp { ActiveDoc = top };
+            top.App = app ?? new FakeApp();
+            top.App.ActiveDoc = top;
             return top;
         }
+        static Options Journalled(FakeDoc top) => new Options { Journal = Path.Combine(Path.GetDirectoryName(top.PathName), "journal.txt") };
+        static string File_(Options o, int pid = 4242) => Path.Combine(Path.GetDirectoryName(o.Journal), "journal-" + pid + ".txt");
+        static (int, int, bool) Now(FakeApp a) => (a.Integers[75], a.Integers[142], a.SeparateFiles);
+        static void Set(FakeApp a, int ap, int shapes, bool apart) { a.Integers[75] = ap; a.Integers[142] = shapes; a.SeparateFiles = apart; }
+        const string Killed = "fieldlab-solidworks step settings 1\nbefore 203 2 1\nset 214 0 0\n";
 
         /// <summary>
         /// A run that is ended from outside while SolidWorks writes the STEP file never puts the
@@ -382,30 +388,144 @@ namespace Fieldlab.SolidWorks.Tests
         public void Settings_left_by_a_run_that_was_ended_are_put_back_by_the_next()
         {
             var top = Robot();
-            top.App.Integers[75] = 203; top.App.Integers[142] = 2; top.App.SeparateFiles = true;
-            var options = new Options { Journal = Path.Combine(Path.GetDirectoryName(top.PathName), "journal.txt") };
-            // While the STEP file is written, the settings from before are on disk.
+            Set(top.App, 203, 2, true);
+            var options = Journalled(top);
+            // While the STEP file is written, the settings from before are on disk, with the
+            // process they belong to in the name and what they were changed to.
             string during = null;
-            top.WhileSaving = () => during = File.ReadAllText(options.Journal);
+            top.WhileSaving = () => during = File.ReadAllText(File_(options));
             Exporter.Run(top.App, null, _ => { }, options);
-            Assert.Equal("203 2 1", during);
-            Assert.False(File.Exists(options.Journal));
-            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
+            Assert.Equal(Killed, during);
+            Assert.False(File.Exists(File_(options)));
+            Assert.Equal((203, 2, true), Now(top.App));
 
-            // The window was closed during the save: SolidWorks keeps 214, solids, one file, and
-            // the journal is still there.
-            top.App.Integers[75] = 214; top.App.Integers[142] = 0; top.App.SeparateFiles = false;
-            File.WriteAllText(options.Journal, "203 2 1");
+            // The window was closed during the save: SolidWorks keeps 214, solids, one file.
+            Set(top.App, 214, 0, false);
+            File.WriteAllText(File_(options), Killed);
             top.WhileSaving = null;
             var said = new List<string>();
+            var file = Exporter.Run(top.App, null, said.Add, options);
+            Assert.Equal((203, 2, true), Now(top.App));
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished. Your STEP settings from before it are back: format AP203"));
+            Assert.False(File.Exists(File_(options)));
+            // The app shows what is in the robot file, so it is there too.
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(file))
+            using (var r = new StreamReader(zip.GetEntry("robot.json").Open()))
+                Assert.Contains("An earlier export was ended before it finished.", r.ReadToEnd());
+        }
+
+        /// <summary>The checkers' cases: a journal is used only for the SolidWorks and the settings it belongs to.</summary>
+        [Fact]
+        public void A_journal_is_used_only_while_solidworks_still_has_the_exporters_settings()
+        {
+            // The user chose other settings after the run was ended: those stand.
+            var top = Robot();
+            var options = Journalled(top);
+            Set(top.App, 242, 1, false);
+            File.WriteAllText(File_(options), Killed);
+            var said = new List<string>();
             Exporter.Run(top.App, null, said.Add, options);
-            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
-            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished."));
-            Assert.False(File.Exists(options.Journal));
-            // A journal that is not one is passed over.
-            File.WriteAllText(options.Journal, "not numbers");
-            Exporter.Run(top.App, null, _ => { }, options);
-            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
+            Assert.Equal((242, 1, false), Now(top.App));
+            Assert.DoesNotContain(said, l => l.Contains("earlier export"));
+            Assert.False(File.Exists(File_(options)));
+
+            // Another SolidWorks: its export neither uses nor removes the first one's journal, and
+            // the first one is put right by its own next run.
+            var a = Robot();
+            var shared = Journalled(a);
+            Set(a.App, 214, 0, false);
+            File.WriteAllText(File_(shared), Killed);
+            var b = Robot(new FakeApp { ProcessId = 777 });
+            Set(b.App, 242, 1, false);
+            Exporter.Run(b.App, null, _ => { }, new Options { Journal = shared.Journal });
+            Assert.Equal((242, 1, false), Now(b.App));
+            Assert.True(File.Exists(File_(shared)));
+            Assert.False(File.Exists(File_(shared, 777)));
+            Exporter.Run(a.App, null, _ => { }, shared);
+            Assert.Equal((203, 2, true), Now(a.App));
+
+            // A SolidWorks that does not say which process it is gets no journal at all.
+            var old = Robot(new FakeApp { NoProcessId = true });
+            var none = Journalled(old);
+            old.WhileSaving = () => Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(none.Journal), "journal*"));
+            Exporter.Run(old.App, null, _ => { }, none);
+        }
+
+        /// <summary>A damaged journal is never written into SolidWorks, even when it holds numbers.</summary>
+        [Theory]
+        [InlineData("fieldlab-solidworks step settings 1\nbefore 999 7 5\nset 214 0 0\n")]
+        [InlineData("fieldlab-solidworks step settings 1\nbefore -1 0 0\nset 214 0 0\n")]
+        [InlineData("fieldlab-solidworks step settings 1\nbefore 203 2\n")]
+        [InlineData("203 2 1")]
+        [InlineData("")]
+        public void A_damaged_journal_is_said_and_not_used(string text)
+        {
+            var top = Robot();
+            var options = Journalled(top);
+            Set(top.App, 214, 0, false);
+            File.WriteAllText(File_(options), text);
+            var said = new List<string>();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Equal((214, 0, false), Now(top.App));
+            Assert.Contains(said, l => l.Contains("its note of your STEP settings cannot be read") && l.Contains("Save As, STEP, Options"));
+            Assert.False(File.Exists(File_(options)));
+        }
+
+        /// <summary>When SolidWorks will not take a setting back, the journal stays and the user is told.</summary>
+        [Theory]
+        [InlineData(75, "the format (AP203)")]
+        [InlineData(142, "the geometry setting")]
+        public void A_refused_restore_keeps_the_journal_and_says_so(int setting, string name)
+        {
+            // At the end of an ordinary export. The other settings are still put back.
+            var top = Robot();
+            var options = Journalled(top);
+            Set(top.App, 203, 2, true);
+            top.WhileSaving = () => top.App.Refuses.Add(setting);
+            var said = new List<string>();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Equal(setting == 75 ? (214, 2, true) : (203, 0, true), Now(top.App));
+            Assert.True(File.Exists(File_(options)));
+            Assert.Contains(said, l => l.StartsWith("SolidWorks would not take back your STEP settings: " + name + ".") && l.Contains("They were: format AP203"));
+            // At the next run, while SolidWorks still refuses: one setting is the exporter's and two are the user's.
+            top.WhileSaving = null;
+            said.Clear();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished, and SolidWorks would not take back your STEP settings: " + name + "."));
+            Assert.True(File.Exists(File_(options)));
+            // And once it takes the setting again.
+            top.App.Refuses.Clear();
+            said.Clear();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished. Your STEP settings from before it are back"));
+            Assert.Equal((203, 2, true), Now(top.App));
+            Assert.False(File.Exists(File_(options)));
+        }
+
+        /// <summary>A run that stops before the STEP step still puts an earlier run's settings back first.</summary>
+        [Fact]
+        public void A_run_that_is_cancelled_at_once_still_recovers()
+        {
+            var top = Robot();
+            var options = Journalled(top);
+            options.CancelFile = Path.Combine(Path.GetDirectoryName(top.PathName), "cancel");
+            File.WriteAllText(options.CancelFile, "");
+            Set(top.App, 214, 0, false);
+            File.WriteAllText(File_(options), Killed);
+            var said = new List<string>();
+            var e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, said.Add, options));
+            Assert.Equal(Exporter.Stopped, e.Exit);
+            Assert.Equal((203, 2, true), Now(top.App));
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished. Your STEP settings from before it are back"));
+            Assert.EndsWith("your SolidWorks settings are as they were.", e.Message);
+            // When SolidWorks will not take them back, a cancelled run does not say they are.
+            Set(top.App, 214, 0, false);
+            File.WriteAllText(File_(options), Killed);
+            top.App.Refuses.Add(75);
+            e = Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }, options));
+            Assert.Equal(Exporter.StoppedNotRestored, e.Exit);
+            Assert.Contains("could not be put back after an earlier export", e.Message);
+            Assert.DoesNotContain("as they were", e.Message);
         }
     }
 

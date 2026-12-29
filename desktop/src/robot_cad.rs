@@ -576,6 +576,8 @@ const PUT_BACK: Duration = Duration::from_secs(600);
 pub(super) enum Exported {
     Written,
     Cancelled,
+    /// Cancelled, and SolidWorks refused to take the user's STEP settings back.
+    NotRestored,
     /// Ended from outside after `PUT_BACK`: SolidWorks may not be as it was.
     Killed,
     Failed(Option<i32>),
@@ -599,6 +601,7 @@ pub(super) fn run_exporter(
         if let Some(status) = child.try_wait()? {
             return Ok(match (status.code(), asked) {
                 (Some(0), None) => Exported::Written,
+                (Some(8), _) => Exported::NotRestored,
                 (_, Some(_)) => Exported::Cancelled,
                 (Some(7), _) => Exported::Cancelled,
                 (code, _) => Exported::Failed(code),
@@ -649,6 +652,9 @@ fn export_from_solidworks(work: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
     let why = match ended {
         Exported::Written => return Ok(out),
         Exported::Cancelled => anyhow::bail!("Cancelled"),
+        Exported::NotRestored => anyhow::bail!(
+            "E_EXPORTER the export was cancelled, and SolidWorks would not take your STEP settings back: open Save As, STEP, Options and check the format (AP203 or AP214), solid or surface geometry, and one file for each part. The next export tries again"
+        ),
         Exported::Killed => anyhow::bail!(
             "E_EXPORTER the export was cancelled, but SolidWorks did not finish in ten minutes, so the exporter was ended. It could not put your STEP settings back: in SolidWorks, open Save As, STEP, Options and check the format (AP203 or AP214), solid or surface geometry, and one file for each part"
         ),

@@ -1145,6 +1145,22 @@ fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
     // A robot it does not lead to is refused.
     let no = refusal(op("bench_follow", json!({"name": "Intake", "to": a.id})));
     assert!(no.starts_with("E_FOLLOW"), "{no}");
+    // The checkers' case: the record of the last step is gone. Asked for E by name, the
+    // mechanism must not come back as one for B.
+    let record = robot_cad::folder(&e.id)?.join(frc_sim::cad::revise::RECORD);
+    let kept = fs::read(&record)?;
+    fs::remove_file(&record)?;
+    let no = refusal(op("bench_follow", json!({"name": "Intake", "to": e.id})));
+    assert!(
+        no.starts_with("E_FOLLOW the record of a revision between")
+            && no.contains("Make the sketch again"),
+        "{no}"
+    );
+    fs::write(&record, kept)?;
+    assert_eq!(
+        op("bench_follow", json!({"name": "Intake", "to": e.id}))?["robot"],
+        "Test robot rev E"
+    );
     // Saved and tested on D, it counts there, and no longer on C.
     assert!(
         f["report"].is_null(),
@@ -1199,6 +1215,11 @@ fn a_cancelled_exporter_is_asked_to_stop_before_it_is_ended() -> Result<()> {
         Exported::Cancelled
     );
     assert!(stop.exists() && dir.path().join("put-back").exists());
+    // One that could not put the settings back says so with 8, and that is not a plain cancel.
+    assert_eq!(
+        run_exporter(script(&polite.replace('7', "8")), &stop, &yes, long)?,
+        Exported::NotRestored
+    );
     // One that never looks is ended after the wait, and the caller is told it was.
     fs::remove_file(&stop)?;
     let started = Instant::now();

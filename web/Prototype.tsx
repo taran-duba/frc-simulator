@@ -62,7 +62,7 @@ export function Prototype({
     stop = locked ? "A match is running." : s.problem ? "Fix the sketch first." : "";
 
   const leave = async (next: string) =>
-    !dirty || (await ask(`"${b!.name}" has changes you have not saved. ${next} throws them away.`, { title: "Discard changes?", yes: "Discard changes", no: "Keep editing", danger: true }));
+    !session.unsaved || (await ask(`"${b!.name}" has changes you have not saved. ${next} throws them away.`, { title: "Discard changes?", yes: "Discard changes", no: "Keep editing", danger: true }));
   async function open(bench: Bench | null, file?: string) {
     if (!(await leave("Opening another one"))) return;
     const saved = file ? s.saves.find((x) => x.name === file) : undefined;

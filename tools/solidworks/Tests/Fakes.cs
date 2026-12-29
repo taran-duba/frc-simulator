@@ -19,7 +19,12 @@ namespace Fieldlab.SolidWorks.Tests
         public string Revision = "32.1.0";
         public string RevisionNumber() => Revision;
         public int GetUserPreferenceIntegerValue(int which) => Integers[which];
-        public bool SetUserPreferenceIntegerValue(int which, int value) { Integers[which] = value; return true; }
+        /// <summary>The process this SolidWorks is, and settings it will not take (returns false, changes nothing).</summary>
+        public int ProcessId = 4242;
+        public HashSet<int> Refuses = new HashSet<int>();
+        public bool NoProcessId;
+        public int GetProcessID() => NoProcessId ? throw new MissingMethodException() : ProcessId;
+        public bool SetUserPreferenceIntegerValue(int which, int value) { if (Refuses.Contains(which)) return false; Integers[which] = value; return true; }
         public bool GetUserPreferenceToggle(int which) => which == 786 && !NoSeparateFiles ? SeparateFiles : throw new ArgumentException();
         public void SetUserPreferenceToggle(int which, bool on) { if (which != 786 || NoSeparateFiles) throw new ArgumentException(); SeparateFiles = on; }
     }
