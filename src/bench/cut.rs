@@ -947,8 +947,24 @@ pub fn follow(p: &Proof, carried: &Carried, c: Cad) -> Result<Followed> {
             "The new revision is drawn like the sketch, so the sketch was kept.".into()
         });
         notes.push("Its test ran on the revision before. Test it again on this one.".into());
+        // Where pieces start and the goal line are the CAD's when the user left them alone, so
+        // the kept sketch is the one a fresh sketch of this revision would be.
+        let mut bench = p.bench.clone();
+        if !mine(
+            Some(&(o.drawn.feed.at, o.drawn.feed.velocity)),
+            &(bench.feed.at, bench.feed.velocity),
+        ) {
+            (bench.feed.at, bench.feed.velocity) = (drawn.feed.at, drawn.feed.velocity);
+        }
+        if !mine(
+            Some(&(o.drawn.goal.from, o.drawn.goal.to)),
+            &(bench.goal.from, bench.goal.to),
+        ) {
+            (bench.goal.from, bench.goal.to) = (drawn.goal.from, drawn.goal.to);
+        }
         return Ok(Followed {
             proof: Proof {
+                bench,
                 origin: Some(origin),
                 ..p.clone()
             },
@@ -1083,40 +1099,66 @@ pub fn keep_sweep(on_file: &mut Vec<Swept>, new: Swept) {
     });
     on_file.push(new);
 }
-/// Driven rollers and belts that the goal line of `tested` lies in front of, seen from where
-/// pieces start, though the line the CAD sketch draws lies behind them. A piece counts as
-/// through when it crosses the line, so such a line calls a piece through before the mechanism
-/// has done anything with it.
-fn before_the_goal(drawn: &Bench, tested: &Bench) -> Vec<String> {
-    let to_line = |b: &Bench| {
-        let (p, a, z) = (b.feed.at, b.goal.from, b.goal.to);
-        let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
-        let len = (dx * dx + dy * dy).max(1e-12);
-        let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len).clamp(0., 1.);
-        ((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt()
+/// Whether a passing test drove a joint: `id` is the joint's own roller or belt in the sketch.
+/// All of it has to hold, and nothing is taken on trust: the setup states the motor and ratio,
+/// the bench ran that roller with exactly those and the stated number of motors, under power,
+/// and the trials on record show a piece pressed into it. The reason is given when it does not.
+fn drove(
+    b: &Bench,
+    id: &str,
+    j: &crate::cad::Joint,
+    r: &Report,
+) -> std::result::Result<(), String> {
+    let (Some(motor), Some(ratio)) = (&j.motor, j.ratio) else {
+        return Err(if j.motor.is_none() {
+            "the setup gives it no motor, so whatever turned it on the bench was a guess".into()
+        } else {
+            "the setup gives it no gear ratio, so the bench guessed one".into()
+        });
     };
-    let reach = |b: &Bench, id: &str| -> Option<f32> {
-        let far = |c: P, r: f32| {
-            ((c[0] - b.feed.at[0]).powi(2) + (c[1] - b.feed.at[1]).powi(2)).sqrt()
-                - r
-                - b.piece.radius
-        };
+    let of = |id: &str| -> Option<(&Option<Motor>, &Option<(String, f32)>)> {
         (b.rollers
             .iter()
-            .find(|r| r.id == id)
-            .map(|r| far(r.center, r.radius)))
+            .find(|x| x.id == id)
+            .map(|x| (&x.drive, &x.follows)))
         .or_else(|| {
-            (b.belts.iter().find(|r| r.id == id))
-                .map(|r| far(r.from, r.radius).min(far(r.to, r.radius)))
+            b.belts
+                .iter()
+                .find(|x| x.id == id)
+                .map(|x| (&x.drive, &x.follows))
         })
     };
-    let ids = (tested.rollers.iter().map(|r| &r.id)).chain(tested.belts.iter().map(|r| &r.id));
-    ids.filter(|id| {
-        let cut_short = reach(tested, id).is_some_and(|d| to_line(tested) < d);
-        cut_short && !reach(drawn, id).is_some_and(|d| to_line(drawn) < d)
-    })
-    .cloned()
-    .collect()
+    let Some((drive, follows)) = of(id) else {
+        return Err("it is not in the sketch any more".into());
+    };
+    // Its own motor, or the motor of the roller the sketch gears it to, seen from this roller.
+    let ran: Option<(Motor, f32)> = match (drive, follows) {
+        (Some(d), _) => Some((d.clone(), d.ratio)),
+        (None, Some((lead, turns))) => (of(lead).and_then(|x| x.0.clone()))
+            .filter(|_| turns.abs() > 1e-6)
+            .map(|d| {
+                let through = d.ratio / turns.abs();
+                (d, through)
+            }),
+        (None, None) => None,
+    };
+    let Some((d, through)) = ran else {
+        return Err("the bench did not drive it".into());
+    };
+    let count = j.motors.unwrap_or(1);
+    if d.motor != *motor || d.count != count || (through - ratio).abs() > 0.01 * ratio.abs() {
+        return Err(format!(
+            "the bench ran it with {} × {} at {through:.3} : 1, and the setup says {count} × {motor} at {ratio} : 1",
+            d.count, d.motor
+        ));
+    }
+    if d.volts.abs() < 0.5 {
+        return Err("its motor was not powered in the test".into());
+    }
+    match r.loads.iter().find(|l| l.id == id) {
+        Some(l) if l.tread > 1e-6 => Ok(()),
+        _ => Err("no piece pressed into it in any try of the test".into()),
+    }
 }
 /// What differs between two pieces in what makes them another object: size, shape and weight.
 /// Grip and squash force are estimates a team is meant to measure, and the name is only a name.
@@ -1199,8 +1241,21 @@ pub struct Checklist {
     pub says: String,
     /// Mechanisms with a current, passing test, with the piece: "Intake (ball)".
     pub tested: Vec<String>,
-    /// Moving mechanisms of the setup that no current test on this revision covers.
+    /// Joints of the setup that no current passing test drove: those the bench could test and
+    /// those it cannot. The drive, idlers and bare shafts are not among them.
     pub untested: Vec<String>,
+    /// The ones among `untested` that the bench has no test for: elevator, arm, climber.
+    #[serde(default)]
+    pub beyond: Vec<String>,
+    /// Rollers with no motor in the setup that turn freely. Named, and they hold nothing back.
+    #[serde(default)]
+    pub idlers: Vec<String>,
+    /// Bare transmission shafts, each with the tested joint it goes along with.
+    #[serde(default)]
+    pub along: Vec<String>,
+    /// Joints of the drivetrain, which the bench does not test.
+    #[serde(default)]
+    pub drive: Vec<String>,
     pub items: Vec<Item>,
     pub mechanisms: Vec<Mechanism>,
 }
@@ -1230,10 +1285,19 @@ impl Checklist {
                 list(&self.tested)
             )
         } else {
+            let open: Vec<String> = (self.untested.iter())
+                .filter(|u| !self.beyond.contains(u))
+                .cloned()
+                .collect();
             format!(
-                "Tested and passing on this revision: {}. Not tested: {}. This list says nothing about what was not tested.",
+                "Tested and passing on this revision: {}.{}{} This list says nothing about what was not tested.",
                 list(&self.tested),
-                list(&self.untested)
+                if open.is_empty() { String::new() } else { format!(" Not tested: {}.", list(&open)) },
+                if self.beyond.is_empty() {
+                    String::new()
+                } else {
+                    format!(" The bench cannot test: {}.", list(&self.beyond))
+                }
             )
         };
     }
@@ -1380,9 +1444,9 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
     let mut mechanisms = vec![];
     let mut tested = vec![];
     // Parts covered by a test that is current and passed.
-    // Joints that a current, passing test really drove, and parts that were chosen for one.
+    // Joints that a current, passing test really drove, and why others in a sketch do not count.
     let mut covered: BTreeSet<usize> = BTreeSet::new();
-    let mut chosen: BTreeSet<u32> = BTreeSet::new();
+    let mut reasons: BTreeMap<usize, String> = BTreeMap::new();
     for p in proofs {
         let Some(o) = &p.origin else { continue };
         let mut list = vec![];
@@ -1418,7 +1482,7 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         let piece = &p.bench.piece.name;
         // What the CAD and the setup draw now for the same parts.
         let made = from_cad::made(c.dir, a, s, &o.parts, &p.bench.piece);
-        let drove = made.as_ref().map_or(vec![], |m| m.drove.clone());
+        let mine = made.as_ref().map_or(vec![], |m| m.drove.clone());
         let now = made.map(|mut m| {
             m.bench.name.clone_from(&p.bench.name);
             m.bench
@@ -1631,12 +1695,19 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 ));
                 passed = false;
             }
-            let short = before_the_goal(n, &p.bench);
-            if !short.is_empty() {
+            // Where pieces start and where they count as through decide what the test is a test
+            // of. Moved, the list cannot tell that a piece still passes the whole mechanism.
+            let far = |x: P, y: P| (x[0] - y[0]).hypot(x[1] - y[1]);
+            let moved = far(n.feed.at, p.bench.feed.at) > CLOSE
+                || far(n.feed.velocity, p.bench.feed.velocity)
+                    > 0.01 * far(n.feed.velocity, [0.; 2]).max(0.01)
+                || far(n.goal.from, p.bench.goal.from) > CLOSE
+                || far(n.goal.to, p.bench.goal.to) > CLOSE;
+            if moved {
                 list.push(item(
                     State::Open,
-                    format!("The goal line was moved in front of {}", short.join(", ")),
-                    vec!["A piece counts as through when it crosses that line, so here it counts before the mechanism has moved it. Put the line behind the last roller the piece has to pass, and test again.".into()],
+                    "Where pieces start, how they arrive or the goal line was changed from what the CAD gives",
+                    vec!["A piece counts as through when it crosses the goal line, so with these moved a test can pass without the piece going through the mechanism. Put them back as the sketch from the CAD has them (make the sketch again from the CAD) and test again.".into()],
                 ));
                 passed = false;
             }
@@ -1663,15 +1734,51 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         let mut guesses: Vec<String> = o.notes.clone();
         guesses.push("Tread grip and the force to squash the piece are estimates until you measure them (docs/BENCH_MODEL.md, section 8).".into());
         list.push(item(State::Note, "Still guesses", guesses));
-        chosen.extend(o.parts.iter().copied());
-        if passed {
-            tested.push(format!("{} ({piece})", p.bench.name));
-            // Only what the sketch still has as a roller or belt was driven by the test.
-            let has = |id: &str| {
-                p.bench.rollers.iter().any(|r| r.id == id)
-                    || p.bench.belts.iter().any(|r| r.id == id)
-            };
-            covered.extend(drove.iter().filter(|d| has(&d.element)).map(|d| d.joint));
+        // Which joints of the setup this test drove. A roller with no joint was run on a guess.
+        let loose: Vec<&str> = (p.bench.rollers.iter().map(|r| r.id.as_str()))
+            .chain(p.bench.belts.iter().map(|r| r.id.as_str()))
+            .filter(|id| !mine.iter().any(|d| d.element == *id))
+            .collect();
+        if now.is_ok() && !loose.is_empty() {
+            list.push(item(
+                State::Open,
+                format!("No joint in the setup for {}", loose.join(", ")),
+                vec!["The bench ran it on a guessed motor or gearing, so the result is not this robot's. Make it a joint with its motor and ratio in step 2, or take it out of the sketch.".into()],
+            ));
+            passed = false;
+        }
+        if let (true, Some(r)) = (passed, &p.report) {
+            let mut did = vec![];
+            let mut not = vec![];
+            for d in &mine {
+                let Some(j) = s.joints.get(d.joint) else {
+                    continue;
+                };
+                match drove(&p.bench, &d.element, j, r) {
+                    Ok(()) => did.push(d.joint),
+                    Err(why) => {
+                        not.push(format!("{}: {why}.", j.name));
+                        reasons.entry(d.joint).or_insert(why);
+                    }
+                }
+            }
+            if !not.is_empty() {
+                list.push(item(
+                    State::Note,
+                    "In the sketch, but not counted as tested",
+                    not,
+                ));
+            }
+            if did.is_empty() {
+                list.push(item(
+                    State::Open,
+                    "The test passed, but it drove no joint of the setup",
+                    vec!["A joint counts when the bench ran its own roller or belt with the motor, the number of motors and the ratio the setup states, and a piece pressed into it in the test.".into()],
+                ));
+            } else {
+                tested.push(format!("{} ({piece})", p.bench.name));
+                covered.extend(did);
+            }
         }
         mechanisms.push(Mechanism {
             name: p.bench.name.clone(),
@@ -1680,34 +1787,115 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
             changes: wanted,
         });
     }
-    // Every moving joint of the setup that no current, passing test really drove. A part that
-    // was only chosen, drawn as a fixed plate or held still proves nothing about its joint.
-    let mut untested = vec![];
-    let mut held = vec![];
+    // Every joint of the setup is one of: tested, the drive, a bare shaft that goes along with a
+    // tested joint, a roller that turns freely, something the bench cannot test, or not tested.
+    let named = |k: usize| format!("{} ({})", s.joints[k].name, role_word(s.joints[k].role));
+    let wheel = |k: usize| s.joints[k].role == JointRole::DriveWheel;
+    let geared = |from: usize, to: usize| -> Option<f32> {
+        let sound = |k: usize| s.groups.get(s.joints[k].group).is_some();
+        (sound(from) && sound(to))
+            .then(|| from_cad::geared(a, s, from, to))
+            .flatten()
+    };
+    let (mut drive, mut along, mut idlers, mut beyond, mut open) =
+        (vec![], vec![], vec![], vec![], vec![]);
     for (k, j) in s.joints.iter().enumerate() {
-        if j.role == JointRole::DriveWheel || covered.contains(&k) {
+        if covered.contains(&k) {
             continue;
         }
-        untested.push(format!("{} ({})", j.name, role_word(j.role)));
-        if (s.groups.get(j.group)).is_some_and(|g| g.parts.iter().any(|p| chosen.contains(p))) {
-            held.push(j.name.clone());
+        let other = j.role == JointRole::Other;
+        // The drive: its wheels, what carries a wheel (steering), and a bare shaft geared to one.
+        let carries = (0..s.joints.len()).any(|w| wheel(w) && s.joints[w].parent == Some(j.group));
+        let to_wheel = other && (0..s.joints.len()).any(|w| wheel(w) && geared(w, k).is_some());
+        if wheel(k) || (other && carries) || to_wheel {
+            drive.push(j.name.clone());
+            continue;
+        }
+        // A bare transmission shaft: only gears, pulleys, shafts and the like on it, geared in
+        // the CAD to a tested joint, and stating the same motor at the ratio that gearing gives.
+        let bare = (s.groups.get(j.group)).is_some_and(|g| {
+            !g.parts.is_empty()
+                && g.parts
+                    .iter()
+                    .all(|p| from_cad::hardware(a, s, *p as usize))
+        });
+        let leads = covered.iter().copied().find(|c| {
+            let t = &s.joints[*c];
+            let (Some(turns), Some(mine), Some(theirs)) = (geared(*c, k), j.ratio, t.ratio) else {
+                return false;
+            };
+            let through = theirs / turns;
+            (other || j.role == t.role)
+                && j.motor.is_some()
+                && j.motor == t.motor
+                && (mine - through).abs() <= 0.02 * through.abs()
+        });
+        if let (true, Some(c)) = (bare && j.kind == crate::cad::JointKind::Revolute, leads) {
+            along.push(format!("{} with {}", j.name, s.joints[c].name));
+            continue;
+        }
+        let turns_freely =
+            j.kind == crate::cad::JointKind::Revolute && j.limits.is_none() && j.motor.is_none();
+        let roller = matches!(
+            j.role,
+            JointRole::IntakeRoller
+                | JointRole::Feeder
+                | JointRole::ShooterWheel
+                | JointRole::Other
+        );
+        // A shooter wheel without a motor is a setup that is not finished, not an idler.
+        if turns_freely && roller && j.role != JointRole::ShooterWheel {
+            idlers.push(j.name.clone());
+        } else if roller {
+            open.push(named(k));
+        } else {
+            beyond.push(named(k));
         }
     }
-    if !untested.is_empty() {
-        let mut lines = vec![
-            "No passing, current test on file drove these. A joint counts when the test ran its rollers or belt with the motor and ratio the setup gives it. The bench does not test an elevator, an arm or a climber, which this list cannot speak for.".to_string(),
-        ];
-        if !held.is_empty() {
-            lines.push(format!(
-                "Chosen for a mechanism, but not driven by its test: {}. Their parts were drawn as plates, held still, out of the piece's way, or run with a motor the setup does not give them. The notes of the mechanism say which.",
-                held.join(", ")
-            ));
+    let untested: Vec<String> = open.iter().chain(&beyond).cloned().collect();
+    if !open.is_empty() {
+        let mut lines = vec!["No passing, current test on file drove these. A joint counts when the bench ran its own roller or belt with the motor, the number of motors and the ratio the setup states, and a piece pressed into it in the test. Being chosen, being geared to a tested roller or sharing its shaft does not count.".to_string()];
+        for (k, why) in &reasons {
+            if !covered.contains(k) {
+                lines.push(format!("{}: {why}.", s.joints[*k].name));
+            }
         }
         lines.push("In Prototype, choose From robot CAD, pick the parts of the mechanism, test it and save it.".into());
         items.push(item(
             State::Note,
-            format!("Not tested on this revision: {}", untested.join(", ")),
+            format!("Not tested on this revision: {}", open.join(", ")),
             lines,
+        ));
+    }
+    if !beyond.is_empty() {
+        items.push(item(
+            State::Note,
+            format!("The bench cannot test: {}", beyond.join(", ")),
+            vec!["The bench tests rollers, belts and what a piece touches. It has no test for an elevator, an arm, a hood, a turret or a climber, so this list cannot call the whole robot ready. Check those another way before you cut.".into()],
+        ));
+    }
+    if !idlers.is_empty() {
+        items.push(item(
+            State::Note,
+            format!("Turn freely, with no motor in the setup: {}", idlers.join(", ")),
+            vec!["Taken as idlers, which hold nothing back. If one is driven, set its motor and ratio in step 2 and test it.".into()],
+        ));
+    }
+    if !along.is_empty() {
+        items.push(item(
+            State::Note,
+            format!("Bare shafts that go along with a tested joint: {}", along.join(", ")),
+            vec!["Only gears, pulleys or a motor sit on them, the CAD gears them to that joint, and their motor and ratio agree with it.".into()],
+        ));
+    }
+    if !drive.is_empty() {
+        items.push(item(
+            State::Note,
+            "The bench does not test the drive",
+            vec![format!(
+                "Wheels, steering and drive shafts are not bench mechanisms: {}.",
+                drive.join(", ")
+            )],
         ));
     }
     items.push(item(State::Note, "What a pass means", vec![CAVEAT.into()]));
@@ -1718,6 +1906,10 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         says: String::new(),
         tested,
         untested,
+        beyond,
+        idlers,
+        along,
+        drive,
         items,
         mechanisms,
     };
