@@ -1,5 +1,14 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 (merge): battery, moving parts, revisions, driver range
+
+Branches agent/driving, agent/workflow, agent/engine-fix and agent/range-ui are merged. Their entries follow below.
+
+- **Fixed in the merge:** a joint's folded position (`stowed`) now moves with its travel when a setup goes to a new CAD revision, and is dropped by name when the CAD's own travel changed (src/cad/revise.rs, `the_folded_position_goes_with_the_travel`).
+- **Checks on the merged state (Linux):** fmt, clippy with the reference feature, schema equality, web build, 832 web tests, the exporter tests, tests/cli.sh, cube.py, robot_step.py, tests/walkthrough.py and tests/cad_walkthrough.py pass. Rust: 865 passed, 8 ignored, 1 failed, which is the known triangle count in `source_match_and_boundaries` (Linux 3,884,174, Mac 3,883,038). Seeds 1 to 3 of the six bundled seasons give the same event files as the released engine.
+- **Checked by its author only:** the second round on readiness and revisions, the second round on moving parts and its last change to `give_way`, the last fixes to the battery and drives, and the driver range in the app. A third independent check was stopped to save usage.
+- **Not verified:** macOS and Windows by hand, the exporter inside SolidWorks, a live Onshape account, a new game written from the kit by a coding agent, and the battery against a log it was not fitted to.
+
 ## December 29, second round (engine agent): moving parts after the second check
 
 Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md. Robots without moving parts play as before.
