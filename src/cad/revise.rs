@@ -103,6 +103,10 @@ impl Carried {
 fn centre(p: &Part) -> V {
     links::center(p)
 }
+/// The distance between two points, for tests of this module's results.
+pub fn far_for_tests(a: V, b: V) -> f32 {
+    far(a, b)
+}
 fn far(a: V, b: V) -> f32 {
     (vec(a) - vec(b)).norm()
 }
@@ -121,47 +125,6 @@ fn mm(x: f32) -> String {
     format!("{:.1} mm", x * 1000.)
 }
 
-/// Pairs `old` with `new` inside one bucket of parts that share a key: nearest first, and each
-/// part once. A pair further apart than `most` is not made.
-fn nearest(
-    a: &Assembly,
-    b: &Assembly,
-    old: &[usize],
-    new: &[usize],
-    most: f32,
-    map: &mut [Option<u32>],
-    taken: &mut [bool],
-) {
-    let mut pairs: Vec<(f32, usize, usize)> = vec![];
-    for &i in old {
-        for &k in new {
-            let d = far(centre(&a.parts[i]), centre(&b.parts[k]));
-            if d <= most {
-                pairs.push((d, i, k));
-            }
-        }
-    }
-    pairs.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
-    for (_, i, k) in pairs {
-        if map[i].is_none() && !taken[k] {
-            map[i] = Some(k as u32);
-            taken[k] = true;
-        }
-    }
-}
-fn buckets<K: Ord>(
-    a: &Assembly,
-    open: impl Fn(usize) -> bool,
-    key: impl Fn(&Part) -> Option<K>,
-) -> BTreeMap<K, Vec<usize>> {
-    let mut out: BTreeMap<K, Vec<usize>> = BTreeMap::new();
-    for (i, p) in a.parts.iter().enumerate() {
-        if let (true, Some(k)) = (open(i), key(p)) {
-            out.entry(k).or_default().push(i);
-        }
-    }
-    out
-}
 /// A path component without its copy number: "Roller <3>" is "Roller".
 fn uncounted(c: &str) -> &str {
     let t = c.trim_end();
@@ -172,102 +135,279 @@ fn uncounted(c: &str) -> &str {
         _ => t,
     }
 }
+/// How parts of two imports correspond, and where that could not be told for sure.
+pub struct Paired {
+    /// For each part of the old import, the same part in the new one.
+    pub map: Vec<Option<u32>>,
+    /// One sentence for each family of like parts whose copies could not be told apart.
+    pub doubts: Vec<String>,
+}
+/// Most old-times-new pairs of one family that are looked at one by one. Beyond it the copies
+/// that did not stay in place count as gone and new, and that is said.
+const PAIRS: usize = 40_000;
+/// Copies that moved by the same amount to within this moved together, m.
+const TOGETHER: f32 = 0.0015;
+
+/// A grid over points, to find those near one without looking at all of them.
+struct Grid {
+    cell: f32,
+    at: std::collections::HashMap<[i32; 3], Vec<usize>>,
+}
+impl Grid {
+    fn key(&self, p: V) -> [i32; 3] {
+        p.map(|x| (x / self.cell).floor() as i32)
+    }
+    fn new(cell: f32, points: impl Iterator<Item = (usize, V)>) -> Self {
+        let mut g = Grid {
+            cell,
+            at: Default::default(),
+        };
+        for (i, p) in points {
+            g.at.entry(g.key(p)).or_default().push(i);
+        }
+        g
+    }
+    /// Everything in the cells around `p`: all points within one cell size of it, and some more.
+    fn around(&self, p: V) -> impl Iterator<Item = usize> + '_ {
+        let k = self.key(p);
+        (-1..=1).flat_map(move |x| {
+            (-1..=1).flat_map(move |y| {
+                (-1..=1).flat_map(move |z| {
+                    (self.at.get(&[k[0] + x, k[1] + y, k[2] + z]).into_iter())
+                        .flatten()
+                        .copied()
+                })
+            })
+        })
+    }
+}
+
+/// What pairing has found so far.
+struct Work {
+    map: Vec<Option<u32>>,
+    taken: Vec<bool>,
+    doubts: Vec<String>,
+}
+/// Pairs the copies of one family: parts of the old and the new import that share a key. One
+/// rule for copies that stayed, moved a little, moved far, were deleted or were inserted:
+///
+/// 1. A copy that is where one was, with its shape, is that one.
+/// 2. Copies that moved by the same amount moved together: the shift that the most copies share
+///    is taken first, the smallest of equally common ones before the larger. Deleting the first
+///    of three rollers and lifting the other two is a shift of two, not three renumbered parts.
+/// 3. What is left is paired nearest first, within `most`. That is a guess whenever the family
+///    has more than one copy, and the family is then named in `doubts`.
+fn family(a: &Assembly, b: &Assembly, old: &[usize], new: &[usize], most: f32, work: &mut Work) {
+    let Work { map, taken, doubts } = work;
+    let take = |i: usize, k: usize, map: &mut [Option<u32>], taken: &mut [bool]| {
+        map[i] = Some(k as u32);
+        taken[k] = true;
+    };
+    if let ([i], [k]) = (old, new) {
+        // One of each is the same part wherever it went.
+        return take(*i, *k, map, taken);
+    }
+    // 1. In place.
+    let grid = Grid::new(2. * SAME, new.iter().map(|k| (*k, centre(&b.parts[*k]))));
+    for &i in old {
+        let (p, c) = (&a.parts[i], centre(&a.parts[i]));
+        let mut best: Option<(f32, usize)> = None;
+        for k in grid.around(c) {
+            let q = &b.parts[k];
+            let d = far(c, centre(q));
+            let shape = (sizes(p).iter().zip(sizes(q))).all(|(x, y)| (x - y).abs() <= SAME);
+            if !taken[k] && d <= SAME && shape && best.is_none_or(|x| d < x.0) {
+                best = Some((d, k));
+            }
+        }
+        if let Some((_, k)) = best {
+            take(i, k, map, taken);
+        }
+    }
+    let left = |map: &[Option<u32>], taken: &[bool]| -> (Vec<usize>, Vec<usize>) {
+        (
+            old.iter().copied().filter(|i| map[*i].is_none()).collect(),
+            new.iter().copied().filter(|k| !taken[*k]).collect(),
+        )
+    };
+    let (ro, rn) = left(map, taken);
+    if ro.is_empty() || rn.is_empty() {
+        return;
+    }
+    let name = &a.parts[ro[0]].name;
+    if ro.len() * rn.len() > PAIRS {
+        doubts.push(format!(
+            "{name}: {} copies are not where they were and {} are in new places. That is too many to tell which is which, so they count as gone and new. Look at their joints, masses and whether they are left out.",
+            ro.len(),
+            rn.len()
+        ));
+        return;
+    }
+    // 2. Moved together.
+    let shift = |i: usize, k: usize| -> V {
+        let (p, q) = (centre(&a.parts[i]), centre(&b.parts[k]));
+        [q[0] - p[0], q[1] - p[1], q[2] - p[2]]
+    };
+    loop {
+        let (ro, rn) = left(map, taken);
+        // Counted on two grids half a cell apart, so that equal shifts on a cell's edge still
+        // meet in one cell of the other.
+        let mut votes: BTreeMap<(bool, [i32; 3]), (usize, V)> = BTreeMap::new();
+        for &i in &ro {
+            for &k in &rn {
+                let t = shift(i, k);
+                for half in [false, true] {
+                    let off = if half { 0.5 } else { 0. };
+                    let cell = t.map(|x| (x / TOGETHER + off).round() as i32);
+                    votes.entry((half, cell)).or_insert((0, t)).0 += 1;
+                }
+            }
+        }
+        // The shift most copies share; of equally common ones the smallest, then the first.
+        let size = |t: &V| vec(*t).norm();
+        let best = (votes.iter())
+            .filter(|(_, v)| v.0 >= 2)
+            .min_by(|x, y| {
+                (y.1 .0.cmp(&x.1 .0))
+                    .then(size(&x.1 .1).total_cmp(&size(&y.1 .1)))
+                    .then(x.0.cmp(y.0))
+            })
+            .map(|(_, v)| v.1);
+        let Some(t) = best else { break };
+        // Each copy once: those that fit the shift best first.
+        let mut fits: Vec<(f32, usize, usize)> = vec![];
+        for &i in &ro {
+            for &k in &rn {
+                let d = far(shift(i, k), t);
+                if d <= TOGETHER {
+                    fits.push((d, i, k));
+                }
+            }
+        }
+        fits.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+        let mut made = 0;
+        for (_, i, k) in fits {
+            if map[i].is_none() && !taken[k] {
+                take(i, k, map, taken);
+                made += 1;
+            }
+        }
+        if made == 0 {
+            break;
+        }
+    }
+    // 3. Nearest first.
+    let (ro, rn) = left(map, taken);
+    let mut pairs: Vec<(f32, usize, usize)> = vec![];
+    for &i in &ro {
+        for &k in &rn {
+            let d = far(centre(&a.parts[i]), centre(&b.parts[k]));
+            if d <= most {
+                pairs.push((d, i, k));
+            }
+        }
+    }
+    pairs.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+    let (mut guessed, mut furthest) = (0, 0f32);
+    for (d, i, k) in pairs {
+        if map[i].is_none() && !taken[k] {
+            take(i, k, map, taken);
+            guessed += 1;
+            furthest = furthest.max(d);
+        }
+    }
+    if guessed > 0 {
+        doubts.push(format!(
+            "{name}: {guessed} of its {} could not be told apart from the others for sure. {} taken to be the nearest one left, {} away{}. If that is wrong, look at the joints, masses and left-out marks on them.",
+            if old.len().max(new.len()) == 1 { "copies".to_string() } else { format!("{} copies", old.len().max(new.len())) },
+            if guessed == 1 { "It was" } else { "Each was" },
+            mm(furthest),
+            if guessed == 1 { "" } else { " at most" }
+        ));
+    }
+}
+
 /// For each part of `a`, the same part in `b`.
 pub fn pair(a: &Assembly, b: &Assembly) -> Vec<Option<u32>> {
-    let mut map = vec![None; a.parts.len()];
-    let mut taken = vec![false; b.parts.len()];
-    let (ra, rb) = (links::root(a), links::root(b));
-    // First what has not changed at all: the same part in the same place with the same shape.
-    // A numbered path is not trusted before this, because deleting one copy of a part renumbers
-    // every later copy (tools/robot.py numbers copies in file order).
-    let alike = |p: &Part, q: &Part| {
-        let named = bare(&p.name) == bare(&q.name)
-            || matches!((&p.part_number, &q.part_number), (Some(x), Some(y)) if bare(x) == bare(y));
-        named
-            && far(centre(p), centre(q)) <= SAME
-            && (sizes(p).iter().zip(sizes(q))).all(|(x, y)| (x - y).abs() <= SAME)
+    pairing(a, b).map
+}
+/// `pair`, with the families of like parts it had to guess in.
+///
+/// Parts are put into families three times over, by what is most telling first: their place in
+/// the tree without copy numbers (tools/robot.py numbers copies in file order, so deleting one
+/// renumbers the rest), their part number, their name. Each family is paired by `family`. A
+/// part that is still alone is the same part under another name when exactly one new part has
+/// its shape in its place.
+pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
+    let mut work = Work {
+        map: vec![None; a.parts.len()],
+        taken: vec![false; b.parts.len()],
+        doubts: vec![],
     };
-    let mut claims: Vec<Vec<usize>> = vec![vec![]; b.parts.len()];
-    for (i, p) in a.parts.iter().enumerate() {
-        let found: Vec<usize> = (0..b.parts.len())
-            .filter(|k| alike(p, &b.parts[*k]))
-            .collect();
-        if let [k] = found.as_slice() {
-            claims[*k].push(i);
-        }
-    }
-    for (k, from) in claims.iter().enumerate() {
-        if let [i] = from.as_slice() {
-            map[*i] = Some(k as u32);
-            taken[k] = true;
-        }
-    }
-    // A path with a copy number is one of a family, and so is its first copy, which has none.
+    let (ra, rb) = (links::root(a), links::root(b));
     let plain = |p: &Part, root: usize| -> String {
         (p.path[root.min(p.path.len() - 1)..].iter())
             .map(|c| uncounted(c))
             .collect::<Vec<_>>()
             .join("\u{1f}")
     };
-    let mut families: BTreeMap<String, usize> = BTreeMap::new();
-    for (x, root) in [(a, ra), (b, rb)] {
-        let mut here: BTreeMap<String, usize> = BTreeMap::new();
-        for p in &x.parts {
-            *here.entry(plain(p, root)).or_default() += 1;
-        }
-        for (k, n) in here {
-            let most = families.entry(k).or_default();
-            *most = (*most).max(n);
-        }
-    }
-    let counted = |p: &Part, root: usize| families.get(&plain(p, root)).is_some_and(|n| *n > 1);
-    type Key = Box<dyn Fn(&Part, usize) -> Option<String>>;
+    type Key<'a> = Box<dyn Fn(&Part, usize) -> Option<String> + 'a>;
     let keys: [(Key, f32); 3] = [
-        // The tree below the robot's own name, which often carries a revision number.
-        (
-            Box::new(|p, root| Some(p.path[root.min(p.path.len() - 1)..].join("\u{1f}"))),
-            f32::INFINITY,
-        ),
+        (Box::new(|p, root| Some(plain(p, root))), f32::INFINITY),
         (
             Box::new(|p, _| p.part_number.as_deref().map(|n| format!("#{}", bare(n)))),
             NEAR,
         ),
-        (Box::new(|p, _| Some(bare(&p.name))), NEAR),
+        (Box::new(|p, _| Some(bare(uncounted(&p.name)))), NEAR),
     ];
     for (key, most) in keys {
-        let old = buckets(a, |i| map[i].is_none(), |p| key(p, ra));
-        let new = buckets(b, |k| !taken[k], |p| key(p, rb));
+        let mut old: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, p) in a.parts.iter().enumerate() {
+            if let (true, Some(k)) = (work.map[i].is_none(), key(p, ra)) {
+                old.entry(k).or_default().push(i);
+            }
+        }
+        let mut new: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (k, p) in b.parts.iter().enumerate() {
+            if let (true, Some(key)) = (!work.taken[k], key(p, rb)) {
+                new.entry(key).or_default().push(k);
+            }
+        }
         for (k, list) in old {
             if let Some(there) = new.get(&k) {
-                // One of each is the same part wherever it went: a unique name that moved. One
-                // of several copies is only itself near where it was.
-                let lone = list.len() == 1
-                    && there.len() == 1
-                    && !counted(&a.parts[list[0]], ra)
-                    && !counted(&b.parts[there[0]], rb);
-                let most = if lone { f32::INFINITY } else { NEAR.min(most) };
-                nearest(a, b, &list, there, most, &mut map, &mut taken);
+                family(a, b, &list, there, most, &mut work);
             }
         }
     }
+    let Work {
+        mut map,
+        mut taken,
+        doubts,
+    } = work;
     // Under another name: the same shape in the same place.
-    let left: Vec<usize> = (0..a.parts.len()).filter(|i| map[*i].is_none()).collect();
-    for i in left {
+    let free: Vec<usize> = (0..b.parts.len()).filter(|k| !taken[*k]).collect();
+    let grid = Grid::new(RENAMED.0, free.iter().map(|k| (*k, centre(&b.parts[*k]))));
+    for i in 0..a.parts.len() {
+        if map[i].is_some() {
+            continue;
+        }
         let p = &a.parts[i];
         let alike = |q: &Part| {
             far(centre(p), centre(q)) <= RENAMED.0
                 && (q.volume - p.volume).abs() <= RENAMED.1 * p.volume.abs().max(1e-9)
                 && (sizes(p).iter().zip(sizes(q))).all(|(x, y)| (x - y).abs() <= RENAMED.0)
         };
-        let found: Vec<usize> = (0..b.parts.len())
+        let mut found: Vec<usize> = (grid.around(centre(p)))
             .filter(|k| !taken[*k] && alike(&b.parts[*k]))
             .collect();
+        found.sort_unstable();
+        found.dedup();
         if let [k] = found.as_slice() {
             map[i] = Some(*k as u32);
             taken[*k] = true;
         }
     }
-    map
+    Paired { map, doubts }
 }
 
 /// Which old-suggested and new-suggested joint a joint of the old setup corresponds to: the one
@@ -292,6 +432,15 @@ fn close(a: V, b: V, tol: f32) -> bool {
 pub fn carry(old: &Assembly, setup: &Setup, new: &Assembly) -> (Setup, Carried) {
     carry_with(old, setup, new, None)
 }
+/// The shift most of them share: the median, axis by axis. A few parts that moved alone do not
+/// pull it.
+fn middle(all: &[V]) -> V {
+    std::array::from_fn(|k| {
+        let mut x: Vec<f32> = all.iter().map(|s| s[k]).collect();
+        x.sort_by(f32::total_cmp);
+        x.get(x.len() / 2).copied().unwrap_or(0.)
+    })
+}
 /// How far a part turned about an axis between two drawings, rad, or slid along it, m. `None`
 /// when its middle is on the axis, where a turn cannot be seen.
 fn travelled(kind: super::JointKind, from: (V, V, V), to: (V, V, V)) -> Option<f32> {
@@ -314,12 +463,14 @@ pub fn carry_with(
     new: &Assembly,
     catalog: Option<&team::TeamCatalog>,
 ) -> (Setup, Carried) {
-    let map = pair(old, new);
+    let Paired { map, doubts } = pairing(old, new);
     let mut r = Carried {
         from: old.id.clone(),
         from_name: old.source.name.clone(),
         to: new.id.clone(),
         map: map.clone(),
+        // Where two copies of a part could not be told apart, that comes first.
+        check: doubts,
         ..Carried::default()
     };
     let mut back = vec![None; new.parts.len()];
@@ -514,6 +665,7 @@ pub fn carry_with(
                 ignored: true,
                 team: None,
                 team_out: p.team_out,
+                team_in: false,
             },
         );
     }
@@ -659,6 +811,19 @@ pub fn carry_with(
         |s: &Setup, g: usize| -> BTreeSet<u32> { s.groups[g].parts.iter().copied().collect() };
     let mut matched_fresh = BTreeSet::new();
     let mut kept = 0;
+    // How far the frame itself moved in the assembly: the parts that are in no group.
+    let grouped: BTreeSet<u32> = (setup.groups.iter())
+        .flat_map(|g| g.parts.iter().copied())
+        .collect();
+    let frame_shift = middle(
+        &(old.parts.iter())
+            .filter(|p| !grouped.contains(&p.id))
+            .filter_map(|p| {
+                let (a, b) = (centre(p), centre(&new.parts[map[p.id as usize]? as usize]));
+                Some([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+            })
+            .collect::<Vec<V>>(),
+    );
     for j in &setup.joints {
         let Some(group) = index[j.group] else {
             r.lost.push(format!(
@@ -692,33 +857,84 @@ pub fn carry_with(
             ..j.clone()
         };
         // Where the axis is. Untouched by the user, it follows the CAD; set by hand, it moves
-        // with its parts when they moved as one piece.
+        // with its parts when they moved as one piece, and stays when they turned about it.
         let untouched =
             was.is_some_and(|w| close(w.origin, j.origin, 1e-5) && close(w.axis, j.axis, 1e-4));
-        let shifts: Vec<V> = (setup.groups[j.group].parts.iter())
+        let pairs: Vec<(&Part, &Part)> = (setup.groups[j.group].parts.iter())
             .filter_map(|p| {
-                let k = map[*p as usize]?;
-                let (a, b) = (
-                    centre(&old.parts[*p as usize]),
-                    centre(&new.parts[k as usize]),
-                );
-                Some([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+                Some((
+                    &old.parts[*p as usize],
+                    &new.parts[map[*p as usize]? as usize],
+                ))
+            })
+            .collect();
+        let shifts: Vec<V> = (pairs.iter())
+            .map(|(a, b)| {
+                let (a, b) = (centre(a), centre(b));
+                [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
             })
             .collect();
         let mean: V = std::array::from_fn(|k| {
             shifts.iter().map(|s| s[k]).sum::<f32>() / shifts.len().max(1) as f32
         });
         let rigid = shifts.iter().all(|s| far(*s, mean) <= RIGID);
+        // What the joint rides on, and how far that moved: travel is counted against it.
+        let base: V = match j.parent {
+            Some(p) => {
+                let all: Vec<V> = (setup.groups[p].parts.iter())
+                    .filter_map(|q| {
+                        let (a, b) = (
+                            centre(&old.parts[*q as usize]),
+                            centre(&new.parts[map[*q as usize]? as usize]),
+                        );
+                        Some([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+                    })
+                    .collect();
+                middle(&all)
+            }
+            None => frame_shift,
+        };
+        // The travel is the user's own when it is not what the old CAD gave.
+        let own_limits = j.limits.is_some() && was.is_none_or(|w| j.limits != w.limits);
         // Whether the travel will be the new CAD's own. Then its direction is the CAD's too.
         let cad_limits = matches!((was, now), (Some(w), Some(n))
             if n.limits.is_some() && n.limits != w.limits && j.limits == w.limits);
+        // A revolute joint set by hand whose parts turned about it: the same pivot, another pose.
+        let about = |origin: V, c: V| vec(c) - vec(origin);
+        let pivot: V = std::array::from_fn(|k| j.origin[k] + base[k]);
+        let swung: Option<f32> = (j.kind == super::JointKind::Revolute && !pairs.is_empty())
+            .then(|| {
+                let axis = rapier3d::na::Unit::new_normalize(vec(j.axis));
+                let angles: Vec<f32> = (pairs.iter())
+                    .filter_map(|(a, b)| {
+                        travelled(
+                            j.kind,
+                            (j.origin, j.axis, centre(a)),
+                            (pivot, j.axis, centre(b)),
+                        )
+                    })
+                    .collect();
+                let turn = angles.first().copied()?;
+                let fits = pairs.iter().all(|(a, b)| {
+                    let was = about(j.origin, centre(a));
+                    let now = rapier3d::na::UnitQuaternion::from_axis_angle(&axis, turn) * was;
+                    (now - about(pivot, centre(b))).norm() <= 3. * RIGID
+                });
+                // A turn shows in the box of a part, which keeps its sizes and swaps their order.
+                let boxes = pairs.iter().any(|(a, b)| {
+                    let (x, y) = (links::dims(a), links::dims(b));
+                    (0..3).any(|k| (x[k] - y[k]).abs() > 4. * SAME)
+                });
+                (fits && turn.abs() > 0.01 && (boxes || !rigid)).then_some(turn)
+            })
+            .flatten();
         match (untouched, now) {
             (true, Some(n)) => {
-                // The same line pointing the other way is the same axis. The travel, the motor's
-                // direction and everything else the user set count from the old direction, so it
-                // is kept unless the travel comes from the new CAD as well.
+                // The same line pointing the other way is the same axis. Travel the user set
+                // counts from the old direction, so that is kept. Everything else is the CAD's,
+                // as a fresh setup of the same CAD would have it.
                 let flipped = vec(n.axis).dot(&vec(j.axis)) < 0.;
-                let axis: V = if flipped && !cad_limits {
+                let axis: V = if flipped && own_limits && !cad_limits {
                     std::array::from_fn(|k| -n.axis[k])
                 } else {
                     n.axis
@@ -732,6 +948,11 @@ pub fn carry_with(
                             j.name,
                             mm(shifted)
                         )
+                    } else if turned > 3. {
+                        format!(
+                            "{}: its axis points the other way in the CAD now and was followed, so it turns the other way for the same numbers.",
+                            j.name
+                        )
                     } else {
                         format!(
                             "{}: its axis turned {:.0} degrees in the CAD and was followed.",
@@ -741,6 +962,11 @@ pub fn carry_with(
                     });
                 }
                 (next.origin, next.axis) = (n.origin, axis);
+            }
+            _ if swung.is_some() => {
+                if vec(base).norm() > SAME {
+                    next.origin = pivot;
+                }
             }
             _ if rigid => {
                 if vec(mean).norm() > SAME {
@@ -758,35 +984,47 @@ pub fn carry_with(
             )),
         }
         // Travel is counted from the drawn pose. When the travel is kept and the parts were
-        // drawn somewhere else along it, the same stops are other numbers.
+        // drawn somewhere else along it, the same stops are other numbers. How far is read off
+        // the parts themselves against what the joint rides on, not off where its axis is put:
+        // a slider's origin may ride on the carriage, on the frame, or half way.
         if let (Some(limits), false) = (j.limits, cad_limits) {
-            let moves: Vec<Option<f32>> = (setup.groups[j.group].parts.iter())
-                .filter_map(|p| {
-                    let k = map[*p as usize]?;
-                    let (a, b) = (&old.parts[*p as usize], &new.parts[k as usize]);
-                    let seen = travelled(
+            let moves: Vec<Option<f32>> = (pairs.iter().zip(&shifts))
+                .map(|((a, b), s)| match j.kind {
+                    super::JointKind::Slider => {
+                        let along = vec(next.axis).normalize();
+                        Some((vec(*s) - vec(base)).dot(&along))
+                    }
+                    super::JointKind::Revolute => travelled(
                         j.kind,
                         (j.origin, j.axis, centre(a)),
                         (next.origin, next.axis, centre(b)),
-                    );
-                    // On the axis a turn shows only in the box around the part.
-                    let still = (0..2).all(|e| {
+                    ),
+                })
+                .collect();
+            let mut known: Vec<f32> = moves.iter().flatten().copied().collect();
+            // A hub, shaft or bearing on the axis says nothing about a turn. With nothing else
+            // to go by, the boxes do: unchanged boxes are an unchanged pose.
+            let on_axis_only = known.is_empty() && !moves.is_empty();
+            if on_axis_only {
+                let still = pairs.iter().all(|(a, b)| {
+                    (0..2).all(|e| {
                         (0..3).all(|x| {
                             let shift = next.origin[x] - j.origin[x];
                             (b.r#box[e][x] - a.r#box[e][x] - shift).abs() <= 2. * SAME
                         })
-                    });
-                    Some(seen.or(still.then_some(0.)))
-                })
-                .collect();
-            let known: Vec<f32> = moves.iter().flatten().copied().collect();
+                    })
+                });
+                if still {
+                    known.push(0.);
+                }
+            }
             let tol = if j.kind == super::JointKind::Revolute {
                 0.01
             } else {
                 2. * SAME
             };
             let mean = known.iter().sum::<f32>() / known.len().max(1) as f32;
-            let agree = known.len() == moves.len() && known.iter().all(|m| (m - mean).abs() <= tol);
+            let agree = !known.is_empty() && known.iter().all(|m| (m - mean).abs() <= tol);
             let amount = |x: f32| {
                 if j.kind == super::JointKind::Revolute {
                     format!("{:.0} degrees", x.abs().to_degrees())
@@ -843,7 +1081,7 @@ pub fn carry_with(
             if !new.mates.is_empty() && w.motor.is_some() && n.motor.is_none() && j.motor == w.motor
             {
                 r.check.push(format!(
-                    "{}: the new CAD no longer shows which motor drives it, so the one from before was kept. Check it, and load your team catalog if the motor has one of your part numbers.",
+                    "{}: the new CAD no longer shows which motor drives it, so the one from before was kept. Check it. If the motor has one of your part numbers, load your team catalog: it then says what it makes of this joint, and you set it in step 2.",
                     j.name
                 ));
             }

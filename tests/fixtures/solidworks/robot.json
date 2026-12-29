@@ -13,6 +13,5 @@
 {"name":"Gear1","kind":"Gear","a":1,"b":2,"ratio":-0.2}],"notes":[
 "No material in SolidWorks, so no mass was written. Fieldlab will use its parts catalog or a guess:",
 "    Wheel.SLDPRT",
-"1 of 6 parts have a part number, read from: PartNo, Part Number, PartNumber, Part No, Part No., Number, then the name set for the bill of materials. If your team keeps its numbers in a property of its own, give its name and export again.",
 "Belt and chain features are not read. Set the ratio in Fieldlab:",
 "    Belt1"]}

@@ -145,9 +145,7 @@ pub fn run(cmd: BenchCmd, ranges: impl Fn(&str) -> Result<Vec<u32>>) -> Result<V
                 let mut p = proof
                     .context("E_BENCH_FILE --record needs a mechanism file from `robot bench`")?;
                 out.stamp = Some(stamped(&p, cad.as_deref(), out.trials)?);
-                p.sweeps
-                    .retain(|w| (w.sweep.part.as_str(), w.sweep.knob) != (s.part.as_str(), s.knob));
-                p.sweeps.push(out.clone());
+                cut::keep_sweep(&mut p.sweeps, out.clone());
                 frc_sim::package::save(&bench, &p)?;
             }
             Ok(json!(out))

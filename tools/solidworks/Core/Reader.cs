@@ -177,10 +177,13 @@ namespace Fieldlab.SolidWorks
             int numbered = def.Components.Count(c => !string.IsNullOrEmpty(c.PartNumber));
             var counted = numbered + " of " + def.Components.Count + " parts have a part number, read from: " + string.Join(", ", options.NumberNames) + ", then the name set for the bill of materials.";
             options.Log.Add(counted);
-            // With parts that have none, the reader should see where numbers were looked for: a team
-            // that keeps them in a property of its own names it with --part-number or in Fieldlab.
-            if (numbered < def.Components.Count) notes.Add(counted + (options.Numbers.Count == 0 ? " If your team keeps its numbers in a property of its own, give its name and export again." : ""));
+            // An ordinary robot has parts without a number, and that is no warning. A property the
+            // team named that no part has is one: the name is probably not what SolidWorks calls it.
+            if (options.Numbers.Count > 0 && named == 0)
+                notes.Add("No part has the property " + string.Join(" or ", options.Numbers) + " that you gave for part numbers. Write its name as SolidWorks shows it under File, Properties, Custom. " + counted);
         }
+        /// <summary>Part files that have one of the team's own part-number properties.</summary>
+        int named;
         IEnumerable<Node> Ancestors(Node n) { for (var p = Tree.Find(n.Parent); p != null && p.Id != ""; p = Tree.Find(p.Parent)) yield return p; }
 
         /// <summary>
@@ -250,6 +253,8 @@ namespace Fieldlab.SolidWorks
                 .SelectMany(name => new[] { n.Configuration, "" }.Distinct().Select(cfg => (string)Property(m, cfg, name)))
                 .Concat(new[] { (string)BomNumber(m, n.Configuration) })
                 .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+            // Whether a property the team named itself is on this part at all.
+            if (options.Numbers.Any(name => new[] { n.Configuration, "" }.Distinct().Any(cfg => !string.IsNullOrWhiteSpace((string)Property(m, cfg, name))))) named++;
             p.Toolbox = Try(() => { dynamic /*IModelDocExtension*/ x = m.Extension; return (int)x.ToolboxPartType; }, NotToolbox) != NotToolbox;
             string active = Try(() => { dynamic /*IConfiguration*/ cfg = m.GetActiveConfiguration(); return (string)cfg.Name; }, "");
             if (n.Configuration == "" || string.Equals(active, n.Configuration, StringComparison.OrdinalIgnoreCase)) Weigh(p, m, n);

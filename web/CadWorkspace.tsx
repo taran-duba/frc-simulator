@@ -9,6 +9,7 @@ import { changesOf, Done, Findings, type Applied } from "./CadApply";
 import { Facing, Weight } from "./CadCheck";
 import { GetRobot, Problem } from "./CadGet";
 import { dropped, importing, lastOpen } from "./cadImport";
+import { bring, session as bench } from "./benchSession";
 import { Joints } from "./CadJoints";
 import { Parts } from "./CadParts";
 import { addJoint, carried, groupOf, jointOf, override, toFrame, toggled, toJoint } from "./cadSetup";
@@ -39,7 +40,10 @@ export function appliedText(a: TeamApplied, units: UnitSystem): string {
   const kept = a.kept ? ` ${a.kept} kept the value you set by hand.` : "";
   const unclear = a.unclear.length ? ` Left alone because two rows claim them: ${a.unclear.slice(0, 4).map((u) => `${u.part} (${u.rows.join(" and ")})`).join(", ")}.` : "";
   const hollow = a.hollow.length ? ` No mass from a material for parts without a solid: ${a.hollow.slice(0, 4).join(", ")}.` : "";
-  return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}` : `No part of this robot is in your team catalog.${unclear}`;
+  const back = a.put_back?.length ? ` Kept in the robot because you put ${a.put_back.length === 1 ? "it" : "them"} back, though a row leaves ${a.put_back.length === 1 ? "it" : "them"} out: ${a.put_back.slice(0, 4).join(", ")}.` : "";
+  const set = a.joints_set?.length ? ` ${a.joints_set.length === 1 ? "1 joint" : `${a.joints_set.length} joints`} had no motor and got the one your catalog names: ${a.joints_set.slice(0, 4).join(", ")}.` : "";
+  const differ = a.joints_differ?.length ? ` Not changed, check in step 2: ${a.joints_differ.slice(0, 3).join("; ")}.` : "";
+  return a.parts ? `${parts}.${guess}${kept}${unclear}${hollow}${back}${set}${differ}` : `No part of this robot is in your team catalog.${unclear}`;
 }
 /** Every note of the exporter starts with this (src/cad/import.rs FROM_EXPORTER). */
 const FROM_EXPORTER = "The exporter says: ";
@@ -412,7 +416,10 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
       importing.clear();
       const { source, path } = f;
       if (source === "pack") setZip(path);
-      else void importing.start(droppedSource({ source, path }, revisesNow.current));
+      else {
+        void importing.start(droppedSource({ source, path }, revisesNow.current));
+        setRevises("");
+      }
     };
     return () => {
       drop.current = null;
@@ -626,6 +633,8 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             start={(s) => {
               setProblem(null);
               void importing.start(s);
+              // The choice is for this one import. The next robot is a new robot until said otherwise.
+              setRevises("");
             }}
             cancel={importing.cancel}
             dismiss={importing.clear}
@@ -697,7 +706,23 @@ export function CadWorkspace({ info, slot, locked, units, tabs, command, load, l
             </div>
           </>
         )}
-        {step === "cut" && open && <CutList id={open.assembly.id} version={version} units={units} command={command} toPrototype={toPrototype} />}
+        {step === "cut" && open && (
+          <CutList
+            id={open.assembly.id}
+            version={version}
+            units={units}
+            command={command}
+            toPrototype={toPrototype}
+            bring={async (name, to) => {
+              // The Prototype page has one sketch open at a time, and this would take its place.
+              if (bench.dirty) return "The sketch that is open in Prototype has changes you have not saved. Save it or close it there first.";
+              await bench.open(command, season.id);
+              if (!(await bring(bench, name, to))) return bench.state.get().error || "It could not be brought to this revision.";
+              toPrototype?.();
+              return null;
+            }}
+          />
+        )}
         {step === "put" && open && (
           <>
             {applied ? (

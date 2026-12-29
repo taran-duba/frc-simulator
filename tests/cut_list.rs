@@ -217,6 +217,13 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
     assert_eq!(find(&m.items, "are what was tested").state, State::Done);
     assert!(!has(&m.items, "out of date"));
     assert_eq!(l.tested.len(), 1);
+    // Every moving joint of this robot is in the intake and was driven by the test. Without a
+    // sweep that says otherwise, the list is ready after the retest on B.
+    on_b.sweeps.clear();
+    let l = list(cb, std::slice::from_ref(&on_b));
+    assert!(l.untested.is_empty(), "{:?}", l.untested);
+    assert!(l.ready, "{}", cut::text(&l));
+    assert!(cut::text(&l).contains("EVERY MOVING MECHANISM IN THE SETUP PASSED ITS BENCH TEST."));
 
     // S6 again: a third revision. The mechanism from A is two back and is still listed.
     let (dir_c, c3) = robot_at("Test robot rev C", [0.48, 0., 0.345]).write(tmp.path());
@@ -230,12 +237,23 @@ fn the_list_goes_from_untested_to_ready_through_a_change_in_cad() {
         "Last worked on in an earlier revision"
     ));
     assert!(!l.ready);
-    // A mechanism of some other robot is said to be that, and blocks too.
+    // A mechanism of some other robot says nothing about this one and does not hold it back,
+    // and neither does one that was brought on to a later revision.
     let (dir_x, x) = robot_at("Another robot", [0.5, 0., 0.4]).write(tmp.path());
     let sx = links::suggest(&x);
-    let other = intake(&dir_x, &x, &sx);
-    let l = list(cc, &[other]);
-    assert_eq!(find(&l.items, "Made from another robot").state, State::Open);
+    let mut other = intake(&dir_x, &x, &sx);
+    test(&mut other, cad(&dir_x, &x, &sx));
+    let l = list(cb, &[on_b.clone(), other.clone()]);
+    assert!(l.ready && l.mechanisms.len() == 1, "{}", cut::text(&l));
+    assert!(!cut::text(&l).contains("another robot"));
+    let alone = list(cad(&dir_x, &x, &sx), std::slice::from_ref(&other));
+    let l = list(cad(&dir_x, &x, &sx), &[other, on_b.clone(), proof.clone()]);
+    assert_eq!(cut::text(&l), cut::text(&alone));
+    assert_eq!(l.mechanisms.len(), 1);
+    let l = list(c, std::slice::from_ref(&on_b));
+    assert!(l.mechanisms.is_empty() && !has(&l.items, "another robot"));
+    assert_eq!(l.says, "Nothing was tested on this revision.");
+    assert_eq!(cut::text(&l).lines().nth(1), Some("NOT READY TO CUT."));
 
     // C moved the roller somewhere nobody tested: the sketch is made again and has no test.
     let f = cut::follow(&on_b, &carried_c, cc).unwrap();
@@ -300,6 +318,7 @@ fn a_new_part_beside_the_mechanism_keeps_the_list_open() {
         catalog: None,
         team: None,
         team_out: false,
+        team_in: false,
     });
     let l = list(cad(&dir_b, &b, &s2), &[again]);
     let stale = find(&l.mechanisms[0].items, "The test on file is out of date");
@@ -358,6 +377,7 @@ fn a_setup_change_after_the_test_makes_it_out_of_date() {
             catalog: None,
             team: None,
             team_out: false,
+            team_in: false,
         });
     });
 }
@@ -482,7 +502,10 @@ fn the_piece_is_named_and_checked_against_the_game() {
             .map(|p| p.piece)
             .collect();
         let l = with(&pieces);
-        let wrong = find(&l.mechanisms[0].items, "is not a piece of the open game");
+        let wrong = find(
+            &l.mechanisms[0].items,
+            "which is not the size, shape and weight of any piece of the open game",
+        );
         assert_eq!(wrong.state, State::Open);
         assert!(wrong.title.contains(&mine.name));
         assert!(wrong.lines[0].contains(&pieces[0].name));
@@ -531,7 +554,7 @@ fn a_sweep_without_a_shown_margin_is_never_green() {
         proof.sweeps = vec![w];
         let l = list(c, std::slice::from_ref(&proof));
         let i = find(&l.mechanisms[0].items, "voltage on").clone();
-        assert_eq!(l.ready, i.state == State::Done);
+        assert_eq!(l.ready, i.state != State::Open);
         (i.state, i.title)
     };
     let all = |v: &[f32]| v.iter().map(|x| point(*x, Feeds)).collect::<Vec<_>>();
@@ -594,13 +617,21 @@ fn a_sweep_without_a_shown_margin_is_never_green() {
         (State::Done, true),
         "{title}"
     );
-    // Shown: it feeds everywhere, the sketch among the values.
-    let (st, title) = state(8., 10, all(&[4., 8., 12.]));
-    assert_eq!(
-        (st, title.starts_with("Margin shown")),
-        (State::Done, true),
-        "{title}"
-    );
+    // It feeds everywhere: no edge was found, so no margin is shown. Not green, and it blocks
+    // nothing, like having no sweep. The sketch in the middle, at the first value, in a narrow
+    // window: all the same.
+    for (current, values) in [
+        (8., [4., 8., 12.]),
+        (10., [10., 11., 12.]),
+        (10., [9.9, 10., 10.1]),
+    ] {
+        let (st, title) = state(current, 10, all(&values));
+        assert_eq!(
+            (st, title.starts_with("No edge found")),
+            (State::Note, true),
+            "{title}"
+        );
+    }
     // Inside with room, but the tries cannot tell the best value from the worst: the edge is rough.
     let mut w = sweep::judge(
         volts.clone(),
@@ -774,4 +805,469 @@ fn a_failed_test_and_guessed_masses_keep_the_list_closed() {
         sweeps: vec![],
     };
     assert!(list(c, &[by_hand]).mechanisms.is_empty());
+}
+
+// ---- From the independent check of 8de8930. Each uses the checker's own input.
+
+/// A joint counts as tested only when the test drove it. A part that was merely chosen, held
+/// still, or out of the piece's way proves nothing.
+#[test]
+fn a_chosen_part_that_the_test_did_not_drive_leaves_its_joint_untested() {
+    let tmp = tempfile::tempdir().unwrap();
+    // An elevator carriage on a slider, picked together with the intake.
+    let mut c = robot("Lift robot");
+    let carriage = c.brick("Bot/Lift/Carriage", [-0.2, 0., 0.5], [0.1, 0.3, 0.1], 1.);
+    c.mate(
+        "Lift",
+        MateKind::Slider,
+        carriage,
+        0,
+        [-0.2, 0., 0.5],
+        [0., 0., 1.],
+    );
+    let (dir, a) = c.write(tmp.path());
+    let s = links::suggest(&a);
+    let lift = s
+        .joints
+        .iter()
+        .find(|j| j.name == "Lift")
+        .expect("a lift joint");
+    let with = |a: &Assembly, more: &str| -> Vec<u32> {
+        (a.parts.iter())
+            .filter(|p| p.path.join("/").contains("/Intake/") || p.name == more)
+            .map(|p| p.id)
+            .collect()
+    };
+    let piece = intake(&dir, &a, &s).bench.piece;
+    let picked = |dir: &Path, a: &Assembly, s: &Setup, more: &str| {
+        let parts = with(a, more);
+        let made = from_cad::made(dir, a, s, &parts, &piece).unwrap();
+        let mut p = Proof {
+            bench: made.bench.clone(),
+            origin: Some(Origin::new(a, s, parts, made.bench, made.notes.clone())),
+            report: None,
+            stamp: None,
+            sweeps: vec![],
+        };
+        test(&mut p, cad(dir, a, s));
+        (p, made.notes, made.drove)
+    };
+    let (proof, notes, drove) = picked(&dir, &a, &s, "Carriage");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("Held still where drawn: Lift")),
+        "{notes:?}"
+    );
+    let k = s.joints.iter().position(|j| j.name == "Lift").unwrap();
+    assert!(drove.iter().all(|d| d.joint != k), "{drove:?}");
+    assert_eq!(proof.report.as_ref().unwrap().fed, 20);
+    let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+    assert_eq!(
+        l.untested,
+        [format!(
+            "Lift ({})",
+            if lift.role == frc_sim::cad::JointRole::Elevator {
+                "elevator"
+            } else {
+                "moving part"
+            }
+        )]
+    );
+    assert!(!l.ready);
+    assert!(cut::text(&l).contains("ONLY PART OF THE ROBOT WAS TESTED."));
+    let note = find(&l.items, "Not tested on this revision");
+    assert!(
+        note.lines
+            .iter()
+            .any(|x| x.contains("Chosen for a mechanism, but not driven by its test: Lift")),
+        "{:?}",
+        note.lines
+    );
+
+    // A flywheel well away from the intake, picked with it: it does not reach the piece.
+    for at in [[-0.2, 0., 0.75], [0.08, 0., 0.6], [0.2, 0., 0.7]] {
+        let sub = tempfile::tempdir().unwrap();
+        let mut c = robot("Flywheel robot");
+        let wheel = c.drum("Bot/Shooter/Flywheel", at, 0.05, 0.3, 0.6);
+        c.mate("Flywheel", MateKind::Revolute, wheel, 0, at, Y);
+        let (dir, a) = c.write(sub.path());
+        let s = links::suggest(&a);
+        let (proof, notes, _) = picked(&dir, &a, &s, "Flywheel");
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.contains("Flywheel does not seem to touch the piece")),
+            "{at:?} {notes:?}"
+        );
+        let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+        assert!(
+            !l.ready && l.untested.iter().any(|u| u.starts_with("Flywheel")),
+            "{at:?} {:?}",
+            l.untested
+        );
+    }
+}
+
+/// A roller that the CAD gears to another runs from that one's motor. When its own joint is
+/// then given another motor or ratio in step 2, the test is out of date, the bench says that it
+/// does not use those, and the joint does not count as tested.
+#[test]
+fn a_geared_roller_whose_joint_says_otherwise_is_not_tested() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    let mut proof = intake(&dir, &a, &s);
+    assert!(proof
+        .bench
+        .rollers
+        .iter()
+        .any(|r| r.id == "Upper roller" && r.follows.is_some()));
+    test(&mut proof, cad(&dir, &a, &s));
+    assert!(list(cad(&dir, &a, &s), std::slice::from_ref(&proof)).ready);
+    for change in 0..3 {
+        let mut s2 = s.clone();
+        let j = s2
+            .joints
+            .iter_mut()
+            .find(|j| j.name == "Upper roller")
+            .unwrap();
+        match change {
+            0 => (j.motor, j.ratio) = (Some("kraken-x60".into()), Some(12.)),
+            1 => j.ratio = Some(3.2),
+            _ => (j.motor, j.motors, j.ratio) = (None, None, None),
+        }
+        let c2 = cad(&dir, &a, &s2);
+        // The sketch the CAD gives is the same as before: only the joint changed.
+        let again = from_cad::made(
+            &dir,
+            &a,
+            &s2,
+            &proof.origin.as_ref().unwrap().parts,
+            &proof.bench.piece,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&again.bench).unwrap(),
+            serde_json::to_value(&proof.origin.as_ref().unwrap().drawn).unwrap()
+        );
+        let l = list(c2, std::slice::from_ref(&proof));
+        let stale = find(&l.mechanisms[0].items, "The test on file is out of date");
+        assert!(
+            stale.lines[0].contains("A joint of this mechanism was changed in step 2"),
+            "{:?}",
+            stale.lines
+        );
+        assert!(!l.ready);
+        // Tested again as it is now.
+        let mut p2 = proof.clone();
+        test(&mut p2, c2);
+        let l = list(c2, std::slice::from_ref(&p2));
+        if change == 2 {
+            // No motor on the joint contradicts nothing: it runs from the roller it is geared to.
+            assert!(l.ready, "{}", cut::text(&l));
+            continue;
+        }
+        assert!(
+            again
+                .notes
+                .iter()
+                .any(|n| n.starts_with("Upper roller is geared to Front roller in the CAD")),
+            "{:?}",
+            again.notes
+        );
+        assert_eq!(l.untested, ["Upper roller (intake roller)"]);
+        assert!(!l.ready);
+    }
+}
+
+/// A mechanism file from before the parts beside it were recorded cannot be called ready.
+#[test]
+fn a_mechanism_saved_without_its_surroundings_is_not_ready() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    let made = intake(&dir, &a, &s);
+    // As f79011e wrote it: no `seen`, no stamp.
+    let mut v = serde_json::to_value(&made).unwrap();
+    v["origin"].as_object_mut().unwrap().remove("seen");
+    let mut old: Proof = serde_json::from_value(v).unwrap();
+    old.report = Some(tested(&old.bench));
+    assert!(old.origin.as_ref().unwrap().seen.is_none() && old.stamp.is_none());
+    let mut next = robot("Test robot rev B");
+    let guard = next.brick("Bot/Guard bar", [0.5, 0., 0.25], [0.02, 0.4, 0.02], 0.2);
+    next.fasten(guard, 0);
+    let (dir_b, b) = next.write(tmp.path());
+    let (s_b, carried) = revise::carry(&a, &s, &b);
+    let cb = cad(&dir_b, &b, &s_b);
+    let f = cut::follow(&old, &carried, cb).unwrap();
+    assert!(f.unchanged);
+    let mut on_b = f.proof;
+    test(&mut on_b, cb);
+    let l = list(cb, std::slice::from_ref(&on_b));
+    let open = find(
+        &l.mechanisms[0].items,
+        "Saved before the parts beside a mechanism were recorded",
+    );
+    assert_eq!(open.state, State::Open);
+    assert!(!l.ready && l.tested.is_empty());
+}
+
+/// Moving the goal line in front of the mechanism does not turn a mechanism that feeds nothing
+/// into a pass.
+#[test]
+fn a_goal_line_in_front_of_the_mechanism_does_not_count() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    let c = cad(&dir, &a, &s);
+    let mut proof = intake(&dir, &a, &s);
+    // As drawn, the goal line is behind every roller.
+    test(&mut proof, c);
+    assert!(list(c, std::slice::from_ref(&proof)).ready);
+    for r in &mut proof.bench.rollers {
+        if let Some(d) = &mut r.drive {
+            d.volts = 0.3f32.copysign(d.volts);
+        }
+    }
+    test(&mut proof, c);
+    assert_eq!(proof.report.as_ref().unwrap().fed, 0);
+    let x = proof.bench.feed.at[0] - 0.03;
+    proof.bench.goal.from = [x, 0.];
+    proof.bench.goal.to = [x, 0.5];
+    frc_sim::bench::solve::check(&proof.bench).unwrap();
+    test(&mut proof, c);
+    assert_eq!(proof.report.as_ref().unwrap().fed, 20);
+    let l = list(c, std::slice::from_ref(&proof));
+    let open = find(
+        &l.mechanisms[0].items,
+        "The goal line was moved in front of",
+    );
+    assert_eq!(open.state, State::Open);
+    assert!(open.title.contains("Front roller"));
+    assert!(!l.ready && l.tested.is_empty());
+    assert_eq!(cut::text(&l).lines().nth(1), Some("NOT READY TO CUT."));
+}
+
+/// The piece: its size and weight decide whether it is the game's. Grip is the team's to measure.
+#[test]
+fn a_piece_changed_on_the_bench_is_said_and_counts_by_what_it_is() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    let c = cad(&dir, &a, &s);
+    let mut proof = intake(&dir, &a, &s);
+    let game = [proof.bench.piece.clone()];
+    let with = |p: &Proof, game: Option<&[frc_sim::bench::BenchPiece]>| {
+        cut::checklist(
+            c,
+            std::slice::from_ref(p),
+            &Context {
+                game,
+                ..Context::default()
+            },
+        )
+    };
+    // Grip measured by the team: still the game's piece, and the change is said.
+    proof.bench.piece.friction += 0.05;
+    test(&mut proof, c);
+    let l = with(&proof, Some(&game));
+    assert!(l.ready, "{}", cut::text(&l));
+    assert_eq!(
+        find(&l.mechanisms[0].items, "The grip or squash force of").state,
+        State::Note
+    );
+    // The same object under the bench library's own name counts too.
+    let mut named = game[0].clone();
+    named.name = "ball (some-season)".into();
+    assert!(with(&proof, Some(&[named])).ready);
+    // A smaller piece under the same name: said without a game, refused with one.
+    proof.bench.piece.radius *= 0.89;
+    test(&mut proof, c);
+    let l = with(&proof, None);
+    let said = find(&l.mechanisms[0].items, "The piece was changed on the bench");
+    assert_eq!(said.state, State::Note);
+    assert!(said.lines[0].contains("when the sketch was made from the CAD"));
+    let l = with(&proof, Some(&game));
+    assert_eq!(
+        find(
+            &l.mechanisms[0].items,
+            "which is not the size, shape and weight"
+        )
+        .state,
+        State::Open
+    );
+    assert!(!l.ready);
+}
+
+/// A setup that names a group which is not there is an unfinished setup, not a crash.
+#[test]
+fn a_setup_with_a_missing_group_is_said_not_panicked_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let mut s = links::suggest(&a);
+    s.joints
+        .iter_mut()
+        .find(|j| j.name == "Upper roller")
+        .unwrap()
+        .group = 99;
+    let error = format!("{:#}", links::check(&a, &s).unwrap_err());
+    let l = cut::checklist(
+        cad(&dir, &a, &s),
+        &[],
+        &Context {
+            setup_error: Some(&error),
+            ..Context::default()
+        },
+    );
+    assert_eq!(
+        find(&l.items, "The setup is not finished").state,
+        State::Open
+    );
+    assert!(!l.ready);
+}
+
+/// A gearing change made in CAD is taken, not put back, when the user never changed the gearing
+/// on the bench. A pivot the user added stays when the CAD is revised to match the sketch.
+#[test]
+fn following_takes_what_the_cad_changed_and_keeps_what_the_user_added() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, a) = robot("Test robot").write(tmp.path());
+    let s = links::suggest(&a);
+    let mut proof = intake(&dir, &a, &s);
+    test(&mut proof, cad(&dir, &a, &s));
+    let follows = |b: &Bench| {
+        b.rollers
+            .iter()
+            .find(|r| r.id == "Upper roller")
+            .unwrap()
+            .follows
+            .clone()
+            .unwrap()
+    };
+    assert_eq!(follows(&proof.bench).1.abs(), 1.);
+    // The upper roller's belt is 6:1 instead of 3:1.
+    let mut geared = robot("Test robot rev Bgear");
+    geared.relations[1].ratio = 6.;
+    let (dir_b, b) = geared.write(tmp.path());
+    let (s_b, carried) = revise::carry(&a, &s, &b);
+    let f = cut::follow(&proof, &carried, cad(&dir_b, &b, &s_b)).unwrap();
+    assert!(!f.unchanged);
+    assert!(
+        f.notes
+            .iter()
+            .any(|n| n.contains("geared to Front roller at 0.5 turns per turn")),
+        "{:?}",
+        f.notes
+    );
+    assert_eq!(follows(&f.proof.bench).1.abs(), 0.5);
+    let mut on_b = f.proof;
+    test(&mut on_b, cad(&dir_b, &b, &s_b));
+    let l = list(cad(&dir_b, &b, &s_b), std::slice::from_ref(&on_b));
+    assert!(
+        !has(&l.mechanisms[0].items, "to make in CAD"),
+        "{}",
+        cut::text(&l)
+    );
+    // Gearing the user did set on the bench stays, and is said.
+    let mut mine = proof.clone();
+    mine.bench
+        .rollers
+        .iter_mut()
+        .find(|r| r.id == "Upper roller")
+        .unwrap()
+        .follows = Some(("Front roller".into(), 2.));
+    let f = cut::follow(&mine, &carried, cad(&dir_b, &b, &s_b)).unwrap();
+    assert_eq!(follows(&f.proof.bench).1, 2.);
+    assert!(
+        f.notes.iter().any(|n| n
+            .starts_with("The motor or gearing you set on the bench was kept for Upper roller")),
+        "{:?}",
+        f.notes
+    );
+
+    // The roller 6 mm up on the bench, with a pivot. The CAD is then drawn that way.
+    let mut swung = proof.clone();
+    let upper = swung
+        .bench
+        .rollers
+        .iter_mut()
+        .find(|r| r.id == "Upper roller")
+        .unwrap();
+    upper.center[1] += 0.006;
+    upper.on = Some("arm".into());
+    let at = [upper.center[0] - 0.15, upper.center[1] + 0.05];
+    swung.bench.pivots.push(Pivot {
+        id: "arm".into(),
+        at,
+        limits: [-0.05, 0.2],
+        inertia: 0.02,
+        gravity: 0.,
+        spring: 20.,
+        preload: 2.,
+        damping: 0.2,
+    });
+    let (dir_m, m) = robot_at("Test robot rev Bmove", [0.48, 0., 0.341]).write(tmp.path());
+    let (s_m, carried_m) = revise::carry(&a, &s, &m);
+    let f = cut::follow(&swung, &carried_m, cad(&dir_m, &m, &s_m)).unwrap();
+    assert!(f.unchanged, "{:?}", f.notes);
+    assert_eq!(f.proof.bench.pivots.len(), 1);
+    assert!(
+        f.notes.iter().any(|n| n.contains("drawn like the sketch")),
+        "{:?}",
+        f.notes
+    );
+
+    // Two revisions back: the answer says to go through the one between.
+    let (dir_c, c3) = robot_at("Test robot rev C", [0.48, 0., 0.35]).write(tmp.path());
+    let (s_c, carried_c) = revise::carry(&m, &s_m, &c3);
+    let no = format!(
+        "{:#}",
+        cut::follow(&proof, &carried_c, cad(&dir_c, &c3, &s_c)).unwrap_err()
+    );
+    assert!(
+        no.contains("more than one revision back") && no.contains("each revision in between"),
+        "{no}"
+    );
+}
+
+/// A sweep that found an edge is not wiped out by a narrower one that stays clear of it.
+#[test]
+fn a_narrower_sweep_does_not_replace_one_that_found_an_edge() {
+    use Verdict::*;
+    let volts = Sweep {
+        part: "Front roller".into(),
+        knob: Knob::Volts,
+        values: vec![],
+    };
+    let wide = sweep::judge(
+        volts.clone(),
+        8.,
+        10,
+        vec![
+            point(4., Stalls),
+            point(6., Stalls),
+            point(8., Feeds),
+            point(12., Feeds),
+        ],
+    );
+    let narrow = sweep::judge(
+        volts.clone(),
+        8.,
+        10,
+        vec![point(8., Feeds), point(10., Feeds), point(12., Feeds)],
+    );
+    let mut on_file = vec![wide.clone()];
+    cut::keep_sweep(&mut on_file, narrow.clone());
+    assert_eq!(on_file.len(), 2);
+    // One that covers what the first tried takes its place, and so does one of another knob only its own.
+    let wider = sweep::judge(
+        volts.clone(),
+        8.,
+        10,
+        vec![point(2., Stalls), point(8., Feeds), point(12., Feeds)],
+    );
+    cut::keep_sweep(&mut on_file, wider);
+    assert_eq!(on_file.len(), 1);
+    assert_eq!(on_file[0].points[0].value, 2.);
 }

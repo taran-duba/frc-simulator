@@ -72,6 +72,29 @@ Branch agent/engine. Every change to match behaviour is behind a new optional fi
 - Make engine rules 2 the default? Arena seeds 1 to 3 change in the last digits of the arithmetic (total score within 5 %); games where a piece type runs out of stations change a lot.
 - tests/reference.rs pins a triangle count that only the Mac's mesher gives. Keep it Mac only, or accept both counts?
 - Should the app show advice next to the validation result, and the range in Compare?
+## December 29 (workflow, after the independent check): what counts as tested
+
+Independent checkers went over 8de8930: 34 of 43 review findings held, 9 were partly fixed, and they found new defects, two of them high. All are fixed here; none was disputed. This replaces what the section below says about readiness, pairing and catalog comments.
+
+- **Tested means driven (owner's decision).** A joint counts only when a current passing test drove it: its roller or belt was a moving element of the sketch with the motor and ratio the setup gives the joint, directly or through the CAD's gearing. `from_cad::made` reports those joints. A part that was merely chosen, held still, drawn as a plate, out of the piece's way or run with a guessed motor leaves its joint untested, and the list says which were chosen and not driven. A roller the CAD gears to another while its own joint names another motor or ratio is not counted, and the bench says it does not use them. A motor shaft geared to a driven roller counts with it.
+- **More that keeps a list honest.** The stamp holds the joints of the chosen parts, so a change in step 2 that the drawing does not show makes the test out of date. A goal line moved in front of a driven roller is open. A mechanism saved before its surroundings were recorded is open. A sweep that fed everywhere is a note, not a margin, and a narrower sweep does not replace one that found an edge. A list with nothing tested is headed NOT READY TO CUT.
+- **Other robots do not hold a robot back.** Mechanisms of other robots and of later revisions are passed over, as before the review. Only mechanisms of earlier revisions are listed, with a button that brings them to the revision the list is of, whichever other revisions exist.
+- **Pairing parts between revisions is one rule.** Parts are put in families (place in the tree without copy numbers, then part number, then name). In a family: a copy in place is itself; copies that moved by the same amount moved together, the most common shift first and the smallest of equals; the rest pair nearest first, and the family is then named under Check, because that is a guess. Deleted, inserted, nudged and far-moved copies go through the same three steps. 12,002 parts pair in about 25 ms here; the pass it replaces took 10 s.
+- **Kept travel is measured from the parts**, against what the joint rides on, not from where the axis is put. A hand-made pivot stays when its arm swung about it. A hub on the pivot does not stop the travel from following. A flipped axis keeps its direction only for travel the user set; a joint nobody set is what a fresh setup gives.
+- **Catalog.** A line that starts with # is a comment again, always. One that looks like a row is named when the file is loaded. A part the user put back after a row left it out stays in (`PartSetup.team_in`). Applying fills a joint without a motor with the team motor the CAD gears it to, and names a joint whose motor differs.
+- **App.** The sweep boxes keep four decimals. Back at the saved sketch, the file's own test is remembered. "This is a new revision of X" is for one import. `robot follow` says to go revision by revision.
+- **Exporter.** Nested moving joints count for the unmated-part note. Notes in the robot file keep part names. An `--out` that is a folder or has no folder is refused first. A selection that will not clear is said. STEP settings are written down before they are changed and put back by the next run when a run was ended from outside. Parts without a part number are no longer a note on every export.
+
+**Proof:** `tests/cut_list.rs` (18), `tests/revision.rs` (17), `tests/team_catalog.rs` (11), desktop `a_mechanism_goes_through_revisions_to_the_cut_list`, 68 exporter tests, 787 web tests, and the window walkthrough with a tenth step for the revision choice. Lists are asserted ready again where every joint was driven: after the retest on revision B in `tests/cut_list.rs`, and in the desktop test.
+
+**Not verified:** as below, and: Ctrl+C and the settings journal on Windows (the journal is tested against the stand-in); the "Bring it to this revision" button with an unsaved sketch open in Prototype (the refusal text is not tested).
+
+**Owner decisions**
+
+- A motor shaft that the CAD gears to a driven roller counts as tested with that roller. A joint without a motor in the setup never counts, because the bench then guesses one.
+- A copy of a repeated part that is alone in not fitting any shared shift is taken to be the nearest one left, however far, and named under Check. The alternative is to call it gone and new and lose what was set on it.
+- A sweep in which nothing failed no longer shows as a margin. It blocks nothing.
+
 ## December 28 (workflow, after review): results that have to be proven
 
 Independent reviewers found 41 defects in the workflow work below (some twice, in two areas). All were confirmed and fixed at the cause. None was disputed. What follows replaces the parts of the section below that say otherwise.
@@ -93,7 +116,7 @@ Independent reviewers found 41 defects in the workflow work below (some twice, i
 
 **The app**
 
-- A test or sweep run after saving is an unsaved change. What is brought to a new revision is unsaved from the start. A refusal shows with no sketch open. Number boxes keep typed decimals. Edits are held back while a setup is carried over or a catalog applied, and nothing older is saved over what was just read. "This is a new revision of X" goes with a dropped file and is carried out or refused with the reason, never skipped.
+- A test or sweep run after saving is an unsaved change. What is brought to a new revision is unsaved from the start. A refusal shows with no sketch open. Number boxes keep typed decimals. Edits made while a setup is carried over or a catalog applied are not taken, and nothing older is saved over what was just read. "This is a new revision of X" goes with a dropped file and is carried out or refused with the reason, never skipped.
 
 **The exporter**
 

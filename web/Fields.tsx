@@ -3,7 +3,7 @@ import type { Spec } from "./library";
 import { num, unit, type Context, type Param } from "./units";
 import { Tip } from "./ui";
 
-const decimals = (step: number) => (step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
+const decimals = (step: number) => (step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : step >= 0.001 ? 3 : 4);
 const round = (v: number, step: number) => Number(v.toFixed(decimals(step)));
 /**
  * What a number box does when it loses focus or Enter is pressed. A box nobody typed in does

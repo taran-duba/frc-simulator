@@ -102,7 +102,11 @@ record!(Stamp {
     /// catalog treads, parts left out and the pose all go into it.
     #[serde(default, skip_serializing_if="Option::is_none")] drawn:Option<String>,
     /// Hash of the parts beside the mechanism then, chosen or not.
-    #[serde(default, skip_serializing_if="Option::is_none")] near:Option<String>
+    #[serde(default, skip_serializing_if="Option::is_none")] near:Option<String>,
+    /// Hash of every joint of the setup that moves a chosen part: its motor, ratio, travel and
+    /// axis. A roller that the CAD gears to another is drawn the same whatever its own joint
+    /// says, so the drawing alone would not show such a change.
+    #[serde(default, skip_serializing_if="Option::is_none")] joints:Option<String>
 });
 /// A bench with its history.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,6 +174,14 @@ fn near_hash(a: &Assembly, s: &Setup, chosen: &[u32], radius: f32) -> String {
         .collect();
     hash(&serde_json::to_vec(&all).unwrap_or_default())
 }
+fn joints_hash(s: &Setup, chosen: &[u32]) -> String {
+    let mine: Vec<&crate::cad::Joint> = (s.joints.iter())
+        .filter(|j| {
+            (s.groups.get(j.group)).is_some_and(|g| g.parts.iter().any(|p| chosen.contains(p)))
+        })
+        .collect();
+    hash(&serde_json::to_vec(&mine).unwrap_or_default())
+}
 /// The fingerprint of a test or sweep of `bench` with `tries` tries, taken when it ran. With the
 /// robot it was made from at hand, the revision, its setup and its surroundings go in too.
 pub fn stamp(bench: &Bench, origin: Option<&Origin>, cad: Option<Cad>, tries: u32) -> Stamp {
@@ -180,6 +192,7 @@ pub fn stamp(bench: &Bench, origin: Option<&Origin>, cad: Option<Cad>, tries: u3
         cad: None,
         drawn: None,
         near: None,
+        joints: None,
     };
     if let (Some(o), Some(c)) = (origin, cad) {
         if o.cad == c.a.id {
@@ -187,6 +200,7 @@ pub fn stamp(bench: &Bench, origin: Option<&Origin>, cad: Option<Cad>, tries: u3
             out.drawn = (from_cad::bench(c.dir, c.a, c.s, &o.parts, &bench.piece).ok())
                 .map(|(b, _)| nameless(&b));
             out.near = Some(near_hash(c.a, c.s, &o.parts, bench.piece.radius));
+            out.joints = Some(joints_hash(c.s, &o.parts));
         }
     }
     out
@@ -209,6 +223,9 @@ fn stale(stamp: Option<&Stamp>, p: &Proof, o: &Origin, c: Cad, tries: u32) -> Ve
     } else {
         if t.drawn.is_none() || t.drawn != now.drawn {
             why.push("The setup of this mechanism changed after it: a motor, a ratio, a tread, a joint or a part left out.".into());
+        }
+        if t.joints.is_some() && t.joints != now.joints && t.drawn == now.drawn {
+            why.push("A joint of this mechanism was changed in step 2 after it: its motor, ratio, travel or axis.".into());
         }
         if t.near.is_none() || t.near != now.near {
             why.push("The parts beside this mechanism changed after it.".into());
@@ -820,12 +837,32 @@ pub fn changes_within(a: &Bench, b: &Bench, tol: f32, right: Side) -> Vec<Change
 }
 /// Whether two benches are the same mechanism in the same place, to within `CLOSE`.
 fn same_shape(a: &Bench, b: &Bench) -> bool {
+    // A pivot that only one of the two has is the user's own addition, which the CAD sketch
+    // never has. It is left out on both sides, with what rides on it.
+    let without = |x: &Bench, y: &Bench| {
+        let mut x = x.clone();
+        let only: Vec<String> = (x.pivots.iter())
+            .filter(|p| !y.pivots.iter().any(|q| q.id == p.id))
+            .map(|p| p.id.clone())
+            .collect();
+        x.pivots.retain(|p| !only.contains(&p.id));
+        let on = (x.rollers.iter_mut().map(|r| &mut r.on))
+            .chain(x.belts.iter_mut().map(|r| &mut r.on))
+            .chain(x.walls.iter_mut().map(|r| &mut r.on));
+        for o in on {
+            if o.as_ref().is_some_and(|p| only.contains(p)) {
+                *o = None;
+            }
+        }
+        x
+    };
+    let (a, b) = (without(a, b), without(b, a));
     let cad = |x: &Bench, y: &Bench| {
         changes_within(x, y, CLOSE, Side::Front)
             .iter()
             .any(|c| c.place == Place::Cad)
     };
-    !cad(a, b) && !cad(b, a)
+    !cad(&a, &b) && !cad(&b, &a)
 }
 
 /// What became of a proof on a later revision.
@@ -847,9 +884,19 @@ pub fn follow(p: &Proof, carried: &Carried, c: Cad) -> Result<Followed> {
     let Some(o) = &p.origin else {
         anyhow::bail!("E_FOLLOW this mechanism was sketched by hand, not made from CAD, so there is nothing to follow")
     };
+    if o.cad != carried.from
+        && crate::cad::revise::ancestors(c.s)
+            .iter()
+            .any(|x| x.0 == o.cad)
+    {
+        anyhow::bail!(
+            "E_FOLLOW this mechanism was made from {}, which is more than one revision back. Follow it to each revision in between in turn, oldest first, and then to this one",
+            o.name
+        )
+    }
     anyhow::ensure!(
         o.cad == carried.from && c.a.id == carried.to,
-        "E_FOLLOW this mechanism was made from another robot or another revision"
+        "E_FOLLOW this mechanism was made from another robot, not from the revision before this one"
     );
     let mut notes = vec![];
     let parts: Vec<u32> = o.parts.iter().filter_map(|i| carried.part(*i)).collect();
@@ -932,21 +979,49 @@ pub fn follow(p: &Proof, carried: &Carried, c: Cad) -> Result<Followed> {
     if let (Some(f), Some(old)) = (&mut next.floor, &p.bench.floor) {
         *f = old.clone();
     }
+    // Motor, gearing and tread: what the user changed on the bench stays. What they left as the
+    // old CAD gave it is the new CAD's, so a change made in CAD is not put back.
+    let mut kept = vec![];
     for r in &mut next.rollers {
-        if let Some(old) = p.bench.rollers.iter().find(|x| x.id == r.id) {
+        let Some(old) = p.bench.rollers.iter().find(|x| x.id == r.id) else {
+            continue;
+        };
+        let was = o.drawn.rollers.iter().find(|x| x.id == r.id);
+        if mine(was.map(|w| &w.drive), &old.drive) {
             r.drive.clone_from(&old.drive);
+            kept.push(r.id.clone());
+        }
+        if mine(was.map(|w| &w.follows), &old.follows) {
             r.follows.clone_from(&old.follows);
-            if old.tread.material != r.tread.material {
-                r.tread = old.tread.clone();
-            }
+            kept.push(r.id.clone());
+        }
+        if mine(was.map(|w| &w.tread), &old.tread) {
+            r.tread = old.tread.clone();
         }
     }
     for r in &mut next.belts {
-        if let Some(old) = p.bench.belts.iter().find(|x| x.id == r.id) {
+        let Some(old) = p.bench.belts.iter().find(|x| x.id == r.id) else {
+            continue;
+        };
+        let was = o.drawn.belts.iter().find(|x| x.id == r.id);
+        if mine(was.map(|w| &w.drive), &old.drive) {
             r.drive.clone_from(&old.drive);
+            kept.push(r.id.clone());
+        }
+        if mine(was.map(|w| &w.follows), &old.follows) {
             r.follows.clone_from(&old.follows);
+            kept.push(r.id.clone());
+        }
+        if mine(was.map(|w| &w.tread), &old.tread) {
             r.tread = old.tread.clone();
         }
+    }
+    kept.dedup();
+    if !kept.is_empty() {
+        notes.push(format!(
+            "The motor or gearing you set on the bench was kept for {}.",
+            kept.join(", ")
+        ));
     }
     // A follower whose leader is gone would not run.
     let ids: Vec<String> = (next.rollers.iter().map(|r| r.id.clone()))
@@ -979,6 +1054,81 @@ pub fn follow(p: &Proof, carried: &Carried, c: Cad) -> Result<Followed> {
         unchanged: false,
         notes,
     })
+}
+/// Whether the user changed a value on the bench: it is not what the old CAD gave. A part the old
+/// CAD sketch did not have is the user's own.
+fn mine<T: Serialize>(was: Option<&T>, old: &T) -> bool {
+    was.is_none_or(|w| serde_json::to_value(w).ok() != serde_json::to_value(old).ok())
+}
+/// Puts a new sweep with those on file. It takes the place of an earlier sweep of the same
+/// setting only when it covers at least the values that one tried, or when that one was of
+/// another sketch. So a sweep that found an edge is not wiped out by a narrower one that stays
+/// clear of it.
+pub fn keep_sweep(on_file: &mut Vec<Swept>, new: Swept) {
+    let ends = |w: &Swept| {
+        (
+            w.points.first().map(|p| p.value),
+            w.points.last().map(|p| p.value),
+        )
+    };
+    let (first, last) = ends(&new);
+    on_file.retain(|w| {
+        let same =
+            (w.sweep.part.as_str(), w.sweep.knob) == (new.sweep.part.as_str(), new.sweep.knob);
+        let (a, z) = ends(w);
+        let covered =
+            matches!((first, last, a, z), (Some(f), Some(l), Some(a), Some(z)) if f <= a && l >= z);
+        let other = w.stamp.as_ref().map(|t| &t.sketch) != new.stamp.as_ref().map(|t| &t.sketch);
+        !(same && (covered || other))
+    });
+    on_file.push(new);
+}
+/// Driven rollers and belts that the goal line of `tested` lies in front of, seen from where
+/// pieces start, though the line the CAD sketch draws lies behind them. A piece counts as
+/// through when it crosses the line, so such a line calls a piece through before the mechanism
+/// has done anything with it.
+fn before_the_goal(drawn: &Bench, tested: &Bench) -> Vec<String> {
+    let to_line = |b: &Bench| {
+        let (p, a, z) = (b.feed.at, b.goal.from, b.goal.to);
+        let (dx, dy) = (z[0] - a[0], z[1] - a[1]);
+        let len = (dx * dx + dy * dy).max(1e-12);
+        let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len).clamp(0., 1.);
+        ((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt()
+    };
+    let reach = |b: &Bench, id: &str| -> Option<f32> {
+        let far = |c: P, r: f32| {
+            ((c[0] - b.feed.at[0]).powi(2) + (c[1] - b.feed.at[1]).powi(2)).sqrt()
+                - r
+                - b.piece.radius
+        };
+        (b.rollers
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| far(r.center, r.radius)))
+        .or_else(|| {
+            (b.belts.iter().find(|r| r.id == id))
+                .map(|r| far(r.from, r.radius).min(far(r.to, r.radius)))
+        })
+    };
+    let ids = (tested.rollers.iter().map(|r| &r.id)).chain(tested.belts.iter().map(|r| &r.id));
+    ids.filter(|id| {
+        let cut_short = reach(tested, id).is_some_and(|d| to_line(tested) < d);
+        cut_short && !reach(drawn, id).is_some_and(|d| to_line(drawn) < d)
+    })
+    .cloned()
+    .collect()
+}
+/// What differs between two pieces in what makes them another object: size, shape and weight.
+/// Grip and squash force are estimates a team is meant to measure, and the name is only a name.
+fn another_piece(a: &BenchPiece, b: &BenchPiece) -> bool {
+    let off = |x: f32, y: f32| (x - y).abs() > 0.02 * x.abs().max(y.abs());
+    let shape = |p: &BenchPiece| {
+        (
+            serde_json::to_value(&p.shape).ok(),
+            serde_json::to_value(&p.tube).ok(),
+        )
+    };
+    off(a.radius, b.radius) || off(a.mass, b.mass) || shape(a) != shape(b)
 }
 /// Parts beside the mechanism now that were not there, or not like this, when it was made.
 fn unseen(o: &Origin, c: Cad) -> Vec<u32> {
@@ -1029,6 +1179,9 @@ pub struct Item {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Mechanism {
     pub name: String,
+    /// True when it was last worked on in an earlier revision and has to be brought to this one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub earlier: bool,
     pub items: Vec<Item>,
     /// What to change, in the CAD and in the code, so that the robot is the bench that passed.
     pub changes: Vec<Change>,
@@ -1227,15 +1380,18 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
     let mut mechanisms = vec![];
     let mut tested = vec![];
     // Parts covered by a test that is current and passed.
-    let mut covered: BTreeSet<u32> = BTreeSet::new();
-    let mut strangers = vec![];
+    // Joints that a current, passing test really drove, and parts that were chosen for one.
+    let mut covered: BTreeSet<usize> = BTreeSet::new();
+    let mut chosen: BTreeSet<u32> = BTreeSet::new();
     for p in proofs {
         let Some(o) = &p.origin else { continue };
         let mut list = vec![];
         let mut wanted = vec![];
         if o.cad != a.id {
+            // A mechanism of another robot, or of a later revision of this one, says nothing
+            // about this robot and does not hold it back.
             match x.ancestors.iter().find(|(id, _)| *id == o.cad) {
-                None => strangers.push(p.bench.name.clone()),
+                None => {}
                 Some((_, name)) => {
                     let last = match &p.report {
                         Some(r) => format!(
@@ -1247,10 +1403,11 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                     list.push(item(
                         State::Open,
                         format!("Last worked on in an earlier revision, {name}"),
-                        vec![last, "Bring it to this revision in Prototype (Open, Bring to new revision) and test it again, or delete it if the robot no longer has it.".into()],
+                        vec![last, "Bring it to this revision and test it again, or delete it in Prototype if the robot no longer has it.".into()],
                     ));
                     mechanisms.push(Mechanism {
                         name: p.bench.name.clone(),
+                        earlier: true,
                         items: list,
                         changes: vec![],
                     });
@@ -1260,9 +1417,11 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         }
         let piece = &p.bench.piece.name;
         // What the CAD and the setup draw now for the same parts.
-        let now = from_cad::bench(c.dir, a, s, &o.parts, &p.bench.piece).map(|(mut b, _)| {
-            b.name.clone_from(&p.bench.name);
-            b
+        let made = from_cad::made(c.dir, a, s, &o.parts, &p.bench.piece);
+        let drove = made.as_ref().map_or(vec![], |m| m.drove.clone());
+        let now = made.map(|mut m| {
+            m.bench.name.clone_from(&p.bench.name);
+            m.bench
         });
         if let Err(e) = &now {
             list.push(item(
@@ -1321,15 +1480,33 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 }
             }
         }
-        // The piece, against the game the robot is for.
+        // The piece, against what the sketch was made with and against the game the robot is for.
+        if serde_json::to_value(&o.drawn.piece).ok() != serde_json::to_value(&p.bench.piece).ok() {
+            let other = another_piece(&o.drawn.piece, &p.bench.piece);
+            list.push(item(
+                State::Note,
+                if other {
+                    format!("The piece was changed on the bench: {piece} is not the size, shape or weight the sketch was made with")
+                } else {
+                    format!("The grip or squash force of {piece} was changed on the bench")
+                },
+                vec![format!(
+                    "Radius {:.1} mm and {:.0} g on the bench; {:.1} mm and {:.0} g when the sketch was made from the CAD. The result is for the piece as it is on the bench.",
+                    p.bench.piece.radius * 1000.,
+                    p.bench.piece.mass * 1000.,
+                    o.drawn.piece.radius * 1000.,
+                    o.drawn.piece.mass * 1000.
+                )],
+            ));
+        }
         if let Some(game) = x.game {
-            let same = |g: &BenchPiece| {
-                serde_json::to_value(g).ok() == serde_json::to_value(&p.bench.piece).ok()
-            };
+            // The same object as one of the game's: size, shape and weight. Grip and squash
+            // force may be the team's own measurement, and the name does not matter.
+            let same = |g: &BenchPiece| !another_piece(g, &p.bench.piece);
             if !game.is_empty() && !game.iter().any(same) {
                 list.push(item(
                     State::Open,
-                    format!("Tested with {piece}, which is not a piece of the open game as the game defines it"),
+                    format!("Tested with {piece}, which is not the size, shape and weight of any piece of the open game"),
                     vec![format!("The open game has: {}. Test it with one of those.", game.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", "))],
                 ));
                 passed = false;
@@ -1383,7 +1560,11 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 || (inside && !range)
                 || (inside && !everywhere && w.margin.is_none())
                 || (inside && rough && w.margin.is_none_or(|m| m >= sweep::MARGIN));
-            let (state, head) = if shown {
+            let (state, head) = if shown && everywhere {
+                // Nothing failed, so no edge was found and no margin is shown. It blocks nothing
+                // and is not counted as one.
+                (State::Note, "No edge found")
+            } else if shown {
                 (State::Done, "Margin shown")
             } else if unknown {
                 (State::Open, "Margin not known")
@@ -1393,6 +1574,14 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
             list.push(item(state, format!("{head}: {}", title(&w.sweep)), lines));
         }
         // Parts that turned up beside it and were never looked at.
+        if o.seen.is_none() {
+            list.push(item(
+                State::Open,
+                "Saved before the parts beside a mechanism were recorded",
+                vec!["So this list cannot tell whether a part was added in the piece's way since. Make the sketch again from the CAD (Prototype, From robot CAD), test it and save it.".into()],
+            ));
+            passed = false;
+        }
         let fresh = unseen(o, c);
         if !fresh.is_empty() {
             list.push(item(
@@ -1442,6 +1631,15 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                 ));
                 passed = false;
             }
+            let short = before_the_goal(n, &p.bench);
+            if !short.is_empty() {
+                list.push(item(
+                    State::Open,
+                    format!("The goal line was moved in front of {}", short.join(", ")),
+                    vec!["A piece counts as through when it crosses that line, so here it counts before the mechanism has moved it. Put the line behind the last roller the piece has to pass, and test again.".into()],
+                ));
+                passed = false;
+            }
             let pivots = of(Place::Pivot);
             if !pivots.is_empty() {
                 list.push(item(State::Note, "Pivots that only the sketch has", pivots));
@@ -1465,42 +1663,51 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         let mut guesses: Vec<String> = o.notes.clone();
         guesses.push("Tread grip and the force to squash the piece are estimates until you measure them (docs/BENCH_MODEL.md, section 8).".into());
         list.push(item(State::Note, "Still guesses", guesses));
+        chosen.extend(o.parts.iter().copied());
         if passed {
             tested.push(format!("{} ({piece})", p.bench.name));
-            covered.extend(o.parts.iter().copied());
+            // Only what the sketch still has as a roller or belt was driven by the test.
+            let has = |id: &str| {
+                p.bench.rollers.iter().any(|r| r.id == id)
+                    || p.bench.belts.iter().any(|r| r.id == id)
+            };
+            covered.extend(drove.iter().filter(|d| has(&d.element)).map(|d| d.joint));
         }
         mechanisms.push(Mechanism {
             name: p.bench.name.clone(),
+            earlier: false,
             items: list,
             changes: wanted,
         });
     }
-    if !strangers.is_empty() {
-        items.push(item(
-            State::Open,
-            format!(
-                "Made from another robot, so they say nothing here: {}",
-                strangers.join(", ")
-            ),
-            vec!["Leave them out, or make them again from this robot.".into()],
-        ));
-    }
-    // Every moving mechanism of the setup that no current, passing test covers.
+    // Every moving joint of the setup that no current, passing test really drove. A part that
+    // was only chosen, drawn as a fixed plate or held still proves nothing about its joint.
     let mut untested = vec![];
-    for j in s.joints.iter().filter(|j| j.role != JointRole::DriveWheel) {
-        let parts = &s.groups[j.group].parts;
-        if !parts.iter().any(|p| covered.contains(p)) {
-            untested.push(format!("{} ({})", j.name, role_word(j.role)));
+    let mut held = vec![];
+    for (k, j) in s.joints.iter().enumerate() {
+        if j.role == JointRole::DriveWheel || covered.contains(&k) {
+            continue;
+        }
+        untested.push(format!("{} ({})", j.name, role_word(j.role)));
+        if (s.groups.get(j.group)).is_some_and(|g| g.parts.iter().any(|p| chosen.contains(p))) {
+            held.push(j.name.clone());
         }
     }
     if !untested.is_empty() {
+        let mut lines = vec![
+            "No passing, current test on file drove these. A joint counts when the test ran its rollers or belt with the motor and ratio the setup gives it. The bench does not test an elevator, an arm or a climber, which this list cannot speak for.".to_string(),
+        ];
+        if !held.is_empty() {
+            lines.push(format!(
+                "Chosen for a mechanism, but not driven by its test: {}. Their parts were drawn as plates, held still, out of the piece's way, or run with a motor the setup does not give them. The notes of the mechanism say which.",
+                held.join(", ")
+            ));
+        }
+        lines.push("In Prototype, choose From robot CAD, pick the parts of the mechanism, test it and save it.".into());
         items.push(item(
             State::Note,
             format!("Not tested on this revision: {}", untested.join(", ")),
-            vec![
-                "No passing, current test on file covers these. The bench tests rollers, belts and what a piece touches: an intake, a feeder, a shooter. It does not test an elevator, an arm or a climber, which this list cannot speak for.".into(),
-                "In Prototype, choose From robot CAD, pick the parts of the mechanism, test it and save it.".into(),
-            ],
+            lines,
         ));
     }
     items.push(item(State::Note, "What a pass means", vec![CAVEAT.into()]));
@@ -1562,7 +1769,7 @@ pub fn text(c: &Checklist) -> String {
     };
     let head = if c.ready {
         "EVERY MOVING MECHANISM IN THE SETUP PASSED ITS BENCH TEST."
-    } else if c.says.starts_with("Not ready") {
+    } else if c.says.starts_with("Not ready") || c.tested.is_empty() {
         "NOT READY TO CUT."
     } else {
         "ONLY PART OF THE ROBOT WAS TESTED."

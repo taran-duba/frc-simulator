@@ -33,6 +33,25 @@ namespace Fieldlab.SolidWorks
             if (!string.IsNullOrEmpty(CancelFile) && File.Exists(CancelFile))
                 throw new ExportError(Exporter.Stopped, "E_CANCELLED", "Stopped because it was cancelled. Nothing in your model was changed, and your SolidWorks settings are as they were.");
         }
+        /// <summary>
+        /// Why nothing can be written at this place, or null when it can: its folder is there and
+        /// the place is not itself a folder. Asked before the export, which takes minutes.
+        /// </summary>
+        public static string Unwritable(string path)
+        {
+            var full = Usable(path);
+            if (full == null) return "It is not a path that can be written. A backslash just before the closing quote swallows the quote: leave it out.";
+            if (Directory.Exists(full)) return "It is a folder. Give the name of the file to write, ending in .fieldlab-robot.";
+            var folder = Path.GetDirectoryName(full);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return "Its folder does not exist. Make the folder first, or choose another place.";
+            return null;
+        }
+        /// <summary>
+        /// Where the STEP settings of SolidWorks are written down while they are changed. A run that
+        /// is ended from outside, by closing its window, never gets to put them back; the next run
+        /// finds this file and does.
+        /// </summary>
+        public string Journal = Path.Combine(Path.GetTempPath(), "fieldlab-solidworks-step-settings.txt");
         /// <summary>The full form of a path the user gave, or null when it cannot be one.</summary>
         public static string Usable(string path)
         {
@@ -86,12 +105,22 @@ namespace Fieldlab.SolidWorks
 
         static readonly Regex Windows = new Regex(@"(?:[A-Za-z]:[\\/]|\\\\)[^""<>|*?\r\n]*", RegexOptions.Compiled);
         static readonly Regex Unix = new Regex(@"(?<![\w.])/(?:[^/\s""']+/)+", RegexOptions.Compiled);
+        /// <summary>
+        /// The text with every path cut down to its last part and nothing else touched. For what goes
+        /// into the robot file: a part there keeps its own name, even one that holds the letters of
+        /// the user's name, because the same name is in the file's part list anyway.
+        /// </summary>
+        public static string Paths(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            text = Windows.Replace(text, m => m.Value.Substring(m.Value.LastIndexOfAny(new[] { '\\', '/' }) + 1));
+            return Unix.Replace(text, "");
+        }
         /// <summary>The text with every path cut down to its last part, and the names of the user and the computer gone.</summary>
         public static string Scrub(string text)
         {
             if (string.IsNullOrEmpty(text)) return "";
-            text = Windows.Replace(text, m => m.Value.Substring(m.Value.LastIndexOfAny(new[] { '\\', '/' }) + 1));
-            text = Unix.Replace(text, "");
+            text = Paths(text);
             foreach (var name in new[] { Environment.UserName, Environment.MachineName })
                 if (!string.IsNullOrEmpty(name) && name.Length >= 3) text = Regex.Replace(text, Regex.Escape(name), "<name>", RegexOptions.IgnoreCase);
             return text;

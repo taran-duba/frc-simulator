@@ -58,9 +58,12 @@ record!(TeamPart {
 });
 record!(TeamCatalog {
     version: u32,
-    /// The team's name for the list, for example "4414 library".
+    /// The team's name for the list, for example "Team 99999 library".
     name: String,
-    parts: Vec<TeamPart>
+    parts: Vec<TeamPart>,
+    /// Lines of a CSV file that start with # and look like a row: they were skipped as comments.
+    /// A part whose name starts with # needs its name in quotes, or in another column.
+    #[serde(default, skip_serializing_if="Vec::is_empty")] skipped:Vec<String>
 });
 
 /// What applying a team catalog to one robot did.
@@ -78,6 +81,13 @@ pub struct Applied {
     pub unclear: Vec<Unclear>,
     /// Rows that name a material for a part without a solid, so no mass could be worked out.
     pub hollow: Vec<String>,
+    /// Parts a row says to leave out that the user put back. They stay in.
+    pub put_back: Vec<String>,
+    /// Joints that had no motor and got one, because the catalog says which part is a motor.
+    pub joints_set: Vec<String>,
+    /// Joints whose motor or ratio is not what the catalog and the CAD's gearing give, each with
+    /// both. They are left as they are: the user may have set them.
+    pub joints_differ: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct Unclear {
@@ -438,14 +448,24 @@ fn split(line: &str, by: char) -> Option<Vec<String>> {
 }
 fn csv(text: &str, name: &str) -> Result<TeamCatalog> {
     // A line is split as it stands: a row may begin with empty cells, and in a tab file those are
-    // spaces to trim. A line that starts with # is a comment, unless a digit follows at once:
-    // "#10 spacer" is a part, and a spreadsheet drops the quotes that would say so.
+    // spaces to trim. A line that starts with # is a comment, always, as the template says.
     let comment = |l: &str| {
         let l = l.trim();
-        l.is_empty()
-            || l.starts_with('#') && !l[1..].starts_with(|c: char| c.is_ascii_digit())
-            || l.chars().all(|c| matches!(c, ',' | ';' | '\t' | ' '))
+        l.is_empty() || l.starts_with('#') || l.chars().all(|c| matches!(c, ',' | ';' | '\t' | ' '))
     };
+    // A comment that looks like a row is named, because a part called "#10 spacer" would be lost
+    // without a word: # and a digit at once, with more cells after it.
+    let skipped: Vec<String> = (text.lines())
+        .map(str::trim)
+        .filter(|l| {
+            let digit = l
+                .strip_prefix('#')
+                .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+            digit && l.contains([',', ';', '\t'])
+        })
+        .map(|l| l.chars().take(80).collect())
+        .take(20)
+        .collect();
     let mut lines = (text.lines().enumerate())
         .map(|(i, l)| (i + 1, l))
         .filter(|(_, l)| !comment(l));
@@ -596,6 +616,7 @@ fn csv(text: &str, name: &str) -> Result<TeamCatalog> {
         version: VERSION,
         name: name.trim().chars().take(100).collect(),
         parts,
+        skipped,
     })
 }
 fn capital(s: &str) -> String {
@@ -724,8 +745,9 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
             p.ignored = false;
         }
     }
+    // `team_in` is the user's own decision and outlives the row's values.
     out.parts
-        .retain(|p| p.mass.is_some() || p.catalog.is_some() || p.ignored);
+        .retain(|p| p.mass.is_some() || p.catalog.is_some() || p.ignored || p.team_in);
     // Entries of the catalog before. One that a part the user set by hand still names is kept.
     let earlier = std::mem::take(&mut out.team);
     let mut said: BTreeMap<u32, PartSetup> = out.parts.drain(..).map(|p| (p.part, p)).collect();
@@ -750,6 +772,10 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
         if old.is_some_and(|o| o.mass.is_some() || o.catalog.is_some()) {
             done.kept += 1;
             continue;
+        }
+        let back = r.leave_out && old.is_some_and(|o| o.team_in);
+        if back {
+            done.put_back.push(p.name.clone());
         }
         let own = entry(&t.name, r);
         let base = r
@@ -779,9 +805,11 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
                 part: p.id,
                 mass,
                 catalog,
-                ignored: r.leave_out || old.is_some_and(|o| o.ignored),
+                // A part the user put back stays in, whatever the row says.
+                ignored: (r.leave_out && !back) || old.is_some_and(|o| o.ignored),
                 team: Some(r.label.clone()),
-                team_out: r.leave_out && !old.is_some_and(|o| o.ignored),
+                team_out: r.leave_out && !back && !old.is_some_and(|o| o.ignored),
+                team_in: back,
             },
         );
         rows.insert(row);
@@ -802,6 +830,63 @@ pub fn apply(t: &TeamCatalog, a: &Assembly, s: &Setup) -> Result<(Setup, Applied
         }
     }
     out.team = entries.into_values().collect();
+    // A part left with nothing but a put-back mark whose row is gone means nothing any more.
+    out.parts
+        .retain(|p| p.mass.is_some() || p.catalog.is_some() || p.ignored || p.team.is_some());
+    done.put_back.sort();
+    done.put_back.dedup();
+    // With the catalog in view a team's motor is a motor. A joint that has none gets the one the
+    // CAD's gearing leads to; a joint that has another is named, not changed.
+    let hint = super::links::suggest(&view(a, &out.parts, &out.team));
+    let moving = |s: &Setup, g: usize| -> BTreeSet<u32> {
+        s.groups
+            .get(g)
+            .map(|g| g.parts.iter().copied().collect())
+            .unwrap_or_default()
+    };
+    let label = |id: &str| parts::motor(id).map_or(id.to_string(), |m| m.label.clone());
+    for k in 0..out.joints.len() {
+        let mine = moving(&out, out.joints[k].group);
+        let Some(h) = (hint.joints.iter())
+            .find(|h| h.kind == out.joints[k].kind && moving(&hint, h.group) == mine)
+        else {
+            continue;
+        };
+        let Some(motor) = &h.motor else { continue };
+        // Only a motor the catalog made known is the catalog's business.
+        let known = a.parts.iter().any(|p| {
+            p.catalog.as_deref() != Some(motor.as_str())
+                && out.parts.iter().any(|o| {
+                    o.part == p.id
+                        && o.team.is_some()
+                        && o.catalog.as_deref() == Some(motor.as_str())
+                })
+        });
+        if !known {
+            continue;
+        }
+        let j = &mut out.joints[k];
+        if j.motor.is_none() && j.ratio.is_none() {
+            (j.motor, j.motors, j.ratio) = (h.motor.clone(), h.motors, h.ratio);
+            done.joints_set.push(j.name.clone());
+        } else if j.motor.as_ref() != Some(motor)
+            || matches!((j.ratio, h.ratio), (Some(x), Some(y)) if (x - y).abs() > 0.02 * y.abs())
+        {
+            let said = |m: Option<&String>, r: Option<f32>| {
+                format!(
+                    "{}{}",
+                    m.map_or("no motor".to_string(), |m| label(m)),
+                    r.map_or(String::new(), |r| format!(" at {r} : 1"))
+                )
+            };
+            done.joints_differ.push(format!(
+                "{}: the joint has {}, and your catalog with the CAD's gearing gives {}",
+                j.name,
+                said(j.motor.as_ref(), j.ratio),
+                said(h.motor.as_ref(), h.ratio)
+            ));
+        }
+    }
     done.guessed_after = guessed(a, &out).0;
     Ok((out, done))
 }
@@ -900,7 +985,12 @@ pub fn unknown_csv(list: &[Unknown], robot: &str) -> String {
     out.push('\n');
     for u in list {
         let mut cells = vec![String::new(); COLUMNS.len()];
-        cells[0] = cell(&u.name);
+        // Never # first on a line: that is a comment, and a spreadsheet drops the quotes that
+        // would say otherwise.
+        cells[0] = cell(u.name.trim_start_matches('#').trim_start());
+        if u.name.trim_start().starts_with('#') && cells[0].is_empty() {
+            cells[0] = "Part".into();
+        }
         cells[1] = cell(u.part_number.as_deref().unwrap_or_default());
         // With a part number the number is what matches; the name would only make a second claim.
         if u.part_number.is_none() {

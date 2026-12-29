@@ -85,7 +85,7 @@ namespace Fieldlab.SolidWorks
             if (Notes.Count > 0)
             {
                 j.Key("notes").Open('[');
-                foreach (var n in Notes) j.Line().Text(Log.Scrub(n));
+                foreach (var n in Notes) j.Line().Text(Log.Paths(n));
                 j.Close(']');
             }
             return j.Close('}').ToString();

@@ -59,7 +59,7 @@ export function override(s: Setup, ids: number[], change: Override): Setup {
   const old = new Map(s.parts.map((p) => [p.part, p]));
   const next = ids
     // A mass or a part chosen by hand is no longer the team catalog's, and neither is leaving it out or putting it back.
-    .map((part) => ({ ...old.get(part), ...change, part, ...("mass" in change || "catalog" in change ? { team: undefined } : {}), ...("ignored" in change ? { team_out: undefined } : {}) }))
+    .map((part) => ({ ...old.get(part), ...change, part, ...("mass" in change || "catalog" in change ? { team: undefined } : {}), ...("ignored" in change ? { team_out: undefined, team_in: change.ignored === false && old.get(part)?.team_out ? true : undefined } : {}) }))
     .map((p) => Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== undefined && !(k === "ignored" && !v))) as Setup["parts"][number])
     .filter((p) => Object.keys(p).length > 1);
   return { ...s, parts: [...kept, ...next].sort((a, b) => a.part - b.part) };

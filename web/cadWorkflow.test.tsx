@@ -124,10 +124,14 @@ describe("the team's own parts", () => {
     const empty = page(<TeamCard team={null} load={nothing} forget={nothing} template={none} />);
     expect(empty).toContain("Load a team catalog");
     expect(empty).toContain("Save an empty one to fill in");
-    const loaded = page(<TeamCard team={{ name: "4414 library", rows: 212 }} load={nothing} forget={nothing} template={none} />);
-    expect(loaded).toContain("4414 library , 212 rows");
+    const loaded = page(<TeamCard team={{ name: "Team 99999 library", rows: 212 }} load={nothing} forget={nothing} template={none} />);
+    expect(loaded).toContain("Team 99999 library , 212 rows");
     expect(loaded).toContain("Load a newer file");
     expect(loaded).toContain("Stop using it");
+    // A comment that looks like a row is named, so a part called "#10 spacer" is not lost quietly.
+    const skipped = page(<TeamCard team={{ name: "lib", rows: 3, skipped: ["#10 spacer,50"] }} load={nothing} forget={nothing} template={none} />);
+    expect(skipped).toContain("1 line that starts with # looked like a row and was skipped as a comment: #10 spacer,50.");
+    expect(loaded).not.toContain("skipped as a comment");
   });
   const done: TeamApplied = { parts: 14, rows: 6, guessed_before: 9.4, guessed_after: 1.15, kept: 1, unclear: [{ part: "Side plate", rows: ["Any plate", "Side things"] }], hollow: [] };
   it("says what loading it did, and what it left alone", () => {
@@ -143,6 +147,12 @@ describe("the team's own parts", () => {
     const text = appliedText({ ...done, parts: 1, guessed_before: 0.03, guessed_after: 2.27, kept: 0, unclear: [] }, "metric");
     expect(text).toContain("2.2 kg more is a guess now than before");
     expect(text).toContain("no row for parts the one before had");
+  });
+  it("says which parts stayed in, which joints got a motor and which differ", () => {
+    const text = appliedText({ ...done, put_back: ["Shelf"], joints_set: ["Indexer roller"], joints_differ: ["Front roller: the joint has Kraken X60 at 20 : 1, and your catalog with the CAD's gearing gives NEO 550 at 60 : 1"] }, "metric");
+    expect(text).toContain("Kept in the robot because you put it back, though a row leaves it out: Shelf.");
+    expect(text).toContain("1 joint had no motor and got the one your catalog names: Indexer roller.");
+    expect(text).toContain("Not changed, check in step 2: Front roller: the joint has Kraken X60 at 20 : 1");
   });
   // D9: a dropped file carries the revision choice like the button does.
   it("imports a dropped file as the revision that was chosen", async () => {

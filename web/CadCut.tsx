@@ -40,7 +40,8 @@ export const headline = (list: Checklist) =>
   : /^Not ready/.test(list.says) ? "Not ready to cut."
   : list.tested.length ? "Only part of the robot was tested."
   : "Not ready to cut.";
-export function CutList({ id, version, units, command, toPrototype }: { id: string; /** Changes when the setup was saved, so the list is asked for again. */ version: number; units: UnitSystem; command: Command; toPrototype?: () => void }) {
+export function CutList({ id, version, units, command, toPrototype, bring }: { id: string; /** Changes when the setup was saved, so the list is asked for again. */ version: number; units: UnitSystem; command: Command; toPrototype?: () => void; /** Brings a saved mechanism of an earlier revision to this one and opens it. Resolves to why it could not, or nothing. */ bring?: (name: string, to: string) => Promise<string | null> }) {
+  const [said, say] = useState("");
   const [list, setList] = useState<Checklist | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -83,8 +84,21 @@ export function CutList({ id, version, units, command, toPrototype }: { id: stri
             <h3>{m.name}</h3>
           </div>
           <Items items={m.items} units={units} />
+          {m.earlier && bring && (
+            <div className="action-row">
+              <button type="button" onClick={() => void bring(m.name, id).then((problem) => say(problem ?? ""))}>
+                Bring it to this revision
+              </button>
+              <small className="note">Opens it in Prototype on this revision, whichever other revisions there are. Test it there and save.</small>
+            </div>
+          )}
         </div>
       ))}
+      {said && (
+        <p className="alert" role="alert">
+          {said}
+        </p>
+      )}
       <div className="foot">
         {toPrototype && (
           <button type="button" onClick={toPrototype}>

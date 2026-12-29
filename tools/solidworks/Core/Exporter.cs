@@ -33,8 +33,8 @@ namespace Fieldlab.SolidWorks
         {
             options = options ?? new Options();
             // Before anything long: a place that cannot be written is known now.
-            if (output != null && Options.Usable(output) == null)
-                throw new ExportError(NotWritten, "E_WRITE", "--out is not a path that can be written. A backslash just before the closing quote swallows the quote: leave it out.");
+            if (output != null && Options.Unwritable(output) is string why)
+                throw new ExportError(NotWritten, "E_WRITE", "--out cannot be written. " + why);
             options.Stop();
             var log = options.Log;
             var heard = say;
@@ -81,7 +81,7 @@ namespace Fieldlab.SolidWorks
                     notes.Add("The STEP export is set to use the coordinate system \"" + system + "\". If parts do not line up in Fieldlab, set it back to the default in SolidWorks (Save As, STEP, Options) and export again.");
                 say("Writing the STEP file. This can take minutes for a whole robot...");
                 var step = Path.Combine(work, "robot.step");
-                Step(app, m, step, notes, log);
+                Step(app, m, step, notes, log, options.Journal, say);
                 // SolidWorks cannot be stopped while it writes. Asked meanwhile, the export ends here,
                 // after everything of the user's was put back.
                 options.Stop();
@@ -133,21 +133,30 @@ namespace Fieldlab.SolidWorks
         /// "export selected"), so the selection is cleared for the save and made again afterwards.
         /// Settings and selection are put back whether the save works, fails or throws.
         /// </summary>
-        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file, Notes notes, Log log)
+        static void Step(dynamic /*ISldWorks*/ app, dynamic /*IModelDoc2*/ model, string file, Notes notes, Log log, string journal, Action<string> say)
         {
             int before = app.GetUserPreferenceIntegerValue(StepAp), errors = 0, warnings = 0;
             int shapes = app.GetUserPreferenceIntegerValue(StepShapes);
             bool saved, apart = false;
             // Not in every SolidWorks version.
             try { apart = app.GetUserPreferenceToggle(StepSeparateFiles); } catch (Exception e) when (!(e is OutOfMemoryException)) { }
+            // A run that was ended from outside while it wrote the STEP file left SolidWorks with
+            // this program's settings. What it wrote down first is what the user had.
+            if (Journal.Read(journal) is int[] left)
+            {
+                (before, shapes, apart) = (left[0], left[1], left[2] != 0);
+                say("An earlier export was ended before it finished. Your STEP settings from before it are put back after this one.");
+            }
+            Journal.Write(journal, before, shapes, apart, log);
             dynamic /*IModelDocExtension*/ x = model.Extension;
             var selected = new List<object>();
-            bool cleared = false;
+            bool cleared = false, counted = false;
             try
             {
                 // ISelectionMgr.GetSelectedObjectCount2 and GetSelectedObject6, mark -1: any.
                 dynamic /*ISelectionMgr*/ picks = model.SelectionManager;
                 int n = picks.GetSelectedObjectCount2(-1);
+                counted = true;
                 for (int i = 1; i <= n; i++) { object o = picks.GetSelectedObject6(i, -1); if (o != null) selected.Add(o); }
             }
             catch (Exception e) when (!(e is OutOfMemoryException)) { log.Refused("SelectionManager", e); }
@@ -164,6 +173,9 @@ namespace Fieldlab.SolidWorks
                 app.SetUserPreferenceIntegerValue(StepAp, before);
                 if (shapes != Solids) app.SetUserPreferenceIntegerValue(StepShapes, shapes);
                 if (apart) app.SetUserPreferenceToggle(StepSeparateFiles, true);
+                Journal.Done(journal);
+                if (!cleared && (selected.Count > 0 || !counted))
+                    notes.Add("SolidWorks would not clear the selection" + (counted ? " of " + selected.Count + " objects" : "") + " before the STEP file was written. If parts are missing in Fieldlab, click on empty space in SolidWorks so that nothing is selected, and export again.");
                 if (cleared && selected.Count > 0)
                 {
                     bool again = false;
@@ -176,11 +188,35 @@ namespace Fieldlab.SolidWorks
                 throw new ExportError(StepFailed, "E_STEP", "SolidWorks could not write the STEP file (error " + errors + ", warning " + warnings + "). Try File, Save As, STEP AP214 by hand to see its message.");
         }
 
+        /// <summary>The STEP settings from before an export, kept on disk while they are changed.</summary>
+        static class Journal
+        {
+            public static void Write(string file, int ap, int shapes, bool apart, Log log)
+            {
+                if (string.IsNullOrEmpty(file)) return;
+                try { File.WriteAllText(file, ap + " " + shapes + " " + (apart ? 1 : 0)); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) { log.Refused("settings journal", e); }
+            }
+            public static int[] Read(string file)
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+                    var cells = File.ReadAllText(file).Split(' ');
+                    return cells.Length == 3 && cells.All(c => int.TryParse(c, out _)) ? cells.Select(int.Parse).ToArray() : null;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) { return null; }
+            }
+            public static void Done(string file)
+            {
+                try { if (!string.IsNullOrEmpty(file) && File.Exists(file)) File.Delete(file); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
+        }
+
         static string Save(Definition def, string output, string path, string name, string step, Action<string> say)
         {
             var file = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + Extension;
-            if (output != null && Options.Usable(output) == null)
-                throw new ExportError(NotWritten, "E_WRITE", "--out is not a path that can be written. A backslash just before the closing quote swallows the quote: leave it out.");
             var places = output != null ? new List<string> { Path.GetFullPath(output) }
                 : new[] { path == "" ? null : Path.GetDirectoryName(path), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }
                     .Where(d => !string.IsNullOrEmpty(d)).Select(d => Path.Combine(d, file)).ToList();

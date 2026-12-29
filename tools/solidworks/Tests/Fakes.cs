@@ -51,7 +51,9 @@ namespace Fieldlab.SolidWorks.Tests
         public string StepText = "ISO-10303-21;\nEND-ISO-10303-21;\n";
         public Action WhileSaving;
         public bool NoSelectionApi;
-        public void ClearSelection2(bool all) { if (NoSelectionApi) throw new MissingMethodException(); Selected.Clear(); }
+        /// <summary>Only the clearing is refused; the selection can still be read.</summary>
+        public bool NoClear;
+        public void ClearSelection2(bool all) { if (NoSelectionApi || NoClear) throw new MissingMethodException(); Selected.Clear(); }
         public object SelectionManager => NoSelectionApi ? throw new MissingMemberException() : new FakeSelection(this);
         public string OutputCoordinates = "";
         public int Resolved, Unit = 0; // swLengthUnit_e: millimetres

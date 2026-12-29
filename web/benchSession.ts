@@ -50,7 +50,7 @@ export type State = {
   kept: Sketch | null;
   file: string | null;
   /** The test and sweeps that are in the saved file. */
-  onFile: { report?: Report; sweeps: Swept[] };
+  onFile: { report?: Report; stamp?: Stamp; sweeps: Swept[] };
   /** Choosing something to open while a sketch is still open. */
   choosing: boolean;
   /** What an import from CAD could not carry over, or what following a revision did. */
@@ -141,8 +141,13 @@ export class Session {
   }
   /** The newest test of a design and its sweeps: what a save would put in the file. */
   private results(bench: Sketch): { test?: Tested; swept: Swept[] } {
-    const { tests, sweeps } = this.state.get();
-    return { test: [...tests].reverse().find((t) => sameDesign(t.bench, bench)), swept: sweeps.filter((w) => sameDesign(w.bench, bench)).map((w) => w.swept) };
+    const { tests, sweeps, kept, file, onFile } = this.state.get();
+    const run = [...tests].reverse().find((t) => sameDesign(t.bench, bench));
+    // Only the last two designs tested are remembered. Back at the sketch that is on file, its
+    // own test is the one on file.
+    const filed = !run && file && kept && onFile.report && sameDesign(kept, bench) ? { bench: kept, report: onFile.report, stamp: onFile.stamp } : undefined;
+    const swept = sweeps.filter((w) => sameDesign(w.bench, bench)).map((w) => w.swept);
+    return { test: run ?? filed, swept: swept.length || !filed ? swept : onFile.sweeps };
   }
   /** Whether saving would change the file: the sketch, or a test or sweep run since. */
   get dirty(): boolean {
@@ -180,7 +185,7 @@ export class Session {
     const b = filled(bench);
     // A saved test and its sweeps are of exactly this design, so they open with it.
     const tests = from.report ? [...this.state.get().tests.filter((t) => !sameDesign(t.bench, b)).slice(-1), { bench: b, report: from.report, stamp: from.stamp }] : this.state.get().tests;
-    const onFile = from.file && !from.unsaved ? { report: from.report, sweeps: from.sweeps ?? [] } : { sweeps: [] };
+    const onFile = from.file && !from.unsaved ? { report: from.report, stamp: from.stamp, sweeps: from.sweeps ?? [] } : { sweeps: [] };
     this.state.set({ doc: start(b), kept: from.unsaved ? null : b, onFile, file: from.file ?? null, notes: from.notes ?? [], notesTitle: from.notesTitle ?? "", origin: from.origin ?? null, tests, sweeps: (from.sweeps ?? []).map((swept) => ({ bench: b, swept })), choosing: false, selected: null, tool: "select", tab: "sketch", view: null, error: "", problem: null });
     this.check();
   }
@@ -247,7 +252,7 @@ export class Session {
     try {
       await this.command("bench_save", { name, bench: { ...bench, name }, replace: true, origin: origin ?? undefined, report: test?.report, stamp: test?.stamp, sweeps: swept.length ? swept : undefined });
       const saves = await this.command<SavedBench[]>("bench_list");
-      this.state.set({ saves, file: name, kept: bench, onFile: { report: test?.report, sweeps: swept }, error: "" });
+      this.state.set({ saves, file: name, kept: bench, onFile: { report: test?.report, stamp: test?.stamp, sweeps: swept }, error: "" });
       return true;
     } catch (e) {
       this.state.set({ error: sentence(e) });
@@ -374,8 +379,13 @@ export class Session {
         const s = await this.command<SweepStatus>("bench_sweep_status");
         if (s.error) throw new Error(s.error);
         if (s.swept) {
-          const same = (w: SweptOn) => w.swept.sweep.part === sweep.part && w.swept.sweep.knob === sweep.knob;
-          return end({ sweeps: [...this.state.get().sweeps.filter((w) => sameDesign(w.bench, bench) && !same(w)), { bench, swept: s.swept }] });
+          // A new sweep takes the place of an earlier one of the same setting only when it covers
+          // the values that one tried: a narrower one must not wipe out an edge that was found
+          // (src/bench/cut.rs keep_sweep).
+          const ends = (w: Swept) => [w.points[0]?.value ?? 0, w.points[w.points.length - 1]?.value ?? 0];
+          const [first, last] = ends(s.swept);
+          const replaced = (w: SweptOn) => w.swept.sweep.part === sweep.part && w.swept.sweep.knob === sweep.knob && first <= ends(w.swept)[0] && last >= ends(w.swept)[1];
+          return end({ sweeps: [...this.state.get().sweeps.filter((w) => sameDesign(w.bench, bench) && !replaced(w)), { bench, swept: s.swept }] });
         }
         this.state.set({ sweepJob: { ...this.state.get().sweepJob!, done: s.done, total: s.total || 1 } });
         await wait(this.pause.report);
@@ -412,15 +422,22 @@ export class Session {
       this.state.set({ error: sentence(e) });
     }
   }
-  /** Brings a saved bench up to the next revision of its robot and opens the result. */
-  async follow(name: string): Promise<Followed | null> {
+  /** Brings a saved bench up to a later revision of its robot: the one named, or the newest. */
+  async follow(name: string, to?: string): Promise<Followed | null> {
     try {
-      return await this.command<Followed>("bench_follow", { name });
+      return await this.command<Followed>("bench_follow", { name, ...(to ? { to } : {}) });
     } catch (e) {
       this.state.set({ startError: "", error: sentence(e) });
       return null;
     }
   }
+}
+/** Brings a saved mechanism to a later revision and opens it, unsaved: the old one stays on file until the user saves this one over it. */
+export async function bring(s: Session, name: string, to?: string): Promise<boolean> {
+  const f = await s.follow(name, to);
+  if (!f) return false;
+  s.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
+  return true;
 }
 /** The one session of this app window. */
 export const session = new Session();

@@ -220,7 +220,10 @@ pub fn run(cmd: RobotCmd) -> Result<Value> {
         RobotCmd::Team { cad, catalog } => {
             let t = team_file(&catalog)?;
             let fresh = !cad.join("setup.json").exists();
-            json!(with_team(&cad, &t, fresh)?)
+            let mut v = json!(with_team(&cad, &t, fresh)?);
+            // Comment lines that look like rows, so a part whose name starts with # is not lost.
+            v["skipped"] = json!(t.skipped);
+            v
         }
         RobotCmd::CatalogTemplate => {
             print!("{}", team::template());
