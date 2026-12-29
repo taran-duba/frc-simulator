@@ -15,7 +15,10 @@ use support::{robot, Y};
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         self.0 >> 33
     }
     fn chance(&mut self, of: u64) -> bool {
@@ -71,20 +74,60 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
         }
         if lift {
             let carriage = c.brick("Bot/Lift/Carriage", [-0.2, 0., 0.5], [0.1, 0.3, 0.1], 1.);
-            c.mate("Lift", MateKind::Slider, carriage, 0, [-0.2, 0., 0.5], [0., 0., 1.]);
+            c.mate(
+                "Lift",
+                MateKind::Slider,
+                carriage,
+                0,
+                [-0.2, 0., 0.5],
+                [0., 0., 1.],
+            );
         }
         if arm {
             // Hinged on the upper roller's shaft line.
-            let plate = c.brick("Bot/Arm/Arm plate", [0.48, 0.2, 0.45], [0.05, 0.01, 0.3], 0.5);
-            c.mate("Shoulder", MateKind::Revolute, plate, 0, [0.48, 0., 0.335], Y);
+            let plate = c.brick(
+                "Bot/Arm/Arm plate",
+                [0.48, 0.2, 0.45],
+                [0.05, 0.01, 0.3],
+                0.5,
+            );
+            c.mate(
+                "Shoulder",
+                MateKind::Revolute,
+                plate,
+                0,
+                [0.48, 0., 0.335],
+                Y,
+            );
         }
         if swerve {
             let fork = c.brick("Bot/Module/Fork", [0.2, 0.2, 0.12], [0.06, 0.06, 0.04], 0.3);
-            c.mate("Azimuth", MateKind::Revolute, fork, 0, [0.2, 0.2, 0.12], [0., 0., 1.]);
+            c.mate(
+                "Azimuth",
+                MateKind::Revolute,
+                fork,
+                0,
+                [0.2, 0.2, 0.12],
+                [0., 0., 1.],
+            );
             let wheel = c.drum("Bot/Module/Module wheel", [0.2, 0.2, 0.05], 0.05, 0.03, 0.2);
-            let wm = c.mate("Module wheel", MateKind::Revolute, wheel, fork, [0.2, 0.2, 0.05], Y);
+            let wm = c.mate(
+                "Module wheel",
+                MateKind::Revolute,
+                wheel,
+                fork,
+                [0.2, 0.2, 0.05],
+                Y,
+            );
             let pulley = c.drum("Bot/Module/Drive pulley", [0.2, 0.2, 0.2], 0.01, 0.01, 0.05);
-            let sm = c.mate("Drive shaft", MateKind::Revolute, pulley, 0, [0.2, 0.2, 0.2], Y);
+            let sm = c.mate(
+                "Drive shaft",
+                MateKind::Revolute,
+                pulley,
+                0,
+                [0.2, 0.2, 0.2],
+                Y,
+            );
             c.relations.push(Relation {
                 name: "Drive belt".into(),
                 kind: RelationKind::Belt,
@@ -114,10 +157,19 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
                 // A bare pulley with no role, stating the intake motor and what the belt gives. It
                 // goes along with the front roller only while that roller runs from that motor.
                 set("Winch", &|j| j.role = JointRole::Other);
-                want.push(("Winch", if intake == 5 { Class::Open } else { Class::Along }));
+                want.push((
+                    "Winch",
+                    if intake == 5 {
+                        Class::Open
+                    } else {
+                        Class::Along
+                    },
+                ));
             }
             Some(_) => {
-                set("Winch", &|j| (j.role, j.ratio) = (JointRole::Other, Some(77.)));
+                set("Winch", &|j| {
+                    (j.role, j.ratio) = (JointRole::Other, Some(77.))
+                });
                 want.push(("Winch", Class::Open));
             }
             None => {}
@@ -126,7 +178,9 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
             want.push(("Lift", Class::Beyond));
         }
         if arm {
-            set("Shoulder", &|j| (j.role, j.limits) = (JointRole::Arm, Some([-0.5, 0.5])));
+            set("Shoulder", &|j| {
+                (j.role, j.limits) = (JointRole::Arm, Some([-0.5, 0.5]))
+            });
             want.push(("Shoulder", Class::Beyond));
         }
         if swerve {
@@ -156,7 +210,9 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
                 (Class::Tested, Class::Open, Class::Along)
             }
             3 => {
-                set("Upper roller", &|j| (j.motor, j.motors, j.ratio) = (None, None, None));
+                set("Upper roller", &|j| {
+                    (j.motor, j.motors, j.ratio) = (None, None, None)
+                });
                 (Class::Tested, Class::Idler, Class::Along)
             }
             4 => {
@@ -243,13 +299,26 @@ fn every_joint_of_random_robots_is_sorted_as_the_oracle_says() {
             }
         }
         // Ready exactly when a test passed and nothing is left untested.
-        let should = passed && !want.iter().any(|w| matches!(w.1, Class::Open | Class::Beyond));
+        let should = passed
+            && !want
+                .iter()
+                .any(|w| matches!(w.1, Class::Open | Class::Beyond));
         if l.ready != should {
-            wrong.push(format!("case {case}: ready is {}, the oracle says {should}\n{}", l.ready, cut::text(&l)));
+            wrong.push(format!(
+                "case {case}: ready is {}, the oracle says {should}\n{}",
+                l.ready,
+                cut::text(&l)
+            ));
         }
         ready += usize::from(l.ready);
     }
-    println!("{CASES} robots, {joints} joints sorted, {ready} robots ready, {} wrong", wrong.len());
+    println!(
+        "{CASES} robots, {joints} joints sorted, {ready} robots ready, {} wrong",
+        wrong.len()
+    );
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(ready > 0 && ready < CASES as usize, "both outcomes are covered");
+    assert!(
+        ready > 0 && ready < CASES as usize,
+        "both outcomes are covered"
+    );
 }

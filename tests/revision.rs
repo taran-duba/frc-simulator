@@ -348,9 +348,10 @@ fn deleting_one_copy_of_a_repeated_part_does_not_shift_the_others() {
     assert_eq!((r.added.count, r.moved.count), (1, 0));
 }
 /// Copies on one path, one deleted and one added 0.6 m away. Whether the new one is the old one
-/// moved cannot be told. It is taken to be, and that is said under Check, not kept quiet.
+/// moved cannot be told, so it is not taken to be: what was set on the old one is not carried,
+/// and the list says what it may be.
 #[test]
-fn a_copy_that_may_be_a_moved_one_or_a_new_one_is_named() {
+fn a_copy_that_may_be_a_moved_one_or_a_new_one_is_not_carried_and_is_named() {
     let tmp = tempfile::tempdir().unwrap();
     let gussets = |name: &str, at: &[f32]| {
         let (mut c, frame) = frame(name);
@@ -365,56 +366,91 @@ fn a_copy_that_may_be_a_moved_one_or_a_new_one_is_named() {
         }
         c
     };
-    let (_, a) = gussets("Gussets", &[-0.3, 0.]).write(tmp.path());
-    let (_, b) = gussets("Gussets rev B", &[0., 0.3]).write(tmp.path());
-    let mut s = links::suggest(&a);
-    let gone = (a.parts.iter())
-        .find(|p| p.name == "Gusset" && p.com[0] < -0.2)
-        .unwrap()
-        .id;
-    s.parts.push(PartSetup {
-        part: gone,
+    let gusset = |a: &Assembly, x: f32| {
+        (a.parts.iter())
+            .find(|p| p.name == "Gusset" && (p.com[0] - x).abs() < 0.01)
+            .unwrap()
+            .id
+    };
+    let mass = |part: u32| PartSetup {
+        part,
         mass: Some(0.2),
         catalog: None,
-        ignored: true,
+        ignored: false,
         team: None,
         team_out: false,
         team_in: false,
-    });
+    };
+    let (_, a) = gussets("Gussets", &[-0.3, 0.]).write(tmp.path());
+    let (_, b) = gussets("Gussets rev B", &[0., 0.3]).write(tmp.path());
+    let mut s = links::suggest(&a);
+    s.parts.push(mass(gusset(&a, -0.3)));
     let (next, r) = revise::carry(&a, &s, &b);
+    println!("{:#?}", revise::summary(&r));
     // The one that stayed is itself. It did not shift along with the other.
-    let stayed = a
-        .parts
-        .iter()
-        .find(|p| p.name == "Gusset" && p.com[0].abs() < 0.01)
-        .unwrap()
-        .id;
-    let there = b
-        .parts
-        .iter()
-        .find(|p| p.name == "Gusset" && p.com[0].abs() < 0.01)
-        .unwrap()
-        .id;
-    assert_eq!(r.map[stayed as usize], Some(there));
-    assert!(next.parts.iter().all(|p| p.part != there));
-    let line = r
-        .check
-        .iter()
-        .find(|l| l.starts_with("Gusset: 1 of its 2 copies"))
-        .expect("a doubt");
-    assert!(line.contains("600.0 mm away"), "{line}");
+    assert_eq!(r.map[gusset(&a, 0.) as usize], Some(gusset(&b, 0.)));
+    assert_eq!(r.map[gusset(&a, -0.3) as usize], None);
+    assert!(next.parts.is_empty(), "{:?}", next.parts);
+    assert!(
+        (r.check.iter()).any(|l| l.starts_with("Gusset: 1 copy is not where it was before")),
+        "{:?}",
+        r.check
+    );
+    let line = (r.check.iter())
+        .find(|l| l.starts_with("Gusset had its mass set to 0.200 kg."))
+        .expect("the mass is named");
+    assert!(
+        line.contains("it may be Gusset at (300, 200, 110) mm, or that is a new part and this one is gone, so this was not carried"),
+        "{line}"
+    );
     assert!(!r.clean());
+    // The checkers' case: two copies deleted and two added elsewhere are not two that moved.
+    let (_, a) = gussets("Four", &[-0.3, -0.2, 0., 0.1]).write(tmp.path());
+    let (_, b) = gussets("Four rev B", &[0., 0.1, 0.22, 0.31]).write(tmp.path());
+    let mut s = links::suggest(&a);
+    s.parts.push(mass(gusset(&a, -0.3)));
+    s.parts.push(mass(gusset(&a, -0.2)));
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert_eq!(
+        r.map
+            .iter()
+            .flatten()
+            .filter(|k| b.parts[**k as usize].name == "Gusset")
+            .count(),
+        2
+    );
+    assert!(next.parts.is_empty(), "{:?}", next.parts);
+    assert!(
+        (r.check.iter()).any(|l| l.starts_with("Gusset: 2 copies are not where they were before")),
+        "{:?}",
+        r.check
+    );
+    assert_eq!(
+        r.check
+            .iter()
+            .filter(|l| l.starts_with("Gusset had its mass set"))
+            .count(),
+        2
+    );
 }
 
-/// The checkers' inputs: three copies of one roller named as the STEP importer names them, the
-/// first deleted and the other two drawn 5 mm higher. At any spacing the two that are left are
-/// themselves, and the joint of the deleted one is lost.
+/// The checkers' inputs: copies of one roller named as the STEP importer names them, one deleted
+/// and the others moved. Deleting the first and moving the rest back looks the same as deleting
+/// the last and moving the rest forward, so neither is assumed: no setting lands on a roller,
+/// and each joint is named with the rollers it may belong to.
 #[test]
-fn deleting_a_copy_and_nudging_the_rest_does_not_shift_joints() {
-    for pitch in [0.06f32, 0.08, 0.09, 0.11, 0.15] {
+fn a_deleted_copy_with_the_rest_moved_carries_no_joint_to_a_guessed_roller() {
+    for (pitch, by) in [
+        (0.06f32, [0., 0., 0.005]),
+        (0.15, [0., 0., 0.005]),
+        // More than half the way to the next one: the nearest roller is the wrong one.
+        (0.1, [-0.06, 0., 0.]),
+        (0.1, [-0.07, 0., 0.]),
+        (0.2, [-0.19, 0., 0.]),
+    ] {
         let tmp = tempfile::tempdir().unwrap();
-        let at = |k: usize, lift: f32| [0.30 + pitch * k as f32, 0., 0.3 + lift];
-        let made = |name: &str, which: &[usize], lift: f32| {
+        let at = |k: usize, by: [f32; 3]| [0.30 + pitch * k as f32 + by[0], by[1], 0.3 + by[2]];
+        let made = |name: &str, which: &[usize], by: [f32; 3]| {
             let (mut c, frame) = frame(name);
             for (n, k) in which.iter().enumerate() {
                 let path = if n == 0 {
@@ -422,14 +458,14 @@ fn deleting_a_copy_and_nudging_the_rest_does_not_shift_joints() {
                 } else {
                     format!("Bot/Intake/Roller <{}>", n + 1)
                 };
-                let r = c.drum(&path, at(*k, lift), 0.02, 0.4, 0.3);
+                let r = c.drum(&path, at(*k, by), 0.02, 0.4, 0.3);
                 c.parts[r].name = "Roller".into();
-                c.mate(ROLLERS[*k].0, MateKind::Revolute, r, frame, at(*k, lift), Y);
+                c.mate(ROLLERS[*k].0, MateKind::Revolute, r, frame, at(*k, by), Y);
             }
             c
         };
-        let (_, a) = made("Rollers", &[0, 1, 2], 0.).write(tmp.path());
-        let (_, b) = made("Rollers rev B", &[1, 2], 0.005).write(tmp.path());
+        let (_, a) = made("Rollers", &[0, 1, 2], [0.; 3]).write(tmp.path());
+        let (_, b) = made("Rollers rev B", &[1, 2], by).write(tmp.path());
         let mut s = links::suggest(&a);
         for (name, _, ratio) in ROLLERS {
             roller(&mut s, name).ratio = Some(ratio);
@@ -437,52 +473,130 @@ fn deleting_a_copy_and_nudging_the_rest_does_not_shift_joints() {
         roller(&mut s, "Feeder").role = JointRole::Feeder;
         let (next, r) = revise::carry(&a, &s, &b);
         links::check(&b, &next).unwrap();
-        let got: Vec<(&str, Option<f32>, f32)> = (next.joints.iter())
-            .map(|j| (j.name.as_str(), j.ratio, j.origin[0]))
-            .collect();
-        assert_eq!(
-            got,
-            [
-                ("Upper", Some(5.), at(1, 0.)[0]),
-                ("Feeder", Some(9.), at(2, 0.)[0])
-            ],
-            "pitch {pitch}: {:#?}",
-            revise::summary(&r)
-        );
-        assert_eq!(next.joints[1].role, JointRole::Feeder);
+        let said = format!("pitch {pitch}, moved {by:?}: {:#?}", revise::summary(&r));
+        // Nothing the user set is on any roller, and no roller is taken for another.
+        assert!(next.joints.iter().all(|j| j.ratio.is_none()), "{said}");
         assert!(
-            r.lost.iter().any(|l| l.contains("The joint Front is gone")),
-            "pitch {pitch}: {:?}",
-            r.lost
+            a.parts
+                .iter()
+                .filter(|p| p.name == "Roller")
+                .all(|p| r.map[p.id as usize].is_none()),
+            "{said}"
         );
+        assert!((r.check.iter()).any(|l| l.starts_with("Roller: 3 copies are not where they were before, and which of the new ones is which cannot be told")), "{said}");
+        for (name, _, ratio) in ROLLERS {
+            let line = (r.check.iter())
+                .find(|l| l.starts_with(&format!("The joint {name} was not carried, because its part Roller may be Roller at (")))
+                .unwrap_or_else(|| panic!("{name}: {said}"));
+            assert!(line.contains(" or Roller at ("), "{line}");
+            assert!(
+                line.ends_with(&format!(
+                    "Add it again in step 2 on the right one. It had: {ratio} : 1."
+                )),
+                "{line}"
+            );
+        }
+        assert!(r.lost.is_empty(), "{said}");
+        // And the other way: a copy inserted in front, the rest moved back.
+        let mut s = links::suggest(&b);
+        roller(&mut s, "Upper").ratio = Some(5.);
+        let (back, r) = revise::carry(&b, &s, &a);
+        assert!(back.joints.iter().all(|j| j.ratio.is_none()), "{said}");
         assert!(
-            r.new
-                .iter()
-                .any(|l| l.contains("Upper: its axis moved 5.0 mm")),
-            "pitch {pitch}: {:?}",
-            r.new
+            (r.check.iter()).any(|l| l.starts_with("The joint Upper was not carried")),
+            "{said}"
         );
-        // And the other way: a copy inserted in front, the rest nudged back.
-        let (back, _) = revise::carry(&b, &next, &a);
-        // The two that were there keep their joints in place; the inserted one is a new joint.
-        let named = |n: &str| {
-            back.joints
-                .iter()
-                .find(|j| j.name == n)
-                .map(|j| (j.ratio, j.origin[0]))
-        };
-        assert_eq!(
-            named("Upper"),
-            Some((Some(5.), at(1, 0.)[0])),
-            "pitch {pitch}"
-        );
-        assert_eq!(
-            named("Feeder"),
-            Some((Some(9.), at(2, 0.)[0])),
-            "pitch {pitch}"
-        );
-        assert_eq!(back.joints.len(), 3, "pitch {pitch}");
     }
+}
+
+/// Copies that all moved a little, with none added or taken away, are themselves, and that is
+/// said. Moved more than half the way to the next one they are not: the row may as well have
+/// lost its first and gained a last.
+#[test]
+fn a_row_that_moved_is_followed_only_while_no_other_reading_is_as_good() {
+    let row = |name: &str, by: [f32; 3], turned_last: bool| {
+        let (mut c, frame) = frame(name);
+        for k in 0..4 {
+            let at = [0.1 + 0.1 * k as f32 + by[0], by[1], 0.3 + by[2]];
+            let path = if k == 0 {
+                "Bot/Roller".to_string()
+            } else {
+                format!("Bot/Roller <{}>", k + 1)
+            };
+            // The last one is another shape under the same name when asked.
+            let r = c.drum(
+                &path,
+                at,
+                if turned_last && k == 3 { 0.03 } else { 0.02 },
+                0.4,
+                0.3,
+            );
+            c.parts[r].name = "Roller".into();
+            c.mate(&format!("R{k}"), MateKind::Revolute, r, frame, at, Y);
+        }
+        c
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, a) = row("Row", [0.; 3], false).write(tmp.path());
+    let mut s = links::suggest(&a);
+    for (k, j) in s.joints.iter_mut().enumerate() {
+        j.ratio = Some(2. + k as f32);
+    }
+    let ratios = |next: &Setup| -> Vec<(String, Option<f32>)> {
+        let mut v: Vec<_> = next
+            .joints
+            .iter()
+            .map(|j| (j.name.clone(), j.ratio))
+            .collect();
+        v.sort_by(|x, y| x.0.cmp(&y.0));
+        v
+    };
+    let all: Vec<(String, Option<f32>)> = (0..4)
+        .map(|k| (format!("R{k}"), Some(2. + k as f32)))
+        .collect();
+    // 40 mm along the row, and 300 mm up: one reading, and it is named.
+    for by in [[0.04, 0., 0.], [0., 0., 0.3], [0.01, 0.002, -0.004]] {
+        let (_, b) = row("Row rev B", by, false).write(tmp.path());
+        let (next, r) = revise::carry(&a, &s, &b);
+        assert_eq!(ratios(&next), all, "{by:?}: {:#?}", revise::summary(&r));
+        assert!(
+            (r.check.iter()).any(|l| l.starts_with("Roller: 4 copies moved, by up to ")
+                && l.contains("taken to be the same copies")),
+            "{by:?}: {:?}",
+            r.check
+        );
+    }
+    // 60 mm along the row: R1 to R3 may be where R0 to R2 were.
+    let (_, b) = row("Row rev C", [0.06, 0., 0.], false).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert!(
+        next.joints.iter().all(|j| j.ratio.is_none()),
+        "{:#?}",
+        revise::summary(&r)
+    );
+    assert_eq!(
+        r.check
+            .iter()
+            .filter(|l| l.contains("was not carried, because its part Roller may be"))
+            .count(),
+        4
+    );
+    // A copy of another shape is not one of the row, wherever it is.
+    let (_, b) = row("Row rev D", [0.; 3], true).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &b);
+    assert_eq!(ratios(&next)[..3], all[..3]);
+    assert!(
+        r.lost.iter().any(|l| l.contains("The joint R3 is gone")),
+        "{:#?}",
+        revise::summary(&r)
+    );
+    let (_, b) = row("Row rev E", [0.04, 0., 0.], true).write(tmp.path());
+    let (next, r) = revise::carry(&a, &s, &b);
+    println!("{:#?}", revise::summary(&r));
+    assert!(
+        next.joints.iter().all(|j| j.ratio != Some(5.)),
+        "the fat roller is not R3"
+    );
 }
 
 /// Copies that moved far are still followed, with what was set on their joints.
