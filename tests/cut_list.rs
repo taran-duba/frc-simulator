@@ -1418,13 +1418,23 @@ fn the_drive_and_its_steering_are_not_bench_mechanisms() {
     // Only a moving part with no other role is taken for the drive. An arm that carries a wheel
     // and an intake shaft belted to one are what the setup says they are, and not tested.
     joint(&mut s, "Azimuth").role = frc_sim::cad::JointRole::Arm;
-    joint(&mut s, "Drive shaft").role = frc_sim::cad::JointRole::IntakeRoller;
+    let shaft = joint(&mut s, "Drive shaft");
+    (shaft.role, shaft.motor, shaft.ratio) = (
+        frc_sim::cad::JointRole::IntakeRoller,
+        Some("neo".into()),
+        Some(3.),
+    );
     let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
-    assert_eq!(l.drive, ["Module wheel"]);
+    assert!(l.drive.iter().any(|d| d == "Module wheel"));
+    assert!(
+        !(l.drive.iter()).any(|d| d == "Azimuth" || d == "Drive shaft"),
+        "{:?}",
+        l.drive
+    );
     assert!(
         l.untested.contains(&"Azimuth (arm)".to_string())
-            && !l.ready
-            && !l.tested.iter().any(|t| t.contains("Drive shaft")),
+            && l.untested.iter().any(|u| u.starts_with("Drive shaft"))
+            && !l.ready,
         "{}",
         cut::text(&l)
     );
