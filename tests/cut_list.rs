@@ -1014,6 +1014,11 @@ fn a_joint_that_is_only_geared_to_a_tested_roller_is_not_tested() {
         "{:?}",
         l.along
     );
+    // As a slider it is no shaft: what it moves is something else.
+    let mut slides = s.clone();
+    joint(&mut slides, "Climber winch").kind = frc_sim::cad::JointKind::Slider;
+    let l = list(cad(&dir, &a, &slides), std::slice::from_ref(&proof));
+    assert_eq!(l.untested, ["Climber winch (moving part)"], "{:?}", l.along);
     // A ratio that does not agree with the CAD's gearing: not along, not tested.
     joint(&mut s, "Climber winch").ratio = Some(77.);
     let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
@@ -1187,6 +1192,15 @@ fn a_geared_roller_whose_joint_says_otherwise_is_not_tested() {
                 serde_json::to_value(&again.bench).unwrap(),
                 serde_json::to_value(&proof.origin.as_ref().unwrap().drawn).unwrap()
             );
+            // And it says so where the joint states another motor or ratio than the belt gives.
+            let unused = |notes: &[String]| {
+                (notes.iter()).any(|n| {
+                    n.starts_with("Upper roller is geared to Front roller in the CAD")
+                        && n.contains("which the bench does not use")
+                })
+            };
+            assert!(!unused(&proof.origin.as_ref().unwrap().notes));
+            assert_eq!(unused(&again.notes), change < 2, "{:?}", again.notes);
             let stale = find(&l.mechanisms[0].items, "The test on file is out of date");
             assert!(
                 stale.lines[0].contains("A joint of this mechanism was changed in step 2"),
@@ -1400,6 +1414,19 @@ fn the_drive_and_its_steering_are_not_bench_mechanisms() {
     assert_eq!(
         find(&l.items, "The bench does not test the drive").state,
         State::Note
+    );
+    // Only a moving part with no other role is taken for the drive. An arm that carries a wheel
+    // and an intake shaft belted to one are what the setup says they are, and not tested.
+    joint(&mut s, "Azimuth").role = frc_sim::cad::JointRole::Arm;
+    joint(&mut s, "Drive shaft").role = frc_sim::cad::JointRole::IntakeRoller;
+    let l = list(cad(&dir, &a, &s), std::slice::from_ref(&proof));
+    assert_eq!(l.drive, ["Module wheel"]);
+    assert!(
+        l.untested.contains(&"Azimuth (arm)".to_string())
+            && !l.ready
+            && !l.tested.iter().any(|t| t.contains("Drive shaft")),
+        "{}",
+        cut::text(&l)
     );
 }
 
