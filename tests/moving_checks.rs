@@ -391,17 +391,20 @@ fn a_swinging_intake_does_not_throw_pieces() {
             for k in 0..20 {
                 let probe = game("range");
                 let mut s = lane("range", [3., 2., 0.], panel(&probe.robots[0]));
-                // Full, so it cannot take the ball it swings at.
-                (s.robots[0].profile.capacity, s.robots[0].preload) = (1, 1);
+                // A piece of a type the robot does not take: the pieces it takes pass through
+                // the mouth of its intake, this one is hit by the panel.
                 s.robots[0].profile.pickup_ticks = ticks;
-                s.piece.spawns = vec![[3.47 + 0.015 * k as f32, 2.05, 0.09]];
+                let mut other = s.piece.clone();
+                (other.id, other.spawns) =
+                    ("other".into(), vec![[3.47 + 0.015 * k as f32, 2.05, 0.09]]);
                 if soft {
-                    s.piece.soft = serde_json::from_value(
+                    other.soft = serde_json::from_value(
                         json!({"squash": 70, "damping": 0.1, "max_squash": 0.5}),
                     )
                     .unwrap();
                     s.soft_pieces = Some(true);
                 }
+                s.extra_pieces = Some(vec![other]);
                 let mut g = start(&s);
                 fastest(&mut g, 20, Input::default());
                 worst = worst.max(fastest(&mut g, 150, held(true, false, 0.)));
@@ -542,4 +545,63 @@ fn a_failed_placement_drops_the_piece_past_the_robots_own_arm() {
     assert!(at[2] < 0.2, "the piece lies on the floor: {at:?}");
     // It falls 0.88 m: 4.2 m/s. The arm it started in did not shoot it away.
     assert!(fast < 5., "{fast} m/s");
+}
+
+/// A real intake is open where pieces enter. The solid of a moving intake used to fill that
+/// mouth: a second piece that arrived while the first was being taken in was knocked away by
+/// the slab's front, and a bot scored about 8 percent less than the same robot as a box. The
+/// pieces a robot takes now pass into its intake; everything else still meets it.
+#[test]
+fn pieces_a_robot_takes_enter_the_mouth_of_its_intake() {
+    for (name, soft) in [("range", false), ("slots", false), ("range", true)] {
+        let probe = game(name);
+        let [l, w, h] = probe.robots[0].profile.size;
+        let mut s = lane(
+            name,
+            [1., 1., 0.],
+            json!([slide(
+                "Intake",
+                "IntakeDeploy",
+                [1., 0., 0.],
+                0.28,
+                brick(
+                    [l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.],
+                    [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.]
+                )
+            )]),
+        );
+        // A long pause between pickups, and two pieces 0.25 m apart in its way.
+        (
+            s.robots[0].profile.pickup_ticks,
+            s.robots[0].profile.capacity,
+        ) = (60, 4);
+        let radius = s.piece.radius;
+        s.piece.spawns = vec![[2.5, 1., radius], [2.75, 1., radius]];
+        if soft {
+            s.piece.soft =
+                serde_json::from_value(json!({"squash": 70, "damping": 0.1, "max_squash": 0.5}))
+                    .unwrap();
+            s.soft_pieces = Some(true);
+        }
+        let mut g = start(&s);
+        for _ in 0..80 {
+            g.step(held(true, false, 0.));
+        }
+        // It drives on at about 0.35 m/s, so its front passes the second piece by about 0.1 m
+        // before the pause ends. The piece is inside the intake by then and is taken from
+        // there: it was never pushed ahead.
+        let mut ahead = 0f32;
+        for _ in 0..400 {
+            g.step(held(true, false, 0.1));
+            if let Some(at) = g.snapshot().pieces[1] {
+                ahead = ahead.max(at[0] - 2.75);
+            }
+        }
+        let v = g.snapshot();
+        assert_eq!(v.robots[0].inventory.len(), 2, "{name}, soft {soft}");
+        assert!(
+            ahead < 0.02,
+            "{name}, soft {soft}: the second piece was pushed {ahead} m"
+        );
+    }
 }

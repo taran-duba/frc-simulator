@@ -453,6 +453,11 @@ fn lightness(b: &RigidBody) -> M3 {
 }
 /// The label of the first block of the season is the mark of a piece too, but a fixed block has no
 /// body.
+/// Whether two colliders collide at all: the mouth of a moving intake lets the pieces it takes
+/// through (physics.rs `has_mouth`).
+fn passes(a: &Collider, b: &Collider) -> bool {
+    a.collision_groups().test(b.collision_groups())
+}
 fn is_piece(c: &Collider) -> bool {
     c.user_data == PIECE && c.parent().is_some()
 }
@@ -1055,7 +1060,7 @@ impl Soften {
             for (id, _) in crowd.near(&bounds) {
                 let c = &w.colliders[id];
                 let robot = c.user_data == 0 && c.parent().is_some();
-                if id == own || robot {
+                if id == own || robot || !passes(&w.colliders[own], c) {
                     continue;
                 }
                 let beside = c.parent().filter(|_| is_piece(c));
@@ -1264,7 +1269,7 @@ impl Soften {
             let mut found = vec![];
             for (i, (id, c, from, to, sweep)) in around.iter().enumerate() {
                 let r = ahead + sweep;
-                if (0..3).any(|a| low[a] - r > to[a] || high[a] + r < from[a]) {
+                if (0..3).any(|a| low[a] - r > to[a] || high[a] + r < from[a]) || !passes(own, c) {
                     continue;
                 }
                 found.push((i, *id, mix(own, c), r, c.parent().is_none()));
@@ -1391,7 +1396,7 @@ impl Soften {
                 }
                 let bounds = c.compute_aabb().loosened(reach);
                 for (id, _) in crowd.near(&bounds) {
-                    if id == *own || seen.contains(&id) {
+                    if id == *own || seen.contains(&id) || !passes(c, &w.colliders[id]) {
                         continue;
                     }
                     let other = &w.colliders[id];

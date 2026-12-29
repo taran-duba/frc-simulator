@@ -220,6 +220,22 @@ pub struct Physics {
     soften: Option<Box<soften::Soften>>,
     /// Robots whose CAD lists moving parts.
     movers: Vec<Movers>,
+    /// Piece type ids in season order, when some robot has an intake that moves. Empty
+    /// otherwise, and then no collider has collision groups of its own.
+    kinds: Vec<String>,
+}
+/// A robot whose intake is a moving part. Such an intake is open where pieces enter: a real one
+/// is two side plates and rollers, and a piece goes in under or between them. Its solids here
+/// are filled slabs, so they let the pieces this robot takes pass and stop everything else:
+/// walls, robots, and pieces of a type it does not take.
+fn has_mouth(r: &Robot) -> bool {
+    r.can(Action::Intake)
+        && (r.cad.iter().flat_map(|c| &c.moving))
+            .any(|m| m.role == crate::cad::JointRole::IntakeDeploy)
+}
+/// The collision group of the pieces of type `kind`. Types beyond 31 share groups.
+fn mouth(kind: usize) -> Group {
+    Group::from_bits_truncate(1 << (kind % 31 + 1))
 }
 /// The moving parts of one CAD robot (`RobotCad::moving`): further colliders on the robot's
 /// body, after the chassis, each put where its joint stands. They have no mass of their own,
@@ -315,6 +331,11 @@ impl Physics {
             surface_grip: s.surface_grip.unwrap_or(1.),
             soften: soften::Soften::new(s),
             carry: s.engine_rules >= Some(2),
+            kinds: if s.robots.iter().any(has_mouth) {
+                s.pieces().map(|p| p.id.clone()).collect()
+            } else {
+                vec![]
+            },
             ..Self::default()
         };
         let [l, w] = s.field;
@@ -669,6 +690,17 @@ impl Physics {
             let mut colliders = vec![];
             for (m, pose) in list.iter().zip(&poses) {
                 let mut own = vec![];
+                // The pieces an intake takes go through its mouth (`has_mouth`).
+                let mut open = Group::ALL;
+                if has_mouth(r) && m.role == crate::cad::JointRole::IntakeDeploy {
+                    for (kind, id) in self.kinds.iter().enumerate() {
+                        let takes =
+                            (r.allowed_pieces.as_ref()).map_or(kind == 0, |ids| ids.contains(id));
+                        if takes {
+                            open.remove(mouth(kind));
+                        }
+                    }
+                }
                 for q in &m.solids {
                     let points: Vec<_> = q.iter().map(|v| Point::from(*v)).collect();
                     let part = ColliderBuilder::new(
@@ -678,7 +710,8 @@ impl Physics {
                     .position(*pose)
                     .density(0.)
                     .friction(SKID)
-                    .friction_combine_rule(CoefficientCombineRule::Min);
+                    .friction_combine_rule(CoefficientCombineRule::Min)
+                    .collision_groups(InteractionGroups::new(Group::ALL, open));
                     own.push(
                         self.colliders
                             .insert_with_parent(part, id, &mut self.bodies),
@@ -841,7 +874,12 @@ impl Physics {
             let shape = self.colliders[*own].shape();
             let bounds = shape.compute_aabb(to);
             for (_, c) in self.colliders.iter() {
-                if c.parent() == Some(me) || !bounds.intersects(&c.compute_aabb()) {
+                if c.parent() == Some(me)
+                    || !self.colliders[*own]
+                        .collision_groups()
+                        .test(c.collision_groups())
+                    || !bounds.intersects(&c.compute_aabb())
+                {
                     continue;
                 }
                 let (deep, touch) = depth(to, shape, c);
@@ -1032,6 +1070,13 @@ impl Physics {
             )
         } else {
             ColliderBuilder::ball(p.radius)
+        };
+        // Only a field with an intake that moves tells piece types apart for collisions.
+        let collider = match self.kinds.iter().position(|id| *id == p.id) {
+            Some(kind) => {
+                collider.collision_groups(InteractionGroups::new(mouth(kind), Group::ALL))
+            }
+            None => collider,
         };
         self.colliders.insert_with_parent(
             collider

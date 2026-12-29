@@ -127,7 +127,10 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
   stalls against what does not. A move that does not press deeper is always allowed, so a part can
   leave what it is in. The forces are estimates: 60 N for an intake, 150 N for an elevator or arm,
   the robot's weight for a climber, less on a low battery.
-- An intake with an entry collects where its front is now, and only from half way out. Its reach is
+- An intake is open where pieces enter. Its solids are filled slabs, so the pieces its robot
+  takes pass through them and are taken anywhere from the bumper to the intake's front; walls,
+  robots and pieces of a type it does not take still meet it.
+- An intake with an entry collects up to where its front is now, and only from half way out. Its reach is
   no longer `profile.intake`; the builder says so next to Reach.
 - The validator (`E_CAD`) wants every part inside `profile.size` when stowed and never more than
   2 mm under the floor. Over its whole travel, with what it rides on anywhere in its own travel, it
