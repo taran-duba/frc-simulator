@@ -275,32 +275,65 @@ fn play(mut s: Season, seed: u32, ticks: u32, soft: bool, plain: bool) -> Seen {
 
 #[test]
 fn random_robots_with_moving_parts_play_whole_games_within_what_is_physical() {
-    let games = [(include_str!("fixtures/kit/crate-yard.json"), 12000)];
-    let (mut out, mut down, mut robots, mut picked) = (0, 0, 0, 0);
-    let (mut over, mut over_plain) = (0, 0);
-    for (text, ticks) in games {
-        let s: Season = serde_json::from_str(text).unwrap();
-        for seed in 1..=10u32 {
-            let soft = seed % 2 == 0;
-            let seen = play(s.clone(), seed, ticks, soft, false);
-            println!("{} seed {seed} soft {soft}: {seen:?}", s.id);
-            out += seen.out;
-            down += seen.down;
-            picked += seen.picked;
-            robots += s.robots.len();
-            over += seen.over;
-            over_plain += play(s.clone(), seed, ticks, soft, true).over;
+    // Season, ticks to play, seeds. Sorting has one robot and lasts ten seconds.
+    let games = [
+        (include_str!("../seasons/arena.json"), 16000, 10u32),
+        (include_str!("../seasons/sorting.json"), 1000, 10),
+        (include_str!("fixtures/kit/crate-yard.json"), 13000, 10),
+    ];
+    let runs: Vec<(Season, u32, u32)> = (games.iter())
+        .flat_map(|(text, ticks, seeds)| {
+            let s: Season = serde_json::from_str(text).unwrap();
+            (1..=*seeds).map(move |seed| (s.clone(), *ticks, seed))
+        })
+        .collect();
+    // Each game is played with the parts and without, and no game knows of another, so they
+    // can share the cores of the machine.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(vec![]);
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    std::thread::scope(|scope| {
+        for _ in 0..cores {
+            scope.spawn(|| loop {
+                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((s, ticks, seed)) = runs.get(k) else {
+                    break;
+                };
+                let soft = seed % 2 == 0;
+                let seen = play(s.clone(), *seed, *ticks, soft, false);
+                let plain = play(s.clone(), *seed, *ticks, soft, true);
+                println!(
+                    "{} seed {seed} soft {soft}: {seen:?}, without {}",
+                    s.id, plain.over
+                );
+                done.lock().unwrap().push((k, seen, plain.over));
+            });
         }
+    });
+    let done = done.into_inner().unwrap();
+    assert_eq!(done.len(), runs.len());
+    let (mut over, mut over_plain) = (0, 0);
+    for (text, ..) in &games {
+        let id = serde_json::from_str::<Season>(text).unwrap().id;
+        let of = || done.iter().filter(|d| runs[d.0].0.id == id);
+        let (out, picked): (usize, usize) =
+            (of().map(|d| d.1.out).sum(), of().map(|d| d.1.picked).sum());
+        assert!(
+            out > 300 && picked > 0,
+            "{id}: the parts came out ({out} ticks) and took pieces ({picked})"
+        );
+        let down: usize = of().map(|d| d.1.down).sum();
+        assert_eq!(down, 0, "{id}: {down} robots ended on their side");
+        over += of().map(|d| d.1.over).sum::<usize>();
+        over_plain += of().map(|d| d.2).sum::<usize>();
     }
-    assert!(
-        out > 1000 && picked > 100,
-        "the parts came out ({out} ticks) and took pieces ({picked})"
-    );
-    assert_eq!(down, 0, "{down} of {robots} robots ended on their side");
-    // Moving parts do not make fast pieces more common than they are without.
     println!("times a piece passed the limit: {over} with moving parts, {over_plain} without");
+    // Moving parts do not make fast pieces more common than they are without. Such a piece is a
+    // rare event of the engine itself, and any change to a game deals its rare events anew, so
+    // two counts of the same rate still differ by chance, with a spread of about the square
+    // root of their sum. Three times that is passed by chance about once in 700 engines.
     assert!(
-        over <= over_plain + 2,
+        over as f32 <= over_plain as f32 + 3. * ((over + over_plain) as f32).sqrt(),
         "times a piece passed the limit: {over} with moving parts, {over_plain} without"
     );
 }

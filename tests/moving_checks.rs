@@ -698,3 +698,169 @@ fn the_reach_of_a_part_on_several_hinges_is_close() {
         assert!(e.slack <= close, "part {k}: slack {}", e.slack);
     }
 }
+
+/// Intakes of three shapes for the tests below: a slab that slides out, the swing-down panel,
+/// and a frame of two plates and a bar that swings down.
+fn intakes(r: &Robot) -> [(&'static str, Value); 3] {
+    let [l, w, h] = r.profile.size;
+    let slab = slide(
+        "Intake",
+        "IntakeDeploy",
+        [1., 0., 0.],
+        0.3,
+        brick(
+            [l / 2. - 0.25, 0.06 - w / 2., 0.03 - h / 2.],
+            [l / 2. - 0.02, w / 2. - 0.06, 0.15 - h / 2.],
+        ),
+    );
+    let (x0, x1, z0, z1) = (l / 2. - 0.08, l / 2. - 0.02, 0.09 - h / 2., h / 2. - 0.02);
+    let frame = json!([{"name": "Intake", "kind": "Revolute", "role": "IntakeDeploy",
+        "origin": [l / 2. - 0.05, 0, 0.11 - h / 2.], "axis": [0, 1, 0], "stowed": 0, "extended": 1.2,
+        "solids": [brick([x0, 0.06 - w / 2., z0], [x1, 0.07 - w / 2., z1]),
+            brick([x0, w / 2. - 0.07, z0], [x1, w / 2. - 0.06, z1]),
+            brick([x0, 0.06 - w / 2., z1 - 0.04], [x1, w / 2. - 0.06, z1])]}]);
+    [
+        ("slide", json!([slab])),
+        ("panel", panel(r)),
+        ("frame", frame),
+    ]
+}
+/// An intake on a hinge that has stopped is held by its motor, not welded: a robot that drives on
+/// pushes it back in. The force limit used to count only while the part moved, so a robot at
+/// full speed was stopped by its own intake well short of the wall.
+#[test]
+fn a_stopped_intake_gives_way_to_more_than_its_force() {
+    for (name, wall) in [("range", 10.), ("slots", 6.)] {
+        let l = game(name).robots[0].profile.size[0];
+        let run = |moving: Value| {
+            let s = lane(name, [wall - 2., 2., 0.], moving);
+            let mut g = start(&s);
+            for _ in 0..60 {
+                g.step(held(true, false, 0.));
+            }
+            let mut arrived = None;
+            for t in 0..400 {
+                g.step(held(true, false, 1.));
+                if g.snapshot().robots[0].pose.pos[0] + l / 2. > wall - 0.02 {
+                    arrived = arrived.or(Some(t));
+                }
+            }
+            (arrived, g)
+        };
+        let frame = intakes(&game(name).robots[0])[2].1.clone();
+        let (plain, _) = run(json!([]));
+        let (with, g) = run(frame);
+        let (plain, with) = (plain.unwrap(), with.expect("the bumper reaches the wall"));
+        // 60 N over the 0.3 m it is pressed back takes about 20 J of the robot's 300.
+        assert!(
+            with <= plain + 10,
+            "{name}: {with} ticks, {plain} without the intake"
+        );
+        let at = g.snapshot().robots[0].moving[0];
+        assert!(at < 0.3, "{name}: folded in against the wall, at {at} rad");
+    }
+}
+/// The bump of a light piece is less than the motor holds.
+#[test]
+fn an_intake_that_is_out_holds_against_a_light_piece() {
+    for name in ["range", "slots"] {
+        let probe = game(name);
+        for (shape, list) in intakes(&probe.robots[0]) {
+            let mut s = lane(name, [2., 2., 0.], list);
+            let l = s.robots[0].profile.size[0];
+            let mut other = s.piece.clone();
+            (other.id, other.spawns) = ("other".into(), vec![[2. + l / 2. + 0.9, 2., 0.09]]);
+            s.extra_pieces = Some(vec![other]);
+            let full = s.robots[0].cad.as_ref().unwrap().moving[0].extended;
+            let mut g = start(&s);
+            let mut least = full;
+            for t in 0..300 {
+                g.step(held(true, false, if t < 100 { 0. } else { 0.2 }));
+                if t > 80 {
+                    least = least.min(g.snapshot().robots[0].moving[0]);
+                }
+            }
+            let x = g.snapshot().pieces.iter().flatten().last().unwrap()[0];
+            assert!(
+                x > 2. + l / 2. + 0.95,
+                "{name}, {shape}: it met the piece, at {x}"
+            );
+            assert!(least > full - 0.02, "{name}, {shape}: {least} of {full}");
+        }
+    }
+}
+/// A robot that drives at a low step with its intake coming down on it leans no further than the
+/// same robot without an intake. It used to climb over its own intake and stay there, up to
+/// 0.29 rad up: a part that has stopped was as rigid as the chassis.
+#[test]
+fn a_robot_does_not_climb_over_its_own_intake() {
+    for name in ["range", "slots"] {
+        let run = |list: &Value, h: f32, gap: f32| {
+            let mut s = lane(name, [2., 2., 0.], list.clone());
+            let face = 2. + s.robots[0].profile.size[0] / 2. + gap;
+            s.blocks =
+                serde_json::from_value(json!([{"id": "step", "center": [face + 0.15, 2., h / 2.],
+                "size": [0.3, 1.0, h], "pitch": 0.0}]))
+                .unwrap();
+            let mut g = start(&s);
+            let mut lean = 0f32;
+            for t in 0..400 {
+                g.step(held(true, false, if t < 30 { 0. } else { 1. }));
+                lean = lean.max(tilt(&g, 0));
+            }
+            lean
+        };
+        for (shape, list) in intakes(&game(name).robots[0]) {
+            for h in [0.1, 0.2, 0.25, 0.3] {
+                for gap in [0.1, 0.15, 0.2, 0.25] {
+                    let (plain, with) = (run(&json!([]), h, gap), run(&list, h, gap));
+                    assert!(
+                        with < plain + 0.05,
+                        "{name}, {shape}, step {h} m high {gap} m ahead: {with} rad, {plain} without"
+                    );
+                }
+            }
+        }
+    }
+}
+/// Five of 272 whole matches with swing-down intakes ended with a robot on its side at 456c94a,
+/// none without intakes. These are four of the five. In the fifth (soft pieces, seed 44) a robot
+/// still ends there: a neighbour's level intake slides under it while it stands on a soft ball.
+#[test]
+fn no_robot_ends_on_its_side_in_the_matches_where_one_did() {
+    // Soft pieces, each robot kept to one piece type, seed.
+    let found = [
+        (false, true, 65),
+        (true, false, 32),
+        (true, false, 46),
+        (true, true, 41),
+    ];
+    for (soft, one, seed) in found {
+        let mut s = game("yard");
+        s.soft_pieces = Some(soft);
+        for i in 0..s.robots.len() {
+            s.robots[i] = fitted(&s.robots[i], panel(&s.robots[i]));
+            if one {
+                let kind = ["ball", "crate"][i % 2];
+                s.robots[i].allowed_pieces = Some(vec![kind.into()]);
+                if kind != "ball" {
+                    s.robots[i].preload = 0;
+                    s.robots[i].preload_type = None;
+                }
+            }
+        }
+        s.validate().unwrap();
+        let mut g = Game::new(s, seed, None).unwrap();
+        let mut lean = 0f32;
+        while !g.done() {
+            g.step(Input::default());
+            if g.snapshot().tick.is_multiple_of(25) {
+                lean = (0..6).map(|i| tilt(&g, i)).fold(lean, f32::max);
+            }
+        }
+        assert!(
+            lean < 0.98,
+            "soft {soft}, one type {one}, seed {seed}: a robot leaned {lean} rad"
+        );
+    }
+}
