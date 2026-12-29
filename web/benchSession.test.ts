@@ -203,3 +203,29 @@ it("is not changed, and keeps the file's test, after undoing back to the saved s
   await s.save();
   expect(calls("bench_save")[0][1]).toMatchObject({ report: engine.good, stamp: { sketch: "on file" } });
 });
+
+// From the second check: sweeps of the file survive a sweep of an edited design, and a narrower
+// sweep does not take the place of one that tried more.
+it("keeps the file's sweeps after sweeping an edited design and undoing", async () => {
+  const on = (values: number[]) => ({ sweep: { part: "front", knob: "Volts", values }, trials: 10, points: values.map((value) => ({ value, verdict: "Feeds" })), noise: false, says: [] });
+  const filed = on([4, 8, 12]);
+  s.begin(intake, { file: "Our intake", report: engine.good, sweeps: [filed as never] });
+  ops.bench_sweep = () => null;
+  ops.bench_sweep_status = () => ({ done: 20, total: 20, swept: on([6, 8]) });
+  s.edit((b) => ({ ...b, width: 0.4 }));
+  s.seal();
+  await s.sweep(filed.sweep as never);
+  s.undo();
+  expect(s.dirty).toBe(false);
+  await s.save();
+  expect(calls("bench_save")[0][1]).toMatchObject({ report: engine.good, sweeps: [filed] });
+  // A file with sweeps and no test is not changed by being opened.
+  s.begin(roof, { file: "Roof", sweeps: [filed as never] });
+  expect(s.dirty).toBe(false);
+  // On the same design: a narrower sweep is kept beside the wider one, a wider one replaces both.
+  await s.sweep(filed.sweep as never);
+  expect(s.state.get().sweeps.filter((w) => w.bench === s.now).map((w) => w.swept.points.length)).toEqual([3, 2]);
+  ops.bench_sweep_status = () => ({ done: 20, total: 20, swept: on([2, 8, 12, 14]) });
+  await s.sweep(filed.sweep as never);
+  expect(s.state.get().sweeps.filter((w) => w.bench === s.now).map((w) => w.swept.points.length)).toEqual([4]);
+});

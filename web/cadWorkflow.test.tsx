@@ -186,3 +186,50 @@ describe("the cut list headline", () => {
     expect(CAVEAT).toContain("simulation result with a range, not a guarantee");
   });
 });
+
+// From the second check: rules of the page that no test needed.
+describe("the cut list's way to another revision", () => {
+  const earlier = { robot: "R", revision: 3, ready: false, says: "Not ready to cut: 1 still open.", tested: [], untested: [], items: [], mechanisms: [{ name: "Intake", earlier: true, items: [{ state: "Open", title: "Last worked on in an earlier revision, R rev A" }] }, { name: "Shooter", items: [] }] };
+  it("offers to bring over a mechanism of an earlier revision, and only that one", async () => {
+    const { CutList } = await import("./CadCut");
+    const html = renderToStaticMarkup(<CutList id={"c".repeat(16)} version={0} units="metric" command={(async () => null) as never} initial={earlier as never} bring={async () => null} />);
+    expect(html.split("Bring it to this revision").length - 1).toBe(1);
+    expect(html.indexOf("Bring it to this revision")).toBeLessThan(html.indexOf("Shooter"));
+    // Without a way to do it, there is no button.
+    expect(renderToStaticMarkup(<CutList id={"c".repeat(16)} version={0} units="metric" command={(async () => null) as never} initial={earlier as never} />)).not.toContain("Bring it to this revision");
+  });
+  it("asks for the revision by name and refuses while Prototype holds unsaved work", async () => {
+    const { Session, bring, bringGuard } = await import("./benchSession");
+    const { intake, engine } = await import("./benchFixture");
+    const asked: unknown[] = [];
+    const s = new Session({ check: 0, frames: 0, report: 0 });
+    await s.open((async (op: string, data?: unknown) => {
+      if (op === "bench_follow") {
+        asked.push(data);
+        return { name: "Intake", bench: intake, unchanged: true, notes: ["kept"], robot: "R rev C" };
+      }
+      if (op === "bench_report_status") return { done: 10, total: 10, report: engine.good };
+      return op === "bench_presets" ? engine.presets : op === "bench_list" ? [] : null;
+    }) as never);
+    expect(bringGuard(s)).toBe(null);
+    expect(await bring(s, "Intake", "c".repeat(16))).toBe(true);
+    expect(asked).toEqual([{ name: "Intake", to: "c".repeat(16) }]);
+    // Brought over and not saved yet: that is work to lose.
+    expect(bringGuard(s)).toContain("has work you have not saved");
+    // A sketch that was never saved, once it has a test: the checker's case.
+    s.begin(intake);
+    expect(bringGuard(s)).toBe(null);
+    await s.test();
+    expect(s.dirty).toBe(false);
+    expect(bringGuard(s)).toContain("has work you have not saved");
+    // And once it was edited.
+    s.begin(intake);
+    s.edit((b) => ({ ...b, width: 0.4 }));
+    expect(bringGuard(s)).toContain("has work you have not saved");
+  });
+  it("uses up the revision choice when the import worked and keeps it when it did not", async () => {
+    const { revisesAfter } = await import("./benchSession");
+    expect(revisesAfter("a".repeat(16), true)).toBe("");
+    expect(revisesAfter("a".repeat(16), false)).toBe("a".repeat(16));
+  });
+});

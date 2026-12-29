@@ -80,6 +80,9 @@ describe("the parts table", () => {
     // Put back: the row is not applied to it again (src/cad/team.rs reads team_in).
     expect(override(byRow, [4], { ignored: false }).parts).toEqual([{ part: 4, team: "Jig", team_in: true }]);
     expect(override(override(byRow, [4], { ignored: false }), [4], { ignored: true }).parts).toEqual([{ part: 4, ignored: true, team: "Jig" }]);
+    // Put back, left out and put back again: still the user's decision to keep it in.
+    const again = override(override(override(byRow, [4], { ignored: false }), [4], { ignored: true }), [4], { ignored: false });
+    expect(again.parts).toEqual([{ part: 4, team: "Jig", team_in: true }]);
   });
   it("adds up the masses without the parts left out, and says how much is a guess", () => {
     expect(totals(a, setup)).toEqual({ mass: 11, guess: 2, guesses: 3 });
