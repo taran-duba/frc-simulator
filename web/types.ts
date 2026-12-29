@@ -266,6 +266,8 @@ export type Tag = {
     rotation: { quaternion: { W: number; X: number; Y: number; Z: number } };
   };
 };
+/** One thing a game's data, or its played matches, can still get wrong (src/advice.rs). */
+export type Advice = { code: string; path: string; text: string };
 export type Validation = {
   playable?: boolean;
   review_status?: string;
@@ -284,6 +286,8 @@ export type Validation = {
   };
   valid: boolean;
   error: string | null;
+  /** Empty when the game is invalid. Absent from desktops that do not give advice. */
+  advice?: Advice[];
   scope: string;
   coverage: {
     path: string;

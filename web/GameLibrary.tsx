@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { agentPrompt } from "./agentPrompt";
 import { ask } from "./confirm";
+import { GameAdvice, InstalledAdvice } from "./GameAdvice";
 import { Icon, Modal, Tip } from "./ui";
 import type { Info, SaveEntry } from "./types";
 
@@ -273,6 +274,16 @@ export function GameLibrary({
                   {pkg === current ? " · open" : ""}
                 </button>
               ))}
+          </div>
+        )}
+        {game.id !== PRACTICE && (playing || game.packages.length > 0) && (
+          <div className="game-advice">
+            <p className="lib-label">Advice on this game</p>
+            {playing ? (
+              <GameAdvice state={info.validation} />
+            ) : (
+              <InstalledAdvice name={game.packages[0]} call={(name, data) => invoke("command", { op: name, data })} />
+            )}
           </div>
         )}
         {playing && (

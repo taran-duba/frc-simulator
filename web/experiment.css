@@ -343,7 +343,7 @@
 .modal-foot button .icon.after {
   margin: 0 0 0 6px;
 }
-/* In the wizard the kinds are picture cards in a 2×2 grid. */
+/* In the wizard the kinds are picture cards in a grid. */
 .modal .kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -641,4 +641,34 @@ main:has(.workspace.full) > aside {
 }
 .start-numbers button {
   margin-left: auto;
+}
+/* --- Driver range --- */
+.workspace .range-names {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 6px;
+}
+.workspace .range-levels {
+  width: 100%;
+}
+/* Level names are longer than the stats a versus chart usually labels. */
+.workspace .range-chart .vs-row {
+  grid-template-columns: 5ch minmax(0, 1fr) minmax(0, 170px) minmax(0, 1fr) 5ch;
+}
+.workspace .range-scroll {
+  overflow-x: auto;
+}
+.workspace .range-basis {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.workspace .range-basis dt {
+  font-weight: 650;
+}
+.workspace .range-basis dd {
+  margin: 2px 0 0;
+  color: var(--muted);
 }

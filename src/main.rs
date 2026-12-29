@@ -321,7 +321,7 @@ enum ExperimentCmd {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Check a stored record: version 2 experiment or sweep, or a version 1 comparison.
+    /// Check a stored record: version 2 experiment, sweep or range, or a version 1 comparison.
     Verify {
         #[arg(long)]
         record: PathBuf,

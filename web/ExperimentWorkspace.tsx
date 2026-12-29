@@ -42,9 +42,12 @@ import {
   interval,
   isDamaged,
   isLegacy,
+  isRange,
   isSweep,
   kindHelp,
   kindLabel,
+  levelName,
+  orderLabel,
   loadList,
   metricLabels,
   metricNotes,
@@ -92,6 +95,8 @@ import {
 } from "./experiments";
 import { Bars, Icon, Modal, Stat, Tip } from "./ui";
 import { CompareSummary } from "./CompareSummary";
+import { AdviceGroups } from "./GameAdvice";
+import { RangeResult } from "./RangeResult";
 import { StartPicker } from "./StartPicker";
 import "./experiment.css";
 
@@ -641,10 +646,30 @@ export function LegacyResult({ record: r, name }: { record: LegacyRecord; name: 
 }
 
 export function ResultView({ opened, units }: { opened: Opened; units: UnitSystem }) {
-  const r = opened.record;
-  if (isLegacy(r)) return <LegacyResult record={r} name={opened.name} />;
-  if (isSweep(r)) return <SweepResult record={r} name={opened.name} units={units} />;
-  return <ExperimentResult record={r} name={opened.name} units={units} />;
+  const r = opened.record,
+    advice = opened.advice;
+  return (
+    <>
+      {isLegacy(r) ? (
+        <LegacyResult record={r} name={opened.name} />
+      ) : isSweep(r) ? (
+        <SweepResult record={r} name={opened.name} units={units} />
+      ) : isRange(r) ? (
+        <RangeResult record={r} name={opened.name} />
+      ) : (
+        <ExperimentResult record={r} name={opened.name} units={units} />
+      )}
+      {advice && (
+        <details className="section" data-testid="match-advice">
+          <summary>What these matches showed about this game ({advice.found.length})</summary>
+          <p className="note">
+            Read from the {advice.matches} {advice.matches === 1 ? "match" : "matches"} robot A played here as it was set up. It is about the game and its bots, not about which robot is better.
+          </p>
+          {advice.found.length ? <AdviceGroups items={advice.found} /> : <p>Nothing stood out: bots used every scoring place they could, and no foul kept repeating.</p>}
+        </details>
+      )}
+    </>
+  );
 }
 
 // --- Jobs ---------------------------------------------------------------------------------
@@ -682,7 +707,7 @@ export function JobPanel({ status: j, cancel, units = "metric", trouble = null }
         <details className="section">
           <summary>Results so far</summary>
           <VerdictBlock metric={m} verdict={m.paired?.verdict ?? "Inconclusive"} cov={{ status: "Running", requested: j.partial.requested, pairs: j.partial.pairs }} />
-          <MetricTable summary={j.partial} labels={j.plan && "labels" in j.plan ? armLabels(j.plan, units) : ["A", "B"]} />
+          <MetricTable summary={j.partial} labels={j.plan && "changes" in j.plan ? armLabels(j.plan, units) : ["A", "B"]} />
         </details>
       )}
     </section>
@@ -763,7 +788,7 @@ export function SavedList({
               <p className="m facts">
                 {kindLabel[r.kind]}
                 {r.legacy ? " · legacy" : ""} · {r.seeds === r.covered ? `${r.seeds} ${r.seeds === 1 ? "seed" : "seeds"}` : `covers ${r.covered} of ${r.seeds} seeds`} ·{" "}
-                {statusLabel[r.status]} · {r.verdict ? (r.primary && r.primary !== "focus.direct_points" ? `${(metricLabels[r.primary] ?? r.primary).toLowerCase()}: ` : "") + verdictLabel[r.verdict] : r.best_shared ? "no single best mean" : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
+                {statusLabel[r.status]} · {r.order ? orderLabel[r.order] : r.verdict ? (r.primary && r.primary !== "focus.direct_points" ? `${(metricLabels[r.primary] ?? r.primary).toLowerCase()}: ` : "") + verdictLabel[r.verdict] : r.best_shared ? "no single best mean" : r.best !== null ? `best mean at ${num(r.best)} (stored engine value; open it for units)` : "no verdict"}
                 {r.inputs ? ` · ${inputsShort(r.inputs)}` : ""} · saved {r.saved.slice(0, 16).replace("T", " ")} UTC
               </p>
               <p>{r.question}</p>
@@ -807,6 +832,22 @@ export function PlanPreview({ plan, season }: { plan: Plan; season: Season }) {
         <p className="note">Everything except this setting on the focus robot is held constant, and every value runs the same seeds.</p>
       </div>
     );
+  if (plan.kind === "Range") {
+    const robots = plan.trials / plan.seeds.length / plan.levels.length;
+    return (
+      <div className="stacked" data-testid="plan">
+        <p>
+          The engine will run {plan.trials} simulated matches: {robots === 1 ? "one robot" : `${robots} robots`}, {plan.levels.length} levels, {plan.seeds.length} matches each. It reads the points the robot scores itself.
+        </p>
+        <ul className="limits">
+          {plan.levels.map((l) => (
+            <li key={l.id}>{levelName(l)}</li>
+          ))}
+        </ul>
+        <p className="note">Only this robot's driver changes between levels. Every level plays the same seeds, with the same partners and opponents.</p>
+      </div>
+    );
+  }
   return (
     <div className="stacked" data-testid="plan">
       <p>
@@ -819,7 +860,7 @@ export function PlanPreview({ plan, season }: { plan: Plan; season: Season }) {
   );
 }
 
-const KINDS: Kind[] = ["Archetype", "SingleVariable", "Alliance", "Sensitivity"];
+const KINDS: Kind[] = ["Archetype", "Range", "SingleVariable", "Alliance", "Sensitivity"];
 /** Jobs waiting for the running one, kept here with their form so leaving the page does not drop them. */
 let waiting: { request: StartRequest; form: Form; saved: boolean }[] = [];
 
@@ -907,6 +948,7 @@ export function NewExperiment({
       );
     }
   }
+  const whole = f.kind === "Archetype" || f.kind === "Range";
   const built = r && f.kind === "Archetype" && f.source ? rebuild(robots, saved, f.slot, f.source, units, season) : null;
   const late = stepErrors(checked.errors);
   return (
@@ -931,7 +973,7 @@ export function NewExperiment({
       {on(2) && (
         <>
           <label>
-            {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : f.kind === "Archetype" ? "Starting spot" : "Focus robot"}
+            {f.kind === "Alliance" ? "Focus robot (margin is read from its alliance)" : whole ? "Starting spot" : "Focus robot"}
             <Select value={f.slot} onValueChange={(v) => choose(+v)}>
               {robots.map((x, i) => (
                 <option key={x.id + i} value={i}>
@@ -940,9 +982,9 @@ export function NewExperiment({
               ))}
             </Select>
           </label>
-          {f.kind === "Archetype" && r && (
+          {whole && r && (
             <>
-              <StartPicker season={season} robots={robots} slot={f.slot} start={f.start} set={(start) => patch({ start })} pick={choose} />
+              <StartPicker season={season} robots={robots} slot={f.slot} start={f.start} set={(start) => patch({ start })} pick={choose} both={f.kind === "Archetype" || !!f.source} />
               {step === 2 && startProblem(planError) && (
                 <p className="alert" role="alert">
                   {startProblem(planError)!.replace(/\.$/, "")}. Move {r.id}.
@@ -998,7 +1040,7 @@ export function NewExperiment({
               {preview}
             </>
           )}
-          {f.kind === "Archetype" && r && (
+          {whole && r && (
             <>
               <label>
                 Robot A
@@ -1010,21 +1052,21 @@ export function NewExperiment({
               <label>
                 Robot B
                 <Select value={f.source} onValueChange={(v) => patch({ source: v })}>
-                  <option value="">Choose a build</option>
+                  <option value="">{f.kind === "Range" ? "No second robot" : "Choose a build"}</option>
                   {group(options)}
                 </Select>
               </label>
               <label>
                 Play
-                <Select value={f.field} onValueChange={(v) => patch({ field: v as Form["field"] })}>
-                  <option value="Both">Alone, then a full 3v3 match</option>
+                <Select value={f.kind === "Range" && f.field === "Both" ? "Full" : f.field} onValueChange={(v) => patch({ field: v as Form["field"] })}>
+                  {f.kind === "Archetype" && <option value="Both">Alone, then a full 3v3 match</option>}
                   <option value="Solo">Alone on the field</option>
                   <option value="Full">Full 3v3 match</option>
                 </Select>
               </label>
               {r.bot && (
                 <label>
-                  Both play as
+                  {f.kind === "Range" && !f.source ? "Plays as" : "Both play as"}
                   <Select value={f.role} onValueChange={(v) => patch({ role: v })}>
                     {ROLES.map((role) => (
                       <option key={role} value={role}>
@@ -1034,6 +1076,7 @@ export function NewExperiment({
                   </Select>
                 </label>
               )}
+              {f.kind === "Range" && <p className="note">Leave Robot B empty to see one robot's range. With two, the result also says whether the better one stays better with every driver.</p>}
               <p className="note">
                 A Hybrid defends while its goal is inactive, so it scores less in a full match. A full match fills empty places with the game's own robots, the same ones for A and B. {r.id} keeps its id, alliance, start, route and other bot settings, and any force-limited drivetrain, reliability settings, driver profile, calibration reference and shooter spin-up it has; mechanisms and their numbers
                 come from the build. Library robots use library estimates, never team figures.
@@ -1158,7 +1201,11 @@ export function NewExperiment({
                 <div className="stats">
                   <Stat value={plan.trials * (f.kind === "Archetype" && f.field === "Both" ? 2 : 1)} label="simulated matches" />
                   <Stat value={plan.seeds.length} label={plan.seeds.length === 1 ? "seed" : "seeds"} />
-                  <Stat value={plan.kind === "Sensitivity" ? plan.effective.length : 2} label={plan.kind === "Sensitivity" ? "values" : "versions, A and B"} />
+                  {plan.kind === "Range" ? (
+                    <Stat value={plan.levels.length} label="levels" />
+                  ) : (
+                    <Stat value={plan.kind === "Sensitivity" ? plan.effective.length : 2} label={plan.kind === "Sensitivity" ? "values" : "versions, A and B"} />
+                  )}
                 </div>
               )}
               <PlanPreview plan={plan} season={season} />
@@ -1184,6 +1231,7 @@ const kindShort: Record<Kind, string> = {
   Archetype: "Put two builds head to head",
   Alliance: "Change builds or roles across robots",
   Sensitivity: "Try one setting at several values",
+  Range: "See what better and worse drivers score",
 };
 /** The wizard's steps, in order. */
 export const WIZARD_STEPS = ["Kind", "What changes", "Matches and question", "Check and run"] as const;
@@ -1216,6 +1264,14 @@ function KindArt({ kind }: { kind: Kind }) {
           {[4, 18, 32].map((x, i) => (
             <rect key={x} x={x} y="10" width="12" height="12" rx="2" fill={i === 1 ? "var(--hl)" : "var(--blue-tint)"} stroke="currentColor" strokeWidth="2" />
           ))}
+        </>
+      )}
+      {kind === "Range" && (
+        <>
+          <path d="M6 9h36M12 16h24M20 23h10" {...ink} />
+          <circle cx="42" cy="9" r="3" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
+          <circle cx="36" cy="16" r="3" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
+          <circle cx="30" cy="23" r="3" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
         </>
       )}
       {kind === "Sensitivity" && (
@@ -1406,7 +1462,7 @@ export function Workspace({
     [history, showHistory] = useState(false);
   const checked = check(form, robots, units, saved, info.epoch, info.project.season),
     late = stepErrors(checked.errors);
-  const blocked = step === 2 ? late.setup.length > 0 || (form.kind === "Archetype" && !!startProblem(planError)) : step === 3 ? late.question.length > 0 : false;
+  const blocked = step === 2 ? late.setup.length > 0 || ((form.kind === "Archetype" || form.kind === "Range") && !!startProblem(planError)) : step === 3 ? late.question.length > 0 : false;
   const canRun = !!checked.request && !!plan && !planError && !live;
   return (
     <div className={"experiment workspace" + (opened ? " full" : "")}>

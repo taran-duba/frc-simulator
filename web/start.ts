@@ -2,7 +2,7 @@
 // Pure state changes over one record in this app's local storage. Nothing here is ever sent
 // anywhere (PRD: no telemetry); a person shares their counts by copying them.
 import { archetypes } from "./robots";
-import { emptyForm, isDamaged, type Form, type ListEntry, type Row, type Verdict } from "./experiments";
+import { emptyForm, isDamaged, type Form, type ListEntry, type Order, type Row, type Verdict } from "./experiments";
 import type { UnitSystem } from "./parameters";
 import type { Project } from "./types";
 
@@ -14,7 +14,7 @@ export const EARLIER = "earlier";
 /** A form with what it needs to mean the same thing later: its units and the whole setup it ran on. */
 export type Setup = { form: Form; units: UnitSystem; project: Project };
 export type Running = Setup & { /** The id `experiment_start` gave this run; its saved record carries it. */ run: string; /** Started from the saved question. */ next: boolean };
-export type Last = Pick<Row, "id" | "name" | "kind" | "seeds" | "verdict"> & { setup: Setup };
+export type Last = Pick<Row, "id" | "name" | "kind" | "seeds" | "verdict" | "order"> & { setup: Setup };
 /** The wizard step a saved question opens on. */
 export type At = 1 | 2 | 3 | 4;
 export type Next = { label: string; day: string; at: At; setup: Setup };
@@ -68,11 +68,11 @@ export function results(s: Start, rows: ListEntry[], day = dayOf()): Start {
   // Cancelled and partial runs are over, but they are not an answer.
   if (row.status !== "Complete") return { ...s, running: null };
   const { form, units, project, next } = s.running,
-    { id, name, kind, seeds, verdict } = row,
+    { id, name, kind, seeds, verdict, order } = row,
     late = next && !!s.next && s.next.day < day;
   return {
     ...finish(s, "compare", day),
-    last: { id, name, kind, seeds, verdict, setup: { form, units, project } },
+    last: { id, name, kind, seeds, verdict, ...(order ? { order } : {}), setup: { form, units, project } },
     running: null,
     next: next ? null : s.next,
     usage: { ...s.usage, results: s.usage.results + 1, ran: s.usage.ran + (next ? 1 : 0), returned: s.usage.returned ?? (late ? day : null) },
@@ -91,13 +91,21 @@ export const forget = (s: Start, day = dayOf()): Start => ({
 });
 
 /** What the last result said, in one line. */
-export function outcome(verdict: Verdict | null): string {
+const orders: Record<Order, string> = {
+  Single: "The range is saved.",
+  Holds: "The same robot is ahead at every level.",
+  HoldsWhereClear: "The same robot is ahead wherever it is clear.",
+  DependsOnExecution: "Which robot scores more depends on the driver.",
+  NoClearDifference: "Too close to call at every level.",
+};
+export function outcome(verdict: Verdict | null, order?: Order): string {
+  if (order) return orders[order];
   if (verdict === "FavorsVariant") return "B came out ahead.";
   if (verdict === "FavorsBaseline") return "A came out ahead.";
   if (verdict === "NoDifference") return "No difference at all.";
   return verdict === "Inconclusive" ? "Too close to call." : "The sweep finished.";
 }
-export const lastLine = (l: Pick<Last, "name" | "seeds" | "kind" | "verdict">) => `${l.name}, ${l.seeds} matches ${l.kind === "Sensitivity" ? "per value" : "each"}. ${outcome(l.verdict)}`;
+export const lastLine = (l: Pick<Last, "name" | "seeds" | "kind" | "verdict" | "order">) => `${l.name}, ${l.seeds} matches ${l.kind === "Sensitivity" ? "per value" : l.kind === "Range" ? "per level" : "each"}. ${outcome(l.verdict, l.order)}`;
 
 /** Questions worth asking next, from the last result. `here` is the setup now open. */
 export function suggestions(last: Last | null, here: Setup): Pick<Next, "label" | "at" | "setup">[] {

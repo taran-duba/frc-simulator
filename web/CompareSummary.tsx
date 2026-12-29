@@ -7,13 +7,13 @@ import {
   num,
   seedDifferences,
   type ExperimentRecord,
-  type Kind,
+  type PairKind,
   type MetricSummary,
 } from "./experiments";
 import type { UnitSystem } from "./parameters";
 
 /** What each kind of comparison leads with. Robots are judged on their own points. */
-export const leadKey = (k: Kind) =>
+export const leadKey = (k: PairKind) =>
   k === "Alliance" ? "alliance.score" : "focus.direct_points";
 /** Names without the "A: " prefix the engine gives its default labels. */
 export function names(

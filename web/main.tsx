@@ -4,6 +4,7 @@ import { Experiment } from "./Experiment";
 import { Workspace } from "./ExperimentWorkspace";
 import { Lesson, progressKey } from "./Lesson";
 import { Registration } from "./Registration";
+import { GameAdvice } from "./GameAdvice";
 import { GameLibrary, gameName, gameOf, NewRevision } from "./GameLibrary";
 import { FieldEditor } from "./FieldEditor";
 import { pieces, position, revise, type Edit } from "./fieldEdit";
@@ -1372,6 +1373,17 @@ function App() {
                 </button>
               </div>
             </div>
+            {info.validation.advice && (
+              <div className="coverage">
+                <p className="actions-head">
+                  Advice{" "}
+                  <Tip label="About advice">
+                    Fieldlab reads the game's data and names things that load fine but often go wrong, such as a foul zone the bots were never told about. It cannot check the data against the manual.
+                  </Tip>
+                </p>
+                <GameAdvice state={info.validation} />
+              </div>
+            )}
             <FieldEditor
               s={s}
               tags={info.tags?.tags ?? []}
