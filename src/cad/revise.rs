@@ -283,6 +283,9 @@ pub struct Paired {
 }
 /// Copies that moved by the same amount to within this moved together, m.
 const TOGETHER: f32 = 0.0015;
+/// Copies that all moved by one shift are not taken to have moved together when a shift at most
+/// this much of it pairs all but one of them.
+const HALF: f32 = 0.5;
 /// A copy that moved alone is taken for itself only when it moved less than this much of the
 /// way to the nearest other copy.
 const CLEAR: f32 = 0.4;
@@ -392,7 +395,7 @@ impl Work<'_> {
 /// 1. The only part with the key in both imports is the same part, wherever it went.
 /// 2. A copy that is where one was, with its shape, is that one.
 /// 3. Of the copies that are left, as many old as new: when all moved by one shift, they moved
-///    together, unless a smaller shift pairs all but one of them just as well. When each moved
+///    together, unless a shift at most half as large pairs all but one of them. When each moved
 ///    less than `CLEAR` of the way to its nearest sibling, each is itself. Both are named,
 ///    because a copy that moved may also be one that went and one that came.
 /// 4. Anything else is not paired. A copy was added or taken away while others moved, or two
@@ -463,14 +466,16 @@ fn family(w: &mut Work, old: &[usize], new: &[usize], all: (&[usize], &[usize]),
                 .filter(|y| ok(0, *y))
                 .find_map(|y| Some((sub(pn[y], po[0]), lands(sub(pn[y], po[0]), 0)?)));
             if let Some((t, got)) = whole {
-                // Another reading: a shift that is no larger and pairs all but one. It goes
-                // through the first or the second old copy, since it misses at most one.
+                // Another reading: a shift at most half as large that pairs all but one, as
+                // when the first of a row went, a new last one came and the rest moved a
+                // little. It goes through the first or the second old copy, since it misses
+                // at most one.
                 let other = (0..2).any(|x| {
                     (0..n.len()).any(|y| {
                         let s = sub(pn[y], po[x]);
                         ok(x, y)
                             && far(s, t) > TOGETHER
-                            && size(s) <= size(t)
+                            && size(s) <= HALF * size(t)
                             && lands(s, 1).is_some()
                     })
                 });
@@ -630,7 +635,8 @@ pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
     let grid = Grid::new(RENAMED.0, free.iter().map(|k| (*k, at(&b.parts[*k]))));
     let boxes = square(&turn);
     for i in 0..a.parts.len() {
-        if map[i].is_some() {
+        // A copy that was in doubt among its own kind stays in doubt.
+        if map[i].is_some() || unsure.iter().any(|u| u.part == i as u32) {
             continue;
         }
         let p = &a.parts[i];
@@ -650,10 +656,6 @@ pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
             taken[*k] = true;
         }
     }
-    // A part that found its place under another name after all is not in doubt.
-    let unsure = (unsure.into_iter())
-        .filter(|u| u.carried || map[u.part as usize].is_none())
-        .collect();
     Paired { map, unsure, turn }
 }
 
@@ -1183,6 +1185,10 @@ pub fn carry_with(
                 .collect();
             if kin.len() == 1 {
                 home = kin.into_iter().next();
+            } else if kin.is_empty() {
+                // Everything it moves with is new: a mechanism of its own, which gets the
+                // CAD's own joint below and joins nothing that was there before.
+                continue;
             }
         }
         for depth in (root + 1..q.path.len()).rev() {
