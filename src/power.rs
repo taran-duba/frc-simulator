@@ -105,8 +105,8 @@ const SHOOTER_SHARE: f32 = 0.75;
 pub const STATOR: f32 = 120.;
 pub const SUPPLY: f32 = 70.;
 /// Supply limit of a drive whose own is not known, A. Estimate: 40 A is where that motor controller
-/// settles after a second by itself. Matches do not tell it from the 70 A default: neither browns
-/// typical robots out and the scores are alike (docs/POWER.md).
+/// settles after a second by itself. Matches hardly tell it from the 70 A default: that one browns
+/// typical robots out for 0.1 s a match and the scores are alike (docs/POWER.md).
 pub const TUNED: f32 = 40.;
 
 impl Power {
