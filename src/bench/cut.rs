@@ -1179,6 +1179,9 @@ pub struct Item {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Mechanism {
     pub name: String,
+    /// True when it was last worked on in an earlier revision and has to be brought to this one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub earlier: bool,
     pub items: Vec<Item>,
     /// What to change, in the CAD and in the code, so that the robot is the bench that passed.
     pub changes: Vec<Change>,
@@ -1400,10 +1403,11 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
                     list.push(item(
                         State::Open,
                         format!("Last worked on in an earlier revision, {name}"),
-                        vec![last, "Bring it to this revision in Prototype (Open, Bring to new revision) and test it again, or delete it if the robot no longer has it.".into()],
+                        vec![last, "Bring it to this revision and test it again, or delete it in Prototype if the robot no longer has it.".into()],
                     ));
                     mechanisms.push(Mechanism {
                         name: p.bench.name.clone(),
+                        earlier: true,
                         items: list,
                         changes: vec![],
                     });
@@ -1671,6 +1675,7 @@ pub fn checklist(c: Cad, proofs: &[Proof], x: &Context) -> Checklist {
         }
         mechanisms.push(Mechanism {
             name: p.bench.name.clone(),
+            earlier: false,
             items: list,
             changes: wanted,
         });

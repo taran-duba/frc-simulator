@@ -108,3 +108,32 @@ it("keeps a typed decimal in a number box instead of rounding it under the curso
   expect(valueText("Ratio", 6.75, "metric")).toBe("6.75 : 1");
   expect(valueText("Volts", -7.5, "metric")).toBe("7.5 V");
 });
+
+// From the check of 8de8930: a third and fourth decimal, which is how inch fractions are written.
+it("keeps a typed inch fraction in the sweep's From and To boxes", async () => {
+  const { resync } = await import("./Fields");
+  const { shownIn, BOX_STEP } = await import("./BenchSweep");
+  // The box as the sweep panel drives it: the typed number goes to metres and comes back through shownIn.
+  const type = (keys: string, scale: number) => {
+    let text = "",
+      metres = 0;
+    for (const k of keys) {
+      text += k;
+      const v = Number(text);
+      const before = shownIn(metres, scale);
+      if (text.trim() !== "" && Number.isFinite(v)) metres = v / scale;
+      // The box looks again only when the value it is given changed, as its effect does.
+      if (shownIn(metres, scale) !== before) text = resync(true, text, shownIn(metres, scale), BOX_STEP) ?? text;
+    }
+    return { text, metres };
+  };
+  const inch = 1 / 0.0254;
+  for (const typed of ["0.1875", "1.125", "0.375", "12.75", "-0.8"]) {
+    const got = type(typed, inch);
+    expect(got.text).toBe(typed);
+    expect(got.metres).toBeCloseTo(Number(typed) * 0.0254, 9);
+  }
+  expect(type("6.125", 1)).toEqual({ text: "6.125", metres: 6.125 });
+  // What is shown before anyone types is short: 0.59055 in is not written with six decimals.
+  expect(String(resync(false, "", shownIn(0.015, inch), BOX_STEP))).toBe("0.5906");
+});

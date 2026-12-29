@@ -1036,11 +1036,34 @@ fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
     assert_eq!(saved[0]["stamp"], done["stamp"]);
     let list = |id: &str| op("cad_checklist", json!({"id": id})).unwrap();
     let on_a = list(&a.id);
-    let fed = done["report"]["success"].as_f64().unwrap() >= 0.9;
-    assert_eq!(
-        on_a["list"]["tested"].as_array().unwrap().len(),
-        usize::from(fed)
+    assert!(
+        done["report"]["success"].as_f64().unwrap() >= 0.9,
+        "{}",
+        done["report"]
     );
+    assert_eq!(on_a["list"]["tested"].as_array().unwrap().len(), 1);
+    // Every moving joint of this robot is in its intake and was driven: the list is ready.
+    assert_eq!(on_a["list"]["ready"], true, "{}", on_a["text"]);
+    // A saved mechanism of another robot does not hold this one back.
+    let (_, x) = support::robot_at("Another robot", [0.5, 0., 0.4]).write(&lib);
+    let theirs = op(
+        "cad_bench",
+        json!({"id": x.id, "parts": parts, "piece": piece}),
+    )?;
+    op(
+        "bench_save",
+        json!({"name": "Their intake", "bench": theirs["bench"], "replace": true, "origin": theirs["origin"]}),
+    )?;
+    let with_theirs = list(&a.id);
+    assert_eq!(
+        with_theirs["list"]["ready"], true,
+        "{}",
+        with_theirs["text"]
+    );
+    assert!(!with_theirs["text"]
+        .as_str()
+        .unwrap()
+        .contains("another robot"));
     let text = on_a["text"].as_str().unwrap();
     assert!(!text.contains("out of date"), "{text}");
     assert!(text.contains("simulation result with a range, not a guarantee"));
@@ -1102,6 +1125,22 @@ fn a_mechanism_goes_through_revisions_to_the_cut_list() -> Result<()> {
     let f = op("bench_follow", json!({"name": "Intake"}))?;
     assert_eq!(f["robot"], "Test robot rev D");
     assert_eq!(f["origin"]["cad"], d.id);
+    // The team goes on from the older sibling instead: E revises B. Its list has the mechanism
+    // as one to bring over, and bringing it to E gets to E, not to the newest revision there is.
+    let (_, e) = support::robot_at("Test robot rev E", [0.48, 0., 0.36]).write(&lib);
+    op("cad_revise", json!({"id": e.id, "from": b.id}))?;
+    let on_e = list(&e.id);
+    assert_eq!(on_e["list"]["mechanisms"][0]["earlier"], true);
+    assert_eq!(
+        op("bench_follow", json!({"name": "Intake"}))?["robot"],
+        "Test robot rev D"
+    );
+    let to_e = op("bench_follow", json!({"name": "Intake", "to": e.id}))?;
+    assert_eq!(to_e["robot"], "Test robot rev E");
+    assert_eq!(to_e["origin"]["cad"], e.id);
+    // A robot it does not lead to is refused.
+    let no = refusal(op("bench_follow", json!({"name": "Intake", "to": a.id})));
+    assert!(no.starts_with("E_FOLLOW"), "{no}");
     // Saved and tested on D, it counts there, and no longer on C.
     assert!(
         f["report"].is_null(),

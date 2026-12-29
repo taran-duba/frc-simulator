@@ -185,3 +185,21 @@ it("treats a mechanism brought to a new revision as unsaved until it is saved", 
   await s.save();
   expect(s.dirty).toBe(false);
 });
+
+// From the check of 8de8930: back at the saved sketch after testing two other designs.
+it("is not changed, and keeps the file's test, after undoing back to the saved sketch", async () => {
+  s.begin(intake, { file: "Our intake", report: engine.good, stamp: { sketch: "on file", piece: "ball", tries: 10 } });
+  ops.bench_report_status = () => ({ done: 10, total: 10, report: engine.stall });
+  s.edit((b) => ({ ...b, width: 0.4 }));
+  s.seal();
+  await s.test();
+  s.edit((b) => ({ ...b, width: 0.45 }));
+  s.seal();
+  await s.test();
+  s.undo();
+  s.undo();
+  expect(s.now!.width).toBe(intake.width);
+  expect(s.dirty).toBe(false);
+  await s.save();
+  expect(calls("bench_save")[0][1]).toMatchObject({ report: engine.good, stamp: { sketch: "on file" } });
+});

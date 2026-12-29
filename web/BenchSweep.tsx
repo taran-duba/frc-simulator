@@ -71,6 +71,10 @@ export function valueText(knob: Knob, v: number, units: UnitSystem): string {
 const verdictName: Record<Verdict, string> = { Feeds: "Feeds", Unsure: "Sometimes", Stalls: "Stalls", Jams: "Jams", Loses: "Falls out", Misses: "Never reaches", Invalid: "Cannot be built" };
 const STEPS = [5, 7, 9];
 
+/** What a From or To box shows for a value in the sweep's own unit, and the step that decides its decimals. */
+export const shownIn = (value: number, scale: number) => Math.round(value * scale * 1e4) / 1e4;
+/** Four decimals: an inch fraction such as 0.1875 is typed that way. */
+export const BOX_STEP = 0.0001;
 export function SweepPanel({ session, units, blocked }: { session: Session; units: UnitSystem; blocked: boolean }) {
   const s = useStore(session.state),
     b = s.doc!.now,
@@ -90,7 +94,7 @@ export function SweepPanel({ session, units, blocked }: { session: Session; unit
   const sweep: Sweep = { part: chosen.id, knob: k, values: spaced(from, to, steps) };
   const shown = s.sweeps.filter((w) => sameDesign(w.bench, b)),
     stale = s.sweeps.length > 0 && !shown.length;
-  const box = (label: string, value: number, set: (v: number) => void) => <NumberBox label={label} value={Math.round(value * scale * 100) / 100} min={-1e6} max={1e6} step={0.01} suffix={suffix} onChange={(v) => set(v / scale)} />;
+  const box = (label: string, value: number, set: (v: number) => void) => <NumberBox label={label} value={shownIn(value, scale)} min={-1e6} max={1e6} step={BOX_STEP} suffix={suffix} onChange={(v) => set(v / scale)} />;
   return (
     <section className="bench-sweep" aria-label="Find the range that works">
       <div className="card-head">

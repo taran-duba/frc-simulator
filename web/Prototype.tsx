@@ -5,7 +5,7 @@ import { CadImport } from "./BenchCad";
 import { copy, EndCards, Toolbar, Transport } from "./BenchControls";
 import { HonestLine, SketchPanel } from "./BenchParts";
 import { SendPanel } from "./BenchSend";
-import { session as shared, useStore, type Session, type Tab } from "./benchSession";
+import { bring, session as shared, useStore, type Session, type Tab } from "./benchSession";
 import { exists, removed } from "./benchSketch";
 import { BenchStage } from "./BenchStage";
 import { StartPanel } from "./BenchStart";
@@ -72,10 +72,7 @@ export function Prototype({
   /** Brings a saved mechanism up to the next revision of its robot. Nothing is saved until the user saves. */
   async function follow(name: string) {
     if (!(await leave("Opening the new revision"))) return;
-    const f = await session.follow(name);
-    if (!f) return;
-    // Not saved yet: the old one is still on file until the user saves this one over it.
-    session.begin(f.bench, { file: name, unsaved: true, origin: f.origin, report: f.report, stamp: f.stamp, sweeps: f.sweeps, notesTitle: `Brought up to ${f.robot}`, notes: [...f.notes, "Save it to keep it for this revision. Until then the saved one is still the old revision's."] });
+    await bring(session, name);
   }
   async function save() {
     const name = b!.name.trim();

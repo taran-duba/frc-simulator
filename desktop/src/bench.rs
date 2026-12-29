@@ -408,15 +408,41 @@ fn follow(data: &Value) -> Result<Value> {
         records.push((when, dir, c));
     }
     records.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    // The revisions to go through when the caller says where to: the chain that leads from this
+    // mechanism's own revision to that one. Otherwise the newest at each step.
+    let route: Option<Vec<String>> = match data["to"].as_str() {
+        None => None,
+        Some(to) => {
+            let dir = robot_cad::folder(to)?;
+            let (_, setup) = frc_sim::cad::import::open(&dir)?;
+            let before = frc_sim::cad::revise::ancestors(&setup);
+            let k = (before.iter().position(|x| x.0 == origin.cad)).context(
+                "E_FOLLOW this mechanism was not made from an earlier revision of that robot",
+            )?;
+            let mut ids: Vec<String> = before[..k].iter().rev().map(|x| x.0.clone()).collect();
+            ids.push(to.to_string());
+            Some(ids)
+        }
+    };
     // From revision to revision, as far as the imports here go.
     let (mut at, mut notes, mut unchanged, mut robot) = (origin.cad, vec![], true, None);
-    for _ in 0..records.len() {
+    for step in 0..records.len() {
+        let wanted = route.as_ref().map(|r| r.get(step));
+        if wanted == Some(None) {
+            break;
+        }
         let next: Vec<&(
             std::time::SystemTime,
             PathBuf,
             frc_sim::cad::revise::Carried,
-        )> = records.iter().filter(|r| r.2.from == at).collect();
+        )> = (records.iter())
+            .filter(|r| r.2.from == at && wanted.flatten().is_none_or(|id| *id == r.2.to))
+            .collect();
         let Some((_, dir, carried)) = next.first() else {
+            ensure!(
+                route.is_none(),
+                "E_FOLLOW a revision between this mechanism's and that one is not on this computer any more"
+            );
             break;
         };
         let (a, setup) = frc_sim::cad::import::open(dir)?;
