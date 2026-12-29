@@ -151,28 +151,53 @@ impl Flywheel {
             target: None,
         })
     }
+    // Angular speed needed before contact for each m/s at release. The wheel loses
+    // J⁻¹ r Δp during contact, and the piece rolls at the *final* surface speed.
+    fn required(&self, mass: f32) -> f32 {
+        self.exit.recip() + self.share * mass * self.radius / self.inertia
+    }
+
+    fn release(&mut self, mass: f32, requested: f32) -> f32 {
+        let loss = self.share * mass * self.radius / self.inertia;
+        // Scatter may increase a shot. Bound it by wheel momentum and energy, including
+        // spin for hood shots (0.7 m v² instead of 0.5 m v²). No motor work during impact.
+        let energy = 2. * self.speed / (self.exit.recip() + loss);
+        let speed = requested.min(self.speed / loss).min(energy);
+        self.speed = (self.speed - loss * speed).max(0.);
+        speed
+    }
+
     /// Speed after a tick on a bus at `volts`, and the battery current it takes.
     fn tick(&self, volts: f32) -> (f32, f32) {
         let m = self.motor;
-        let r = m.resistance();
-        let shaft = self.speed * self.ratio;
-        let emf = shaft / m.kv();
-        let drag = m.free_current * shaft / m.free_speed;
         let gain = m.kt() * self.count * self.ratio * EFFICIENCY / self.inertia * DT;
+        // Backward Euler: solve drag and back EMF at the resulting speed. Using the
+        // initial speed can spin a low-inertia wheel past free speed in a single tick.
+        let keep = 1. / (1. + gain * m.free_current * self.ratio / m.free_speed);
+        let coast = self.speed * keep;
         let Some(target) = self.target else {
-            return ((self.speed - gain * drag).max(0.), 0.);
+            return (coast, 0.);
         };
+        if volts <= 0. || target <= coast {
+            return (coast, 0.);
+        }
+        let per_amp = gain * keep;
+        let emf = coast * self.ratio / m.kv();
+        let slope = m.resistance() + per_amp * self.ratio / m.kv();
         let battery = if self.supply.is_finite() {
-            ((emf * emf + 4. * r * volts * self.supply).sqrt() - emf) / (2. * r)
+            let power = volts * self.supply;
+            2. * power / ((emf * emf + 4. * slope * power).sqrt() + emf)
         } else {
             f32::INFINITY
         };
-        // It never brakes: a wheel above its target coasts down.
-        let most = ((volts - emf) / r).min(self.stator).min(battery).max(0.);
-        let amps = ((target - self.speed) / gain + drag).clamp(0., most);
+        let most = ((volts - emf) / slope)
+            .min(self.stator)
+            .min(battery)
+            .max(0.);
+        let amps = ((target - coast) / per_amp).min(most);
         (
-            (self.speed + gain * (amps - drag)).max(0.),
-            amps * (emf + amps * r) / volts * self.count,
+            coast + per_amp * amps,
+            amps * (emf + amps * slope) / volts * self.count,
         )
     }
 }
@@ -327,19 +352,38 @@ impl Rig {
         let (Some((m, count, limit)), Some(rise)) = (self.climber, self.work.climb) else {
             return (0., 1.);
         };
-        // The gearing is taken to suit the climb at 12 V: the least current whose power at the
-        // shaft lifts the robot at the asked speed.
-        let r = m.resistance();
+        if rise <= 0. {
+            return (0., 1.);
+        }
+        // At 12 V choose the faster point on the catalog torque-speed curve, or
+        // peak power if the requested lift is impossible. Keep that gear ratio.
         let each = self.mass * super::drivetrain::GRAVITY * rise / EFFICIENCY / count;
-        let peak = NOMINAL / (2. * r);
-        let need = (NOMINAL * NOMINAL - 4. * r * each).max(0.).sqrt();
-        let amps = ((NOMINAL - need) / (2. * r) + m.free_current).min(peak);
-        let able = ((NOMINAL - amps * r) * (amps - m.free_current) / each).min(1.);
-        let pace = ((volts - amps * r) / (NOMINAL - amps * r)).max(0.);
-        // A supply limit cuts the speed, not the torque: the load stays on the hook.
-        let supply = amps * (amps * r + pace * (NOMINAL - amps * r)) / volts;
-        let held = (limit / supply.max(1e-3)).min(1.);
-        (supply * held * count, able * pace * held)
+        let peak = m.stall_torque * m.free_speed / 4.;
+        let fraction = (each / peak).min(1.);
+        let nominal = (1. + (1. - fraction).sqrt()) / 2.;
+        let torque_amps = m.stall_current * fraction / (4. * nominal);
+        let drop = torque_amps * m.resistance();
+        // At speed x times free speed, I = torque_amps + free_current*x
+        // and V = drop + 12*x. A supply cap must pay for copper losses even
+        // while stationary. Below holding torque the ratchet holds the load.
+        if volts <= drop {
+            return (count * (volts / m.resistance()).min(limit), 0.);
+        }
+        let mut x = (volts - drop) / NOMINAL;
+        if limit.is_finite() {
+            let spare = limit * volts - torque_amps * drop;
+            if spare <= 0. {
+                return (count * limit, 0.);
+            }
+            let b = NOMINAL * torque_amps + m.free_current * drop;
+            let root = (b * b + 4. * NOMINAL * m.free_current * spare).sqrt();
+            x = x.min(2. * spare / (root + b));
+        }
+        let supply = (torque_amps + m.free_current * x) * (drop + NOMINAL * x) / volts;
+        (
+            count * supply.min(limit),
+            (peak / each).min(1.) * x / nominal,
+        )
     }
     /// Battery current of everything but the drive at `volts`, by mechanism.
     fn others(&self, volts: f32) -> [f32; 7] {
@@ -351,7 +395,7 @@ impl Rig {
         let on = [self.work.intake, self.work.feeder, self.work.arm];
         for (k, load) in self.loads.iter().enumerate() {
             if let Some(l) = load.as_ref().filter(|_| on[k]) {
-                out[LOADS[k]] = l.amps * l.count;
+                out[LOADS[k]] = l.amps.min(volts / l.motor.resistance()) * l.count;
             }
         }
         if let Some(f) = &self.flywheel {
@@ -478,31 +522,31 @@ impl Rig {
     }
     /// Tells the shooter what exit speed to hold. A target past what its motors reach is held to
     /// what they do reach, so a weak battery shoots short instead of never.
-    pub fn spin(&mut self, exit: Option<f32>) {
+    fn spin(&mut self, exit: Option<f32>, mass: f32) {
         self.work.shooter = exit;
         if let Some(f) = &mut self.flywheel {
             let m = f.motor;
             let most = m.free_speed / f.ratio * (self.volts / m.volts) * 0.97;
-            f.target = exit.map(|v| (v / f.exit).min(most.max(0.)));
+            f.target = exit.map(|v| (v * f.required(mass)).min(most.max(0.)));
         }
     }
-    /// Exit speed a shot would have now if the wheel is up to speed. None: not yet. A robot
-    /// without shooter motors has no say: `Some(None)`.
-    pub fn shot(&self) -> Option<Option<f32>> {
-        let Some(f) = &self.flywheel else {
-            return Some(None);
-        };
-        let target = f.target.filter(|_| !self.dead)?;
-        (f.speed >= target * (1. - READY)).then_some(Some(f.speed * f.exit))
+    pub fn ready(&self) -> bool {
+        !self.dead
+            && self.flywheel.as_ref().is_some_and(|f| {
+                f.target
+                    .is_some_and(|target| target > 0. && f.speed >= target * (1. - READY))
+            })
     }
     pub fn has_shooter(&self) -> bool {
         self.flywheel.is_some()
     }
-    /// A piece of `mass` left at `speed`.
-    pub fn fired(&mut self, mass: f32, speed: f32) {
-        if let Some(f) = &mut self.flywheel {
-            f.speed = (f.speed - f.share * mass * speed * f.radius / f.inertia).max(0.);
-        }
+    pub fn shot_speed(&self, mass: f32) -> Option<f32> {
+        self.flywheel.as_ref().map(|f| f.speed / f.required(mass))
+    }
+    pub fn fired(&mut self, mass: f32, speed: f32) -> f32 {
+        self.flywheel
+            .as_mut()
+            .map_or(speed, |f| f.release(mass, speed))
     }
     /// How fast the mechanisms run now as a share of their 12 V speed: intake, feeder, arm, climb.
     pub fn pace(&self) -> [f32; 4] {
@@ -544,7 +588,11 @@ impl Game {
         };
         if let Some(rig) = self.world.rig_mut(d.body) {
             rig.work = work;
-            rig.spin(work.shooter);
+            let mass = d
+                .inventory
+                .front()
+                .map_or(0., |&id| self.season.piece_at(self.balls[id].kind).mass);
+            rig.spin(work.shooter, mass);
         }
     }
     /// Holds the timers of robot `i` back by what its mechanisms ran short of their 12 V speed:
@@ -596,6 +644,82 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_wheel(both_sides: bool) -> Flywheel {
+        Flywheel::new(&ShooterMotors {
+            motor: "neo".into(),
+            count: 1,
+            ratio: 1.,
+            wheel_diameter: 0.1,
+            inertia: 0.001,
+            both_sides,
+            stator_limit: None,
+            supply_limit: None,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn successive_shots_obey_angular_impulse_and_energy() {
+        for both in [false, true] {
+            let mut f = test_wheel(both);
+            f.speed = 500.;
+            for (mass, scatter) in [(0.25, 1.), (2., 1.), (0.1, 1.85)] {
+                let before = f.speed;
+                let v = f.release(mass, scatter * before / f.required(mass));
+                if scatter == 1. {
+                    assert!((v - f.speed * f.exit).abs() < 1e-5);
+                }
+                let impulse = if both { 1. } else { 0.7 } * mass * v;
+                assert!((f.inertia * (before - f.speed) - f.radius * impulse).abs() < 1e-6);
+                let spent = 0.5 * f.inertia * (before.powi(2) - f.speed.powi(2));
+                let kinetic = if both { 0.5 } else { 0.7 } * mass * v * v;
+                assert!(kinetic > 0. && kinetic <= spent + 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn light_flywheel_respects_bus_power_and_free_speed() {
+        let mut f = test_wheel(true);
+        f.inertia = 0.00008;
+        f.target = Some(1000.);
+        f.supply = 5.;
+        for _ in 0..200 {
+            let (next, current) = f.tick(12.);
+            assert!(current <= 5.001);
+            let gained = 0.5 * f.inertia * (next.powi(2) - f.speed.powi(2));
+            assert!(gained <= 12. * current * DT + 1e-5);
+            assert!(next <= f.motor.free_speed + 0.001);
+            f.speed = next;
+        }
+        assert!((f.speed - f.motor.free_speed).abs() < 0.01);
+        assert_eq!(f.tick(0.).1, 0.);
+    }
+
+    #[test]
+    fn lifting_requires_holding_current_even_at_low_speed() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let robot = &mut s.robots[0];
+        robot.profile.mass = 60.;
+        robot.power = Some(Power::typical(robot, None));
+        let mut rig = Rig::new(robot).unwrap();
+        let motor = parts::motor("neo").unwrap();
+        rig.work.climb = Some(0.5);
+        for limit in [5., 15., 100.] {
+            rig.climber = Some((motor, 1., limit));
+            let (amps, pace) = rig.climb(12.);
+            assert!(amps <= limit);
+            assert!(60. * 9.81 * 0.5 * pace <= 12. * amps * EFFICIENCY);
+            if limit == 5. {
+                assert_eq!(pace, 0.);
+            } else if limit == 100. {
+                assert!((pace - 1.).abs() < 1e-5);
+            } else {
+                assert!(pace > 0. && pace < 1.);
+            }
+        }
+    }
 
     /// Every voltage in steps of 0.02 V at which the balance changes sign, highest first.
     fn scan(open: f32, ohm: f32, load: impl Fn(f32) -> f32) -> Vec<f32> {
@@ -678,7 +802,7 @@ mod tests {
                         };
                         wall = random() < 0.3;
                         rig.work.intake = random() < 0.5;
-                        rig.spin((random() < 0.5).then_some(12.));
+                        rig.spin((random() < 0.5).then_some(12.), 0.2);
                     }
                     let c = Chassis {
                         v,

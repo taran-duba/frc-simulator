@@ -39,6 +39,19 @@ Swerve steers its wheels at a limited rate and drives any way. Tank wheels point
 
 **Used** is a battery that has played one hard match and was not charged again. The three logged matches below took 4.8, 5.1 and 6.4 Ah with the time before the start. Used takes out their average, 5.4 of 18 Ah. It rests at 12.5 V.
 
+## Powered mechanisms and their limits
+
+The shooter solves drag, back EMF and current limits together at the end of each 10 ms step (backward Euler). This avoids overshoot on light wheels. For wheel radius r, combined inertia J including reflected rotors, and piece mass m, the launch model uses
+
+    ω_before = v / k + a m v r / J
+    ω_after  = ω_before − a m v r / J
+
+Opposing wheels use k = r and a = 1. A fixed upper hood uses k = r/2 and a = 0.7 for a rolling solid sphere. The controller requests the pre-contact speed for the first piece, subject to the available bus voltage. Each lane then uses the remaining wheel speed. Launch scatter cannot spend more energy or angular momentum than the wheel has. For example, with J = 0.001 kg m², r = 0.05 m, m = 0.25 kg and ω_before = 500 rad/s, opposing wheels give 15.38 m/s and 307.69 rad/s after contact. A second identical piece without recovery leaves at 9.47 m/s.
+
+The launch inherits the velocity of the outlet, including rotation about the centre of mass. Hooded spheres receive backspin. This assumes instantaneous contact, no motor work during contact and no slip at nominal release. Non-spherical pieces use the same approximate speed law without sphere spin. Aerodynamic lift, feed speed, recoil and real wheel compression require further modelling or calibration.
+
+The climber infers gearing from the requested lift power at 12 V and holds that ratio as voltage changes. It pays winding losses before any available power lifts the robot. A ratchet is assumed when torque is insufficient. Intake, feeder and arm loads draw at most the available stall current. These calculations describe the optional robot power block in every season. The logged match results below predate these changes.
+
 ## Checked against closed form and data sheets
 
 tests/power.rs holds all of these.

@@ -240,6 +240,34 @@ impl Game {
         if self.drivers[i].task.is_some() {
             return None;
         }
+        // A powered bot can keep pushing even at a standstill. Back off before
+        // a climbing teammate's chassis catches a bumper and lifts it too.
+        let me = &self.season.robots[i];
+        if me.bot.is_some()
+            && self.human != Some(i)
+            && self.drivers[i].mode != "Route"
+            && crate::power::Power::of(me).is_some()
+        {
+            let radius = |r: &Robot| r.profile.size[0].hypot(r.profile.size[1]) / 2.;
+            let stations = self.season.stations.as_deref().unwrap_or_default();
+            let nearest = self
+                .drivers
+                .iter()
+                .zip(&self.season.robots)
+                .filter(|(d, r)| {
+                    r.side == me.side
+                        && d.task
+                            .is_some_and(|(j, _, _)| stations[j].kind == Task::Climb)
+                })
+                .filter_map(|(d, r)| {
+                    let away = pos - flat((*self.world.bodies[d.body].translation()).into());
+                    (away.norm() < radius(me) + radius(r)).then_some(away)
+                })
+                .min_by(|a, b| a.norm_squared().total_cmp(&b.norm_squared()));
+            if let Some(away) = nearest {
+                return away.try_normalize(0.01);
+            }
+        }
         self.season
             .stations
             .iter()

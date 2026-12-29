@@ -824,6 +824,39 @@ fn the_shooter_spins_up_dips_and_recovers() {
     assert!(power.energy[1] > 8. * 1.4 * m * launch * launch);
 }
 #[test]
+fn two_lanes_share_the_wheel_in_one_tick() {
+    let mut g = shooter(|s| {
+        let r = &mut s.robots[0];
+        r.auto_aim = Some(false);
+        r.profile.fire_ticks = 1;
+        r.profile.lanes = Some(2);
+        r.profile.outlet = [0.5, 0., 0.7];
+    });
+    for _ in 0..300 {
+        g.step(Input {
+            fire: true,
+            ..Default::default()
+        });
+        let ids: Vec<_> = g
+            .ledger
+            .iter()
+            .filter(|e| e.kind == "Release")
+            .map(|e| e.piece.unwrap())
+            .collect();
+        if !ids.is_empty() {
+            assert_eq!(ids.len(), 2);
+            let before = g.snapshot().pieces;
+            g.step(Input::default());
+            let after = g.snapshot().pieces;
+            let dx = |id: usize| after[id].unwrap()[0] - before[id].unwrap()[0];
+            assert!(dx(ids[0]) > dx(ids[1]) && dx(ids[1]) > 0.);
+            return;
+        }
+    }
+    panic!("no release");
+}
+
+#[test]
 fn low_voltage_slows_mechanisms() {
     let ready = |edit: fn(&mut Power)| {
         let mut g = shooter(|s| edit(s.robots[0].power.as_mut().unwrap()));

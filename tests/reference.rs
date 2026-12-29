@@ -8,6 +8,20 @@ fn source_match_and_boundaries() {
     let (s, l) = open(path).unwrap();
     assert_eq!(l.tags.len(), 32);
     let g = inspect(&path.join("assets")).unwrap();
+    // The pinned STEP and converter produce different tessellations across
+    // platforms (evidence/cold.log and the Linux runs recorded in STATUS.md).
+    // Pin the input and the exact local output separately from filtering.
+    let cache: serde_json::Value = load(&path.join("assets/cache.json")).unwrap();
+    assert_eq!(
+        cache["source"],
+        "2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671"
+    );
+    let expected = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        3_884_174
+    } else {
+        3_883_038
+    };
+    assert_eq!(g["triangles"], expected);
     let filtered = mesh_data(&path.join("assets"), true, s.hidden_parts.as_ref().unwrap()).unwrap();
     let props: Vec<_> = g["parts"]
         .as_array()
@@ -22,7 +36,7 @@ fn source_match_and_boundaries() {
                 .iter()
                 .map(|p| p["count"].as_u64().unwrap() as usize)
                 .sum::<usize>(),
-        3883038
+        expected
     );
     let mut a = Game::new(s.clone(), 42, None).unwrap();
     let mut b = Game::new(s, 42, None).unwrap();

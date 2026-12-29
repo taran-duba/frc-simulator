@@ -284,6 +284,16 @@ fn flat([x, y, _]: V) -> Vector<f32> {
 fn stand_off(length: f32, reach: f32) -> f32 {
     (length / 2. + 0.14).min(reach * 0.95)
 }
+/// Powered shooters inherit the outlet's motion, including rotation about the
+/// centre of mass. Keep the old centre velocity for unpowered replay files.
+fn outlet_velocity(b: &RigidBody, r: &Robot, outlet: Vector<f32>) -> Vector<f32> {
+    if crate::power::Power::of(r).is_some_and(|p| p.shooter.is_some()) {
+        b.velocity_at_point(&(b.position() * Point::from(outlet)))
+    } else {
+        *b.linvel()
+    }
+}
+
 /// A turret fires on the move only with the robot's automation on; without it the driver
 /// stops and faces the goal like any fixed shooter.
 fn shoots_on_move(r: &Robot) -> bool {
@@ -1395,13 +1405,10 @@ impl Game {
         d.aim_speed = None;
         d.aim_yaw = None;
         let turret = shoots_on_move(r);
-        // The chassis velocity a turret leads with: the current one, or with
+        let velocity = outlet_velocity(&self.world.bodies[d.body], r, p.outlet.into());
+        // The outlet velocity a turret leads with: the current one, or with
         // reliability.aim_latency_ticks the one it had that many ticks ago.
-        let lead = d
-            .past
-            .front()
-            .copied()
-            .unwrap_or_else(|| *self.world.bodies[d.body].linvel());
+        let lead = d.past.front().copied().unwrap_or(velocity);
         let previous_piece = d.memory.piece.take();
         let held = d.inventory.front().map(|&id| self.balls[id].kind);
         let compatible = |name: &Option<String>| {
@@ -1492,7 +1499,7 @@ impl Game {
                 let shot = ballistic(
                     origin,
                     Vector::from(target.center),
-                    *b.linvel(),
+                    velocity,
                     p.launch,
                     p.elevation,
                     false,
@@ -1502,7 +1509,7 @@ impl Game {
                 let error = angle(heading - b.rotation().euler_angles().2);
                 // How fast the bearing to the goal swings as the robot drives past it. Turning at
                 // that rate keeps the aim on while moving; correcting the error alone lags behind.
-                let v = b.linvel();
+                let v = velocity;
                 let sweep = (delta.y * v.x - delta.x * v.y) / delta.xy().norm_squared().max(0.01);
                 let turn = driver::turn(
                     error,
@@ -2528,11 +2535,10 @@ impl Game {
         // A shooter with motors releases once its wheel is at speed, and the piece leaves at the
         // speed the wheel has.
         let wheel = self.world.rig(d.body).filter(|x| x.has_shooter());
-        let exit = wheel.as_ref().map(|x| x.shot().flatten());
         // A shooter with spin-up releases only once it has been commanded long enough.
         let spun = !(cmd.fire && r.can(Action::Fire))
-            || match exit {
-                Some(speed) => speed.is_some(),
+            || match wheel {
+                Some(rig) => rig.ready(),
                 None => d
                     .spin
                     .command(self.tick, r.equipment.as_ref().and_then(|e| e.spinup_ticks)),
@@ -2555,14 +2561,11 @@ impl Game {
             }
             let lanes = p.lanes.unwrap_or(1);
             let from = *b.position();
-            let (at, turn, drift) = (*b.translation(), *b.rotation(), *b.linvel());
+            let (at, turn) = (*b.translation(), *b.rotation());
             let aim = d.aim_yaw.map_or(turn, |yaw| {
                 rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), yaw)
             });
             let base = d.aim_angle.unwrap_or(p.elevation);
-            let launch = exit
-                .flatten()
-                .unwrap_or_else(|| d.aim_speed.unwrap_or(p.launch));
             let mut released = Vec::new();
             // With a drawn handoff delay the pieces of one same-tick burst (fire_ticks < lanes)
             // can become ready at different ticks, so each one waits for its own handoff. A
@@ -2589,6 +2592,7 @@ impl Game {
                 let offset = (lane as f32 - (lanes - 1) as f32 / 2.) * spacing;
                 let outlet = Vector::from(p.outlet) + vector![0., offset, 0.];
                 let origin = at + turn * outlet;
+                let drift = outlet_velocity(&self.world.bodies[d.body], r, outlet);
                 let mut elevation = base;
                 if let Some(e) = &r.equipment {
                     let seed = self.seed
@@ -2597,26 +2601,43 @@ impl Game {
                     let noise = seed.wrapping_mul(3266489917) as f32 / u32::MAX as f32;
                     elevation += (noise * 2. - 1.) * e.elevation_spread;
                 }
+                // Same-tick lanes share a flywheel. Each piece sees the speed left
+                // by the preceding piece, even when their masses differ.
+                let mass = self.season.piece_at(kind).mass;
+                let rig = self.world.rig_mut(d.body);
+                let launch = rig
+                    .as_ref()
+                    .and_then(|x| x.shot_speed(mass))
+                    .unwrap_or_else(|| d.aim_speed.unwrap_or(p.launch));
                 // Shot-to-shot scatter of the exit speed and the horizontal direction.
                 let (speed, swing) =
                     rel.map_or((launch, 0.), |x| d.mech.scatter(x, self.seed, i, launch));
+                let speed = rig.map_or(speed, |x| x.fired(mass, speed));
                 let mut exit = aim * vector![speed * elevation.cos(), 0., speed * elevation.sin()];
                 if swing != 0. {
                     exit = rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), swing)
                         * exit;
                 }
                 let velocity = drift + exit;
-                if let Some(rig) = self.world.rig_mut(d.body) {
-                    rig.fired(self.season.piece_at(kind).mass, speed);
+                let piece = self.season.piece_at(kind);
+                let body = self.world.ball(piece, origin.into(), velocity.into());
+                // A spherical piece rolls along the stationary upper hood. Its top
+                // contact has zero tangential velocity relative to the shooter.
+                if piece.shape.is_none()
+                    && piece.tube.is_none()
+                    && crate::power::Power::of(r)
+                        .and_then(|p| p.shooter.as_ref())
+                        .is_some_and(|s| !s.both_sides)
+                {
+                    let axis =
+                        rapier3d::na::UnitQuaternion::from_axis_angle(&Vector::z_axis(), swing)
+                            * (aim * -Vector::y());
+                    self.world.bodies[body].set_angvel(axis * (speed / piece.radius), true);
                 }
                 self.balls[id] = Ball {
                     kind,
                     last: Some(i),
-                    life: Life::Free(self.world.ball(
-                        self.season.piece_at(kind),
-                        origin.into(),
-                        velocity.into(),
-                    )),
+                    life: Life::Free(body),
                     previous: origin.into(),
                     release: Some(from),
                     fresh: false,
@@ -2864,7 +2885,8 @@ impl Game {
                 .filter(|n| *n > 0)
             {
                 let d = &mut self.drivers[i];
-                let v = *self.world.bodies[d.body].linvel();
+                let r = &self.season.robots[i];
+                let v = outlet_velocity(&self.world.bodies[d.body], r, r.profile.outlet.into());
                 d.past.push_back(v);
                 while d.past.len() > n as usize + 1 {
                     d.past.pop_front();
@@ -3160,6 +3182,22 @@ fn ballistic(
 
 #[cfg(test)]
 mod stand_off_tests {
+    #[test]
+    fn powered_outlet_inherits_translation_and_rotation() {
+        use super::*;
+        let mut season: Season =
+            serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        let r = &mut season.robots[0];
+        let b = RigidBodyBuilder::dynamic()
+            .linvel(vector![1., 0., 0.])
+            .angvel(vector![0., 4., 2.])
+            .build();
+        let outlet = vector![0.25, 0., 0.5];
+        assert_eq!(outlet_velocity(&b, r, outlet), *b.linvel());
+        r.power = Some(crate::power::Power::typical(r, None));
+        assert_eq!(outlet_velocity(&b, r, outlet), vector![3., 0.5, -1.]);
+    }
+
     #[test]
     fn a_short_arm_stands_inside_its_reach() {
         // 0.875 m robot: the bumper stand-off (0.5775 m) is past a 0.552 m arm.
