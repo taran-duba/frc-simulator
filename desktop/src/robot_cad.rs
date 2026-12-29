@@ -660,7 +660,7 @@ fn export_from_solidworks(work: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
         Some(4) => "The open assembly has no parts".into(),
         Some(5) => "SolidWorks could not write the STEP file. Look at the last lines of the log".into(),
         Some(6) => "The robot file could not be written".into(),
-        code => format!("The exporter stopped unexpectedly ({code:?})"),
+        code => format!("The exporter stopped unexpectedly ({code:?}). If its window was closed while SolidWorks wrote the STEP file, SolidWorks still has the exporter's STEP settings (AP214, solids, one file). The next export puts yours back, or check them under Save As, STEP, Options")
     };
     anyhow::bail!(
         "E_EXPORTER {why}.{}",

@@ -179,7 +179,7 @@
     check(!card("cad-guess"), "nothing is a guess");
     // What the exporter was unsure of came with the file and is shown open, not folded away.
     const unsure = await wait("the exporter's notes", () => card("cad-exporter-notes"));
-    check(/parts have a part number, read from: FRC PN/.test(text(unsure)) && /Not connected to anything fixed by a mate/.test(text(unsure)), `what the exporter said: ${text(unsure).slice(0, 300)}`);
+    check(/No material in SolidWorks/.test(text(unsure)) && /Not connected to anything fixed by a mate/.test(text(unsure)) && !/part number/.test(text(unsure)), `what the exporter said: ${text(unsure).slice(0, 300)}`);
     await shot("w03-check-with-catalog");
     await scroll(unsure);
     await shot("w03b-exporter-notes");
@@ -357,7 +357,7 @@
     await click("Pause");
     // In this game the intake's test was with another game's piece: it does not count here.
     await cad("4. Cut list");
-    await wait("the piece is checked", () => /Tested with ball \(synthetic-arena\), which is not a piece of the open game/.test(page().replace(/\s+/g, " ")));
+    await wait("the piece is checked", () => /Tested with ball \(synthetic-arena\), which is not the size, shape and weight of any piece of the open game/.test(page().replace(/\s+/g, " ")));
     check(/Not ready to cut/.test(text(cut())), "not ready for this game on that game's piece");
     await shot("w16b-cut-other-game");
     await nav("prototype");

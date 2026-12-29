@@ -92,8 +92,7 @@ namespace Fieldlab.SolidWorks.Tests
             // An ordinary assembly gets neither.
             var quiet = new Notes();
             Parts(Top(("Plate-1", Part("Plate"))), null, quiet);
-            // Only where part numbers were looked for, since this plate has none.
-            Assert.All(quiet.Lines(), l => Assert.Contains("parts have a part number", l));
+            Assert.Empty(quiet.Lines());
         }
 
         [Fact]
@@ -111,7 +110,7 @@ namespace Fieldlab.SolidWorks.Tests
         [Fact]
         public void The_log_holds_no_folder_user_or_computer_name()
         {
-            Assert.Equal("Could not find file 'Side Plate.SLDPRT'.", Log.Scrub("Could not find file 'C:\\Users\\Alex Kim\\Team 4414\\Robot 2027\\Side Plate.SLDPRT'."));
+            Assert.Equal("Could not find file 'Side Plate.SLDPRT'.", Log.Scrub("Could not find file 'C:\\Users\\Alex Kim\\Team 99999\\Robot 2027\\Side Plate.SLDPRT'."));
             Assert.Equal("at Robot.SLDASM", Log.Scrub("at \\\\server\\cad$\\2027\\Robot.SLDASM"));
             Assert.Equal("saved to robot.step", Log.Scrub("saved to /tmp/fieldlab-abc/robot.step"));
             Assert.Equal("ratio 3/4 and 12 m/s", Log.Scrub("ratio 3/4 and 12 m/s"));
@@ -199,8 +198,23 @@ namespace Fieldlab.SolidWorks.Tests
             // Every note the user was told is in the file, and none holds a folder.
             foreach (var n in notes) Assert.Contains(n, said);
             Assert.All(notes, n => Assert.DoesNotContain(folder, n));
-            // The count of part numbers and where they were looked for, when some part has none.
-            Assert.Contains(notes, n => n.Contains("0 of 3 parts have a part number, read from: PartNo"));
+            // Parts without a part number are ordinary and are no note. A property the team named
+            // that no part has is one, and it says where numbers were looked for.
+            Assert.DoesNotContain(notes, n => n.Contains("part number"));
+            var asked = new Options(); asked.Numbers.Add("FRC PN");
+            var again = Small(Folder("notes-pn"));
+            var told = new List<string>();
+            Exporter.Run(again.App, null, told.Add, asked);
+            Assert.Contains(told, n => n.StartsWith("No part has the property FRC PN that you gave for part numbers.") && n.Contains("0 of 3 parts have a part number, read from: FRC PN, PartNo"));
+            // A part name that holds the letters of the user's or the computer's name is not altered
+            // in the file: the same name is in its part list.
+            var named = Small(Folder("notes-name"));
+            var like = Environment.UserName.Length >= 3 ? Environment.UserName : "root";
+            var odd = char.ToUpper(like[0]) + like.Substring(1) + "er plate-1";
+            named.Add(odd, Part("Odd"), At(0.5, 0, 0));
+            var json = Entry(Exporter.Run(named.App, null, _ => { }), "robot.json");
+            Assert.Contains("    " + odd, System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+            Assert.DoesNotContain("<name>", json);
         }
 
         /// <summary>E5: a selection is cleared for the save, so that all of the robot is written, and made again.</summary>
@@ -218,9 +232,24 @@ namespace Fieldlab.SolidWorks.Tests
             Assert.Throws<ExportError>(() => Exporter.Run(top.App, null, _ => { }));
             Assert.Equal(new[] { 0, 0 }, top.SelectedAtSave);
             Assert.Equal(new[] { a, b }, top.Selected);
-            // A SolidWorks without these calls still exports.
+            // A SolidWorks that will not clear the selection still exports, and says that parts may
+            // be missing: whether it can read the selection or not.
             var old = Small(Folder("select-old")); old.NoSelectionApi = true;
-            Exporter.Run(old.App, null, _ => { });
+            old.Selected.Add(old.Components()[0]);
+            var heard = new List<string>();
+            Exporter.Run(old.App, null, heard.Add);
+            Assert.Equal(new[] { 1 }, old.SelectedAtSave);
+            Assert.Contains(heard, l => l.StartsWith("SolidWorks would not clear the selection before the STEP file was written."));
+            var stuck = Small(Folder("select-stuck")); stuck.NoClear = true;
+            stuck.Selected.Add(stuck.Components()[0]);
+            heard.Clear();
+            Exporter.Run(stuck.App, null, heard.Add);
+            Assert.Contains(heard, l => l.StartsWith("SolidWorks would not clear the selection of 1 objects"));
+            // With nothing selected and the selection readable, there is nothing to say.
+            var calm = Small(Folder("select-calm")); calm.NoClear = true;
+            heard.Clear();
+            Exporter.Run(calm.App, null, heard.Add);
+            Assert.DoesNotContain(heard, l => l.Contains("clear the selection"));
         }
 
         /// <summary>E4: asked to stop, the exporter ends by itself and leaves SolidWorks as it found it.</summary>
@@ -258,12 +287,12 @@ namespace Fieldlab.SolidWorks.Tests
         {
             const string body = "DATA;\n#1=PRODUCT('Side (plate), v2','It''s ours','',(#2));\n#3=PERSON('Alex Kim');\nENDSEC;\nEND-ISO-10303-21;\n";
             const string head = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION (( 'STEP AP214' ),\n    '1' );\n" +
-                "FILE_NAME ('C:\\\\Users\\\\Alex Kim\\\\Team 4414\\\\Robot, v2.STEP',\n    '2026-01-10T10:00:00',\n    ( 'Alex Kim', 'O''Neil (mentor)' ),\n    ( 'Team 4414' ),\n" +
+                "FILE_NAME ('C:\\\\Users\\\\Alex Kim\\\\Team 99999\\\\Robot, v2.STEP',\n    '2026-01-10T10:00:00',\n    ( 'Alex Kim', 'O''Neil (mentor)' ),\n    ( 'Team 99999' ),\n" +
                 "    'SwSTEP 2.0',\n    'SolidWorks 2024',\n    'Alex Kim' );\nFILE_SCHEMA (( 'AUTOMOTIVE_DESIGN' ));\n";
             var clean = Definition.Header(head);
             Assert.DoesNotContain("Alex", clean);
             Assert.DoesNotContain("Neil", clean);
-            Assert.DoesNotContain("4414", clean);
+            Assert.DoesNotContain("99999", clean);
             Assert.DoesNotContain("Users", clean);
             Assert.Contains("FILE_NAME ('Robot, v2.STEP',", clean);
             Assert.Contains("'2026-01-10T10:00:00'", clean);
@@ -309,6 +338,19 @@ namespace Fieldlab.SolidWorks.Tests
         [Fact]
         public void An_out_path_that_cannot_be_one_is_refused_at_once()
         {
+            // A place that is a folder, or whose folder is not there, is said before SolidWorks is asked for anything.
+            var here = Folder("out-early");
+            foreach (var bad in new[] { here, Path.Combine(here, "missing", "x.fieldlab-robot") })
+            {
+                var early = Small(Folder("out-robot"));
+                var no = Assert.Throws<ExportError>(() => Exporter.Run(early.App, bad, _ => { }));
+                Assert.Equal(Exporter.NotWritten, no.Exit);
+                Assert.Equal(0, early.Resolved);
+                Assert.Empty(early.SelectedAtSave);
+            }
+            Assert.Contains("It is a folder", Options.Unwritable(here));
+            Assert.Contains("Its folder does not exist", Options.Unwritable(Path.Combine(here, "missing", "x.fieldlab-robot")));
+            Assert.Null(Options.Unwritable(Path.Combine(here, "x.fieldlab-robot")));
             Assert.Null(Options.Usable("D:\\exports\" --no-wait"));
             Assert.Null(Options.Usable(""));
             Assert.Null(Options.Usable("  "));
@@ -318,6 +360,52 @@ namespace Fieldlab.SolidWorks.Tests
             Assert.Equal(Exporter.NotWritten, e.Exit);
             Assert.Equal(0, top.Resolved);
             Assert.Empty(top.SelectedAtSave);
+        }
+    }
+
+    public class JournalTests
+    {
+        static FakeDoc Robot()
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "fieldlab-journal-" + Guid.NewGuid().ToString("N"))).FullName;
+            var top = new FakeDoc(Path.Combine(folder, "Team robot.SLDASM"));
+            top.Add("Base-1", Part("Base", kg: 5), Frame.Identity, p => p.Fixed = true);
+            top.App = new FakeApp { ActiveDoc = top };
+            return top;
+        }
+
+        /// <summary>
+        /// A run that is ended from outside while SolidWorks writes the STEP file never puts the
+        /// settings back. They are written down first, and the next run puts them back.
+        /// </summary>
+        [Fact]
+        public void Settings_left_by_a_run_that_was_ended_are_put_back_by_the_next()
+        {
+            var top = Robot();
+            top.App.Integers[75] = 203; top.App.Integers[142] = 2; top.App.SeparateFiles = true;
+            var options = new Options { Journal = Path.Combine(Path.GetDirectoryName(top.PathName), "journal.txt") };
+            // While the STEP file is written, the settings from before are on disk.
+            string during = null;
+            top.WhileSaving = () => during = File.ReadAllText(options.Journal);
+            Exporter.Run(top.App, null, _ => { }, options);
+            Assert.Equal("203 2 1", during);
+            Assert.False(File.Exists(options.Journal));
+            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
+
+            // The window was closed during the save: SolidWorks keeps 214, solids, one file, and
+            // the journal is still there.
+            top.App.Integers[75] = 214; top.App.Integers[142] = 0; top.App.SeparateFiles = false;
+            File.WriteAllText(options.Journal, "203 2 1");
+            top.WhileSaving = null;
+            var said = new List<string>();
+            Exporter.Run(top.App, null, said.Add, options);
+            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
+            Assert.Contains(said, l => l.StartsWith("An earlier export was ended before it finished."));
+            Assert.False(File.Exists(options.Journal));
+            // A journal that is not one is passed over.
+            File.WriteAllText(options.Journal, "not numbers");
+            Exporter.Run(top.App, null, _ => { }, options);
+            Assert.Equal((203, 2, true), (top.App.Integers[75], top.App.Integers[142], top.App.SeparateFiles));
         }
     }
 
@@ -357,6 +445,43 @@ namespace Fieldlab.SolidWorks.Tests
             Assert.Equal(new[] { "Arm assy-1/Roller-2" }, said.Names("Not mated inside a subassembly that has moving joints"));
             // Where nothing in the subassembly moves, there is nothing to warn about.
             Assert.False(Export(false).Item2.Has("Not mated inside a subassembly that has moving joints"));
+
+            // The checkers' layouts: the hinge is one and two subassemblies further down than the
+            // part nobody mated.
+            (Definition, Notes) Nested(int deep)
+            {
+                var pivot = Assembly("Pivot assy");
+                pivot.Add("Frame-1", Part("Frame"), Frame.Identity, p => p.Fixed = true).Add("ArmPlate-1", Part("ArmPlate"), At(0.1, 0, 0));
+                pivot.Mate("Pivot", 1, E.Cylinder("ArmPlate-1", P(0.1, 0, 0), Y), E.Cylinder("Frame-1", P(0.1, 0, 0), Y))
+                    .Mate("Face", 0, E.Plane("ArmPlate-1", P(0.1, 0, 0), Y), E.Plane("Frame-1", P(0, 0, 0), Y));
+                var inner = pivot; var path = "Pivot assy-1";
+                for (int k = 1; k < deep; k++)
+                {
+                    var mid = Assembly("Mid assy" + k);
+                    mid.Add(path.Split('/')[0], inner, Frame.Identity, p => p.Fixed = true);
+                    inner = mid; path = "Mid assy" + k + "-1/" + path;
+                }
+                var intake = Assembly("Intake assy");
+                intake.Add(deep == 1 ? "Pivot assy-1" : "Mid assy" + (deep - 1) + "-1", inner, Frame.Identity, p => p.Fixed = true)
+                    .Add("Roller-1", Part("Roller"), At(0.3, 0, 0)).Add("Roller-2", Part("Roller"), At(0.4, 0, 0));
+                var inside = (deep == 1 ? "" : string.Join("/", Enumerable.Range(1, deep - 1).Reverse().Select(k => "Mid assy" + k + "-1")) + "/") + "Pivot assy-1";
+                intake.Mate("Lock1", 16, E.Point("Roller-1", O), E.Point(inside + "/ArmPlate-1", O));
+                var top = Assembly("top").Add("Base-1", Part("Base"), Frame.Identity, p => p.Fixed = true).Add("Intake assy-1", intake, Frame.Identity);
+                top.Mate("Hold", 16, E.Point("Intake assy-1/" + inside + "/Frame-1", O), E.Point("Base-1", O));
+                top.App = new FakeApp { ActiveDoc = top };
+                var notes = new Notes();
+                var r = new Reader(top, notes, _ => { }, new Options());
+                var def = new Definition { Name = "Test", Exporter = "test" };
+                r.Resolve(); r.ReadTree(); r.ReadParts(def);
+                Joints.Solve(r.Tree, r.ReadMates(), def, notes);
+                return (def, notes);
+            }
+            foreach (var deep in new[] { 1, 2 })
+            {
+                var (nested, told) = Nested(deep);
+                Assert.Contains(nested.Mates, m => m.Kind == MateKind.Revolute);
+                Assert.Equal(new[] { "Intake assy-1/Roller-2" }, told.Names("Not mated inside a subassembly that has moving joints"));
+            }
         }
     }
 }

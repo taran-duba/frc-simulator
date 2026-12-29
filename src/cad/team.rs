@@ -58,7 +58,7 @@ record!(TeamPart {
 });
 record!(TeamCatalog {
     version: u32,
-    /// The team's name for the list, for example "4414 library".
+    /// The team's name for the list, for example "Team 99999 library".
     name: String,
     parts: Vec<TeamPart>,
     /// Lines of a CSV file that start with # and look like a row: they were skipped as comments.

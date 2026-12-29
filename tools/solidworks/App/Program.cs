@@ -43,10 +43,10 @@ namespace Fieldlab.SolidWorks
             if (output != null)
             {
                 var full = Options.Usable(output);
-                if (full == null)
+                if (Options.Unwritable(output) is string why)
                 {
-                    Console.WriteLine("E_WRITE: --out is not a path that can be written: " + Log.Scrub(output));
-                    Console.WriteLine("If the folder name ends in a backslash inside quotes, leave that backslash out.");
+                    Console.WriteLine("E_WRITE: --out cannot be written: " + Log.Scrub(output));
+                    Console.WriteLine(why);
                     if (wait) { Console.WriteLine(); Console.WriteLine("Press Enter to close."); Console.ReadLine(); }
                     return Exporter.NotWritten;
                 }
@@ -60,6 +60,19 @@ namespace Fieldlab.SolidWorks
                 if (options.Numbers.Count > 0) Console.WriteLine("Part numbers are read from: " + string.Join(", ", options.Numbers) + ".");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Console.WriteLine("The settings file " + Settings + " could not be read."); }
+            // Ctrl+C and Ctrl+Break ask the export to stop at its next step, as --cancel does, so that
+            // SolidWorks gets its settings back. Closing the window cannot be held off for the
+            // minutes a STEP save takes: the settings are written down first, and the next run puts
+            // them back (Options.Journal).
+            bool ownCancel = string.IsNullOrEmpty(options.CancelFile);
+            if (ownCancel) options.CancelFile = Path.Combine(Path.GetTempPath(), "fieldlab-solidworks-cancel-" + Guid.NewGuid().ToString("N"));
+            var cancel = options.CancelFile;
+            Console.CancelKeyPress += (_, e) =>
+            {
+                e.Cancel = true;
+                try { File.WriteAllText(cancel, ""); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                Console.WriteLine("Stopping at the next step. SolidWorks cannot be interrupted while it writes the STEP file.");
+            };
             try { code = Run(output, options); }
             catch (ExportError e) { Console.WriteLine(); Console.WriteLine(e.Message); code = e.Exit; }
             catch (Exception e)
@@ -70,6 +83,7 @@ namespace Fieldlab.SolidWorks
                 options.Log.Add("Unexpected: " + e);
                 code = Exporter.Failed;
             }
+            if (ownCancel) try { File.Delete(cancel); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             options.Log.Add("Exit code " + code + ".");
             // Beside the robot file, or the assembly, or where --out pointed; the Desktop when none of those can be written.
             var places = new[] { logFile, At(options.Folder), At(output == null ? null : Path.GetDirectoryName(output)), At(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)) };

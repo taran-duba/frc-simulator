@@ -124,8 +124,8 @@ describe("the team's own parts", () => {
     const empty = page(<TeamCard team={null} load={nothing} forget={nothing} template={none} />);
     expect(empty).toContain("Load a team catalog");
     expect(empty).toContain("Save an empty one to fill in");
-    const loaded = page(<TeamCard team={{ name: "4414 library", rows: 212 }} load={nothing} forget={nothing} template={none} />);
-    expect(loaded).toContain("4414 library , 212 rows");
+    const loaded = page(<TeamCard team={{ name: "Team 99999 library", rows: 212 }} load={nothing} forget={nothing} template={none} />);
+    expect(loaded).toContain("Team 99999 library , 212 rows");
     expect(loaded).toContain("Load a newer file");
     expect(loaded).toContain("Stop using it");
     // A comment that looks like a row is named, so a part called "#10 spacer" is not lost quietly.

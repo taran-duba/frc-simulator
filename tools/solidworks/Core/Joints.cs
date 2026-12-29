@@ -56,6 +56,15 @@ namespace Fieldlab.SolidWorks
         {
             var links = mates.SelectMany(m => Links(owner, m)).ToList();
             int emitted = def.Mates.Count;
+            // Remembered when this assembly is done, for the assemblies that hold it.
+            try { Solve(owner, links, mates, emitted); }
+            finally { if (owner.Id != "" && def.Mates.Skip(emitted).Any(k => k.Kind != MateKind.Fastened)) moving.Add(owner.Id); }
+        }
+        /// <summary>Ids of the subassemblies that have a joint that moves, their own or one further down.</summary>
+        readonly HashSet<string> moving = new HashSet<string>();
+
+        void Solve(Node owner, List<Link> links, List<RawMate> mates, int emitted)
+        {
             var held = new List<Link>();
             foreach (var c in owner.Children.Where(c => c.Fixed && !c.Envelope))
             {
@@ -120,7 +129,8 @@ namespace Fieldlab.SolidWorks
                 // SolidWorks moves a rigid subassembly as one piece, so a part nobody mated still goes with it.
                 // When that subassembly has joints that move, a part without mates may belong on the
                 // moving side: the copies of a component pattern or a mirror have no mates of their own.
-                bool moves = def.Mates.Skip(emitted).Any(k => k.Kind != MateKind.Fastened);
+                // A joint inside a subassembly of this one counts too: those were solved before it.
+                bool moves = def.Mates.Skip(emitted).Any(k => k.Kind != MateKind.Fastened) || moving.Any(id => id.StartsWith(owner.Id + "/", StringComparison.Ordinal));
                 foreach (var b in loose)
                 {
                     if (!linked.Join(owner.Id, b.Id)) continue;

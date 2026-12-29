@@ -46,6 +46,11 @@ can take minutes, and your STEP settings, your selection and your lightweight pa
 first. Only if nothing happens for ten minutes is the exporter ended, and the app then says which
 STEP settings to check by hand.
 
+Ctrl+C in the exporter's own window stops it the same way. Closing that window while SolidWorks
+writes the STEP file cannot be held off, so the exporter writes your STEP settings down before it
+changes them and the next export puts them back and says so. Until then SolidWorks has AP214,
+solids and one file.
+
 **Your own part numbers.** The exporter looks for a part number in the custom properties `PartNo`,
 `Part Number`, `PartNumber`, `Part No`, `Part No.` and `Number`, first in the configuration the
 part is shown in, then in the file. If your team keeps it somewhere else, name the property: put a
@@ -53,7 +58,7 @@ text file `fieldlab-solidworks.txt` beside the exe with the line `part-number = 
 (one line for each name), or pass `--part-number "Our Property Name"`. Yours are asked first. A
 property that is a formula, such as the file name, is read as SolidWorks shows it. When no property
 has a number, the name typed for the bill of materials is used (Configuration Properties, "Part
-number displayed when used in a bill of materials", User Specified Name).
+number displayed when used in a bill of materials", User Specified Name). A robot always has parts without a number, so that alone is no warning. When a property you named is on no part at all, the exporter says so with where it looked, because the name is then probably not what SolidWorks calls it.
 
 **The log.** A run of the exporter by hand writes `fieldlab-export-log.txt` beside the robot file:
 the SolidWorks version, each step with its time, every note, and the calls SolidWorks did not
@@ -70,8 +75,9 @@ From a terminal: `fieldlab-solidworks.exe --out D:\robot.fieldlab-robot --no-wai
 written, 1 unexpected failure or wrong arguments, 2 SolidWorks is not running, 3 no assembly is
 open, 4 the assembly is empty, 5 the STEP file could not be written, 6 the robot file could not be
 written, 7 cancelled. `--cancel FILE` names a file whose appearing stops the export at its next
-step. An `--out` that cannot be a path is refused before anything is read: in cmd, a folder in
-quotes must not end in a backslash.
+step. An `--out` that cannot be written is refused before anything is read: one that is not a
+path (in cmd, a folder in quotes must not end in a backslash), one that is a folder, and one whose
+folder does not exist.
 
 ## What it does to your model
 
@@ -130,11 +136,13 @@ on. Until then the cut list of the new revision shows them as open.
 
 - Suppressed parts and envelope parts.
 - Which side the copies of a component pattern or of Mirror Components belong on. They have no
-  mates of their own. In a rigid subassembly that has moving joints they are fastened to its fixed
-  part, and the exporter names them so you can put them in the moving group in Fieldlab.
+  mates of their own. In a rigid subassembly that has moving joints, its own or in a subassembly
+  inside it, they are fastened to its fixed part, and the exporter names them so you can put them
+  in the moving group in Fieldlab.
 - What you had selected, if SolidWorks will not select it again. The exporter clears the selection
   for the STEP save, because a silent save may otherwise write only what is selected, and makes it
-  again afterwards.
+  again afterwards. If SolidWorks will not clear it, the export goes on and says that parts may be
+  missing.
 - Belt and chain features. Use a gear mate with **Reverse** ticked, or type the ratio in Fieldlab.
 - Cam, path, universal joint, symmetric and free slot mates. Tangent mates between two round faces.
 - Limits on a part that is exactly at 0 or 180 degrees, or exactly touching the face its distance is
@@ -204,7 +212,7 @@ dotnet test tools/solidworks/Tests           # any system with the .NET 8 SDK
 dotnet build tools/solidworks/App -c Release # App/bin/Release/net48/fieldlab-solidworks.exe
 ```
 
-`Core` holds the logic and is tested against a stand-in for the SolidWorks API (67 tests). Two of
+`Core` holds the logic and is tested against a stand-in for the SolidWorks API (68 tests). Two of
 them build the made-up team robot of `tests/workflow_robot.py` in the stand-in, with part numbers
 in a property of the team's own, and run the whole exporter over it; `tests/workflow.rs` imports
 what that wrote. `App` connects to

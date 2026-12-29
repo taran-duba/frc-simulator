@@ -365,7 +365,7 @@ fn a_solidworks_team_goes_from_cad_to_the_field() {
     );
     assert!(
         b.notes.iter().any(|n| n.starts_with(import::FROM_EXPORTER)
-            && n.contains("parts have a part number, read from: FRC PN")),
+            && n.contains("Not connected to anything fixed by a mate")),
         "{:?}",
         b.notes
     );
