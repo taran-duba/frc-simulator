@@ -13,7 +13,7 @@
 //! - the climber lifts the robot's weight, and its current follows from that.
 //!
 //! "Slower" acts on the times the robot's profile states, which are taken to hold at 12 V.
-use super::battery::Battery;
+use super::battery::{Battery, MOST};
 use super::wheels::{Chassis, Command, Solved, Wheels, EFFICIENCY};
 use super::{Game, Input, Life};
 use crate::cad::parts::{self, MotorSpec};
@@ -29,10 +29,10 @@ const RECOVERY: f32 = 7.5;
 /// Ticks from the bus falling below the cutoff to the motors going off, and from the bus being back
 /// above `RECOVERY` to the motors coming on. WPILib gives no times, only bounds: the enable signal
 /// goes out every 20 ms and a device that misses it for 100 ms stops itself ("CAN Bus Addressing").
-/// These are from the two brownouts in one 2026 robot's log (roboRIO 2, a sample every 20 to 40
-/// ms), which put them at 69 to 78 ms and 82 to 109 ms.
-const STOP: u32 = 7;
-const RETURN: u32 = 9;
+/// These are medians of 43 brownouts in three match logs of one 2026 robot (roboRIO 2, a sample
+/// every 20 ms). The middle half took 70 to 94 ms and 60 to 97 ms.
+const STOP: u32 = 8;
+const RETURN: u32 = 8;
 /// Voltage the profile's mechanism times hold at, V.
 const NOMINAL: f32 = 12.;
 /// Controller, radio, sensors and motor controllers at rest, A. Estimate: FRC team 2619's log of a
@@ -215,10 +215,11 @@ fn balance<T>(open: f32, ohm: f32, near: f32, load: impl Fn(f32) -> (f32, T)) ->
     const STEP: f32 = 0.25;
     const LEAST: f32 = 1.;
     let at = |volts: f32| {
-        let (amps, all) = load(volts);
+        // Motors divide by the voltage, and an empty battery has none.
+        let (amps, all) = load(volts.max(LEAST));
         (open - ohm * amps - volts, all)
     };
-    let (mut lo, mut hi) = (open / 2., 16f32.max(open));
+    let (mut lo, mut hi) = (open / 2., MOST.max(open));
     let mut volts = near.clamp(lo, hi);
     let mut now = at(volts);
     // Errors at the ends of the bracket: positive below the solution, negative above it.
@@ -440,7 +441,7 @@ impl Rig {
             *sum += amps * self.volts * DT;
         }
         r.peak = r.peak.max(self.amps);
-        r.charge = self.battery.used / 3600.;
+        r.charge = (self.battery.used / 3600.) as f32;
         r.brownout_ticks += u32::from(self.dead);
         r.limited_ticks += u32::from(self.last.limited);
         r.slip_ticks += u32::from(self.last.slipping);
@@ -740,8 +741,8 @@ mod tests {
                     break;
                 }
             }
-            // Off 69 to 78 ms after the dip and for 82 to 109 ms in the log.
-            assert_eq!((off[0], off.len()), (7, 9), "{off:?}");
+            // Medians of 43 brownouts in three logs: off 80 ms after the dip, for 80 ms.
+            assert_eq!((off[0], off.len()), (8, 8), "{off:?}");
         }
         // A bus that stays between the two voltages does not bring the motors back.
         let mut rig = Rig::new(&robot).unwrap();

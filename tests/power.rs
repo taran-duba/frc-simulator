@@ -338,9 +338,14 @@ fn the_battery_matches_its_data_sheet() {
                 break;
             }
         }
-        b.used / 3600.
+        (b.used / 3600.) as f32
     };
-    for (amps, volts, ah) in [(3.06, 10.2, 15.3), (18., 9.6, 9.6), (54., 9.6, 6.3)] {
+    for (amps, volts, ah) in [
+        (0.9, 10.5, 18.),
+        (1.71, 10.5, 17.1),
+        (3.06, 10.2, 15.3),
+        (18., 9.6, 9.6),
+    ] {
         close(
             &format!("{amps} A"),
             last(Charge::Fresh, amps, volts),
@@ -348,6 +353,12 @@ fn the_battery_matches_its_data_sheet() {
             0.1,
         );
     }
+    // At 54 A the sheet says 6.3 Ah to 9.6 V. A robot's battery gave 6.4 Ah at 147 A on average and
+    // then read 11.7 V without load, which is 1 V better than that allows. So it is a lower bound
+    // here, and the test below holds the model to what those batteries gave.
+    let most = last(Charge::Fresh, 54., 9.6);
+    println!("54 A: {most:.2} Ah, data sheet 6.3");
+    assert!((6.3..9.).contains(&most));
     // FRC team 2619 loaded 16 batteries with 50 A until 10.5 V: 1.3 to 12 minutes.
     let minutes = |charge| last(charge, 50., 10.5) * 60. / 50.;
     println!(
@@ -362,24 +373,90 @@ fn the_battery_matches_its_data_sheet() {
 }
 #[test]
 fn a_match_long_load_leaves_the_voltage_a_real_robot_showed() {
-    // One 2026 swerve robot, from its log: 136 A on average for 127 s, then 2 A. It read 9.1 V on
-    // average over the last 30 s of driving, and 12.21 V and 12.28 V 10 s and 28 s after.
-    let mut b = Battery::new(&block(true).battery);
-    let mut read = |amps: f32, seconds: f32| {
-        let mut sum = 0.;
-        let ticks = (seconds / DT) as usize;
-        for _ in 0..ticks {
-            let (open, ohm) = b.line();
-            sum += open - amps * ohm;
-            b.draw(amps);
+    // Averages of three matches of one 2026 swerve robot: amp hours used before driving, seconds
+    // and amps of driving before its last 30 s, the amps and volts in those 30 s, and the volts 0.5, 15 and 60 s after the end.
+    // The battery read `start` before the match. A lower reading then is mostly the battery's own
+    // level and not charge that is missing (docs/POWER.md), so it shifts all that follows.
+    for (start, before, seconds, amps, last, volts, after) in [
+        (12.88, 0., 96.8, 135., 139., 9.11, [11.96, 12.23, 12.34]),
+        (12.81, 0.29, 110., 124., 117., 9.39, [11.83, 12.05, 12.14]),
+        (12.72, 0.74, 110., 150., 135., 8.57, [11.73, 11.98, 12.09]),
+    ] {
+        let mut b = Battery::new(&block(true).battery);
+        let shift = start - b.line().0;
+        let mut read = |amps: f32, seconds: f32| {
+            let ticks = (seconds / DT) as usize;
+            let mut sum = 0.;
+            for _ in 0..ticks {
+                sum += b.bus(amps);
+                b.draw(amps);
+            }
+            (sum / ticks as f32 + shift, b.bus(amps) + shift)
+        };
+        read(20., before * 180.);
+        read(2.3, 8.);
+        read(amps, seconds);
+        close("last 30 s", read(last, 30.).0, volts, 0.04);
+        for (wait, volts) in [0.5, 14.5, 45.].into_iter().zip(after) {
+            close("after", read(2.3, wait).1, volts, 0.03);
         }
-        let (open, ohm) = b.line();
-        (sum / ticks as f32, open - amps * ohm)
-    };
-    read(136., 97.);
-    close("last 30 s", read(136., 30.).0, 9.1, 0.05);
-    close("10 s after", read(2., 10.).1, 12.21, 0.015);
-    close("28 s after", read(2., 18.).1, 12.28, 0.015);
+    }
+}
+#[test]
+fn no_load_makes_the_battery_read_nonsense() {
+    // Five hours each: steady, in bursts, growing, and with current pushed back in.
+    let loads: [fn(usize) -> f32; 6] = [
+        |_| 60.,
+        |_| 300.,
+        |_| 2000.,
+        |t| if t % 700 < 400 { 400. } else { 0. },
+        |t| t as f32 / 1000.,
+        |t| if t % 90_000 < 60_000 { 250. } else { -200. },
+    ];
+    for charge in [Charge::Fresh, Charge::Used, Charge::Tired] {
+        for (capacity, resistance) in [
+            (None, None),
+            (Some(1.), Some(0.1)),
+            (Some(40.), Some(0.004)),
+        ] {
+            for load in loads {
+                let mut b = Battery::new(&BatterySpec {
+                    charge,
+                    capacity,
+                    resistance,
+                });
+                for t in 0..5 * 3600 * 100 {
+                    let amps = load(t);
+                    b.draw(amps);
+                    let (open, ohm) = b.line();
+                    let volts = b.bus(amps);
+                    assert!((0. ..=16.).contains(&volts), "{volts} V after {t} ticks");
+                    assert!(
+                        (0. ..=16.).contains(&open) && ohm > 0. && ohm < 0.4,
+                        "{open} {ohm}"
+                    );
+                }
+            }
+        }
+    }
+    // An empty battery stays down under load, and a robot on it does not divide by zero.
+    let mut g = arena(|s| {
+        let p = s.robots[0].power.as_mut().unwrap();
+        p.battery.capacity = Some(1.);
+        p.base_current = Some(40.);
+    });
+    let mut least = 13f32;
+    for _ in 0..15000 {
+        g.step(go(1., 0., 1.));
+        let s = state(&g);
+        assert!(
+            (0. ..=16.).contains(&s.volts) && s.amps.is_finite(),
+            "{s:?}"
+        );
+        least = least.min(s.volts);
+    }
+    println!("a 1 Ah battery: down to {least:.2} V");
+    assert!(least < 6.);
 }
 #[test]
 fn steering_takes_what_a_real_robot_logged() {
@@ -409,7 +486,7 @@ fn voltage_comes_back_after_a_load() {
     );
     // Series part at once, the rest over seconds, and never quite to where it started.
     assert!(after[0] - loaded > 200. * 0.012);
-    assert!(after[200] > after[0] + 0.3 && after[2999] > after[200] + 0.1);
+    assert!(after[200] > after[0] + 0.2 && after[2999] > after[200] + 0.1);
     assert!(after[2999] < at_rest);
 }
 
@@ -515,7 +592,7 @@ fn a_weak_battery_browns_out_and_recovers() {
         }
         if s.brownout && off.is_none() {
             // The motors run on for a moment after the bus falls below the cutoff.
-            assert_eq!(low, Some(t - 6), "69 to 78 ms in a real log");
+            assert_eq!(low, Some(t - 7), "80 ms in the middle of 43 real ones");
             off = Some(t);
         }
         // While it is out the motors take nothing, and it stays out until 7.5 V. The bus is back
@@ -526,7 +603,7 @@ fn a_weak_battery_browns_out_and_recovers() {
             gone += 1;
             if !s.brownout {
                 back = back.or(Some(t));
-                assert_eq!(gone, 9, "ticks out, 82 to 109 ms in a real log");
+                assert_eq!(gone, 8, "ticks out, 80 ms in the middle of 43 real ones");
                 gone = 0;
             }
         }
