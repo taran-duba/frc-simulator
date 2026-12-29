@@ -1,5 +1,14 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 (range-ui): the driver range and advice on a game, in the app
+
+Branch agent/range-ui, on top of agent/integration c93ccc7.
+
+- **Driver range in Compare.** A fifth kind in the New experiment wizard: one or two robots, as designed and at each driver preset (`run_range_with`, the same job, progress, cancel and history as other experiments). The page shows the engine's figures, intervals and order; it computes none (web/RangeResult.tsx).
+- **Range records are version 2** (src/experiment/range.rs): they carry their spec, status and checksum, and `experiment verify` reads them. Version 1 files are refused with "Run the range again". A cancelled range keeps the seeds finished at every level.
+- **Advice on a game** in the Library and on the Rules page (`info.validation.advice`; `season_advice` for a game that is not open). After a comparison or a range with both alliances on the field, `advice::matches` reads the matches of robot A that were played anyway. It is kept in the list sidecar, not in the record, so an export or import loses it.
+- As designed, the app's bots pace the match and the CLI's do not, so the app and `experiment range` can differ at that level.
+
 ## December 29 (driving): brownouts, the bus, and bots that turned on the spot
 
 Branch agent/driving, on top of agent/integration e99344d. A robot with `power` could stand still at full current for most of a match. Details, sources and tables: [docs/POWER.md](docs/POWER.md).
