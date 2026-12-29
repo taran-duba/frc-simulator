@@ -52,7 +52,13 @@ pub(super) struct Grid {
     // Where the leg after the current waypoint leads, and the way to face beside the waypoint.
     beyond: Vector<f32>,
     face: Option<Vector<f32>>,
+    // How hard the robot brakes, m/s², and how fast it turns, rad/s. A tank drive has to turn
+    // before it can leave its line.
+    brake: f32,
+    swing: f32,
 }
+/// Speed a bot asks for per metre to go, 1/s: the most `drive` in sim.rs turns a distance into.
+const GAIN: f32 = 2.;
 impl Grid {
     pub fn new(s: &Season, r: &Robot) -> Self {
         let p = &r.profile;
@@ -80,6 +86,13 @@ impl Grid {
             smooth: false,
             beyond: Vector::zeros(),
             face: None,
+            // Half of what the tyres hold leaves room for the driver's delay.
+            brake: p.accel.min(p.grip * super::drivetrain::GRAVITY / 2.),
+            swing: if p.drive == Drive::Swerve {
+                f32::INFINITY
+            } else {
+                p.yaw_rate
+            },
         };
         grid.survey(&s.blocks, r);
         // Controller-only policy: a declared penalty zone closes cells for bots, never for physics.
@@ -281,6 +294,20 @@ impl Grid {
                 ((x.abs() - hx).max(0.)).hypot((y.abs() - hy).max(0.))
             })
             .fold(f32::INFINITY, f32::min)
+    }
+    /// Fastest a robot at `p` may go along `way` (length 1) and still miss the wall ahead, m/s.
+    pub fn pace(&self, p: Vector<f32>, way: Vector<f32>) -> f32 {
+        const STEP: f32 = CELL / 4.;
+        let [l, w] = self.field;
+        let gap = |t: f32| {
+            let q = p + way * t;
+            self.room(q).min(q.x).min(q.y).min(l - q.x).min(w - q.y)
+        };
+        // A wall beside the robot or behind it is no closer farther on.
+        let near = self.half.min(gap(0.) - 0.01);
+        let far = (1..=64).map(|n| n as f32 * STEP).find(|t| gap(*t) < near);
+        let room = far.map_or(f32::INFINITY, |t| t - STEP);
+        (2. * self.brake * room).sqrt().min(self.swing * room)
     }
     fn walk(&self, i: usize) -> bool {
         self.open[i] && !self.barred[i] && !self.detour[i]
@@ -592,8 +619,11 @@ impl Grid {
                     self.face = Some(after);
                 }
                 // The next leg counts by how straight on it goes, so the bot slows down for a
-                // corner and not for a waypoint on its way.
-                leg + way * after.norm() * way.dot(&turn).max(0.)
+                // corner and not for a waypoint on its way. What it carries past the waypoint
+                // towards a wall it must be able to stop before it gets there.
+                let ahead = after.norm() * way.dot(&turn).max(0.);
+                let side = way.cross(&turn).norm().max(1e-3);
+                leg + way * ahead.min(self.pace(v, way) / side / GAIN)
             }
             Route::Via(v) => v - pos,
             Route::Blocked if self.bars => Vector::zeros(),
@@ -708,6 +738,38 @@ mod tests {
         let far = v - vector![1.5, 0., 0.];
         let way = g.steer(3, far, to - far);
         assert_eq!(g.facing(way), way);
+    }
+    #[test]
+    fn a_bot_passes_a_waypoint_only_as_fast_as_the_wall_behind_it_allows() {
+        let mut s: Season = serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        // The waypoint is at 3 m, the turn after it 45 degrees, and the bot's front meets the
+        // wall 0.5 m farther on.
+        let half = s.robots[0].profile.size[0] / 2.;
+        let carried = |s: &Season, from: f32| {
+            let mut g = Grid::new(s, &s.robots[0]);
+            g.smooth = true;
+            g.next = Route::Via(vector![3., 2.5, 0.]);
+            g.beyond = vector![5., 4.5, 0.];
+            g.until = 100;
+            let way = g.steer(1, vector![from, 2.5, 0.], vector![4., 2., 0.]);
+            GAIN * (way.norm() - (3. - from))
+        };
+        s.blocks.clear();
+        let open = carried(&s, 2.9);
+        s.blocks = vec![serde_json::from_value(serde_json::json!({"id": "wall",
+            "center": [3.6 + half, 2.5, 0.5], "size": [0.2, 1., 1.], "pitch": 0.0}))
+        .unwrap()];
+        let walled = carried(&s, 2.9);
+        // Speed towards the wall, which has to be gone within that half metre.
+        let brake = s.robots[0].profile.grip * 9.81 / 2.;
+        let most = (2. * brake * 0.5).sqrt() / (0.5f32).sqrt();
+        println!("past the waypoint: {open:.2} m/s in the open, {walled:.2} before a wall");
+        assert!(open > 1.25 * most, "{open} {most}");
+        assert!(walled < most && walled > 0.7 * most, "{walled} {most}");
+        // Backing out follows the same rule, and a wall behind the bot does not hold it.
+        let g = Grid::new(&s, &s.robots[0]);
+        assert!(g.pace(vector![3., 2.5, 0.], Vector::x()) < 2.3);
+        assert!(g.pace(vector![3.49, 2.5, 0.], -Vector::x()) > 3.);
     }
     // A barrier that meets a low base with a gap narrower than the robot (Charged Up's, 1 cm
     // on the official CAD). A bot pressed into the corner used to plan its way out through

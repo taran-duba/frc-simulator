@@ -1779,7 +1779,14 @@ impl Game {
                 // other all match. It backs out and plans round the robots near it.
                 if r.bot.is_some() && !human && t.kind == Task::Place && d.task.is_none() {
                     if self.tick < d.recover {
-                        return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
+                        return back_out(
+                            d,
+                            profile.is_some(),
+                            self.seed as usize + i,
+                            pos,
+                            yaw,
+                            p.speed,
+                        );
                     }
                     let far = delta.norm() > stand_off(p.size[0], arm.reach) + 0.3;
                     match d.memory.jam {
@@ -1796,7 +1803,14 @@ impl Game {
                                         .collect();
                                     d.grid.detour(&near, self.tick.saturating_add(400));
                                     let parity = self.seed as usize + i;
-                                    return back_out(d, profile.is_some(), parity, pos, yaw);
+                                    return back_out(
+                                        d,
+                                        profile.is_some(),
+                                        parity,
+                                        pos,
+                                        yaw,
+                                        p.speed,
+                                    );
                                 }
                             }
                         }
@@ -1948,7 +1962,14 @@ impl Game {
             d.anchor = pos.into()
         }
         if self.tick < d.recover {
-            return back_out(d, profile.is_some(), self.seed as usize + i, pos, yaw);
+            return back_out(
+                d,
+                profile.is_some(),
+                self.seed as usize + i,
+                pos,
+                yaw,
+                p.speed,
+            );
         }
         if let Some(goal) = unpin {
             d.mode = "Back off".into();
@@ -3112,7 +3133,14 @@ const DUMP: f32 = 1.5;
 const LINE_UP: f32 = 0.75;
 /// Backing out of a stall: reverse and swing aside for a moment, keeping the objective (and its
 /// abandon clock). Backing out is a controller move too: it does not wiggle into a barred zone.
-fn back_out(d: &mut Driver, profiled: bool, parity: usize, pos: Vector<f32>, yaw: f32) -> Input {
+fn back_out(
+    d: &mut Driver,
+    profiled: bool,
+    parity: usize,
+    pos: Vector<f32>,
+    yaw: f32,
+    top: f32,
+) -> Input {
     d.mode = "Recover".into();
     if profiled {
         d.drive.next = None;
@@ -3124,6 +3152,11 @@ fn back_out(d: &mut Driver, profiled: bool, parity: usize, pos: Vector<f32>, yaw
         0.
     ];
     let blocked = d.grid.crosses_bar(pos, back);
+    // Not into the next wall either: a robot with motors of its own is fast after half a second.
+    let back = match back.try_normalize(1e-3) {
+        Some(way) if d.grid.smooth => back.cap_magnitude(d.grid.pace(pos, way) / top),
+        _ => back,
+    };
     Input {
         x: if blocked { 0. } else { back.x },
         y: if blocked { 0. } else { back.y },
