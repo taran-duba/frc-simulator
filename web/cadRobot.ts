@@ -70,6 +70,17 @@ export function outEnd(j: RobotCadJoint, middle: XYZ): number {
 /** The end farthest from how the CAD is drawn: an elevator drawn down goes up. */
 export const farEnd = ([lo, hi]: [number, number]) => (Math.abs(lo) > Math.abs(hi) ? lo : hi);
 
+/**
+ * Joints the drawing must not move for looks. Once a robot has parts the engine moves, every
+ * intake deploy, elevator, arm and climber joint is the engine's: one with an entry stands where
+ * the snapshot says, one without (no travel limits, or more than eight) stays stowed there too.
+ */
+export function heldJoints(cad: Pick<RobotCad, "joints" | "moving">): Set<number> {
+  if (!cad.moving?.length) return new Set();
+  const roles = ["IntakeDeploy", "Elevator", "Arm", "Climber"];
+  return new Set(cad.joints.flatMap((j, i) => (roles.includes(j.role) ? [i] : [])));
+}
+
 export type Doing = {
   /** m/s in the robot's own directions, and rad/s to the left. */
   velocity: [number, number];
@@ -181,7 +192,7 @@ export function cadRobot(r: Robot, cad: RobotCad, color: string, most: number, l
   // Parts the engine moves (cad.moving). In the simple shape each is its own solids; in the full
   // model its joint is set from the snapshot instead of being animated for looks.
   const moving = cad.moving ?? [];
-  const held = new Set(moving.flatMap((m) => (m.joint === undefined || m.joint === null ? [] : [m.joint])));
+  const held = heldJoints(cad);
   const shapes = moving.map((m) => {
     const g = new T.Group();
     g.matrixAutoUpdate = false;

@@ -124,6 +124,7 @@ export function Builder({
     yawAccel: draft.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
     botScale: draft.bot?.speed_scale ?? 1,
     force: draft.drivetrain ? { drivetrain: draft.drivetrain, surface: season.surface_grip ?? 1 } : null,
+    cadIntake: !!r.cad?.moving?.some((m) => m.role === "IntakeDeploy"),
   };
   // Without a saved name, describe the build by its drivetrain and main scorer.
   const scorer = spec.shooter ? fitted.shooter : spec.arm && spec.place ? fitted.arm : fitted.intake;
