@@ -138,7 +138,7 @@
         },
         "charge": {
           "$ref": "#/$defs/Charge",
-          "description": "Fresh: healthy and fully charged. Used: healthy, but it has already played one match.\nTired: an old battery with less capacity and more resistance."
+          "description": "Fresh: healthy and fully charged. Used: healthy, but it has played one hard\nmatch (5.4 of 18 Ah) and was not charged again.\nTired: an old battery with less capacity and more resistance."
         },
         "resistance": {
           "description": "Measured internal resistance, ohm, as a battery tester shows it. Absent means the typical\none for `charge`.",

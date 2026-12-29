@@ -370,6 +370,8 @@ impl Rig {
                 .map(|k| super::angle(self.wheels.wheel[k].angle() - before[k]).abs())
                 .fold(0., f32::max);
             self.steering = STEERING * self.wheels.steering(turned);
+        } else {
+            self.wheels.rest();
         }
     }
     /// What the whole robot takes on a bus at `volts`, A, and its drive and other parts there.

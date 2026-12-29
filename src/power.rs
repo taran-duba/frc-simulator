@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 choice!(Charge { Fresh, Used, Tired });
 choice!(Neutral { Brake, Coast });
 record!(BatterySpec {
-    /// Fresh: healthy and fully charged. Used: healthy, but it has already played one match.
+    /// Fresh: healthy and fully charged. Used: healthy, but it has played one hard
+    /// match (5.4 of 18 Ah) and was not charged again.
     /// Tired: an old battery with less capacity and more resistance.
     charge: Charge,
     /// Measured internal resistance, ohm, as a battery tester shows it. Absent means the typical

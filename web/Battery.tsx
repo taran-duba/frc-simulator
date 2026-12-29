@@ -12,7 +12,7 @@ import type { Power, Robot } from "./types";
 type Charge = Power["battery"]["charge"];
 const charges: { id: Charge; note: string }[] = [
   { id: "Fresh", note: "charged and healthy" },
-  { id: "Used", note: "played a match" },
+  { id: "Used", note: "one hard match, not charged" },
   { id: "Tired", note: "old and worn" },
 ];
 const motors = partsFile.motors as { id: string; label: string; free_speed: number; stall_current: number }[];
@@ -160,7 +160,7 @@ export function PowerControls({
       </div>
       {on && power && drive && (
         <>
-          <Row title="Battery" guessed={guessed("battery")} changed={JSON.stringify(power.battery) !== JSON.stringify(was?.battery)} tip="Fresh is a healthy, charged battery. Used has played a match. Tired is old, with high resistance.">
+          <Row title="Battery" guessed={guessed("battery")} changed={JSON.stringify(power.battery) !== JSON.stringify(was?.battery)} tip="Fresh is a healthy, charged battery. Used has played one hard match (5.4 of 18 Ah) and was not charged again. Tired is old, with high resistance.">
             <Select aria-label="Battery" value={power.battery.charge} onValueChange={(v) => set({ ...power, battery: { ...power.battery, charge: v as Charge } })}>
               {charges.map((c) => (
                 <option key={c.id} value={c.id}>
