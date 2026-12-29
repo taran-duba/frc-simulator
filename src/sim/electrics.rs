@@ -3,7 +3,8 @@
 //! Each tick the bus voltage is found at which what the battery gives equals what the motors, at
 //! that voltage, take. So all mechanisms pull each other down: a shooter spinning up slows the
 //! drive and the other way round. Below the brownout voltage the control system switches every
-//! motor off until the bus recovers, as WPILib documents it.
+//! motor off until the bus recovers, as WPILib documents it. Neither happens at once: the motor
+//! controllers follow an enable signal on the CAN bus.
 //!
 //! Mechanisms are motors with a load:
 //! - the shooter is a flywheel; a piece takes speed out of it and it recovers as fast as its motors
@@ -25,6 +26,13 @@ use serde::Serialize;
 /// WPILib, "Systemcore Brownout and Understanding Current Draw"; the roboRIO 2 has the same ones.
 pub const BROWNOUT: f32 = 6.75;
 const RECOVERY: f32 = 7.5;
+/// Ticks from the bus falling below the cutoff to the motors going off, and from the bus being back
+/// above `RECOVERY` to the motors coming on. WPILib gives no times, only bounds: the enable signal
+/// goes out every 20 ms and a device that misses it for 100 ms stops itself ("CAN Bus Addressing").
+/// These are from the two brownouts in one 2026 robot's log (roboRIO 2, a sample every 20 to 40
+/// ms), which put them at 69 to 78 ms and 82 to 109 ms.
+const STOP: u32 = 7;
+const RETURN: u32 = 9;
 /// Voltage the profile's mechanism times hold at, V.
 const NOMINAL: f32 = 12.;
 /// Controller, radio, sensors and motor controllers at rest, A. Estimate: FRC team 2619's log of a
@@ -187,6 +195,75 @@ impl Load {
         ((volts - drop) / (NOMINAL - drop)).max(0.)
     }
 }
+/// The bus voltage at which a battery (`open` volts, `ohm`) gives what the robot takes, and what
+/// `load` says about the robot there. `load` starts with the current. `near` is a first guess.
+///
+/// This balance can have more than one solution. A motor controller holding a current through its
+/// windings takes a steady power, so it draws more current the lower the bus is: one battery then
+/// gives the same power at a high voltage or at a low one. A robot's bus sits at the highest: it
+/// comes down from the open voltage as the load comes on, and the lower ones are not stable.
+///
+/// Above half the open voltage there is at most one solution, because there the power the battery
+/// can give falls with the voltage and the power the motors take does not (but for a small jump
+/// where a tyre starts to slide). So it is looked for there first. If there is none the motors ask for more than the battery can give, and the first
+/// solution on the way down is taken.
+fn balance<T>(open: f32, ohm: f32, near: f32, load: impl Fn(f32) -> (f32, T)) -> (f32, T) {
+    /// Volts of error to stop at. Near the most power the battery can give, the voltage is off by
+    /// several times this.
+    const CLOSE: f32 = 0.001;
+    /// Steps of the way down, V, and the lowest bus looked at.
+    const STEP: f32 = 0.25;
+    const LEAST: f32 = 1.;
+    let at = |volts: f32| {
+        let (amps, all) = load(volts);
+        (open - ohm * amps - volts, all)
+    };
+    let (mut lo, mut hi) = (open / 2., 16f32.max(open));
+    let mut volts = near.clamp(lo, hi);
+    let mut now = at(volts);
+    // Errors at the ends of the bracket: positive below the solution, negative above it.
+    let (mut below, mut above) = (None, None);
+    if now.0 < 0. {
+        // A short step down first: nearly always enough. Then the end of the range where there can
+        // only be one, and only then further down.
+        let short = (volts + 2. * now.0 - 0.1).max(lo);
+        for next in [short, lo] {
+            if now.0 < 0. {
+                (hi, above) = (volts, Some(now.0));
+                volts = next;
+                now = at(volts);
+            }
+        }
+        while now.0 < -CLOSE {
+            if volts <= LEAST {
+                return (volts, now.1);
+            }
+            (hi, above) = (volts, Some(now.0));
+            volts = (volts - STEP).max(LEAST);
+            now = at(volts);
+        }
+    }
+    // False position with the Illinois step.
+    for _ in 0..24 {
+        let error = now.0;
+        if error.abs() < CLOSE {
+            break;
+        }
+        if error > 0. {
+            (lo, below) = (volts, Some(error));
+            above = above.map(|e: f32| e / 2.);
+        } else {
+            (hi, above) = (volts, Some(error));
+            below = below.map(|e: f32| e / 2.);
+        }
+        volts = match (below, above) {
+            (Some(a), Some(b)) => (lo * b - hi * a) / (b - a),
+            _ => (volts + error).clamp(lo, hi),
+        };
+        now = at(volts);
+    }
+    (volts, now.1)
+}
 /// The electrical side of one robot.
 pub struct Rig {
     pub battery: Battery,
@@ -203,6 +280,8 @@ pub struct Rig {
     pub volts: f32,
     pub amps: f32,
     pub dead: bool,
+    /// Ticks until the motors go off (while they run) or come back (while they are off).
+    wait: Option<u32>,
     /// The last tick the motors were off.
     out: Option<u32>,
     last: Solved,
@@ -231,6 +310,7 @@ impl Rig {
             volts: rested,
             amps: 0.,
             dead: false,
+            wait: None,
             out: None,
             last: Solved::default(),
             steering: 0.,
@@ -279,11 +359,10 @@ impl Rig {
         out[5] = self.climb(volts).0;
         out
     }
-    /// One tick of the whole robot. `chassis` is None when its wheels are off the ground or the
-    /// arm holds it. Returns what the carpet does to it.
-    pub fn tick(&mut self, chassis: Option<(Chassis, Command)>) -> Solved {
+    /// Steers the wheels towards the command.
+    fn steer(&mut self, chassis: &Option<(Chassis, Command)>) {
         self.steering = 0.;
-        if let (Some((c, want)), false) = (&chassis, self.dead) {
+        if let (Some((c, want)), false) = (chassis, self.dead) {
             let before = self.wheels.wheel.map(|w| w.angle());
             self.wheels.aim(*want, c, self.work.guard);
             let turned = (0..4)
@@ -291,45 +370,24 @@ impl Rig {
                 .fold(0., f32::max);
             self.steering = STEERING * self.wheels.steering(turned);
         }
+    }
+    /// What the whole robot takes on a bus at `volts`, A, and its drive and other parts there.
+    fn load(&self, chassis: &Option<(Chassis, Command)>, volts: f32) -> (f32, (Solved, [f32; 7])) {
+        let drive = chassis.as_ref().map_or(Solved::default(), |(c, _)| {
+            self.wheels.solve(volts, self.dead, c)
+        });
+        let others = self.others(volts);
+        let amps = drive.amps + self.steering + others.iter().sum::<f32>();
+        (amps, (drive, others))
+    }
+    /// One tick of the whole robot. `chassis` is None when its wheels are off the ground or the
+    /// arm holds it. Returns what the carpet does to it.
+    pub fn tick(&mut self, chassis: Option<(Chassis, Command)>) -> Solved {
+        self.steer(&chassis);
         let (open, ohm) = self.battery.line();
-        let solve = |volts: f32| {
-            let drive = chassis.as_ref().map_or(Solved::default(), |(c, _)| {
-                self.wheels.solve(volts, self.dead, c)
-            });
-            let others = self.others(volts);
-            let amps = drive.amps + self.steering + others.iter().sum::<f32>();
-            (open - ohm * amps - volts, drive, others, amps)
-        };
-        // More voltage never means less current, so the error falls with the voltage and has one
-        // zero: false position with the Illinois step, from last tick's voltage.
-        let (mut lo, mut hi) = (1., 16.);
-        let mut volts = self.volts.clamp(lo, hi);
-        let mut step = solve(volts);
-        let (mut below, mut above) = (None, None);
-        for _ in 0..24 {
-            let error = step.0;
-            if error.abs() < 0.005 {
-                break;
-            }
-            if error > 0. {
-                (lo, below) = (volts, Some(error));
-                above = above.map(|e: f32| e / 2.);
-            } else {
-                (hi, above) = (volts, Some(error));
-                below = below.map(|e: f32| e / 2.);
-            }
-            volts = match (below, above) {
-                (Some(a), Some(b)) => (lo * b - hi * a) / (b - a),
-                // The slope of the drive at its voltage limit is a few ohms' worth: a third of
-                // the error is a fair first step and stays inside the bracket.
-                _ => (volts + error / 3.).clamp(lo, hi),
-            };
-            if !(lo..=hi).contains(&volts) {
-                volts = (lo + hi) / 2.;
-            }
-            step = solve(volts);
-        }
-        let (_, drive, mut others, amps) = step;
+        let (volts, (drive, mut others)) =
+            balance(open, ohm, self.volts, |volts| self.load(&chassis, volts));
+        let amps = drive.amps + self.steering + others.iter().sum::<f32>();
         others[0] = drive.amps + self.steering;
         self.volts = volts;
         self.amps = amps;
@@ -345,16 +403,10 @@ impl Rig {
         }
         self.last = drive;
         self.note(&others, chassis.map_or(0., |(c, _)| c.v[0].hypot(c.v[1])));
-        let was = self.dead;
-        self.dead = volts
-            < if was {
-                RECOVERY.max(self.cutoff + 0.5)
-            } else {
-                self.cutoff
-            };
+        self.switch(volts);
         if self.dead {
-            // The voltage recovers as soon as the motors are off, so under a steady load the
-            // outputs cut in and out from tick to tick. That is one event to a driver.
+            // Under a load that stays too high the motors cut in and out several times a second.
+            // That is one event to a driver.
             let now = self.report.ticks;
             if self.out.is_none_or(|t| now - t > APART) {
                 self.report.brownouts += 1;
@@ -362,6 +414,21 @@ impl Rig {
             self.out = Some(now);
         }
         drive
+    }
+    /// Whether the control system lets the motors run next tick.
+    fn switch(&mut self, volts: f32) {
+        let low = volts < self.cutoff;
+        let back = volts > RECOVERY.max(self.cutoff + 0.5);
+        self.wait = match (self.dead, self.wait) {
+            // The order to stop is out: a bus that recovers meanwhile does not call it back.
+            (false, Some(n)) => Some(n - 1),
+            (false, None) => low.then_some(STOP - 1),
+            (true, Some(n)) if back => Some(n - 1),
+            (true, _) => back.then_some(RETURN - 1),
+        };
+        if self.wait == Some(0) {
+            (self.dead, self.wait) = (!self.dead, None);
+        }
     }
     fn note(&mut self, parts: &[f32; 7], speed: f32) {
         let r = &mut self.report;
@@ -520,5 +587,167 @@ impl Game {
         if let Some(start) = &mut d.reach {
             *start += arm;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every voltage in steps of 0.02 V at which the balance changes sign, highest first.
+    fn scan(open: f32, ohm: f32, load: impl Fn(f32) -> f32) -> Vec<f32> {
+        let error = |v: f32| open - ohm * load(v) - v;
+        let mut out = vec![];
+        let mut last = error(16.);
+        for k in (50..800).rev() {
+            let v = k as f32 / 50.;
+            let now = error(v);
+            if (now > 0.) != (last > 0.) {
+                out.push(v);
+            }
+            last = now;
+        }
+        out
+    }
+    #[test]
+    fn the_bus_settles_at_its_highest_balance() {
+        // 20 V behind 0.1 ohm feeding a steady power P: V (20 - V) = 0.1 P, so V is 10 plus or
+        // minus the root of 100 - 0.1 P. The motors stop asking for more above 1 kW.
+        for power in [100f32, 500., 900., 990.] {
+            let far = (100. - 0.1 * power).sqrt();
+            for near in [1., 9., 10., 12., 16.] {
+                let (v, _) = balance(20., 0.1, near, |v| (power / v, ()));
+                assert!((v - 10. - far).abs() < 0.05, "{power} W from {near} V: {v}");
+            }
+        }
+        // More than the battery can give at any voltage, until the motors run out of voltage: they
+        // take 1.2 kW down to 6 V and then as much as a 0.03 ohm resistor.
+        let load = |v: f32| (1200. / v).min(v / 0.03);
+        let expected = 20. * 0.03 / 0.13;
+        for near in [1., 5., 12., 16.] {
+            let (v, _) = balance(20., 0.1, near, |v| (load(v), ()));
+            assert!(
+                (v - expected).abs() < 0.02,
+                "from {near} V: {v}, {expected}"
+            );
+        }
+    }
+    #[test]
+    fn the_bus_voltage_matches_a_scan_of_every_voltage() {
+        // A swerve robot with everything on it running, driven at random: held against a wall,
+        // free, and turned round at speed, on a full and on a poor battery.
+        let mut robot: Robot = {
+            let season: Season =
+                serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+            season.robots[0].clone()
+        };
+        (robot.profile.mass, robot.profile.speed) = (60., 5.);
+        let mut rng = 1u64;
+        let mut random = move || {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (rng >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let (mut several, mut empty, mut ticks) = (0, 0, 0);
+        for battery in [r#"{"charge":"Fresh"}"#, r#"{"charge":"Tired"}"#] {
+            for limits in ["", r#","supply_limit":70,"sustained_limit":40"#] {
+                robot.power = Some(
+                    serde_json::from_str(&format!(
+                        r#"{{"battery":{battery},
+                        "drive":{{"motor":"kraken-x60-foc","count":4,"ratio":6.2,
+                            "wheel_diameter":0.1,"stator_limit":120{limits}}},
+                        "shooter":{{"motor":"kraken-x60-foc","count":3,"ratio":1,
+                            "wheel_diameter":0.16,"inertia":0.004,"stator_limit":120}},
+                        "intake":{{"motor":"kraken-x60","count":2,"load":20}}}}"#
+                    ))
+                    .unwrap(),
+                );
+                let mut rig = Rig::new(&robot).unwrap();
+                let (mut v, mut spin) = ([0f32; 2], 0f32);
+                let (mut want, mut wall) = (Command::default(), false);
+                for tick in 0..800 {
+                    if tick % 40 == 0 {
+                        let mut to = || random() * 10. - 5.;
+                        want = Command {
+                            v: [to(), to()],
+                            spin: to(),
+                        };
+                        wall = random() < 0.3;
+                        rig.work.intake = random() < 0.5;
+                        rig.spin((random() < 0.5).then_some(12.));
+                    }
+                    let c = Chassis {
+                        v,
+                        spin,
+                        mass: 60.,
+                        inertia: 6.4,
+                        com: [0., 0., 0.2],
+                        grip: 1.1,
+                        press: 1.,
+                        lean: [0.; 2],
+                    };
+                    let chassis = Some((c, want));
+                    rig.steer(&chassis);
+                    let (open, ohm) = rig.battery.line();
+                    let all = scan(open, ohm, |v| rig.load(&chassis, v).0);
+                    let (found, _) = balance(open, ohm, rig.volts, |v| rig.load(&chassis, v));
+                    several += usize::from(all.len() > 1);
+                    empty += usize::from(all.first().is_some_and(|v| *v < open / 2.));
+                    ticks += 1;
+                    let top = all.first().copied().unwrap_or(1.);
+                    assert!(
+                        (found - top).abs() < 0.03,
+                        "tick {tick}: {found} V, the scan finds {all:?}"
+                    );
+                    let out = rig.tick(chassis);
+                    if wall {
+                        (v, spin) = ([0.; 2], 0.);
+                    } else {
+                        v = [0, 1].map(|k| v[k] + out.force[k] / 60. * DT);
+                        spin += out.torque / 6.4 * DT;
+                    }
+                }
+            }
+        }
+        println!("{ticks} ticks, {several} with several balances, {empty} below half the voltage");
+        assert!(several > 0 && empty > 0, "{several} {empty}");
+    }
+    #[test]
+    fn a_brownout_keeps_the_motors_off_for_as_long_as_a_real_one() {
+        let season: Season =
+            serde_json::from_str(include_str!("../../seasons/range.json")).unwrap();
+        let mut robot = season.robots[0].clone();
+        robot.power = Some(
+            serde_json::from_str(
+                r#"{"battery":{"charge":"Fresh"},"drive":{"motor":"kraken-x60","count":4,
+                    "ratio":6,"wheel_diameter":0.1}}"#,
+            )
+            .unwrap(),
+        );
+        // The bus dips for one tick, or stays down until the motors stop and then comes back.
+        for low in [1, 100] {
+            let mut rig = Rig::new(&robot).unwrap();
+            let mut off = vec![];
+            for tick in 0..60 {
+                let dip = tick < low && !rig.dead;
+                rig.switch(if dip { 6.5 } else { 12. });
+                if rig.dead {
+                    off.push(tick + 1);
+                }
+                // As long as the load is there the next brownout follows, so look at one only.
+                if off.last().is_some_and(|t| *t < tick) {
+                    break;
+                }
+            }
+            // Off 69 to 78 ms after the dip and for 82 to 109 ms in the log.
+            assert_eq!((off[0], off.len()), (7, 9), "{off:?}");
+        }
+        // A bus that stays between the two voltages does not bring the motors back.
+        let mut rig = Rig::new(&robot).unwrap();
+        for _ in 0..100 {
+            rig.switch(if rig.dead { 7.2 } else { 6.5 });
+        }
+        assert!(rig.dead);
     }
 }

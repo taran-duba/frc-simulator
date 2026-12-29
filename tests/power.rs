@@ -472,20 +472,30 @@ fn a_weak_battery_browns_out_and_recovers() {
         p.drive.supply_limit = None;
     };
     let mut g = arena(weak);
-    let (mut off, mut back) = (None, None);
+    let (mut off, mut back, mut low, mut gone) = (None, None, None, 0);
     for t in 0..200 {
         let before = state(&g);
         g.step(go(1., 0., 0.));
         let s = state(&g);
+        if s.volts < BROWNOUT {
+            low = low.or(Some(t));
+        }
         if s.brownout && off.is_none() {
-            assert!(s.volts < BROWNOUT);
+            // The motors run on for a moment after the bus falls below the cutoff.
+            assert_eq!(low, Some(t - 6), "69 to 78 ms in a real log");
             off = Some(t);
         }
-        // While it is out the motors take nothing, and it stays out until 7.5 V.
+        // While it is out the motors take nothing, and it stays out until 7.5 V. The bus is back
+        // there at once without its load, and the enable signal takes its time to come back.
         if before.brownout {
             assert!(s.amps <= 3.01, "{s:?}");
-            assert_eq!(s.brownout, s.volts < 7.5);
-            back = back.or((!s.brownout).then_some(t));
+            assert!(s.brownout || s.volts > 7.5);
+            gone += 1;
+            if !s.brownout {
+                back = back.or(Some(t));
+                assert_eq!(gone, 9, "ticks out, 82 to 109 ms in a real log");
+                gone = 0;
+            }
         }
     }
     println!("out at {off:?}, back at {back:?}, {:?}", state(&g));
