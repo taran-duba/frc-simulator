@@ -22,7 +22,7 @@ impl Rng {
         self.0 >> 33
     }
     fn chance(&mut self, of: u64) -> bool {
-        self.next() % of == 0
+        self.next().is_multiple_of(of)
     }
     fn pick(&mut self, n: u64) -> u64 {
         self.next() % n

@@ -1416,7 +1416,7 @@ fn a_robot_that_was_turned_in_the_cad_is_the_same_robot() {
     for (yaw, by) in [
         (0f32, [0.25, -0.1, 0.]),
         (QUARTER, [0., 0., 0.]),
-        (0.5236, [0.3, 0.1, 0.05]),
+        (std::f32::consts::FRAC_PI_6, [0.3, 0.1, 0.05]),
         (-2.3, [-0.2, 0.4, 0.]),
     ] {
         let (_, b) = drawn("Robot rev B").turned(yaw, by).write(tmp.path());

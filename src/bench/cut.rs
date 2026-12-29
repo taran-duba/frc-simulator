@@ -1109,7 +1109,9 @@ fn drove(
     j: &crate::cad::Joint,
     r: &Report,
 ) -> std::result::Result<(), String> {
-    let of = |id: &str| -> Option<(&Option<Motor>, &Option<(String, f32)>)> {
+    // The motor and the gearing of a roller or belt.
+    type Turned<'a> = (&'a Option<Motor>, &'a Option<(String, f32)>);
+    let of = |id: &str| -> Option<Turned> {
         (b.rollers
             .iter()
             .find(|x| x.id == id)
