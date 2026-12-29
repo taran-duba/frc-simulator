@@ -67,6 +67,8 @@ export type SetupJoint = {
   motor?: string;
   motors?: number;
   ratio?: number;
+  /** Joint position when the part is folded in, within `limits`. Absent: the import picks the end by the role and says which. */
+  stowed?: number;
 };
 export type Setup = {
   version: number;

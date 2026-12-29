@@ -119,25 +119,40 @@ keeps the mass, centre of mass and inertia its profile and CAD state.
   where it is while the robots are disabled. The whole travel takes `profile.pickup_ticks` for an
   intake, half of the arm's placing time for an elevator or arm, and half of its climbing time for
   a climber (1 s for a robot without `arm`, an estimate). With `power`, a low battery slows them.
-- A part on its way out stops at the field's structure (floor, walls, blocks) and goes on when the
-  way is clear. Pieces and other robots are pushed by the contact. A part may always fold in.
+- A part is driven like a mechanism with a force limit, not placed. Each tick its way is tested in
+  stretches of at most 1 cm, and it stops at the last pose that does not press it more than 3 mm
+  deeper into anything: the field, a piece or another robot. What can move gets an impulse along
+  the contact, no more than the part's force gives in one tick and no more than brings it up to
+  the part's speed; the robot gets the opposite impulse. So a part follows what gives way and
+  stalls against what does not. A move that does not press deeper is always allowed, so a part can
+  leave what it is in. The forces are estimates: 60 N for an intake, 150 N for an elevator or arm,
+  the robot's weight for a climber, less on a low battery.
 - An intake with an entry collects where its front is now, and only from half way out. Its reach is
-  no longer `profile.intake`.
-- The validator (`E_CAD`) wants every part inside `profile.size` when stowed. Over its travel it
+  no longer `profile.intake`; the builder says so next to Reach.
+- The validator (`E_CAD`) wants every part inside `profile.size` when stowed and never more than
+  2 mm under the floor. Over its whole travel, with what it rides on anywhere in its own travel, it
   must stay inside the season's `robot_limits.extension` and `robot_limits.height`; a season without
-  them accepts up to 2 m past the box and 4 m above the floor.
+  them accepts up to 2 m past the box and 4 m above the floor. The reach is worked out exactly for
+  the part's own joint and never too small for the joints it rides on (`cad::moving_extent`).
 - The import makes an entry for every `IntakeDeploy`, `Elevator`, `Arm` and `Climber` joint with
-  travel limits. Stowed is the end of the travel (or the position drawn) where the part sticks out
-  of the robot's size least, and what still sticks out there is cut off. A joint without limits
-  stays stowed, and a note says so. The solids are slabs along the part's longest side, so hollows
-  within a part are filled in.
+  travel limits. Which end is stowed comes from the role: an elevator, arm or climber is stowed
+  where its top is lowest, an intake where it reaches least past the frame; size only breaks a
+  tie. A joint's optional `stowed` in the setup says it outright, and the note names the end that
+  was taken. The robot is measured with these parts stowed, however they are drawn, and a part
+  that moves is left out of the chassis `solids`. Travel that ends under the floor is shortened to
+  the floor, and travel beyond one turn or 3 m from the drawing is cut, each with a note. A joint
+  without limits, or one that still could not be right, stays stowed with a note that names it and
+  says what to change: one joint never fails the import. The solids are slabs along the part's
+  longest side, so hollows within a part are filled in.
 - Bots plan with the stowed box. A bot keeps its intake in until a piece it may take is near, and
   under a structure that only the stowed robot fits under.
 - The snapshot carries the joint positions (`robots[i].moving`), and the 3D view draws the parts
-  there. Nothing is simulated in the front end.
+  there. Once a robot has such parts the view moves no intake, elevator, arm or climber joint for
+  looks. Nothing is simulated in the front end.
+- A failed placement lets the piece go past the robot's own arm.
 - Known limits: the parts carry no mass, so the centre of mass does not move when an arm goes up;
-  a part moves at its set speed and does not push harder against a robot than the contact solver
-  does; a rigid mast driven into a rigid bar at full speed tips the robot.
+  a rigid mast driven into a rigid bar at full speed tips the robot; the soft solver does not know
+  a part's own speed, only that it stops at a piece; zone rules judge the robot by its box.
 
 A CAD robot is often larger than the box it replaces. When it does not fit its start, applying the
 CAD moves the start by up to 0.5 m and says by how much. If that is not enough it ends in `E_PLACE`.
