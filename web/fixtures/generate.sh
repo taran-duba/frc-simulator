@@ -57,6 +57,11 @@ v["robots"][2]["profile"]["speed"] = 3.8
 json.dump(spec("Alliance", "Synthetic fixture: partner roles",
                "Synthetic fixture: does moving B2 to defense and speeding up B3 change our margin?",
                a, v, ["A: current partners", "B: B2 defends, faster B3"]), open(out + "/alliance.json", "w"))
+# Execution range: B1 against a B1 with a bigger hopper and a faster feed, under another id.
+c = copy.deepcopy(season)
+c["robots"][0]["id"] = "B1-big"
+c["robots"][0]["profile"].update({"capacity": 30, "fire_ticks": 6})
+json.dump(c, open(out + "/bigger.json", "w"))
 PY
 "$B" experiment run --spec "$W/archetype.json" --threads 3 --out "$O/archetype.json" >/dev/null
 "$B" experiment run --spec "$W/alliance.json" --threads 3 --out "$O/alliance.json" >/dev/null
@@ -67,6 +72,12 @@ PY
   --threads 3 --out "$O/sweep-shot-rate.json" >/dev/null
 "$B" experiment sweep --definition "$S" --slot 0 --parameter capacity --values 12,8,20,40 --seeds 5 \
   --threads 3 --out "$O/sweep-capacity.json" >/dev/null
+
+# Execution ranges: one design alone, then two designs at every level.
+"$B" experiment range --definition "$S" --slot 0 --seeds 5 --threads 3 --name "Synthetic fixture: B1 range" \
+  --out "$O/range-one.json" >/dev/null
+"$B" experiment range --definition "$S" --variant "$W/bigger.json" --slot 0 --seeds 5 --threads 3 \
+  --name "Synthetic fixture: two ranges" --out "$O/range-two.json" >/dev/null
 
 # A version 1 record as experiment_open returns it: the converted record and the original.
 python3 - "$B" <<'PY'

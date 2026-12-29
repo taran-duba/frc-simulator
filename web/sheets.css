@@ -1023,3 +1023,40 @@ button.tool.wide span {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+
+/* --- Advice on a game --- */
+.game-advice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.game-advice > p {
+  margin: 0;
+}
+.advice-groups {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.advice-groups > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.advice-groups p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.advice-groups details ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.advice-groups p,
+.advice-groups details li {
+  overflow-wrap: anywhere;
+}

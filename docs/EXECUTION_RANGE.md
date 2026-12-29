@@ -148,3 +148,7 @@ further above their real figures at the Experienced preset (82 % and 312 % high)
 changed to move these numbers. The order of the three is the same at every level.
 
 Owner decisions that follow are listed in STATUS.md.
+
+## In the app
+
+Compare, New experiment, **Driver range**. Pick robot A, and robot B if you want two. The result is saved with the other experiments. The app's bots pace the match in every comparison, so its "As designed" figure can differ from the command line's.

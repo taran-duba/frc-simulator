@@ -12,6 +12,7 @@
 //! entered with the shared conversions and are described by the setting that changed, which
 //! may move two fields together (shooter lanes and cycle, intake batch and interval).
 use super::metrics::{self, Final, LedgerEvent, Line, TrialMetrics};
+use super::range::{self, RangeRecord};
 use super::sweep::{self, SweepRecord};
 use super::{
     diff, digest,
@@ -30,6 +31,7 @@ pub enum Record {
     Legacy(Box<LegacyRecord>),
     Experiment(Box<ExperimentRecord>),
     Sweep(Box<SweepRecord>),
+    Range(Box<RangeRecord>),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -542,6 +544,15 @@ pub fn read_record(bytes: &[u8]) -> Result<Record> {
                 serde_json::from_slice(bytes).context("E_RECORD unreadable sweep record")?;
             sweep::verify_sweep(&record)?;
             Ok(Record::Sweep(Box::new(record)))
+        }
+        (Some(1), Some(range::FORMAT)) => bail!(
+            "E_VERSION this range was saved before ranges could be checked when they are opened. Run the range again"
+        ),
+        (Some(2), Some(range::FORMAT)) => {
+            let record: RangeRecord =
+                serde_json::from_slice(bytes).context("E_RECORD unreadable range record")?;
+            range::verify(&record)?;
+            Ok(Record::Range(Box::new(record)))
         }
         (version, format) => bail!(
             "E_VERSION unknown record version {} format {}",

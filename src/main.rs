@@ -321,7 +321,7 @@ enum ExperimentCmd {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Check a stored record: version 2 experiment or sweep, or a version 1 comparison.
+    /// Check a stored record: version 2 experiment, sweep or range, or a version 1 comparison.
     Verify {
         #[arg(long)]
         record: PathBuf,
@@ -559,9 +559,11 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
             let variant = variant.map(|p| load::<Season>(&p)).transpose()?;
             let spec = experiment::range::RangeSpec {
                 name: name.unwrap_or_else(|| "Execution range".into()),
+                question: String::new(),
                 slot,
                 baseline,
                 variant,
+                labels: vec![],
                 seeds: seed_list(&seeds)?,
             };
             let options = options(workers, None)?;
@@ -672,6 +674,15 @@ fn experiment_command(cmd: ExperimentCmd) -> Result<serde_json::Value> {
                         "status":found.status,"matched":found.analysis.matched,
                         "analysis":found.analysis,"engine":found.engine,"created":found.created,
                         "hashes":found.hashes,"checksum":found.checksum})
+                }
+                Record::Range(found) => {
+                    ensure!(
+                        !rerun,
+                        "E_RANGE rerun is available for experiment records only"
+                    );
+                    json!({"valid":true,"format":found.format,"version":found.version,
+                        "status":found.status,"order":found.order,"range":found.range,
+                        "engine":found.engine,"created":found.created,"checksum":found.checksum})
                 }
             },
         ),

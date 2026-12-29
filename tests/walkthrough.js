@@ -237,6 +237,39 @@
     await open("Test");
     await wait("reopen comparison", () => one('[data-testid="new-experiment"]'));
     await report("range lesson, two runs saved and reopened, restored project");
+    // One robot's points as designed and with each driver preset, through the same wizard.
+    await click("New experiment");
+    const wizard = one('dialog[data-testid="wizard"]');
+    const next = async () => {
+      const b = () => Array.from(wizard.querySelectorAll("button")).find((x) => x.textContent.trim() === "Next");
+      await wait("next step", () => b() && !b().disabled);
+      b().click();
+      await sleep(100);
+    };
+    const kind = Array.from(wizard.querySelectorAll("label.kind")).find((l) => l.textContent.includes("Driver range"));
+    kind.querySelector("input").click();
+    await next();
+    const labelled = (text) => Array.from(wizard.querySelectorAll("label")).find((l) => l.textContent.trim().startsWith(text));
+    await choose(labelled("Play").querySelector('[role="combobox"]'), "Solo");
+    await next();
+    wizard.querySelector("button.seed-pick").click();
+    typeInto(wizard.querySelector('[aria-label="Name"]'), "Walkthrough range");
+    await next();
+    await click("Run in the background");
+    await wait("range running", () => one('[data-testid="job"]')?.textContent.includes("Walkthrough range"));
+    await wait("range finished", () => one('[data-testid="result"][data-order="Single"]'), 6000);
+    const saved = (await invoke("experiment_list")).find((r) => r.name === "Walkthrough range");
+    const range = await invoke("experiment_open", { id: saved.id });
+    check(saved.order === "Single" && range.verified && range.record.levels.length === 4, "stored range");
+    const cells = Array.from(document.querySelectorAll(".range-levels tbody tr")).map((r) => Number(r.querySelector("td").textContent));
+    check(JSON.stringify(cells) === JSON.stringify(range.record.levels.map((l) => Math.round(l.baseline.stats.mean))), "range shown as stored " + cells);
+    await click("Back to field");
+    await wait("history button", () => one('[data-testid="history"]'));
+    one('[data-testid="history"]').click();
+    await sleep(100);
+    check(one('[data-testid="history-sheet"]').textContent.includes("Driver range"), "range in history");
+    one('[data-testid="history-sheet"] [aria-label="Close sheet"]').click();
+    await report("driver range " + cells.join(" ") + " saved and listed");
     await open("Season");
     check(
       document.querySelectorAll("aside article").length ===
@@ -266,6 +299,18 @@
       one(".alert")?.textContent.includes("report exported"),
     );
     await report("coverage " + initial.validation.coverage.length);
+    // The page shows the engine's advice on the open game, and the Library shows the same.
+    const advice = initial.validation.advice;
+    check(Array.isArray(advice), "validation carries advice");
+    const shown = () => Array.from(document.querySelectorAll(".advice-groups > li")).filter((l) => l.closest("aside, .library") && l.isConnected);
+    const whole = () => shown().map((l) => l.textContent).join(" ");
+    check(advice.every((a) => whole().includes(a.text)), "every piece of advice on the Rules page");
+    await open("Overview");
+    await wait("advice in the library", () => one(".game-advice"));
+    check(advice.every((a) => one(".game-advice").textContent.includes(a.text)), "every piece of advice in the Library");
+    const read = await invoke("season_advice", initial.project.package);
+    check(read.valid && JSON.stringify(read.advice) === JSON.stringify(advice), "advice read without opening the game");
+    await report("advice " + advice.length + " on the Rules page and in the Library");
     await open("Robots");
     // Metric keeps the typed kilograms exact for the mass assertions.
     await click("m · cm · kg");

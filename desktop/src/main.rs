@@ -363,6 +363,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     if op.starts_with("bench_") || op == "soft" {
         return bench::operation(shared, op, data);
     }
+    if op == "season_advice" {
+        return library::advice(data.as_str().context("name")?);
+    }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
         let out = project_path("exercise.fieldlab", || {
