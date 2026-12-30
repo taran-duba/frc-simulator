@@ -630,6 +630,7 @@ pub fn pairing(a: &Assembly, b: &Assembly) -> Paired {
     let free: Vec<usize> = (0..b.parts.len()).filter(|k| !taken[*k]).collect();
     let grid = Grid::new(RENAMED.0, free.iter().map(|k| (*k, at(&b.parts[*k]))));
     let boxes = square(&turn);
+    #[allow(clippy::needless_range_loop)]
     for i in 0..a.parts.len() {
         // A copy that was in doubt among its own kind stays in doubt.
         if map[i].is_some() || unsure.iter().any(|u| u.part == i as u32) {

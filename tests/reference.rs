@@ -62,9 +62,9 @@ fn source_match_and_boundaries() {
         }
         if i == 1 {
             auto = a.snapshot().entries;
-            // Re-pinned after speed-dialed bot aim (Dec 14); was [20, 20] with full-speed lobs.
-            assert_eq!(auto, [31, 30]);
-            // Blue leads Auto 31-30, so red's hub is active first.
+            // Re-pinned Dec 30 (was [31, 30] after speed-dialed bot aim, Dec 14; [20, 20] before).
+            assert_eq!(auto, [31, 32]);
+            // Blue leads Auto 32-31, so red's hub is active first.
             first = [false, true]
         }
     }

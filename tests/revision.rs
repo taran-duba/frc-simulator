@@ -51,6 +51,7 @@ fn edited(change: impl Fn(&mut Cad)) -> Cad {
 fn shift(c: &mut Cad, name: &str, by: [f32; 3]) {
     // Only the description moves; the test never reads the mesh.
     for p in c.parts.iter_mut().filter(|p| p.name == name) {
+        #[allow(clippy::needless_range_loop)]
         for k in 0..3 {
             p.r#box[0][k] += by[k];
             p.r#box[1][k] += by[k];
@@ -62,6 +63,7 @@ fn shift(c: &mut Cad, name: &str, by: [f32; 3]) {
         .map(|(i, _)| i)
         .collect();
     for m in c.mates.iter_mut().filter(|m| moved.contains(&m.a)) {
+        #[allow(clippy::needless_range_loop)]
         for k in 0..3 {
             m.origin[k] += by[k];
         }

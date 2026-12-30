@@ -650,6 +650,7 @@ fn assemble(id: String, geometry: Geometry, def: Option<Definition>) -> Assembly
     }
     let mut bounds = parts[0].r#box;
     for p in &parts {
+        #[allow(clippy::needless_range_loop)]
         for k in 0..3 {
             bounds[0][k] = bounds[0][k].min(p.r#box[0][k]);
             bounds[1][k] = bounds[1][k].max(p.r#box[1][k]);

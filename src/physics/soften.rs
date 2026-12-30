@@ -794,6 +794,7 @@ fn through(out: &mut Vec<(usize, Push)>) {
                 if behind.from == Some(*me) || behind.into.dot(&p.into) < 0.7 {
                     continue;
                 }
+                #[allow(clippy::needless_range_loop)]
                 for free in 0..2 {
                     let Some((closing, w)) = best[q][free] else {
                         continue;
