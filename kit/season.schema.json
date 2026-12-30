@@ -154,6 +154,223 @@
       ],
       "type": "object"
     },
+    "Belt": {
+      "additionalProperties": false,
+      "properties": {
+        "drive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "follows": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "format": "float",
+              "type": "number"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Pulley centres and radius: the belt runs around both.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "Belt and pulleys as inertia about a pulley axis, kg m².",
+          "format": "float",
+          "type": "number"
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "to": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tread": {
+          "$ref": "#/$defs/Tread"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "radius",
+        "tread",
+        "inertia"
+      ],
+      "type": "object"
+    },
+    "Bench": {
+      "additionalProperties": false,
+      "properties": {
+        "belts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Belt"
+          },
+          "type": "array"
+        },
+        "feed": {
+          "$ref": "#/$defs/Feed"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Floor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal": {
+          "$ref": "#/$defs/Goal"
+        },
+        "name": {
+          "type": "string"
+        },
+        "piece": {
+          "$ref": "#/$defs/BenchPiece"
+        },
+        "pivots": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Pivot"
+          },
+          "type": "array"
+        },
+        "rollers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Roller"
+          },
+          "type": "array"
+        },
+        "seconds": {
+          "description": "Longest a trial may run, s.",
+          "format": "float",
+          "type": "number"
+        },
+        "side_friction": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "walls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Wall"
+          },
+          "type": "array"
+        },
+        "width": {
+          "description": "Inside width of the mechanism, m. Pieces are kept between two side plates.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "name",
+        "width",
+        "piece",
+        "feed",
+        "goal",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "BenchPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PieceShape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "soft": {
+          "$ref": "#/$defs/SoftPiece"
+        },
+        "tube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tube"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "radius",
+        "mass",
+        "friction",
+        "soft"
+      ],
+      "type": "object"
+    },
     "Block": {
       "additionalProperties": false,
       "properties": {
@@ -2040,6 +2257,111 @@
       ],
       "type": "object"
     },
+    "Feed": {
+      "additionalProperties": false,
+      "properties": {
+        "across": {
+          "default": 0.0,
+          "description": "Largest random offset each way across the width, along the start position and in angle.",
+          "format": "float",
+          "type": "number"
+        },
+        "along": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "at": {
+          "description": "Where pieces start and how they move.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval": {
+          "description": "s between pieces.",
+          "format": "float",
+          "type": "number"
+        },
+        "tilt": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "velocity",
+        "count",
+        "interval"
+      ],
+      "type": "object"
+    },
+    "Floor": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "speed": {
+          "description": "How fast the robot drives forward, m/s: the floor and the pieces on it come at it.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "friction",
+        "speed"
+      ],
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "A piece counts when its middle crosses this line in the side view.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
     "Hinge": {
       "additionalProperties": false,
       "properties": {
@@ -2101,6 +2423,65 @@
       "required": [
         "limit",
         "mass"
+      ],
+      "type": "object"
+    },
+    "Idea": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "The scoring action it serves. Ideas with the same action share a column.",
+          "type": "string"
+        },
+        "bench": {
+          "description": "The `name` of the `bench_examples` entry that tries it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "earlier": {
+          "description": "The earlier game it is borrowed from. Absent means it was worked out from this game's manual.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kept": {
+          "description": "Kept ideas are the ones worth building; dropped ones say why in `why`.",
+          "type": "boolean"
+        },
+        "numbers": {
+          "description": "The estimate behind it, with units: \"gap 0.20 m, piece 0.24 m\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "what": {
+          "description": "What it is and how it works, one or two sentences.",
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "title",
+        "what",
+        "kept",
+        "why"
       ],
       "type": "object"
     },
@@ -2222,6 +2603,60 @@
         "motor",
         "count",
         "load"
+      ],
+      "type": "object"
+    },
+    "Motor": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "current_limit": {
+          "description": "Stator current limit per motor, A.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "efficiency": {
+          "description": "Drivetrain efficiency, 0.3 to 1.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "motor": {
+          "description": "Catalog id (`cad::parts`), and how many share the shaft.",
+          "type": "string"
+        },
+        "on_arm": {
+          "description": "True when the motor and its gearing ride on the pivot that carries this roller or belt.\nThe arm then feels the drive torque the other way round, so a loaded roller lifts or\npresses its own arm. Absent: the motor is taken to sit on the frame and the arm feels\nonly the contact forces.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ratio": {
+          "description": "Motor turns per roller turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "volts": {
+          "description": "Applied voltage, -12 to 12. Positive turns the roller counter-clockwise in the side view\n(X right, Z up).",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "volts"
       ],
       "type": "object"
     },
@@ -2566,6 +3001,67 @@
       ],
       "type": "object"
     },
+    "Pivot": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "damping": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "gravity": {
+          "default": 0.0,
+          "description": "Weight times lever arm at angle 0, N m, positive turning counter-clockwise.",
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "About the pivot, everything riding on it, kg m².",
+          "format": "float",
+          "type": "number"
+        },
+        "limits": {
+          "description": "Starting angle is 0. Travel either way, rad.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "preload": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "spring": {
+          "default": 0.0,
+          "description": "Spring toward angle 0, N m/rad, and its torque at angle 0, N m.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "limits",
+        "inertia"
+      ],
+      "type": "object"
+    },
     "Placement": {
       "additionalProperties": false,
       "description": "A rigid transform: rotation as a quaternion x, y, z, w, then translation in metres.",
@@ -2825,6 +3321,27 @@
       ],
       "type": "object"
     },
+    "Reference": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "took": {
+          "description": "What was taken from this page.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "took"
+      ],
+      "type": "object"
+    },
     "Registration": {
       "additionalProperties": false,
       "properties": {
@@ -2970,6 +3487,40 @@
       },
       "type": "object"
     },
+    "Research": {
+      "additionalProperties": false,
+      "properties": {
+        "ideas": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Idea"
+          },
+          "type": "array"
+        },
+        "rewards": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Reward"
+          },
+          "type": "array"
+        },
+        "strategies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Strategy"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "description": "What the game rewards and what limits a robot, in a few sentences.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
     "RestAssessment": {
       "additionalProperties": false,
       "properties": {
@@ -3000,6 +3551,31 @@
         "Group"
       ],
       "type": "string"
+    },
+    "Reward": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "What a robot does, in the manual's words: \"Score in the hub\", \"Climb\".",
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "description": "What it earns, in match points.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "action",
+        "points"
+      ],
+      "type": "object"
     },
     "Robot": {
       "additionalProperties": false,
@@ -3382,6 +3958,92 @@
         "Hybrid"
       ],
       "type": "string"
+    },
+    "Roller": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "drive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent with `follows` absent: a free idler."
+        },
+        "follows": {
+          "description": "Geared or belted to another roller: its id and this roller's turns per turn of that one\n(negative reverses).",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "format": "float",
+              "type": "number"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "About its own axis, kg m², without the motor rotor.",
+          "format": "float",
+          "type": "number"
+        },
+        "on": {
+          "description": "Rides on this pivot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "span": {
+          "description": "Part of the width it covers, from the middle, m. Absent: all of it.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tread": {
+          "$ref": "#/$defs/Tread"
+        }
+      },
+      "required": [
+        "id",
+        "center",
+        "radius",
+        "tread",
+        "inertia"
+      ],
+      "type": "object"
     },
     "Rule": {
       "additionalProperties": false,
@@ -3925,6 +4587,27 @@
       ],
       "type": "string"
     },
+    "Strategy": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "description": "The one the ideas are built for.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "note",
+        "chosen"
+      ],
+      "type": "object"
+    },
     "Target": {
       "additionalProperties": false,
       "properties": {
@@ -4139,6 +4822,36 @@
       ],
       "type": "object"
     },
+    "Tread": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "description": "Depth of the compliant layer, m. It cannot be squashed by more than this.",
+          "format": "float",
+          "type": "number"
+        },
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "material": {
+          "description": "Name of a material in `materials::treads`, or any label.",
+          "type": "string"
+        },
+        "stiffness": {
+          "description": "Radial stiffness of the layer: N per metre of width, per metre of squash, per metre of\narc (an elastic foundation modulus, Pa/m).",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "material",
+        "depth",
+        "stiffness",
+        "friction"
+      ],
+      "type": "object"
+    },
     "Trigger": {
       "oneOf": [
         {
@@ -4343,6 +5056,52 @@
         }
       ]
     },
+    "Wall": {
+      "additionalProperties": false,
+      "properties": {
+        "closed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "description": "A polyline in the side view.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "thickness": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "points",
+        "thickness",
+        "friction"
+      ],
+      "type": "object"
+    },
     "Waypoint": {
       "additionalProperties": false,
       "properties": {
@@ -4391,6 +5150,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "bench_examples": {
+      "items": {
+        "$ref": "#/$defs/Bench"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "blocks": {
       "description": "Collision boxes of the field structures.",
       "items": {
@@ -4569,6 +5337,17 @@
         }
       ],
       "description": "How pins are counted for `Pin` rules. Absent means pins are not watched."
+    },
+    "research": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Research"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Mechanism ideas for this game, shown as the Prototype page's Examples in place of the generic\nones. Each is a bench (docs/PROTOTYPING_SPEC.md) built around one of this game's pieces.\nAt most 8. Absent keeps the generic examples.\nWhat was found out about the game before it was built, shown on the Research page: what it\nrewards, the strategies weighed and the mechanism ideas kept or dropped. Changes nothing in a match."
     },
     "revision": {
       "description": "Revision of this draft. An installed revision is never overwritten.",

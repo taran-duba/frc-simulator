@@ -305,7 +305,8 @@ fn presets(season: &Season) -> Value {
         })
         .collect();
     // The open game's own pieces come first: a mechanism is for the game being played.
-    json!({"examples": materials::examples(), "treads": materials::treads(),
+    let examples = season.bench_examples.clone().filter(|v| !v.is_empty());
+    json!({"examples": examples.unwrap_or_else(materials::examples), "treads": materials::treads(),
         "pieces": materials::pieces(), "game": materials::of_season(season),
         "game_name": season.id, "motors": motors})
 }

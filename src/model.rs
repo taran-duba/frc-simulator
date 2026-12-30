@@ -819,7 +819,57 @@ record!(StartZone {
     min: V,
     max: V
 });
+record!(Reward {
+    /// What a robot does, in the manual's words: "Score in the hub", "Climb".
+    action: String,
+    /// What it earns, in match points.
+    points: f32,
+    #[serde(default, skip_serializing_if="Option::is_none")] note:Option<String>
+});
+record!(Reference {
+    url: String,
+    title: String,
+    /// What was taken from this page.
+    took: String
+});
+record!(Strategy {
+    name: String,
+    note: String,
+    /// The one the ideas are built for.
+    chosen: bool
+});
+record!(Idea {
+    /// The scoring action it serves. Ideas with the same action share a column.
+    action: String,
+    title: String,
+    /// What it is and how it works, one or two sentences.
+    what: String,
+    /// The estimate behind it, with units: "gap 0.20 m, piece 0.24 m".
+    #[serde(default, skip_serializing_if="Option::is_none")] numbers:Option<String>,
+    /// The earlier game it is borrowed from. Absent means it was worked out from this game's manual.
+    #[serde(default, skip_serializing_if="Option::is_none")] earlier:Option<String>,
+    #[serde(default)] sources:Vec<Reference>,
+    /// Kept ideas are the ones worth building; dropped ones say why in `why`.
+    kept: bool,
+    why: String,
+    /// The `name` of the `bench_examples` entry that tries it.
+    #[serde(default, skip_serializing_if="Option::is_none")] bench:Option<String>
+});
+record!(Research {
+    /// What the game rewards and what limits a robot, in a few sentences.
+    summary: String,
+    #[serde(default)] rewards:Vec<Reward>,
+    #[serde(default)] strategies:Vec<Strategy>,
+    #[serde(default)] ideas:Vec<Idea>
+});
 record!(Season {
+    /// Mechanism ideas for this game, shown as the Prototype page's Examples in place of the generic
+    /// ones. Each is a bench (docs/PROTOTYPING_SPEC.md) built around one of this game's pieces.
+    /// At most 8. Absent keeps the generic examples.
+    /// What was found out about the game before it was built, shown on the Research page: what it
+    /// rewards, the strategies weighed and the mechanism ideas kept or dropped. Changes nothing in a match.
+    #[serde(default, skip_serializing_if="Option::is_none")] research:Option<Research>,
+    #[serde(default, skip_serializing_if="Option::is_none")] bench_examples:Option<Vec<crate::bench::Bench>>,
     /// Pieces with a `soft` block deform while they are squeezed. Absent or false keeps every
     /// piece rigid, as all games made before this setting play.
     #[serde(default, skip_serializing_if="Option::is_none")] soft_pieces:Option<bool>,
@@ -1418,6 +1468,16 @@ impl Season {
             "E_RANGE /surface_grip"
         );
         ensure!(self.version == 1, "E_VERSION /version expected 1");
+        if let Some(r) = &self.research {
+            r.check(self.bench_examples.as_deref().unwrap_or_default())?;
+        }
+        if let Some(list) = &self.bench_examples {
+            ensure!(list.len() <= 8, "E_LIMIT bench_examples: at most 8");
+            for (k, b) in list.iter().enumerate() {
+                crate::bench::solve::check(b)
+                    .map_err(|e| anyhow::anyhow!("E_BENCH /bench_examples/{k}: {e}"))?;
+            }
+        }
         ensure!(
             valid_id(&self.id)
                 && valid_id(&self.revision)
@@ -2247,5 +2307,156 @@ impl Layout {
             )
         }
         Ok(())
+    }
+}
+
+impl Research {
+    /// Sizes and links only: the text is the agent's and is shown as plain text.
+    fn check(&self, benches: &[crate::bench::Bench]) -> Result<()> {
+        let text = |what: &str, t: &str, max: usize| {
+            ensure!(
+                !t.trim().is_empty() && t.len() <= max,
+                "E_RESEARCH {what}: 1 to {max} characters"
+            );
+            Ok(())
+        };
+        text("/research/summary", &self.summary, 1500)?;
+        ensure!(
+            self.rewards.len() <= 16 && self.strategies.len() <= 8 && self.ideas.len() <= 40,
+            "E_LIMIT research: at most 16 rewards, 8 strategies, 40 ideas"
+        );
+        for r in &self.rewards {
+            text("/research/rewards action", &r.action, 80)?;
+            ensure!(
+                (0. ..=1000.).contains(&r.points),
+                "E_RESEARCH reward {}: points 0 to 1000",
+                r.action
+            );
+            text(
+                "/research/rewards note",
+                r.note.as_deref().unwrap_or("-"),
+                400,
+            )?;
+        }
+        for t in &self.strategies {
+            text("/research/strategies name", &t.name, 80)?;
+            text("/research/strategies note", &t.note, 600)?;
+        }
+        for i in &self.ideas {
+            text("/research/ideas action", &i.action, 80)?;
+            text("/research/ideas title", &i.title, 120)?;
+            text("/research/ideas what", &i.what, 600)?;
+            text("/research/ideas why", &i.why, 600)?;
+            text(
+                "/research/ideas numbers",
+                i.numbers.as_deref().unwrap_or("-"),
+                300,
+            )?;
+            text(
+                "/research/ideas earlier",
+                i.earlier.as_deref().unwrap_or("-"),
+                80,
+            )?;
+            ensure!(
+                i.sources.len() <= 6,
+                "E_LIMIT research idea {}: at most 6 sources",
+                i.title
+            );
+            for u in &i.sources {
+                ensure!(
+                    (u.url.starts_with("https://") || u.url.starts_with("http://"))
+                        && u.url.len() <= 500,
+                    "E_RESEARCH idea {}: a source needs an http(s) link of at most 500 characters",
+                    i.title
+                );
+                text("/research/ideas sources title", &u.title, 200)?;
+                text("/research/ideas sources took", &u.took, 300)?;
+            }
+            if let Some(n) = &i.bench {
+                ensure!(
+                    i.kept && benches.iter().any(|b| &b.name == n),
+                    "E_RESEARCH idea {}: bench {n:?} must name a bench_examples entry, and only a kept idea has one",
+                    i.title
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod research_tests {
+    use super::*;
+    fn season(research: serde_json::Value) -> Season {
+        let mut v: serde_json::Value =
+            serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        v["research"] = research;
+        serde_json::from_value(v).unwrap()
+    }
+    fn idea(extra: serde_json::Value) -> serde_json::Value {
+        let mut i =
+            serde_json::json!({"action":"Intake","title":"T","what":"w","kept":true,"why":"y"});
+        i.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::json!({"summary":"s","ideas":[i]})
+    }
+    #[test]
+    fn research_accepts_notes_and_rejects_bad_links_and_unknown_benches() {
+        assert!(season(idea(serde_json::json!({}))).validate().is_ok());
+        let file =
+            serde_json::json!({"sources":[{"url":"file:///etc/passwd","title":"t","took":"x"}]});
+        assert!(season(idea(file))
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
+        let bench = serde_json::json!({"bench":"nothing by this name"});
+        assert!(season(idea(bench))
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
+        let empty = serde_json::json!({"summary":" ","ideas":[]});
+        assert!(season(empty).validate().is_err());
+    }
+
+    #[test]
+    fn research_bench_must_name_a_kept_ideas_example() {
+        let example = crate::bench::materials::examples().remove(0);
+        let with_example = |research: serde_json::Value| {
+            let mut s = season(research);
+            s.bench_examples = Some(vec![example.clone()]);
+            s.validate()
+        };
+        let named = serde_json::json!({"bench": example.name});
+        assert!(with_example(idea(named.clone())).is_ok());
+        let mut dropped = named;
+        dropped["kept"] = false.into();
+        let e = with_example(idea(dropped)).unwrap_err().to_string();
+        assert!(
+            e.contains("E_RESEARCH") && e.contains("only a kept idea"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn research_refuses_more_than_its_limits() {
+        let many = |n: usize| {
+            let mut r = idea(serde_json::json!({}));
+            r["ideas"] = (0..n)
+                .map(|_| idea(serde_json::json!({}))["ideas"][0].clone())
+                .collect();
+            r
+        };
+        assert!(season(many(40)).validate().is_ok());
+        let e = season(many(41)).validate().unwrap_err().to_string();
+        assert!(e.contains("E_LIMIT research"), "{e}");
+        let long = serde_json::json!({"summary":"x".repeat(1501),"ideas":[]});
+        assert!(season(long)
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
     }
 }

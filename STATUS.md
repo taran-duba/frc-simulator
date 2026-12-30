@@ -1,6 +1,12 @@
 # Implementation handoff · December 16, 2026
 
-## December 30 · 3D field robots
+## December 30 · Research page
+
+- A season can carry a top-level `research` block (src/model.rs `Research`): summary, rewards, strategies and mechanism ideas (kept or dropped, with numbers, earlier game and sources). It changes nothing in a match. Limits and links are checked with `E_RESEARCH` / `E_LIMIT`; a kept idea's `bench` must name a `bench_examples` entry. kit/MECHANICS.md ("Research notes") and kit/AGENT_PROMPT.md (and the copy in web/agentPrompt.ts) tell an authoring agent to write it, and now allow web search for design experience while still forbidding a finished season or simulator file. `kit/season.schema.json` regenerated.
+- web/Research.tsx and web/research.css add a Research page (nav item, standalone like Prototype): rewards as bars, strategies with the chosen one marked, one lane per action with kept notes and dropped ones folded away. "Try it on the bench" opens the named bench on the Prototype page after the usual discard prompt. Source links reuse `Source` (now exported from web/Pickers.tsx). A season without research shows an empty state.
+- desktop/src/bench.rs: the Prototype Examples shelf now shows the season's `bench_examples` when it has any, else the built-in ones.
+- Checks: `npm run build` ok; `npm test` 839 passed, 0 skipped (engine-parity ran against a fresh CLI); `cargo fmt --check` and `cargo clippy --workspace --all-targets --release -- -D warnings` clean; `cargo test --release -p frc-sim` all pass, including three `research_tests` in src/model.rs (bad link, unknown or dropped-idea bench, over-limit counts, a kept idea naming a real bench); `sh tests/cli.sh` passed; schema matches `frc-sim schema`. Looked at in headless Chrome with a made-up research block at 1366 and 1440, light and dark: no horizontal overflow.
+- Not run: `--features reference,reefscape` tests, tests/cube.py, tests/robot_step.py, the native window. The visual check used a synthetic research block; no real authored season carries `research` yet, so the page is untested against an agent's own text.
 
 - `web/Field.tsx` uses `web/blockRobot.ts` for non-CAD robots: one merged mesh from the profile and Builder parts, with separate moving placement lift. Visual approximations only; no engine changes.
 - `npm run build && npm test`: 997 passed, including `web/blockRobot.test.ts` bounds, shooter and intake checks. Checked in the native window on draft17 and reefscape-study@study3 (field and follow cameras).

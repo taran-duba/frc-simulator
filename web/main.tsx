@@ -35,6 +35,8 @@ import { CadWorkspace } from "./CadWorkspace";
 import { lastOpen } from "./cadImport";
 import { SoftPieces } from "./CadSoft";
 import { Prototype } from "./Prototype";
+import { Research } from "./Research";
+import { session as benchSession } from "./benchSession";
 import { BatterySwitch } from "./Battery";
 import { DriverOverlay, DriveSigns, DriveStrip, driverCameras } from "./DriveHud";
 import { RunSummary } from "./RunSummary";
@@ -65,10 +67,11 @@ const call = <T,>(op: string, data: unknown = null) =>
 // shown as sub-tabs when that differs (Home is reached from the wordmark, not a tab).
 const building = (page: string) => page === "Robots" || page === "Autos" || page === "Cad";
 // These bring their own view and inspector in place of the field.
-const standalone = (page: string) => page === "Cad" || page === "Prototype";
+const standalone = (page: string) => page === "Cad" || page === "Prototype" || page === "Research";
 const jobs: { id: string; label: string; icon: IconName; pages: string[]; tabs?: string[] }[] = [
   { id: "drive", label: "Drive", icon: "drive", pages: ["Home", "Simulator", "Results"], tabs: ["Simulator", "Results"] },
   { id: "build", label: "Build", icon: "build", pages: ["Robots", "Cad", "Autos"] },
+  { id: "research", label: "Research", icon: "search", pages: ["Research"] },
   { id: "prototype", label: "Prototype", icon: "tools", pages: ["Prototype"] },
   { id: "compare", label: "Compare", icon: "compare", pages: ["Test"] },
   { id: "project", label: "Library", icon: "file", pages: ["Overview", "Season"] },
@@ -79,6 +82,7 @@ const labels: Record<string, string> = {
   Results: "Results",
   Robots: "Robot",
   Cad: "From CAD",
+  Research: "Research",
   Prototype: "Prototype",
   Autos: "Auto path",
   Test: "Compare",
@@ -1955,6 +1959,17 @@ function App() {
             select(k);
             path(s.robots[k].route);
             go("Robots");
+          }}
+        />
+      )}
+      {page === "Research" && (
+        <Research
+          season={s}
+          tryIt={async (bench) => {
+            if (benchSession.unsaved && !(await ask("Opening this mechanism throws away the sketch on the Prototype page.", { title: "Discard changes?", yes: "Discard changes", no: "Keep editing", danger: true }))) return;
+            await benchSession.open(call, s.id);
+            benchSession.begin(bench);
+            go("Prototype");
           }}
         />
       )}

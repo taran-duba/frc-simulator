@@ -154,7 +154,29 @@ export type Piece = {
 };
 export type Limit = { max: number; source: string };
 export type RobotLimits = Partial<Record<"weight" | "weight_with_bumpers" | "perimeter" | "start_height" | "height" | "extension" | "bumper" | "pieces", Limit>> & { one_side?: string };
+/** What was found out about a game before it was built (the season's `research` block). Shown as plain text. */
+export type Research = {
+  summary: string;
+  rewards: { action: string; points: number; note?: string }[];
+  strategies: { name: string; note: string; chosen: boolean }[];
+  ideas: Idea[];
+};
+export type Idea = {
+  action: string;
+  title: string;
+  what: string;
+  numbers?: string;
+  /** The earlier game it is borrowed from. Absent: worked out from this game's manual. */
+  earlier?: string;
+  sources: { url: string; title: string; took: string }[];
+  kept: boolean;
+  why: string;
+  /** The `name` of a `bench_examples` entry that tries it. */
+  bench?: string;
+};
 export type Season = {
+  research?: Research;
+  bench_examples?: import("./bench").Bench[];
   /** Driver profile for every bot, under each bot's own driver fields (Season::driver_for). */
   bot_driver?: DriverProfile;
   id: string;
