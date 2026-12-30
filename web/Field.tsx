@@ -336,16 +336,17 @@ export function Plan({
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         const robot = snap.robots[i];
-        if (robot.inventory.length) {
-          // Behind the name, toward the rear, so the robot's id stays readable.
-          circle([-a * 0.22, 0], 0.09, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
-        }
         if (i === selected) {
           ctx.strokeStyle = "white";
           ctx.strokeRect(-a / 2 - 0.06, -b / 2 - 0.06, a + 0.12, b + 0.12);
         }
         ctx.restore();
         label(r.id, x, y);
+        if (robot.inventory.length) {
+          // On the rear bumper and over the name: a dot half hidden behind the id read as "(B1".
+          const back = 0.045 - a / 2;
+          circle([x + Math.cos(pose.heading) * back, y + Math.sin(pose.heading) * back], 0.07, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
+        }
       });
       if (marker) {
         ctx.lineWidth = 3 / scale;

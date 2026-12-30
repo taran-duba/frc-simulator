@@ -37,7 +37,7 @@ Red and blue never mean warning or error. Warnings use amber on cream. Text draw
 - Left: status line (state dot, mode and driver pills, season badge with an info tip), scoreboard (blue | clock | red), view toolbar, field stage with the assist HUD in its top-left corner, transport, key caps (two lines reserved).
 - Right inspector (440–520px, 2px ink left rule; Compare widens to 620px, and an open result takes the full page, 1080px at most, until Back to field): sticky full-width sub-tabs for the job, then the page. Below 900px the shell stacks and the page scrolls; the field keeps a fixed share of the width.
 - Everything in the inspector sits inside its 16px margins. Loose buttons keep their natural width; side-by-side buttons sit in a wrapping row with an 8px gap.
-- Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 7px chips, 12px bumper band.
+- Spacing on a 4px grid. Radii: 3px controls, 4px stage and scoreboard, 6px cards and dialogs, 7px chips, 12px bumper band.
 
 ## Signature: the bumper band
 

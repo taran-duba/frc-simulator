@@ -740,6 +740,7 @@ aside .bench-checks label {
 }
 .bench-report .bar-row {
   grid-template-columns: 104px 1fr 32px;
+  gap: 10px;
 }
 .bench-range {
   position: relative;

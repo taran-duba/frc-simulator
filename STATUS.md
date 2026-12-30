@@ -1,5 +1,13 @@
 # Implementation handoff · December 16, 2026
 
+## December 29 · UI consistency pass
+
+- Drive no longer gets the wide inspector: `main:has(.wide)` also matched the Match/Sandbox toggle, so the field changed width between Drive and Build. It is now `main:has(> aside.wide)`, Compare only, as DESIGN.md says (web/style.css).
+- `Versus` and `Bars` rows share one grid (subgrid), so a long label no longer shortens its own bar (web/ui.css).
+- On the 2D field the held-piece dot sits on the rear bumper over the id; it used to peek out from behind the name as "(B1" (web/Field.tsx).
+- Library section labels are sentence case, per DESIGN.md. Cards and dialogs use one 6px radius, now in DESIGN.md.
+- Checked: `npm run build`, `npm test` (993 passed), and headless Chrome captures of every workspace at 1366x768, 1440x900 and 1920x1080 with no horizontal overflow; `tests/walkthrough.py` passed in the native WebView. `tests/cad_walkthrough.py` passes its 13 steps and fails the last check on macOS ("half an import is left", after a step it marks Linux-only); not compared against the old code. Phones and tablets are out of scope.
+
 ## PR 13 review on Linux x86-64
 
 - Shared engine changes in `src/sim/electrics.rs`, `src/sim.rs` and `src/sim/station.rs`. Powered shots now use loaded wheel speed, angular impulse, outlet rotation and hood spin. Each lane spends the remaining wheel energy. Voltage constrains stalled loads and the climber pays copper losses before lifting. A replay of the tall differential bots showed robot 4 tipping near climbing robot 5 at tick 14,422 of seed 3. Powered bots now make space for a climbing teammate. No changes to season-specific rules, schema or asset files.

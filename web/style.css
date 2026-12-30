@@ -405,7 +405,7 @@ main {
   height: 100vh;
   min-height: 560px;
 }
-main:has(.wide) {
+main:has(> aside.wide) {
   grid-template-columns: minmax(0, 1fr) clamp(440px, 40vw, 620px);
 }
 .top {
@@ -1040,7 +1040,7 @@ dialog.controls::backdrop {
 }
 @media (max-width: 900px) {
   main,
-  main:has(.wide) {
+  main:has(> aside.wide) {
     grid-template-columns: 100%;
     grid-template-rows: auto auto auto;
     height: auto;

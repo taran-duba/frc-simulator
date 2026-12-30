@@ -653,7 +653,7 @@ main:has(.workspace.full) > aside {
   width: 100%;
 }
 /* Level names are longer than the stats a versus chart usually labels. */
-.workspace .range-chart .vs-row {
+.workspace .range-chart .versus {
   grid-template-columns: 5ch minmax(0, 1fr) minmax(0, 170px) minmax(0, 1fr) 5ch;
 }
 .workspace .range-scroll {
