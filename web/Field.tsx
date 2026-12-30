@@ -4,6 +4,8 @@ import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
 import { cadRobot, models, type CadRobot } from "./cadRobot";
 import { keepMeshes } from "./cadMesh";
+import { blockRobot } from "./blockRobot";
+import { fitting, identify, toSpec } from "./robots";
 import { footprint, pieceMatrix, shapeGeometry } from "./pieceShape";
 import { labelBox, overlaps } from "./labels";
 import { useEffect, useRef, useState } from "react";
@@ -685,9 +687,8 @@ export function Perspective(props: Props) {
         });
         g.add(drawn.group);
       } else {
-        box([a, b, c], colors[r.side], [0, 0, 0], g);
-        box([a * 0.88, b * 0.88, 0.03], "#1B1C1B", [0, 0, c / 2], g);
-        box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
+        const stored = fitting(s.id, r.id);
+        g.add(blockRobot(r, colors[r.side], identify(toSpec(r, stored.wheel), stored.parts)));
       }
       const ring = object(
         new T.TorusGeometry(a * 0.8, 0.015, 6, 40),
@@ -717,7 +718,7 @@ export function Perspective(props: Props) {
           top = Math.max(stow, arm.height),
           stage = Math.max(0.3, (top - c / 2) / 2 + 0.1);
         for (const y of [-b * 0.3, b * 0.3])
-          box([0.045, 0.045, stage], "#8C959C", [x, y, c / 2 + stage / 2], g);
+          box([0.045, 0.045, stage + .7 * c], "#8C959C", [x, y, .15 * c + stage / 2], g);
         const inner = [-b * 0.24, b * 0.24].map((y) =>
           box([0.032, 0.032, 1], "#B8C0C6", [x, y, c / 2], g),
         );

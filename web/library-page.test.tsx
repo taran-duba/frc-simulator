@@ -62,6 +62,7 @@ describe("the coding-agent prompt", async () => {
     expect(kit).toContain("provisional-layout --alignment");
     expect(kit).toContain("soft_pieces: true");
     expect(kit).toContain("work/physics.csv");
+    expect(kit).toContain("Robot appearance follows the data");
     expect(kit).toContain("smoke --expect");
     expect(intro).toContain("validate-season --package on the extracted folder");
     expect(intro).toContain("omit the installable zip");

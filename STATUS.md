@@ -1,5 +1,12 @@
 # Implementation handoff · December 16, 2026
 
+## December 30 · 3D field robots
+
+- `web/Field.tsx` uses `web/blockRobot.ts` for non-CAD robots: one merged mesh from the profile and Builder parts, with separate moving placement lift. Visual approximations only; no engine changes.
+- `npm run build && npm test`: 997 passed, including `web/blockRobot.test.ts` bounds, shooter and intake checks. Checked in the native window on draft17 and reefscape-study@study3 (field and follow cameras).
+- Render cost on an M4, draft17 full match, 1440x864, old boxes against new models: 60.0 FPS both; one draw with a forced GPU finish 11.7 ms against 11.9 ms (one unlocked 40 s run each; timer resolution 1 ms), 103 against 91 draw calls, about 9,000 more triangles in 3.86 million. Not a G13 run.
+- kit/AGENT_PROMPT.md (the copied prompt) and kit/MECHANICS.md say which season fields decide a robot's look.
+
 ## December 29 · UI consistency pass
 
 - Drive no longer gets the wide inspector: `main:has(.wide)` also matched the Match/Sandbox toggle, so the field changed width between Drive and Build. It is now `main:has(> aside.wide)`, Compare only, as DESIGN.md says (web/style.css).
