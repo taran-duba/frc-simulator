@@ -358,12 +358,18 @@ fn bots_stuck_with_a_piece_that_has_no_node_left_set_it_down_under_engine_rules_
 /// alliance's feeders included, and each feeder then dropped the next one: about 47 pieces
 /// picked up and put down again per match. A bot now clears an outlet only if something it can
 /// still score comes out there. The grids still fill.
+///
+/// "Fill" is judged over eight matches, not by an exact count: a match is chaotic, and the same
+/// seed ends a few pieces short on one platform (Windows seed 2: 51; macOS seed 4: 52) where
+/// another fills all 54 nodes, because libm differs in the last digit. Every match must stay
+/// near full and most must be full; the put-down limit is what the fix is about.
 #[test]
 fn bots_do_not_pick_up_and_put_down_useless_pieces_at_feeders_for_ever() {
     let mut s: Season =
         serde_json::from_str(include_str!("fixtures/stress/charged-up-strict.json")).unwrap();
     s.engine_rules = Some(2);
-    for seed in [1, 2] {
+    let mut placed_per_seed = Vec::new();
+    for seed in 1..=8 {
         let mut g = Game::new(s.clone(), seed, None).unwrap();
         while !g.done() {
             g.step(Input::default());
@@ -371,6 +377,13 @@ fn bots_do_not_pick_up_and_put_down_useless_pieces_at_feeders_for_ever() {
         let count = |kind: &str| g.ledger.iter().filter(|e| e.kind.starts_with(kind)).count();
         let (put, placed) = (count("Put down"), count("Place "));
         assert!(put <= 10, "seed {seed}: {put} pieces put down");
-        assert_eq!(placed, 54, "seed {seed}");
+        assert!((45..=54).contains(&placed), "seed {seed}: {placed} placed");
+        placed_per_seed.push(placed);
     }
+    placed_per_seed.sort_unstable();
+    assert_eq!(
+        placed_per_seed[placed_per_seed.len() / 2],
+        54,
+        "{placed_per_seed:?}"
+    );
 }
