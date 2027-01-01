@@ -1,5 +1,12 @@
 # Implementation handoff · December 16, 2026
 
+## December 31 · Describe a mechanism to your own coding agent
+
+- Prototype start page, "Describe it…" (web/BenchDescribe.tsx): the user writes what they want, saves the season kit, copies a prompt for their own agent and pastes its answer back. The app calls no model. web/benchPrompt.ts builds the prompt from `bench_presets` (pieces, treads, motors, one example) and reads the JSON out of the answer; `bench_check` decides. A sketch the bench refuses still opens, with the reason shown; anything that is not a bench is refused in the dialog.
+- `Copy` moved from web/StartPanel.tsx to web/ui.tsx, and the kit button became `SaveKit` in web/GameLibrary.tsx. No engine, schema or kit changes.
+- Rehearsed once with a separate agent (Claude Sonnet) given only the prompt and a kit folder: a floor intake over the bumper fed 60 of 60 on seeds 1-20 and 120 of 120 on 21-60, rerun here with the same counts. It set the feed velocity on top of the floor speed, which the prompt did not explain; the prompt now does, and the design with that put right also fed 120 of 120. The reworded prompt has not been rehearsed again.
+- Checks: `npm run build`, `npm test` (843 passed), and the dialog driven in headless Chrome at 1366, 1440 and 1920 wide with a faked backend, light and dark. Not run: the native window (clipboard, folder picker), Rust tests (no Rust changes), an agent that cannot run programs.
+
 ## December 30 · Research page
 
 - A season can carry a top-level `research` block (src/model.rs `Research`): summary, rewards, strategies and mechanism ideas (kept or dropped, with numbers, earlier game and sources). It changes nothing in a match. Limits and links are checked with `E_RESEARCH` / `E_LIMIT`; a kept idea's `bench` must name a `bench_examples` entry. kit/MECHANICS.md ("Research notes") and kit/AGENT_PROMPT.md (and the copy in web/agentPrompt.ts) tell an authoring agent to write it, and now allow web search for design experience while still forbidding a finished season or simulator file. `kit/season.schema.json` regenerated.

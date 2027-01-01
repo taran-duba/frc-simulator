@@ -30,6 +30,7 @@ it("starts from examples and saved mechanisms", () => {
   expect(html).toContain("Two-roller intake over the bumper");
   expect(html).toContain("Delete Our intake");
   expect(html).toContain("From robot CAD");
+  expect(html).toContain("Describe it…");
   expect(html).not.toContain("Run again");
 });
 it("draws every part and names it in the list", () => {

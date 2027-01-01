@@ -62,6 +62,26 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
   );
 }
 
+// --- Copy ---------------------------------------------------------------------------------
+/** Copies text and says whether it worked. */
+export function Copy({ text, label, className, disabled }: { text: string; label: string; className?: string; disabled?: boolean }) {
+  const [said, say] = useState("");
+  return (
+    <button
+      className={className}
+      disabled={disabled}
+      onClick={() =>
+        void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
+          () => say("Copied"),
+          () => say("Could not copy"),
+        )
+      }
+    >
+      <span aria-live="polite">{said || label}</span>
+    </button>
+  );
+}
+
 // --- Modal --------------------------------------------------------------------------------
 /**
  * A modal sheet on the native dialog element: Escape and the close button close it, focus stays

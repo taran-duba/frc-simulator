@@ -3,7 +3,7 @@ import type { Bench, SavedBench } from "./bench";
 import { useStore, type Session } from "./benchSession";
 import { Icon } from "./ui";
 
-export function StartPanel({ session, open, remove, follow, fromCad }: { session: Session; /** Asks about unsaved changes, then opens. */ open: (bench: Bench | null, file?: string) => void; remove: (name: string) => void; /** Brings a saved mechanism up to the next revision of its robot. */ follow?: (name: string) => void; fromCad: () => void }) {
+export function StartPanel({ session, open, remove, follow, fromCad, describe }: { session: Session; /** Asks about unsaved changes, then opens. */ open: (bench: Bench | null, file?: string) => void; remove: (name: string) => void; /** Brings a saved mechanism up to the next revision of its robot. */ follow?: (name: string) => void; fromCad: () => void; describe: () => void }) {
   const s = useStore(session.state);
   if (s.startError)
     return (
@@ -35,6 +35,7 @@ export function StartPanel({ session, open, remove, follow, fromCad }: { session
       <div className="action-row">
         <button onClick={() => open(null)}>Blank sketch</button>
         <button onClick={fromCad}>From robot CAD</button>
+        <button onClick={describe}>Describe it…</button>
       </div>
     </div>
   );

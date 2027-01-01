@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { Bench } from "./bench";
 import { CadImport } from "./BenchCad";
 import { copy, EndCards, Toolbar, Transport } from "./BenchControls";
+import { Describe } from "./BenchDescribe";
 import { HonestLine, SketchPanel } from "./BenchParts";
 import { SendPanel } from "./BenchSend";
 import { bring, session as shared, useStore, type Session, type Tab } from "./benchSession";
@@ -50,6 +51,7 @@ export function Prototype({
   const s = useStore(session.state),
     b = s.doc?.now ?? null,
     [importing, setImporting] = useState(false),
+    [describing, setDescribing] = useState(false),
     picking = !b || s.choosing;
   const game = info.project.season.id;
   useEffect(() => {
@@ -196,7 +198,7 @@ export function Prototype({
           </nav>
         )}
         {picking ? (
-          <StartPanel session={session} open={(x, file) => void open(x, file)} remove={(n) => void remove(n)} follow={(n) => void follow(n)} fromCad={() => setImporting(true)} />
+          <StartPanel session={session} open={(x, file) => void open(x, file)} remove={(n) => void remove(n)} follow={(n) => void follow(n)} fromCad={() => setImporting(true)} describe={() => setDescribing(true)} />
         ) : s.tab === "sketch" ? (
           <SketchPanel session={session} units={units} />
         ) : s.tab === "test" ? (
@@ -205,6 +207,7 @@ export function Prototype({
           <SendPanel session={session} info={info} slot={slot} units={units} locked={locked} command={command} load={load} toTest={() => session.state.set({ tab: "test" })} />
         )}
         <HonestLine />
+        {s.presets && <Describe open={describing} close={() => setDescribing(false)} presets={s.presets} command={command} made={(bench) => open(bench)} />}
         {s.presets && (
           <CadImport
             open={importing}

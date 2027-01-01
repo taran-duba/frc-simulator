@@ -17,6 +17,28 @@ type Props = {
   locked: boolean;
   op: (name: string, data?: unknown) => Promise<void>;
 };
+/** Saves the season kit, which holds the command line tool a coding agent works with. */
+export function SaveKit({ disabled }: { disabled?: boolean }) {
+  const [kit, setKit] = useState("");
+  return (
+    <>
+      <div className="action-row">
+        <button
+          disabled={disabled}
+          onClick={() =>
+            void invoke<string>("save_kit")
+              .then(setKit)
+              .catch((e) => String(e).includes("Cancelled") || setKit("Could not save the kit: " + String(e)))
+          }
+        >
+          Save kit folder…
+        </button>
+      </div>
+      {kit && <small className="note">{kit.startsWith("Could not") ? kit : "Saved to " + kit}</small>}
+    </>
+  );
+}
+
 /** The id the built-in practice field is listed under. */
 const PRACTICE = "range";
 
@@ -127,7 +149,6 @@ export function GameLibrary({
     [sheet, open] = useState<"add" | "agent" | "move" | null>(null),
     // A dialog's close event arrives after the next sheet opened; only clear our own sheet.
     shut = (k: "add" | "agent" | "move") => open((s) => (s === k ? null : s)),
-    [kit, setKit] = useState(""),
     [copied, setCopied] = useState(false),
     [older, showOlder] = useState(false);
   // Opening a game (or a save of another game) shows that game's saves.
@@ -351,19 +372,7 @@ export function GameLibrary({
         <ol className="agent-steps">
           <li>
             <b>Save the season kit.</b> It holds the tools your agent uses to build and check the game.
-            <div className="action-row">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void invoke<string>("save_kit")
-                    .then(setKit)
-                    .catch((e) => String(e).includes("Cancelled") || setKit("Could not save the kit: " + String(e)))
-                }
-              >
-                Save kit folder…
-              </button>
-            </div>
-            {kit && <small className="note">{kit.startsWith("Could not") ? kit : "Saved to " + kit}</small>}
+            <SaveKit disabled={busy} />
           </li>
           <li>
             <b>Copy the prompt.</b>
