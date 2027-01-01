@@ -1,0 +1,2004 @@
+{
+ "900": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 24,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506-march": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.7046643304971,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "900-noauto": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [
+   {
+    "x": 3.579,
+    "y": 1.95,
+    "heading": 0,
+    "speed": 1,
+    "wait": 1990,
+    "action": "Idle"
+   }
+  ],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "900-fire4": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 25,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "900-fire10": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 10,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "900-cap30": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 30,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414-fire8": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 13,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414-cap65": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 65,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414-intake8": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 50,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414-fixed": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506-fire10": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 30,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506-fire15": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 20,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506-cap55": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 55,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 24,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "3506-intake8": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 38,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 24,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.88,
+   "reaction_ticks": 22,
+   "steering_noise": 0.06
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Experienced (uncalibrated)",
+   "reaction_jitter": 10,
+   "throttle_variation": 0.12,
+   "aim_error": 0.03,
+   "align_delay": {
+    "Uniform": {
+     "min": 15,
+     "max": 50
+    }
+   },
+   "execution": 0.9,
+   "reconsider_ticks": 150,
+   "abandon_ticks": 350,
+   "recovery_ticks": 60,
+   "congestion_awareness": 0.6,
+   "risk": 0.5,
+   "pacing": true
+  }
+ },
+ "4414-developing": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.7,
+   "reaction_ticks": 35,
+   "steering_noise": 0.12
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Developing (uncalibrated)",
+   "reaction_jitter": 20,
+   "throttle_variation": 0.25,
+   "aim_error": 0.06,
+   "align_delay": {
+    "Uniform": {
+     "min": 40,
+     "max": 120
+    }
+   },
+   "execution": 0.75,
+   "reconsider_ticks": 300,
+   "abandon_ticks": 500,
+   "recovery_ticks": 120,
+   "congestion_awareness": 0.3,
+   "risk": 0.3,
+   "pacing": true
+  }
+ },
+ "4414-elite": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.605,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.8002,
+    0.9247,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 3.5,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 85,
+   "intake": 0.222,
+   "pickup_ticks": 31,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.605371068971072,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 10,
+   "pickup_batch": 4
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 1,
+   "reaction_ticks": 14,
+   "steering_noise": 0.02
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 8.11,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.6604,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "shoot_on_move": true,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 631.76,
+   "free_speed": 4.16
+  },
+  "driver": {
+   "label": "Elite (uncalibrated)",
+   "reaction_jitter": 4,
+   "throttle_variation": 0.04,
+   "aim_error": 0.012,
+   "align_delay": {
+    "Uniform": {
+     "min": 4,
+     "max": 18
+    }
+   },
+   "execution": 0.98,
+   "reconsider_ticks": 80,
+   "abandon_ticks": 250,
+   "recovery_ticks": 25,
+   "congestion_awareness": 0.85,
+   "risk": 0.65,
+   "pacing": true
+  }
+ },
+ "3506-developing": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 24,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.7,
+   "reaction_ticks": 35,
+   "steering_noise": 0.12
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Developing (uncalibrated)",
+   "reaction_jitter": 20,
+   "throttle_variation": 0.25,
+   "aim_error": 0.06,
+   "align_delay": {
+    "Uniform": {
+     "min": 40,
+     "max": 120
+    }
+   },
+   "execution": 0.75,
+   "reconsider_ticks": 300,
+   "abandon_ticks": 500,
+   "recovery_ticks": 120,
+   "congestion_awareness": 0.3,
+   "risk": 0.3,
+   "pacing": true
+  }
+ },
+ "3506-elite": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.6,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 40,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 7.368165708154175,
+   "elevation": 0.9232791743050003,
+   "fire_ticks": 24,
+   "lanes": 3,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 1,
+   "reaction_ticks": 14,
+   "steering_noise": 0.02
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 471.76,
+   "free_speed": 5.57
+  },
+  "driver": {
+   "label": "Elite (uncalibrated)",
+   "reaction_jitter": 4,
+   "throttle_variation": 0.04,
+   "aim_error": 0.012,
+   "align_delay": {
+    "Uniform": {
+     "min": 4,
+     "max": 18
+    }
+   },
+   "execution": 0.98,
+   "reconsider_ticks": 80,
+   "abandon_ticks": 250,
+   "recovery_ticks": 25,
+   "congestion_awareness": 0.85,
+   "risk": 0.65,
+   "pacing": true
+  }
+ },
+ "900-developing": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 0.7,
+   "reaction_ticks": 35,
+   "steering_noise": 0.12
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Developing (uncalibrated)",
+   "reaction_jitter": 20,
+   "throttle_variation": 0.25,
+   "aim_error": 0.06,
+   "align_delay": {
+    "Uniform": {
+     "min": 40,
+     "max": 120
+    }
+   },
+   "execution": 0.75,
+   "reconsider_ticks": 300,
+   "abandon_ticks": 500,
+   "recovery_ticks": 120,
+   "congestion_awareness": 0.3,
+   "risk": 0.3,
+   "pacing": true
+  }
+ },
+ "900-elite": {
+  "arm": null,
+  "id": "B1",
+  "side": 0,
+  "start": [
+   3.579,
+   1.95,
+   0
+  ],
+  "preload": 8,
+  "route": [],
+  "profile": {
+   "com": [
+    0,
+    0,
+    -0.05
+   ],
+   "drive": "Swerve",
+   "size": [
+    0.851,
+    0.851,
+    0.5588
+   ],
+   "mass": 61,
+   "speed": 4.1,
+   "accel": 10.79,
+   "yaw_rate": 8.762,
+   "grip": 1.1,
+   "capacity": 45,
+   "intake": 0.222,
+   "pickup_ticks": 27,
+   "outlet": [
+    0.25,
+    0,
+    0.4244
+   ],
+   "launch": 8.190181489819397,
+   "elevation": 0.8203047484373349,
+   "fire_ticks": 14,
+   "pickup_batch": 3
+  },
+  "bot": {
+   "role": "Scorer",
+   "speed_scale": 1,
+   "reaction_ticks": 14,
+   "steering_noise": 0.02
+  },
+  "build": {
+   "bumper": 0.0826,
+   "bumper_mass": 7.991,
+   "battery_mass": 5.85,
+   "estimated": false
+  },
+  "auto_aim": true,
+  "equipment": {
+   "intake": true,
+   "shooter": true,
+   "place": false,
+   "climb": false,
+   "intake_edge": "Front",
+   "intake_height": null,
+   "intake_width": 0.5588,
+   "transfer_ticks": 15,
+   "elevation_spread": 0.0262,
+   "spinup_ticks": 30
+  },
+  "drivetrain": {
+   "max_force": 496.43,
+   "free_speed": 5.3
+  },
+  "driver": {
+   "label": "Elite (uncalibrated)",
+   "reaction_jitter": 4,
+   "throttle_variation": 0.04,
+   "aim_error": 0.012,
+   "align_delay": {
+    "Uniform": {
+     "min": 4,
+     "max": 18
+    }
+   },
+   "execution": 0.98,
+   "reconsider_ticks": 80,
+   "abandon_ticks": 250,
+   "recovery_ticks": 25,
+   "congestion_awareness": 0.85,
+   "risk": 0.65,
+   "pacing": true
+  }
+ }
+}

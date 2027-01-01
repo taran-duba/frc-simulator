@@ -1,0 +1,234 @@
+{
+  "treads": [
+    {
+      "name": "Compliant wheel, 35A",
+      "shore": 35,
+      "fill": 0.08,
+      "depth": 0.025,
+      "friction": 1.1,
+      "note": "Webbed rubber wheel, the softest common grade. Fill (how much of the tread is rubber rather than gap) is an estimate chosen to give about 25 N when a 4 in by 1 in wheel is pressed 6 mm onto a flat. Friction is an estimate."
+    },
+    {
+      "name": "Compliant wheel, 45A",
+      "shore": 45,
+      "fill": 0.08,
+      "depth": 0.025,
+      "friction": 1.0,
+      "note": "The same webbed wheel in a firmer rubber. Fill and friction are estimates."
+    },
+    {
+      "name": "Compliant wheel, 50A",
+      "shore": 50,
+      "fill": 0.08,
+      "depth": 0.025,
+      "friction": 1.0,
+      "note": "The same webbed wheel in a firmer rubber. Fill and friction are estimates."
+    },
+    {
+      "name": "Compliant wheel, 60A",
+      "shore": 60,
+      "fill": 0.08,
+      "depth": 0.025,
+      "friction": 0.9,
+      "note": "The firmest common webbed wheel. Fill and friction are estimates."
+    },
+    {
+      "name": "Solid tread on a hub, 35A",
+      "shore": 35,
+      "fill": 1.0,
+      "depth": 0.006,
+      "friction": 1.1,
+      "note": "A soft solid ring of urethane or TPU molded over a plastic hub. Friction is an estimate."
+    },
+    {
+      "name": "Solid tread on a hub, 60A",
+      "shore": 60,
+      "fill": 1.0,
+      "depth": 0.006,
+      "friction": 0.9,
+      "note": "A firm solid ring over a plastic hub, as on many flywheels. Friction is an estimate."
+    },
+    {
+      "name": "Silicone sleeve, 30A",
+      "shore": 30,
+      "fill": 1.0,
+      "depth": 0.003,
+      "friction": 1.2,
+      "note": "A stretch-on silicone sleeve over tube. Very grippy when clean and much less so when dusty. Friction is an estimate for clean silicone."
+    },
+    {
+      "name": "Urethane belt, 85A",
+      "shore": 85,
+      "fill": 1.0,
+      "depth": 0.003,
+      "friction": 0.7,
+      "note": "The back of a round or flat urethane conveyor belt. Friction is an estimate."
+    },
+    {
+      "name": "Soft-topped conveyor belt, 40A",
+      "shore": 40,
+      "fill": 0.5,
+      "depth": 0.004,
+      "friction": 1.0,
+      "note": "A rough rubber top on a fabric belt. Fill and friction are estimates."
+    },
+    {
+      "name": "Bare plastic or metal roller",
+      "shore": 95,
+      "fill": 1.0,
+      "depth": 0.001,
+      "friction": 0.3,
+      "note": "No tread. The layer here stands for the give in the tube and its bearings. Friction is an estimate from hard plastic against rubber and foam."
+    }
+  ],
+  "pieces": [
+    {
+      "id": "2026-fuel",
+      "season": "2026",
+      "piece": {
+        "name": "Fuel (2026)",
+        "radius": 0.075,
+        "mass": 0.215,
+        "friction": 1.0,
+        "soft": { "squash": 70, "damping": 0.15, "max_squash": 0.35 }
+      },
+      "measured": "5.91 in foam ball, 0.448 to 0.500 lb: 2026 game manual, 5.10.1. The 2026 Scoring Element Inspection Testing Report charts a spring rate of 20 when new and 27 to 39 after months of storage. It prints no unit. Read as pounds force per inch, that is 52 N new and 70 to 102 N aged at 10 % squash.",
+      "estimated": "The squash force depends on that reading of the chart, and 70 N is the soft end of an aged ball. Friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2025-coral",
+      "season": "2025",
+      "piece": {
+        "name": "Coral (2025)",
+        "radius": 0.05715,
+        "mass": 0.65,
+        "friction": 0.6,
+        "tube": { "length": 0.3016, "bore": 0.0508 },
+        "soft": { "squash": 4000, "damping": 0.05, "max_squash": 0.05 }
+      },
+      "measured": "11 7/8 in of 4 in foam-core PVC pipe, 4.5 in outside, 4 in inside, 1.1 to 1.8 lb: 2025 game manual, 5.7.1. The mass here is the middle of that range.",
+      "estimated": "Squash force from the bending of a thin ring with a 6.4 mm wall and a modulus near 1.3 GPa for cellular PVC. Friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2025-algae",
+      "season": "2025",
+      "piece": {
+        "name": "Algae (2025)",
+        "radius": 0.2064,
+        "mass": 0.65,
+        "friction": 0.9,
+        "soft": { "squash": 100, "damping": 0.12, "max_squash": 0.4 }
+      },
+      "measured": "16.25 in rubber playground ball: 2025 game manual, 5.7.2. The manual gives no weight.",
+      "estimated": "Mass scaled by surface from a lighter playground ball. Squash force from about 1 psi of air on the flattened patch. Friction, damping and the squash limit are estimates. Weigh and squeeze a real one before trusting a tight design."
+    },
+    {
+      "id": "2024-note",
+      "season": "2024",
+      "piece": {
+        "name": "Note (2024)",
+        "radius": 0.1778,
+        "mass": 0.235,
+        "friction": 1.0,
+        "tube": { "length": 0.0508, "bore": 0.127 },
+        "soft": { "squash": 120, "damping": 0.2, "max_squash": 0.4 }
+      },
+      "measured": "Foam ring, 14 in outside, 10 in inside, 2 in thick, 8.3 oz: 2024 game manual, 5.7. The real ring has a round section; here it is square.",
+      "estimated": "Squash force through the 2 in thickness, from a foam modulus near 100 kPa over the flattened strip. Friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2023-cone",
+      "season": "2023",
+      "piece": {
+        "name": "Cone (2023)",
+        "radius": 0.1,
+        "mass": 0.653,
+        "friction": 0.8,
+        "shape": { "Frustum": { "height": 0.325, "top_radius": 0.022 } },
+        "soft": { "squash": 100, "damping": 0.15, "max_squash": 0.4 }
+      },
+      "measured": "12 13/16 in tall rubber cone with an 8 3/8 in square base, 1 lb 7 oz: 2023 game manual, 5.8.1. The thin square base is not modelled: the shape is a plain cone of about its width.",
+      "estimated": "Tip radius, squash force across the base, friction, damping and the squash limit are estimates. The real cone is hollow, which this treats as a soft solid of the same mass."
+    },
+    {
+      "id": "2023-cube",
+      "season": "2023",
+      "piece": {
+        "name": "Cube (2023)",
+        "radius": 0.1207,
+        "mass": 0.071,
+        "friction": 0.7,
+        "shape": { "Box": { "size": [0.2413, 0.2413, 0.2413] } },
+        "soft": { "squash": 40, "damping": 0.2, "max_squash": 0.5 }
+      },
+      "measured": "9.5 in inflated vinyl cube, 2.5 oz: 2023 game manual, 5.8.2. The real one has rounded corners.",
+      "estimated": "Squash force for a lightly inflated cube, friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2022-cargo",
+      "season": "2022",
+      "piece": {
+        "name": "Cargo (2022)",
+        "radius": 0.1207,
+        "mass": 0.27,
+        "friction": 0.8,
+        "soft": { "squash": 180, "damping": 0.1, "max_squash": 0.35 }
+      },
+      "measured": "9.5 in oversized tennis ball, 9.5 oz, inflated to 3.5 psi: 2022 game manual, 5.7. Dropped from 3 ft it comes back to between 25 and 30 in.",
+      "estimated": "Squash force from 3.5 psi on the flattened patch, which gives 110 to 220 N depending on how the skin bends. Damping set for a lively ball. Friction and the squash limit are estimates."
+    },
+    {
+      "id": "2020-power-cell",
+      "season": "2020",
+      "piece": {
+        "name": "Power cell (2020)",
+        "radius": 0.0889,
+        "mass": 0.142,
+        "friction": 1.0,
+        "soft": { "squash": 50, "damping": 0.15, "max_squash": 0.4 }
+      },
+      "measured": "7 in coated foam ball: 2020 game manual, 3.6. About 5 oz: AndyMark listing for the same size of ball.",
+      "estimated": "Squash force, friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2019-cargo",
+      "season": "2019",
+      "piece": {
+        "name": "Cargo (2019)",
+        "radius": 0.165,
+        "mass": 0.42,
+        "friction": 0.9,
+        "soft": { "squash": 90, "damping": 0.12, "max_squash": 0.4 }
+      },
+      "measured": "13 in rubber playground ball: 2019 game manual, 4.9. The manual gives no weight.",
+      "estimated": "Mass from a vendor's shipping weight for the same size of ball. Squash force from about 1.5 psi of air on the flattened patch. Friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2018-power-cube",
+      "season": "2018",
+      "piece": {
+        "name": "Power cube (2018)",
+        "radius": 0.1397,
+        "mass": 1.47,
+        "friction": 0.7,
+        "shape": { "Box": { "size": [0.3302, 0.3302, 0.2794] } },
+        "soft": { "squash": 2000, "damping": 0.1, "max_squash": 0.05 }
+      },
+      "measured": "13 by 13 by 11 in fabric-covered milk crate, about 3.25 lb: 2018 game manual, 3.8.",
+      "estimated": "Squash force for a plastic crate, friction, damping and the squash limit are estimates."
+    },
+    {
+      "id": "2016-boulder",
+      "season": "2016",
+      "piece": {
+        "name": "Boulder (2016)",
+        "radius": 0.127,
+        "mass": 0.3,
+        "friction": 1.0,
+        "soft": { "squash": 80, "damping": 0.15, "max_squash": 0.4 }
+      },
+      "measured": "10 in coated foam ball: 2016 game manual, 2.3.",
+      "estimated": "Mass from the density of the 2020 foam ball with a heavier skin. Squash force, friction, damping and the squash limit are estimates."
+    }
+  ]
+}

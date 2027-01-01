@@ -180,6 +180,9 @@ button:disabled {
   opacity: 0.4;
   cursor: default;
 }
+button.on:hover:not(:disabled) {
+  background: var(--ink-2);
+}
 button.on {
   background: var(--ink);
   color: var(--on-ink);
@@ -313,10 +316,21 @@ input[type="checkbox"] {
   background: var(--sheet) center / 12px 10px no-repeat;
   cursor: pointer;
 }
-input[type="checkbox"]:checked {
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
   border-color: var(--ink);
   background-color: var(--ink);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M2 5h8' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+/* The box is light in the dark theme, so the mark on it is dark: --on-ink, which a data URL cannot read. */
+:root[data-theme="dark"] input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1' fill='none' stroke='%23141416' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M2 5h8' fill='none' stroke='%23141416' stroke-width='1.8'/%3E%3C/svg%3E");
 }
 input[type="checkbox"]:disabled {
   opacity: 0.4;
@@ -391,7 +405,7 @@ main {
   height: 100vh;
   min-height: 560px;
 }
-main:has(.wide) {
+main:has(> aside.wide) {
   grid-template-columns: minmax(0, 1fr) clamp(440px, 40vw, 620px);
 }
 .top {
@@ -1026,7 +1040,7 @@ dialog.controls::backdrop {
 }
 @media (max-width: 900px) {
   main,
-  main:has(.wide) {
+  main:has(> aside.wide) {
     grid-template-columns: 100%;
     grid-template-rows: auto auto auto;
     height: auto;
@@ -1683,4 +1697,8 @@ button.tool span {
   background: var(--hl);
   box-shadow: 0 0 0 1.5px var(--ink);
   vertical-align: 2px;
+}
+/* Panels set their own display, which would win over the attribute. */
+[hidden] {
+  display: none !important;
 }

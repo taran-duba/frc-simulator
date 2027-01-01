@@ -5,7 +5,7 @@
 **Kickoff target:** 2027 season readiness after a dedicated testing and refinement period  
 **Primary user:** YETI Robotics and other FRC teams evaluating hypothetical robots and new games  
 **Implementation budget:** Five five-hour usage windows across two existing Plus plans, approximately ten substantial coding runs by the owner's estimate. This is an allocation constraint, not a guarantee of model throughput.  
-**Status:** Approved product decisions; implementation and benchmark results not yet available.
+**Status:** Approved product decisions; see STATUS.md for what is built. The owner amended sections 1.3 and 3.3 on December 27, 2026: robot CAD import and the mechanism bench (section 3.6) are now in scope.
 
 Read `AGENTS.md` for build order, `ACCEPTANCE.md` for release gates, `STATUS.md` for the handoff ledger, and `SEASON_KIT_SPEC.md` for the import contract. Those files are part of this specification. The acceptance gates take precedence over optional enhancements.
 
@@ -37,7 +37,9 @@ Simplify implementation depth from the bottom up; do not silently delete a confi
 
 ### 1.3 Explicit non-goals
 
-No WPILib code integration, PhotonVision camera/sensor simulation, AdvantageScope replacement, MapleSim replacement, deployable PathPlanner trajectory generation or PathPlanner import in V1. No actual robot CAD import, detailed motor/battery modeling, finite-element analysis, individual swerve modules, complex articulated joints, cloud accounts, multiplayer networking, integrated AI chat, paid APIs, live tournament systems, comprehensive official officiating, replay system, batch strategy optimization, advanced analytics, plugin marketplace, or Meta Lab integration. No Windows-specific packaging work until macOS V1 is stable. Future integration with `taran-duba/frc-meta-lab` is a boundary/interface goal only; no changes to that repository.
+No WPILib code integration, PhotonVision camera/sensor simulation, AdvantageScope replacement, MapleSim replacement, deployable PathPlanner trajectory generation or PathPlanner import in V1. No finite-element stress analysis, individual swerve modules, full articulated robots in matches, cloud accounts, multiplayer networking, integrated AI chat, paid APIs, live tournament systems, comprehensive official officiating, replay system, batch strategy optimization, advanced analytics, plugin marketplace, or Meta Lab integration. No Windows-specific packaging work until macOS V1 is stable. Future integration with `taran-duba/frc-meta-lab` is a boundary/interface goal only; no changes to that repository.
+
+Amended by the owner on December 27, 2026. Robot CAD import and motor modelling left this list: a robot can be imported from Onshape, SolidWorks or STEP and driven, and one mechanism at a time can be tested with pieces and wheels that deform (section 3.6). What stays out, on purpose: robot code generation, tuning dashboards, a code editor and running robot code in the simulator. Teams already use MapleSim to test code and AdvantageScope to see what it does. Fieldlab answers a different question: does this mechanism work, does this robot fit, and does it win more matches.
 
 ## 2. Architecture and stack
 
@@ -83,7 +85,7 @@ Basic forms and 2D position editing for field object colliders, scoring volumes,
 
 ### 3.3 Robot builder
 
-Parameter-based profiles only. Procedural meshes with alliance color, footprint, bumpers, heading marker and simple visible mechanism state. Robot is a chassis plus supported functional components; no CAD assembly editor. Required drivetrain profiles: swerve (holonomic) and differential (nonholonomic). Validate dimensions, mass, center of mass, speed, acceleration, angular limits, clearance and traction; defaults clearly labeled as estimates. Support editing component location and orientation numerically, not custom 3D joint assemblies.
+Parameter-based profiles, or a robot imported from CAD (section 3.6), which fills the same settings. Without CAD: procedural meshes with alliance color, footprint, bumpers, heading marker and simple visible mechanism state. Robot is a chassis plus supported functional components; no CAD assembly editor. Required drivetrain profiles: swerve (holonomic) and differential (nonholonomic). Validate dimensions, mass, center of mass, speed, acceleration, angular limits, clearance and traction; defaults clearly labeled as estimates. Support editing component location and orientation numerically, not custom 3D joint assemblies.
 
 Minimum components: intake, storage/hopper, shooter, placement/elevator, climber. Components can coexist and expose a common action interface. Configure intake region, acquisition interval, allowed piece types, capacity; storage and transfer timing; shooter outlet pose, launch speed/angle, fire interval and optional seeded variation; placement target height/reach and cycle time; climb reach, eligibility and duration. Permit disabling components. Reject invalid combinations and impossible values rather than silently coercing them. Generic mechanisms support future games; no hardcoded fuel-only logic. Default REBUILT robot templates use actual modeled capabilities, not arbitrary instant scoring.
 
@@ -98,6 +100,18 @@ Shared world/engine for sandbox (no enforced match clock; spawn/reset/test compo
 ### 3.6 Results
 
 Display final alliance scores, scoring/penalty breakdown, phase totals, robot acquisition/scoring counts and climb outcomes where attribution is known. Track seed and season revision. Use actual events, not estimated/fabricated stats. Export results JSON (CSV optional). No replay or strategic prediction dashboard.
+
+### 3.6 Robot CAD and the mechanism bench
+
+Added December 27, 2026. The contract is docs/PROTOTYPING_SPEC.md.
+
+- **Import** an assembly from an Onshape link, a SolidWorks exporter file, a SolidWorks Pack and Go zip (converted through the user's own Onshape account) or a STEP file. Onshape and the exporter keep mates and masses. STEP and Pack and Go do not, so the user marks what moves.
+- **Recognize parts** from a catalog of FRC motors, wheels, modules, gearboxes and electronics with vendor figures and sources. Anything not recognized gets a mass from its material, or a labelled guess.
+- **Drive it.** The match uses a collision shape simplified from the CAD, its mass, centre of mass and inertia. The CAD is drawn on the field. Every number taken from the CAD shows where it came from and can be left out.
+- **Sketch a mechanism in 2D** (rollers, belts, plates, sprung arms), or take one from the CAD, then run it with a piece and wheels that really deform and motors that really stall. Results are counts over many trials with intervals, and can be sent to a robot as its reliability and timing settings.
+- **Deforming pieces in matches** is a switch, off by default. Only pieces being squeezed deform.
+- Everything runs locally. The one exception is a request the user starts to their own Onshape account, with their own key, kept in the system keychain. Uploading a Pack and Go zip needs a separate yes.
+- Piece and wheel stiffness are estimates until a team measures them. The interface says so beside every result. Use the bench to compare designs, not to predict an exact time.
 
 ## 4. Physics and gameplay
 

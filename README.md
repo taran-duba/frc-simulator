@@ -22,7 +22,7 @@ cargo build --release --locked --workspace
 npm run desktop
 ```
 
-For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed. Development CLI and desktop use the workspace virtual environment. The bundle has an ad hoc signature only and is not notarized. To notarize, use a Developer ID certificate and set `hardenedRuntime` to true in tools/resources.json. See NOTICES.md.
+For the local app with native STEP helper, CLI and kit, use `npm run bundle` and open `target/release/bundle/macos/Fieldlab FRC.app`. The packaged CLI is under Contents/Resources/frc-sim. Build dependencies require network access. Local play and import work offline once installed; only importing a robot from Onshape needs the internet. Development CLI and desktop use the workspace virtual environment. The bundle has an ad hoc signature only and is not notarized. To notarize, use a Developer ID certificate and set `hardenedRuntime` to true in tools/resources.json. See NOTICES.md.
 
 ## Start with a task
 
@@ -37,6 +37,26 @@ See [Kickoff instructions](docs/KICKOFF.md) for the external agent prompt, direc
 Home lists four first steps, then keeps the question you picked for next time together with the robots and game it was asked about. **Copy for team chat** copies it as text.
 
 **Usage** on Home shows counts kept on this laptop. Nothing is sent. To compare testers, ask each one for **Copy as spreadsheet row** and paste one row per person. The columns are: counting since, days used, scored once, saved a build, finished a comparison, picked a next question, came back and ran a saved question, comparisons finished, questions saved, saved questions run. "Day 1" is the first day counted.
+
+## Your own robot, and testing a mechanism
+
+**Build → From CAD** imports the robot your team is drawing. It accepts a STEP file, an Onshape link, a file from the SolidWorks exporter in [tools/solidworks](tools/solidworks), or a SolidWorks Pack and Go zip. Onshape and SolidWorks exporter files keep mates and masses. A zip is converted in your own Onshape account and loses its mates. STEP carries shapes and names only. Check the front, joints, motors and weight, then put the CAD on any robot. It collides with its real shape, and each number is labelled From the CAD, Parts catalog, Material or Guess. See [Onshape](docs/ROBOT_CAD_ONSHAPE.md) and [SolidWorks](docs/ROBOT_CAD_SOLIDWORKS.md). Nobody has yet run the Onshape import against a live account or the exporter inside SolidWorks.
+
+Set materials in your CAD, or weigh the robot and type the weight in. Otherwise most of its mass is a guess, and the app says so.
+
+**Prototype** tests one mechanism from the side: sketch rollers, belts, plates and pivots, or start from an example or your CAD. Pieces and soft wheels squash, slip, stall and jam. Run repeated tries, compare two versions, and send the result to a robot. Use it to compare designs, not to predict exact times: wheel and piece properties are estimates until you measure them. How it works and how far to trust it: [docs/BENCH_MODEL.md](docs/BENCH_MODEL.md).
+
+**Squishy pieces** in match setup lets squeezed pieces deform in matches. It is off by default.
+
+The same work from the command line:
+
+```sh
+target/release/frc-sim robot import --step ROBOT.step --out work/robot
+target/release/frc-sim robot apply --cad work/robot --definition seasons/arena.json --slot 0 --out work/mine.json
+target/release/frc-sim bench examples --out work/bench
+```
+
+`robot import` also takes `--bundle`, `--onshape` and `--pack`. The CLI reads Onshape keys from `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY`; the app keeps them in the system keychain. If you share a project or results file, it includes the CAD robot's name, simplified shape and joint names, but no mesh and no keys.
 
 ## Controller check
 
@@ -61,8 +81,11 @@ The app tries the most recently installed season at startup and falls back to th
 | Pick scoring level 1-4 (lowest first) | 1-4 | D-pad down, left, right, up |
 | Human player dump | V | X / Square |
 | Drive to shoot | Hold R with cargo | LB / L1 |
+| Slow mode | Hold X | Press the left stick |
 
 The bar under the field lists only the controls the current season and robot can use: no shoot without targets, no levels without socketed stations, no dump when the human player feeds on their own. With a gamepad connected it shows button names instead of keys.
+
+**Driver view** (under the field) fills the window for practice: the view from your station, following the robot, from above or on the robot, with battery, speed, pieces, cycles and the goal's clock below it. Esc leaves it. **Battery and motors** in Setup makes the drive and the mechanisms run on motor curves and a battery that sags; a robot whose motors were read from CAD starts with it on when you drive it. After a run, Setup shows cycles, lowest voltage and where the energy went. Sources, checks and limits: [docs/POWER.md](docs/POWER.md).
 
 **Auto aim** is always on for any robot with a shooter: hold shoot to turn toward the nearest allied target and select a high arc at the configured speed. Translation stays manual and moving shots can miss. **Auto align** is always on for pick-and-place arms: holding place near an open slot lines the robot up and seats the piece. Neither is a setting. R separately requests automated positioning toward a shot and takes priority over auto aim.
 
@@ -95,6 +118,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --release --features reference -- -D warnings
 cargo test --workspace --release --features reference,reefscape
 work/venv/bin/python tests/cube.py
+work/venv/bin/python tests/robot_step.py
 sh tests/cli.sh
 ```
 
@@ -120,6 +144,8 @@ In **Robots → Driver**, turn the bot policy on, choose Scorer, Defender or Hyb
 **Projects** stores named copies of applied setups in ~/.fieldlab-frc/projects. Save under a fresh name to duplicate a project. Existing local copies require a separate confirmation to replace or delete. The top Quick save button uses its own separate slot. With a season installed, **Edit season → Save as a new season revision** validates the applied definition with a new revision, copies the original processed assets and opens the new draft. Existing revisions are never replaced.
 
 To run the automated WebView walkthrough, prepare the reference fixtures, then run `npm run build`, `cargo build --release -p desktop --features walkthrough` and `python3 tests/walkthrough.py`. The test configures six robots, plays a complete match, reopens the setup and compares every exported event with a CLI replay. Allow several minutes. It launches a separate instance in a temporary home, redirects file selection for routine, project, portable folder and report operations to local test paths and keeps that test WebView active in the background. It does not measure sustained performance. Use the normal packaged build for benchmarking.
+
+`tests/cad_walkthrough.py` does the same for robot CAD, the bench and squishy pieces. It uses only made-up data and a private home and takes about three minutes. Build it with `cargo build --release -p desktop -p frc-sim --features desktop/walkthrough` after `npm run cad` and `npm run build`. On Linux it needs Xvfb.
 
 ## Drag and drop, bot avoidance and Windows
 

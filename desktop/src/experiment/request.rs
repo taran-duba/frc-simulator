@@ -4,7 +4,8 @@
 use super::*;
 use anyhow::bail;
 use frc_sim::experiment::{
-    self as xp, parameters, sweep::SweepSpec, Arm, Change, Engine, ExperimentSpec, Kind,
+    self as xp, parameters, range::RangeSpec, sweep::SweepSpec, Arm, Change, Engine,
+    ExperimentSpec, Kind,
 };
 
 /// The parsed request.
@@ -38,19 +39,21 @@ pub(crate) struct Request {
     /// Sensitivity: metric key, default `focus.direct_points`.
     #[serde(default)]
     metric: Option<String>,
-    /// Archetype and Alliance: whole robots replacing the project's robot in a slot.
+    /// Archetype and Alliance: whole robots replacing the project's robot in a slot. Range: the
+    /// second design, if there is one.
     #[serde(default)]
     robots: Vec<Replacement>,
     /// Archetype and Alliance: single field edits on a robot, applied after replacements.
     #[serde(default)]
     edits: Vec<Edit>,
-    /// Archetype and Alliance: arm labels, default "A: current project" and "B: variant".
+    /// Archetype and Alliance: arm labels, default "A: current project" and "B: variant". Range:
+    /// one name per design, default the robots' ids.
     #[serde(default)]
-    labels: Option<[String; 2]>,
-    /// Archetype: the robot A runs in the focus slot, default the project's.
+    labels: Option<Vec<String>>,
+    /// Archetype and Range: the robot A runs in the focus slot, default the project's.
     #[serde(default)]
     baseline: Option<Value>,
-    /// Archetype: who else is on the field, default the project's robots.
+    /// Archetype and Range: who else is on the field, default the project's robots.
     #[serde(default)]
     field: Option<Field>,
 }
@@ -93,18 +96,25 @@ pub(crate) enum Plan {
         spec: Box<SweepSpec>,
         effective: Vec<f64>,
     },
+    Range {
+        spec: Box<RangeSpec>,
+        /// Matches it plays: designs x levels x seeds.
+        trials: usize,
+    },
 }
 impl Plan {
     pub(crate) fn kind(&self) -> Kind {
         match self {
             Plan::Experiment { spec, .. } => spec.kind,
             Plan::Sweep { .. } => Kind::Sensitivity,
+            Plan::Range { .. } => Kind::Range,
         }
     }
     pub(crate) fn name(&self) -> &str {
         match self {
             Plan::Experiment { spec, .. } => &spec.name,
             Plan::Sweep { spec, .. } => &spec.name,
+            Plan::Range { spec, .. } => &spec.name,
         }
     }
     /// Trials the job runs.
@@ -112,11 +122,22 @@ impl Plan {
         match self {
             Plan::Experiment { spec, .. } => spec.seeds.len() * 2,
             Plan::Sweep { spec, .. } => spec.seeds.len() * spec.values.len(),
+            Plan::Range { trials, .. } => *trials,
         }
     }
     /// The plan as the UI shows it before running: what changes, what is held constant.
     pub(crate) fn describe(&self) -> Value {
         match self {
+            Plan::Range { spec, trials } => {
+                let levels: Vec<Value> = xp::range::levels()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|l| json!({"id":l.id,"label":l.label,"basis":l.basis}))
+                    .collect();
+                json!({"kind":Kind::Range,"name":spec.name,"question":spec.question,
+                "slot":spec.slot,"seeds":spec.seeds,"trials":trials,"labels":spec.labels,
+                "levels":levels,"primary":xp::primary_metric(Kind::Range)})
+            }
             Plan::Experiment { spec, changes } => {
                 json!({"kind":spec.kind,"name":spec.name,"question":spec.question,"slot":spec.slot,
                 "seeds":spec.seeds,"trials":self.total(),"labels":[spec.baseline.label,spec.variant.label],
@@ -226,8 +247,8 @@ pub(crate) fn line_up(req: &mut Request, season: &mut Season, stock: &[Robot]) -
         return Ok(());
     }
     ensure!(
-        req.kind == Kind::Archetype,
-        "E_REQUEST only an archetype experiment takes baseline and field"
+        matches!(req.kind, Kind::Archetype | Kind::Range),
+        "E_REQUEST only an archetype experiment or a range takes baseline and field"
     );
     let focus = season
         .robots
@@ -244,7 +265,7 @@ pub(crate) fn line_up(req: &mut Request, season: &mut Season, stock: &[Robot]) -
                     .map(|r| r.slot)
                     .chain(req.edits.iter().map(|e| e.slot))
                     .all(|s| s == req.slot),
-                "E_ARCHETYPE a solo experiment changes only the focus robot"
+                "E_ARCHETYPE a match alone changes only the focus robot"
             );
             season.robots = vec![season.robots.swap_remove(req.slot)];
             req.slot = 0;
@@ -328,6 +349,10 @@ pub(crate) fn plan(req: &Request, season: &Season) -> Result<Plan> {
             ready(&mut spec.variant.season);
         }
         Plan::Sweep { spec, .. } => ready(&mut spec.season),
+        Plan::Range { spec, .. } => {
+            ready(&mut spec.baseline);
+            spec.variant.iter_mut().for_each(ready);
+        }
     }
     Ok(plan)
 }
@@ -457,10 +482,13 @@ fn build(req: &Request, season: &Season) -> Result<Plan> {
                 !changes.is_empty(),
                 "E_IDENTICAL the replacements and edits leave every robot as it is. Change something in the variant"
             );
-            let [a, b] = req
-                .labels
-                .clone()
-                .unwrap_or_else(|| ["A: current project".into(), "B: variant".into()]);
+            let [a, b]: [String; 2] = match &req.labels {
+                Some(labels) => labels
+                    .clone()
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("E_LABEL name both A and B"))?,
+                None => ["A: current project".into(), "B: variant".into()],
+            };
             let ids: Vec<&str> = {
                 let mut slots: Vec<usize> = req
                     .robots
@@ -553,6 +581,53 @@ fn build(req: &Request, season: &Season) -> Result<Plan> {
             Ok(Plan::Sweep {
                 spec: Box::new(spec),
                 effective,
+            })
+        }
+        Kind::Range => {
+            ensure!(
+                req.parameter.is_none()
+                    && req.value.is_none()
+                    && req.values.is_none()
+                    && req.metric.is_none()
+                    && req.edits.is_empty(),
+                "E_REQUEST a range takes one or two whole robots, not single settings"
+            );
+            ensure!(
+                req.robots.len() <= 1 && req.robots.iter().all(|r| r.slot == req.slot),
+                "E_REQUEST a range compares two designs of robot {robot_id} at most"
+            );
+            let variant = req
+                .robots
+                .first()
+                .map(|r| -> Result<Season> {
+                    let mut v = season.clone();
+                    v.robots[req.slot] = serde_json::from_value(r.robot.clone())
+                        .context("E_ROBOT the second robot is not valid")?;
+                    v.validate()
+                        .context("E_SEASON the second robot is not valid in this game")?;
+                    ensure!(
+                        !xp::diff(season, &v)?.is_empty(),
+                        "E_IDENTICAL both designs are the same robot. Choose another, or leave the second one out"
+                    );
+                    Ok(v)
+                })
+                .transpose()?;
+            let spec = RangeSpec {
+                name: req
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| format!("{robot_id} range")),
+                question: req.question.clone().unwrap_or_default(),
+                slot: req.slot,
+                baseline: season.clone(),
+                variant,
+                labels: req.labels.clone().unwrap_or_default(),
+                seeds: seeds(&req.seeds, xp::range::MAX_RANGE_SEEDS)?,
+            };
+            let trials = xp::range::check(&spec)?;
+            Ok(Plan::Range {
+                spec: Box::new(spec),
+                trials,
             })
         }
     }

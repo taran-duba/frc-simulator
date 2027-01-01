@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "rebuilt-fuel-study",
-  "revision": "draft18",
+  "revision": "draft19",
   "manual": "FIRST REBUILT HTML 2026-04-22 SHA256 3e96b803b56fe88c6698ba1d2fc2ff2e253857071552a2f0446e753f0a46250a",
   "variant": "WPILib v2026.2.2 welded",
   "field": [
@@ -3432,7 +3432,7 @@
       "source": "G403",
       "status": "Approximate",
       "required": true,
-      "impact": "One major when the whole chassis clears the far edge of the 2-inch center tape in AUTO, plus each direct opponent contact while over. Review contact chatter and bumper envelope."
+      "impact": "One major when the whole chassis clears the far edge of the 2-inch center tape in AUTO, plus each direct opponent contact while over. Review contact chatter and bumper envelope. Bots keep their middle on their own half in AUTO."
     },
     {
       "source": "G420",
@@ -3927,6 +3927,20 @@
                 ]
               }
             }
+          },
+          {
+            "Overlaps": {
+              "min": [
+                8.8959,
+                0,
+                0
+              ],
+              "max": [
+                16.541,
+                8.069,
+                10
+              ]
+            }
           }
         ]
       },
@@ -4044,6 +4058,20 @@
                   10
                 ]
               }
+            }
+          },
+          {
+            "Overlaps": {
+              "min": [
+                0,
+                0,
+                0
+              ],
+              "max": [
+                7.6451,
+                8.069,
+                10
+              ]
             }
           }
         ]
@@ -4725,5 +4753,21 @@
       "source": "R403"
     },
     "one_side": "R106"
-  }
+  },
+  "bot_avoid": [
+    {
+      "rule": "crossing0",
+      "side": 0,
+      "phases": [
+        "auto"
+      ]
+    },
+    {
+      "rule": "crossing1",
+      "side": 1,
+      "phases": [
+        "auto"
+      ]
+    }
+  ]
 }

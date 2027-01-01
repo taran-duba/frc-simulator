@@ -3,7 +3,7 @@ members=["desktop"]
 resolver="2"
 [package]
 name="frc-sim"
-version="1.1.0"
+version="1.2.0"
 edition="2021"
 [dependencies]
 rapier3d={version="0.23",features=["enhanced-determinism"]}
@@ -13,7 +13,13 @@ schemars="1"
 anyhow="1"
 sha2="0.10"
 tempfile="3"
+base64="0.23"
+ureq={version="3",default-features=false,features=["rustls-no-provider","platform-verifier","gzip"]}
+rustls={version="0.23",default-features=false,features=["ring","std","tls12"]}
+# Signs a redirected Onshape request. rustls already builds it.
+ring="0.17"
 clap={version="4",features=["derive"]}
+zip={version="9.10.0",default-features=false,features=["deflate"]}
 [profile.dev]
 debug=0
 incremental=false

@@ -514,3 +514,55 @@ fn intervals_start_over_at_every_phase() {
         .collect();
     assert_eq!(at, [100, 250, 350]);
 }
+
+/// A robot standing still on a plate that slides sideways rides with it. Under the first rules
+/// the drive holds the robot's speed against the field, so it brakes itself off the plate.
+/// Engine rules 2 hold it against the surface under it. With and without a battery and motors.
+#[test]
+fn a_block_that_slides_sideways_carries_a_robot_under_engine_rules_2() {
+    for power in [false, true] {
+        let ride = |rules: Option<u32>| {
+            // A 1.6 m plate flush with the floor under the robot, sent 2 m along y in 4 s.
+            let mut s = plate(2.5, 0., [0., 2., 0.], 600);
+            s.blocks[0].size = [1.6, 1.6, 0.01];
+            s.blocks[0].slide.as_mut().unwrap().ticks = 400;
+            s.engine_rules = rules;
+            s.phases[0].ticks = 1200;
+            if power {
+                s.robots[0].power = Some(
+                    serde_json::from_value(json!({
+                        "battery": {"charge": "Fresh"},
+                        "drive": {"motor": "kraken-x60", "count": 4, "ratio": 6.12,
+                            "wheel_diameter": 0.1016}}))
+                    .unwrap(),
+                );
+            }
+            s.validate().unwrap();
+            let mut g = Game::new(s, 1, Some(0)).unwrap();
+            // Drive onto the plate and let go before it sets off at tick 600.
+            while g.snapshot().robots[0].pose.pos[0] < 2.4 {
+                assert!(g.tick < 580, "power {power}");
+                g.step(Input {
+                    movement: Movement::Field,
+                    x: 0.6,
+                    ..Default::default()
+                });
+            }
+            while g.tick < 1100 {
+                g.step(Input::default());
+            }
+            let snap = g.snapshot();
+            // How far the robot ended from the middle of the plate, along its travel.
+            (snap.blocks[0].position[1] - snap.robots[0].pose.pos[1]).abs()
+        };
+        let (first, second) = (ride(None), ride(Some(2)));
+        assert!(
+            first > 0.8,
+            "power {power}: the first rules leave it behind by {first} m"
+        );
+        assert!(
+            second < 0.1,
+            "power {power}: rules 2 carry it within {second} m"
+        );
+    }
+}

@@ -20,6 +20,8 @@ pub(super) struct Memory {
     pub retries: usize,
     /// Carrying a piece to station `.0`: where it stood at the last jam check, and when.
     pub jam: Option<(usize, Vector<f32>, u32)>,
+    /// The Park station it has already backed out and gone round for, once.
+    pub park_round: Option<usize>,
     /// No topping up before this tick: the last look for another piece found none.
     pub dry: u32,
     /// Shooting what it holds: no topping up until the hopper is empty.
@@ -444,6 +446,35 @@ impl Game {
         ])
     }
 
+    /// How many place stations of alliance `side` are free for piece type `kind`. None when the
+    /// type has no such limit: a goal takes it, or a station passes it on (`transfer_to`).
+    pub(super) fn free_places(&self, side: usize, kind: usize) -> Option<usize> {
+        let takes = |name: &Option<String>| self.season.piece_index(name.as_deref()) == Some(kind);
+        if self
+            .season
+            .targets
+            .iter()
+            .any(|t| t.side == side && !self.disabled.contains(&t.id) && takes(&t.piece_type))
+        {
+            return None;
+        }
+        let mut free = 0;
+        for (j, t) in self.season.stations.iter().flatten().enumerate() {
+            if t.kind != Task::Place
+                || t.side != side
+                || !takes(&t.piece_type)
+                || self.disabled.contains(&t.id)
+            {
+                continue;
+            }
+            if t.transfer_to.is_some() {
+                return None;
+            }
+            let taken = (self.balls.iter()).any(|b| matches!(b.life, Life::Placed(n, _) if n == j));
+            free += usize::from(!taken);
+        }
+        Some(free)
+    }
     /// The way to the piece a bot collects next, and the direction its intake should face when
     /// that is not simply the way it is going.
     pub(super) fn collect(
@@ -497,12 +528,52 @@ impl Game {
         } else {
             (-self.season.field[0] / 2., -1.)
         };
+        // A piece lying in the open top of a CAD robot is out of every intake's reach, this one's
+        // own included. A box has no top to lie in: pieces roll off it.
+        let tops: Vec<_> = (self.season.robots.iter().zip(&self.drivers))
+            .filter_map(|(r, d)| {
+                let cad = r.cad.as_ref().filter(|c| !c.solids.is_empty())?;
+                let [l, w, h] = r.profile.size;
+                Some((d.body, [l / 2., w / 2.], cad.base - h / 2.))
+            })
+            .collect();
+        let carried = |p: Vector<f32>| {
+            tops.iter().any(|&(body, [l, w], low)| {
+                let b = &self.world.bodies[body];
+                let v = b.rotation().inverse() * (p - b.translation());
+                v.x.abs() < l && v.y.abs() < w && v.z > low
+            })
+        };
+        // Bot rules 2: piece types this alliance has somewhere open to score. A type is open
+        // while a goal takes it, or while more place stations for it are free than its robots
+        // already hold pieces of that type.
+        let open: Option<Vec<bool>> = (self.season.engine_rules >= Some(2)).then(|| {
+            (0..self.season.pieces().count())
+                .map(|kind| {
+                    self.free_places(r.side, kind).is_none_or(|free| {
+                        let held = (self.season.robots.iter().zip(&self.drivers))
+                            .filter(|(o, _)| o.side == r.side)
+                            .flat_map(|(_, d)| d.inventory.iter())
+                            .filter(|&&id| self.balls[id].kind == kind)
+                            .count();
+                        free > held
+                    })
+                })
+                .collect()
+        });
         let mut best = None;
         let mut cost = f32::INFINITY;
         let mut committed = None;
         for (k, ball) in self.balls.iter().enumerate() {
             let Life::Free(id) = ball.life else { continue };
             if ball.owner.is_some_and(|o| o != r.side) {
+                continue;
+            }
+            // A piece with nowhere to score is left alone, unless it lies where pieces come
+            // back into play: there it stops the returns, so a bot takes it away.
+            if open.as_ref().is_some_and(|o| !o[ball.kind])
+                && !self.at_outlet(r.side, ball.kind, self.world.bodies[id].translation())
+            {
                 continue;
             }
             if self.drivers[i]
@@ -529,6 +600,9 @@ impl Game {
                             r.profile.size[2] + self.season.piece_at(ball.kind).extent()
                         })
             {
+                continue;
+            }
+            if carried(*p) {
                 continue;
             }
             let delta = flat((*p).into()) - pos;

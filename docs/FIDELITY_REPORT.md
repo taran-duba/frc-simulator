@@ -222,7 +222,8 @@ Fixed by disclosure or left, with the reason:
 
 ## 10. Known limitations and fidelity compromises
 
-**Model and physics**
+**Model and physics** (robots without a `power` block. Battery, current limits, coasting, tyre grip shared
+between driving and turning, and tipping came with that block on December 28: docs/POWER.md)
 - Drive force acts at the centre of mass: hard acceleration or braking does not pitch or tip the
   robot. Yaw is a slew limit independent of inertia and of the traction used by translation.
   Traction is one cap (`grip × surface_grip × g`), not load- or slope-dependent.

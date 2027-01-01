@@ -18,4 +18,11 @@ with tempfile.TemporaryDirectory(dir="work", prefix="metric é ") as tmp:
     assert result["bounds"] == [[0,0,0],[1,1,1]]
     assert result["parts"] == 1 and result["triangles"] == 12
     assert result == json.loads(subprocess.check_output(command))
-    print("One metre cube and cache passed")
+    # The same converter reads robots, into a folder whose parent does not exist yet.
+    folder = path.parent/"new"/"robot"
+    command = ["target/release/frc-sim","robot","import","--step",str(path),"--out",str(folder)]
+    robot = json.loads(subprocess.check_output(command))
+    assert robot["parts"] == 1 and robot["bounds"] == [[0,0,0],[1,1,1]]
+    seen = json.loads(subprocess.check_output(["target/release/frc-sim","robot","inspect","--cad",str(folder)]))
+    assert seen == robot
+    print("One metre cube, cache and robot import passed")

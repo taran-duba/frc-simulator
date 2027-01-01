@@ -1,4 +1,4 @@
-// Where both builds of a head-to-head start: drag the robot on a small field, or type the numbers.
+// Where the builds of a comparison start: drag the robot on a small field, or type the numbers.
 import { useRef } from "react";
 import type { XYZ } from "./geometry";
 import type { Robot, Season } from "./types";
@@ -20,7 +20,7 @@ export function lineX({ start: [x, , h], profile: { size } }: Pick<Robot, "start
   return +(x + Math.sign((zone.min[0] + zone.max[0]) / 2 - x) * (reach(h) - reach(heading))).toFixed(3);
 }
 
-export function StartPicker({ season, robots, slot, start, set, pick }: { season: Season; robots: Robot[]; slot: number; start: XYZ | null; set: (start: XYZ | null) => void; pick: (slot: number) => void }) {
+export function StartPicker({ season, robots, slot, start, set, pick, both = true }: { season: Season; robots: Robot[]; slot: number; start: XYZ | null; set: (start: XYZ | null) => void; pick: (slot: number) => void; /** Two builds take turns in the spot. */ both?: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const grab = useRef<[number, number] | null>(null);
   const [l, w] = season.field,
@@ -123,7 +123,7 @@ export function StartPicker({ season, robots, slot, start, set, pick }: { season
         </button>
       </div>
       <p className="note">
-        Drag {robot.id} to where both builds should start, or click another robot to use its spot. Your setup does not change.{" "}
+        Drag {robot.id} to where {both ? "both builds" : "it"} should start, or click another robot to use its spot. Your setup does not change.{" "}
         {zones.length
           ? `${robot.id}'s bumpers must overlap the bright starting line (${zones[0].source}); dragging near it snaps them onto it.`
           : `Dragging snaps to the dashed line, which is how far out ${robot.id} starts now. This game file has no starting line rule, so the simulator does not check one.`}

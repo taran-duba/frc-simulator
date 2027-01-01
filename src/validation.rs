@@ -43,6 +43,12 @@ pub fn report(s: &Season) -> Value {
         "Legacy · evidence missing"
     });
     v["registration"] = json!({"state":"missing"});
+    // Not errors: what a valid season can still get wrong, each with what to add.
+    v["advice"] = json!(if v["valid"] == json!(true) {
+        crate::advice::season(s)
+    } else {
+        vec![]
+    });
     v["evidence"] = json!(s.evidence);
     for row in v["coverage"].as_array_mut().unwrap() {
         let builtin = s
@@ -55,6 +61,20 @@ pub fn report(s: &Season) -> Value {
         }
     }
     v
+}
+
+/// Optional season data that is missing and what the app shows instead. Nothing here makes a season
+/// invalid.
+pub fn missing_names(s: &Season) -> Vec<String> {
+    (s.phases.iter().enumerate())
+        .filter(|(_, p)| p.label.is_none())
+        .map(|(i, p)| {
+            format!(
+                "/phases/{i} has no label, so the driver reads its id \"{}\". Add the name the manual gives this period, such as \"Shift 2\".",
+                p.id
+            )
+        })
+        .collect()
 }
 
 /// What each robot measures against each declared limit, so nobody has to build an illegal robot

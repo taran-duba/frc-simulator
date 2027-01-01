@@ -17,6 +17,12 @@ pub(super) fn path(name: &str) -> Result<PathBuf> {
     );
     Ok(directory()?.join(format!("{name}.json")))
 }
+/// CON, NUL, COM1 and so on: Windows opens a device for these, whatever extension follows.
+fn device(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    matches!(name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(name.as_bytes(), [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] if d.is_ascii_digit())
+}
 pub(super) fn list() -> Result<Vec<String>> {
     let mut items: Vec<_> = fs::read_dir(directory()?)?
         .flatten()
@@ -61,6 +67,10 @@ pub(super) fn summary(name: &str, file: &Path) -> Value {
 }
 pub(super) fn write(name: &str, p: &Project, replace: bool) -> Result<()> {
     let file = path(name)?;
+    ensure!(
+        replace || !device(name),
+        "Windows keeps the name {name} for itself. Choose another name"
+    );
     let bytes = serde_json::to_vec_pretty(&json!(p))?;
     ensure!(
         bytes.len() as u64 <= LIMIT,
@@ -83,6 +93,16 @@ pub(super) fn delete(name: &str) -> Result<()> {
     ensure!(file.symlink_metadata()?.is_file(), "Missing local project");
     fs::remove_file(file)?;
     Ok(())
+}
+/// Advice on an installed game, from its definition alone, without opening it. A game that no
+/// longer validates says why and has no advice.
+pub(super) fn advice(name: &str) -> Result<Value> {
+    advice_in(&installed(name)?)
+}
+fn advice_in(package: &Path) -> Result<Value> {
+    let season: Season = load(&package.join("season.json"))?;
+    let v = report(&season);
+    Ok(json!({"valid":v["valid"],"error":v["error"],"advice":v["advice"]}))
 }
 pub(super) fn revision(mut project: Project, revision: &str) -> Result<Project> {
     ensure!(valid_id(revision), "Invalid revision");
@@ -113,6 +133,38 @@ pub(super) fn revision(mut project: Project, revision: &str) -> Result<Project> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn device_names_are_not_projects() {
+        for name in ["CON", "nul", "Com1", "LPT9", "aux", "prn"] {
+            assert!(device(name), "{name}");
+            let e = write(name, &range(), false).unwrap_err().to_string();
+            assert!(e.contains("Choose another name"), "{e}");
+        }
+        for name in ["CONE", "COM10", "COM", "null", "comb", "robot-1"] {
+            assert!(!device(name), "{name}");
+        }
+    }
+    #[test]
+    fn an_installed_game_gives_the_advice_validation_prints() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut season = range().season;
+        let put = |s: &Season| fs::write(dir.path().join("season.json"), json!(s).to_string());
+        put(&season)?;
+        let v = advice_in(dir.path())?;
+        assert_eq!(v["valid"], true);
+        assert_eq!(v["advice"], json!(frc_sim::advice::season(&season)));
+        assert!(!v["advice"].as_array().unwrap().is_empty(), "{v}");
+        season.phases.clear();
+        put(&season)?;
+        let v = advice_in(dir.path())?;
+        assert_eq!(v["valid"], false);
+        assert!(v["error"].is_string());
+        assert_eq!(v["advice"], json!([]));
+        for name in ["../x@y", "no-revision"] {
+            assert!(advice(name).is_err(), "{name}");
+        }
+        Ok(())
+    }
     #[test]
     fn summary_names_the_game_and_survives_unreadable_files() -> Result<()> {
         let dir = tempfile::tempdir()?;

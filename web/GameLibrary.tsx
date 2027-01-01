@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { agentPrompt } from "./agentPrompt";
 import { ask } from "./confirm";
+import { GameAdvice, InstalledAdvice } from "./GameAdvice";
 import { Icon, Modal, Tip } from "./ui";
 import type { Info, SaveEntry } from "./types";
 
@@ -16,6 +17,28 @@ type Props = {
   locked: boolean;
   op: (name: string, data?: unknown) => Promise<void>;
 };
+/** Saves the season kit, which holds the command line tool a coding agent works with. */
+export function SaveKit({ disabled }: { disabled?: boolean }) {
+  const [kit, setKit] = useState("");
+  return (
+    <>
+      <div className="action-row">
+        <button
+          disabled={disabled}
+          onClick={() =>
+            void invoke<string>("save_kit")
+              .then(setKit)
+              .catch((e) => String(e).includes("Cancelled") || setKit("Could not save the kit: " + String(e)))
+          }
+        >
+          Save kit folder…
+        </button>
+      </div>
+      {kit && <small className="note">{kit.startsWith("Could not") ? kit : "Saved to " + kit}</small>}
+    </>
+  );
+}
+
 /** The id the built-in practice field is listed under. */
 const PRACTICE = "range";
 
@@ -27,6 +50,8 @@ export function gameName(id: string | null | undefined) {
 }
 /** The game id of an installed package name ("id@revision"), or the practice field for none. */
 export const gameOf = (pkg: string | null | undefined) => (pkg ? pkg.split("@")[0] : PRACTICE);
+/** A game opened from a file has no package, only its season id. */
+export const gameOfSave = (x: Pick<SaveEntry, "package" | "season">) => (x.package ? gameOf(x.package) : (x.season ?? PRACTICE));
 const revisionOf = (pkg: string) => pkg.split("@")[1] ?? "";
 
 /** Installed packages grouped by game, newest revision first; the practice field last. */
@@ -40,7 +65,7 @@ export function games(installed: string[]) {
 }
 /** Saves listed under a game; a save whose file could not be read belongs to none. */
 export function savesFor(saves: SaveEntry[], id: string) {
-  return saves.filter((x) => x.readable && gameOf(x.package) === id);
+  return saves.filter((x) => x.readable && gameOfSave(x) === id);
 }
 const when = (secs: number | null) => {
   if (!secs) return "";
@@ -124,7 +149,6 @@ export function GameLibrary({
     [sheet, open] = useState<"add" | "agent" | "move" | null>(null),
     // A dialog's close event arrives after the next sheet opened; only clear our own sheet.
     shut = (k: "add" | "agent" | "move") => open((s) => (s === k ? null : s)),
-    [kit, setKit] = useState(""),
     [copied, setCopied] = useState(false),
     [older, showOlder] = useState(false);
   // Opening a game (or a save of another game) shows that game's saves.
@@ -132,7 +156,7 @@ export function GameLibrary({
   const game = list.find((g) => g.id === picked) ?? list.find((g) => g.id === currentGame)!,
     playing = game.id === currentGame,
     mine = savesFor(saves, game.id),
-    orphans = saves.filter((x) => !x.readable || !list.some((g) => g.id === gameOf(x.package))),
+    orphans = saves.filter((x) => !x.readable || !list.some((g) => g.id === gameOfSave(x))),
     quick = info.quick ?? (info.hasSave ? { name: "project", package: null, season: null, readable: false, modified: null } : null);
   const openGame = (pkg: string | null) => (pkg ? op("open", pkg) : op("range"));
   const saveRow = (x: SaveEntry) => (
@@ -190,7 +214,7 @@ export function GameLibrary({
           <span>
             <b>Quick save</b>
             <small>
-              {gameName(gameOf(quick.package))}
+              {gameName(gameOfSave(quick))}
               {quick.modified ? " · " + when(quick.modified) : ""}
             </small>
           </span>
@@ -273,6 +297,16 @@ export function GameLibrary({
               ))}
           </div>
         )}
+        {game.id !== PRACTICE && (playing || game.packages.length > 0) && (
+          <div className="game-advice">
+            <p className="lib-label">Advice on this game</p>
+            {playing ? (
+              <GameAdvice state={info.validation} />
+            ) : (
+              <InstalledAdvice name={game.packages[0]} call={(name, data) => invoke("command", { op: name, data })} />
+            )}
+          </div>
+        )}
         {playing && (
           <div className="save-now">
             <p className="lib-label">Save what you have now</p>
@@ -338,19 +372,7 @@ export function GameLibrary({
         <ol className="agent-steps">
           <li>
             <b>Save the season kit.</b> It holds the tools your agent uses to build and check the game.
-            <div className="action-row">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void invoke<string>("save_kit")
-                    .then(setKit)
-                    .catch((e) => String(e).includes("Cancelled") || setKit("Could not save the kit: " + String(e)))
-                }
-              >
-                Save kit folder…
-              </button>
-            </div>
-            {kit && <small className="note">{kit.startsWith("Could not") ? kit : "Saved to " + kit}</small>}
+            <SaveKit disabled={busy} />
           </li>
           <li>
             <b>Copy the prompt.</b>

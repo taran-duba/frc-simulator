@@ -8,7 +8,7 @@ import { intakeRate, shotRate } from "./parameters";
 import { num, show, type UnitSystem } from "./units";
 
 /** Source links open in the default browser; where the shell can't, the link is copied instead. */
-function Source({ url, children }: { url: string; children: React.ReactNode }) {
+export function Source({ url, children }: { url: string; children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <a

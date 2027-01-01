@@ -40,3 +40,23 @@ test("the builder renders an applied robot with nothing to review", () => {
   expect(page).not.toContain("Waypoint 1");
   expect(page).not.toContain("CHANGE");
 });
+
+test("the builder points at robot CAD until the robot has some", () => {
+  const cad = { change() {}, box() {}, name: "Sample robot" };
+  const draw = (r: Robot) =>
+    renderToStaticMarkup(
+      <Builder season={{ ...season, robots: [r] }} slot={0} select={() => {}} locked={false} units="imperial" setUnits={() => {}} apply={() => {}} dirty={() => {}} cad={cad as never} />,
+    );
+  expect(draw(robot)).toContain("Use your own CAD");
+  const from = draw({ ...robot, cad: { id: "sample" } } as unknown as Robot);
+  expect(from).not.toContain("Use your own CAD");
+  expect(from).toContain("Drawn from CAD");
+});
+
+test("the frame size on the builder's rail follows the unit setting", () => {
+  const draw = (units: "imperial" | "metric") =>
+    renderToStaticMarkup(<Builder season={season} slot={0} select={() => {}} locked={false} units={units} setUnits={() => {}} apply={() => {}} dirty={() => {}} />);
+  expect(draw("metric")).toMatch(/\d+×\d+ cm/);
+  expect(draw("metric")).not.toMatch(/\d+×\d+ in/);
+  expect(draw("imperial")).toMatch(/\d+×\d+ in/);
+});

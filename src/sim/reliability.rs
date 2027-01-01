@@ -138,7 +138,7 @@ impl Game {
             .find(|at| {
                 (radius..=l - radius).contains(&at[0])
                     && (radius..=w - radius).contains(&at[1])
-                    && self.world.clear(*at, radius)
+                    && self.world.clear_of(*at, radius, self.drivers[i].body)
             });
         if let Some(at) = spot {
             self.drivers[i].inventory.pop_front();
@@ -162,6 +162,121 @@ impl Game {
             };
         }
         self.log("Placement failed".into(), Some(i), Some(id), side, 0);
+    }
+}
+
+impl Game {
+    /// Where pieces come back into play, in plan: goal returns and outlets, and feeders.
+    pub(super) fn outlets(&self) -> Vec<[f32; 2]> {
+        (self.season.targets.iter())
+            .flat_map(|t| {
+                (t.return_to.iter().copied()).chain(t.outlets.iter().flatten().map(|e| e.position))
+            })
+            .chain(self.season.sources.iter().flatten().map(|s| s.outlet))
+            .map(|v| [v[0], v[1]])
+            .collect()
+    }
+    /// How far from an outlet a resting piece of type `kind` has to be so that every piece
+    /// still comes out: its own width, the widest piece and 0.1 m (estimate).
+    pub(super) fn outlet_room(&self, kind: usize) -> f32 {
+        let radius = self.season.piece_at(kind).extent();
+        let widest = (self.season.pieces().map(|p| p.extent())).fold(radius, f32::max);
+        2. * radius + widest + 0.1
+    }
+    /// The outlets alliance `side` has a reason to keep free: those a piece type comes out of
+    /// that it can still score. A goal's return gives back what went into the goal, whoever
+    /// owns the goal; a feeder counts only if it is the alliance's own. An outlet that only
+    /// hands out pieces with nowhere left to go is left alone, or clearing it would just call
+    /// the next such piece out, for ever.
+    pub(super) fn wanted_outlets(&self, side: usize) -> Vec<[f32; 2]> {
+        let open = |name: &Option<String>| {
+            (self.season.piece_index(name.as_deref()))
+                .is_some_and(|kind| self.free_places(side, kind) != Some(0))
+        };
+        (self.season.targets.iter())
+            .filter(|t| open(&t.piece_type))
+            .flat_map(|t| {
+                (t.return_to.iter().copied()).chain(t.outlets.iter().flatten().map(|e| e.position))
+            })
+            .chain(
+                (self.season.sources.iter().flatten())
+                    .filter(|s| s.side == side && open(&s.piece_type))
+                    .map(|s| s.outlet),
+            )
+            .map(|v| [v[0], v[1]])
+            .collect()
+    }
+    /// A piece of type `kind` resting at `at` stands in the way of an outlet that alliance
+    /// `side` wants free.
+    pub(super) fn at_outlet(&self, side: usize, kind: usize, at: &Vector<f32>) -> bool {
+        let room = self.outlet_room(kind);
+        (self.wanted_outlets(side).iter()).any(|k| (k[0] - at.x).hypot(k[1] - at.y) < room)
+    }
+    /// Engine rules 2: a bot with an arm that holds a piece with nowhere left to score
+    /// (every place station for its type is taken and no goal takes it) sets it down on the
+    /// floor just ahead of itself, so it can go on with other pieces. Logged as `Put down`.
+    pub(super) fn put_down_stuck(&mut self, i: usize) {
+        let r = &self.season.robots[i];
+        if self.season.engine_rules < Some(2)
+            || r.bot.is_none()
+            || self.human == Some(i)
+            || !r.can(Action::Place)
+            || self.season.phases[self.phase].control == Control::Coast
+            || self.drivers[i].task.is_some()
+        {
+            return;
+        }
+        let Some(&id) = self.drivers[i].inventory.front() else {
+            return;
+        };
+        let kind = self.balls[id].kind;
+        if self.free_places(r.side, kind) != Some(0) {
+            return;
+        }
+        let side = r.side;
+        let piece = self.season.piece_at(kind);
+        let radius = piece.extent();
+        let from = *self.world.bodies[self.drivers[i].body].position();
+        let ahead = from.rotation * Vector::x();
+        let yaw = ahead.y.atan2(ahead.x);
+        let [l, w] = self.season.field;
+        // Where pieces come back into play or robots have to stand: a piece left there stops a
+        // goal's returns or a feeder for the rest of the match, or takes a parking spot.
+        let stations = self.season.stations.iter().flatten();
+        let kept: Vec<[f32; 2]> = (self.outlets().into_iter())
+            .chain(stations.flat_map(|t| {
+                (t.spots.iter().flatten().copied()).chain([[t.center[0], t.center[1]]])
+            }))
+            .collect();
+        let room = self.outlet_room(kind);
+        // Ahead first, then round the robot in eighths of a turn, to the first clear spot.
+        let spot = (0..8).find_map(|k| {
+            let a = yaw + k as f32 * std::f32::consts::FRAC_PI_4;
+            let reach = r.profile.size[0].hypot(r.profile.size[1]) / 2. + radius + 0.1;
+            let v = from.translation.vector + vector![a.cos(), a.sin(), 0.] * reach;
+            let at = [v.x, v.y, radius + LIFT];
+            ((radius..=l - radius).contains(&at[0])
+                && (radius..=w - radius).contains(&at[1])
+                && !(kept.iter()).any(|k| (k[0] - at[0]).hypot(k[1] - at[1]) < room)
+                && self.world.clear(at, radius))
+            .then_some(at)
+        });
+        let Some(at) = spot else {
+            return;
+        };
+        self.drivers[i].inventory.pop_front();
+        let handle = self.world.ball(piece, at, [0.; 3]);
+        self.balls[id] = Ball {
+            kind,
+            life: Life::Free(handle),
+            last: Some(i),
+            previous: at,
+            release: Some(from),
+            fresh: false,
+            owner: None,
+            handlers: self.balls[id].handlers,
+        };
+        self.log("Put down".into(), Some(i), Some(id), side, 0);
     }
 }
 

@@ -4,7 +4,7 @@ Read PRD.md, SEASON_KIT_SPEC.md, ACCEPTANCE.md and STATUS.md before implementati
 
 ## First run objective
 
-Build as much of the complete required V1 as possible, in dependency order, with the earliest runnable vertical slice. Do not stop after a plan, scaffold or UI mock. Do not split into parallel agents unless the environment supports it and contracts are already stable. Use small cohesive modules, mature libraries and minimal dependencies. If parallelizing, avoid concurrent edits to shared interfaces and run integration tests after merging. Never introduce a second physics implementation or special REBUILT-only core.
+Build as much of the complete required V1 as possible, in dependency order, with the earliest runnable vertical slice. Do not stop after a plan, scaffold or UI mock. Do not split into parallel agents unless the environment supports it and contracts are already stable. Use small cohesive modules, mature libraries and minimal dependencies. If parallelizing, avoid concurrent edits to shared interfaces and run integration tests after merging. Never introduce a second physics implementation or special REBUILT-only core. The soft-body solver in src/soft.rs is part of the one engine: Rapier does rigid bodies, it does what deforms, and nothing else may do either.
 
 ## Execution order and checkpoints
 
@@ -22,7 +22,7 @@ The ordering can overlap if a dependency is already proven; do not hide uncomple
 
 ## Implementation constraints
 
-- Local-first Tauri desktop, Rust core, Rapier3D, React/TS, Three.js, 2D canvas. No paid AI API, server, login, cloud storage, unrelated feature or platform migration.
+- Local-first Tauri desktop, Rust core, Rapier3D, React/TS, Three.js, 2D canvas. No paid AI API, server, login, cloud storage, unrelated feature or platform migration. The one outside service is the user's own Onshape account, only when they start an import (docs/PROTOTYPING_SPEC.md section 2).
 - Shared core across CLI/desktop; versioned data contracts; fixed dt and reproducible seeds; no frame-dependent scoring or teleporting robots. Use the owner-approved fallback priority in PRD if constrained. Simplify low-priority implementations, not their correctness.
 - Prefer a single well-tested declarative rule vocabulary and explicit data over a general scripting language. No executable season imports, no year-specific rules in core, no hidden hardcoded score paths. Keep extension interface minimal and trusted.
 - Tests accompany implementation. Run cargo fmt/clippy/test, frontend typecheck/test/build, integration smoke and validator checks. Establish exact repository scripts early, use release-mode benchmarks. A skipped test is not a pass. Fix failing tests or explain and mark blocked; do not weaken tests to manufacture green results.

@@ -9,7 +9,7 @@
 //   - preset numbers are read from data/driver-presets.json at run time, never copied here
 import presetFile from "../data/driver-presets.json";
 import { DEFAULT_JAM_TICKS, FIDELITY_RANGE, FIDELITY_TICKS, G, LEGACY_YAW_ACCEL, TICK, num, show, standstillAccel, unit, type Kind, type UnitSystem } from "./parameters";
-import type { Bot, CalibrationRef, DriverReport, Drivetrain, DriverProfile, Frame, Reliability, Robot, Variation } from "./types";
+import type { Bot, CalibrationRef, DriverReport, Drivetrain, DriverProfile, Frame, Power, Reliability, Robot, Variation } from "./types";
 
 // --- Variation ---------------------------------------------------------------------------
 
@@ -183,12 +183,14 @@ export type Draft = {
   driver?: DriverProfile;
   /** equipment.spinup_ticks */
   spinup_ticks?: number;
+  /** Battery and motors, written whole. The engine checks it. */
+  power?: Power;
 };
 const order: Record<"drivetrain" | "reliability" | "driver" | "bot", string[]> = {
   bot: ["role", "speed_scale", "reaction_ticks", "steering_noise"],
   drivetrain: ["max_force", "free_speed", "accel_curve", "reference_mass", "brake_decel", "yaw_accel", "response_ticks", "yaw_response_ticks"],
   reliability: ["intake_success", "intake_retry_ticks", "transfer_delay", "jam_chance", "jam_ticks", "shot_speed_sd", "shot_yaw_sd", "place_success", "arm_delay", "climb_success", "recovery_ticks"],
-  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk", "pacing"],
+  driver: ["label", "reaction_jitter", "throttle_variation", "aim_error", "align_delay", "execution", "reconsider_ticks", "abandon_ticks", "recovery_ticks", "congestion_awareness", "risk", "pacing", "rules"],
 };
 const blocks = ["bot", "drivetrain", "reliability", "driver"] as const;
 /** The block with unset keys dropped and keys in the engine's own order, or undefined when nothing is left. */
@@ -209,6 +211,7 @@ export function readDraft(r: Robot): Draft {
   if (r.reliability) d.reliability = r.reliability;
   if (r.driver) d.driver = current(r.driver);
   if (typeof r.equipment?.spinup_ticks === "number") d.spinup_ticks = r.equipment.spinup_ticks;
+  if (r.power) d.power = r.power;
   return d;
 }
 /** The draft as it would be stored: unset keys dropped, empty blocks removed, keys in the engine's order. */
@@ -219,6 +222,7 @@ export function settled(d: Draft): Draft {
     if (x) (out as Record<string, unknown>)[b] = x;
   }
   if (d.spinup_ticks !== undefined) out.spinup_ticks = d.spinup_ticks;
+  if (d.power) out.power = d.power;
   return out;
 }
 /**
@@ -253,12 +257,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * robot's. A removed block is listed with the value undefined, which `merge` in robots.ts turns
  * into an absent key. Spin-up time lives in the equipment block and is handled there.
  */
-export function fidelityPatch(r: Robot, d: Draft): Partial<Pick<Robot, (typeof blocks)[number]>> {
+export function fidelityPatch(r: Robot, d: Draft): Partial<Pick<Robot, (typeof blocks)[number] | "power">> {
   // Both sides are put in the engine's key order first, so a block is never rewritten for its order alone.
   const was = settled(readDraft(r)),
     now = settled(d),
     out: Record<string, unknown> = {};
   for (const b of blocks) if (!same(was[b], now[b])) out[b] = now[b];
+  if (!same(was.power, now.power)) out.power = now.power;
   return out;
 }
 /** JSON pointers of every fidelity field whose stored value the draft changes. */
@@ -272,11 +277,12 @@ export function changedPaths(r: Robot, d: Draft): string[] {
     for (const k of order[b]) if (!same(x[k], y[k])) out.push(`/${b}/${k}`);
   }
   if (was.spinup_ticks !== now.spinup_ticks) out.push("/equipment/spinup_ticks");
+  if (!same(was.power, now.power)) out.push("/power");
   return out;
 }
 const areaOf = (path: string): Area => {
   const [, block, key] = path.split("/");
-  if (block === "drivetrain") return "drive";
+  if (block === "drivetrain" || block === "power") return "drive";
   if (block === "bot" || block === "driver") return "driver";
   return fields.find((f) => f.block === block && f.key === key)?.area ?? variations.find((v) => v.block === block && v.key === key)?.area ?? "storage";
 };
@@ -491,12 +497,15 @@ export function presetState(d: Draft): { preset: DriverPreset | null; edited: bo
   return { preset, edited: !bot || behavior(d.driver) !== behavior(preset.driver) };
 }
 /**
- * A profile saved from a preset before the preset gained `pacing` takes the preset's value. One
- * that says either way keeps its own, so the builder stores "off" as false, never as unset.
+ * A profile saved from a preset before the preset gained `pacing` or `rules` takes the preset's
+ * value. One that says either way keeps its own, so the builder stores "off" as false, never as
+ * unset. Only the builder does this: a saved match or comparison replays the profile it has.
  */
 export function current<T extends DriverProfile | undefined>(p: T): T {
   const preset = p && driverPresets.find((x) => x.label === plain(p.label));
-  return preset?.driver.pacing !== undefined && p!.pacing === undefined ? { ...p!, pacing: preset.driver.pacing } : p;
+  if (!preset) return p;
+  const missing = (["pacing", "rules"] as const).filter((k) => p![k] === undefined && preset.driver[k] !== undefined);
+  return missing.length ? { ...p!, ...Object.fromEntries(missing.map((k) => [k, preset.driver[k]])) } : p;
 }
 /** The draft with its profile label saying whether the preset's values were edited. */
 export function relabel(d: Draft): Draft {
@@ -517,7 +526,7 @@ export function withPreset(d: Draft, id: string): Draft {
 
 /** Nominal (neither reliability nor a driver profile; one that only sets pacing has no chance in it) or uncertain, with what is switched on (docs/FIDELITY_SPEC.md 2.2). */
 export function certainty(r: Pick<Robot, "reliability" | "driver">): { label: "Nominal" | "Uncertain"; on: string[] } {
-  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver && behavior({ ...r.driver, pacing: undefined }) !== "{}" || r.driver?.label ? ["driver profile"] : [])];
+  const on = [...(r.reliability ? ["mechanism reliability"] : []), ...(r.driver && behavior({ ...r.driver, pacing: undefined, rules: undefined }) !== "{}" || r.driver?.label ? ["driver profile"] : [])];
   return { label: on.length ? "Uncertain" : "Nominal", on };
 }
 export const certaintyText = (r: Pick<Robot, "reliability" | "driver">) => {

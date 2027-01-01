@@ -293,3 +293,97 @@ fn bots_keep_working_on_the_official_charged_up_field_geometry() {
         "{level} robots on a level station at the end of seeds 1-3"
     );
 }
+
+/// Bots of the strict Charged Up probe went idle with the grid a fifth empty: each held a cube
+/// (capacity 1) after the last cube node had been taken, so it could neither place nor collect.
+/// With engine rules 2 a bot sets such a piece down and its intake leaves that type alone, and
+/// the grids fill. Rules absent: the fixture plays as before.
+#[test]
+fn bots_stuck_with_a_piece_that_has_no_node_left_set_it_down_under_engine_rules_2() {
+    let first: Season =
+        serde_json::from_str(include_str!("fixtures/stress/charged-up-strict.json")).unwrap();
+    let mut second = first.clone();
+    second.engine_rules = Some(2);
+    second.validate().unwrap();
+    let placed = |s: &Season| {
+        let mut g = Game::new(s.clone(), 1, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+        }
+        let kinds = g.snapshot().piece_types.unwrap();
+        let mut filled = std::collections::HashSet::new();
+        let mut put = 0;
+        for event in &g.ledger {
+            if let Some(id) = event.kind.strip_prefix("Place ") {
+                assert!(filled.insert(id), "node {id} scored twice");
+            } else if event.kind == "Put down" {
+                put += 1;
+                let kind = kinds[event.piece.unwrap()];
+                for node in s.stations.iter().flatten().filter(|t| {
+                    t.side == event.side
+                        && t.kind == Task::Place
+                        && s.piece_index(t.piece_type.as_deref()) == Some(kind)
+                }) {
+                    assert!(
+                        filled.contains(node.id.as_str()),
+                        "put down before {} filled",
+                        node.id
+                    );
+                }
+            }
+        }
+        (filled.len(), put)
+    };
+    let (before, none) = placed(&first);
+    let (after, put) = placed(&second);
+    assert_eq!(none, 0);
+    assert!(put > 0, "a stuck piece is set down");
+    // The old rules can already fill 53 of 54 nodes. Requiring four more
+    // then demands 57 distinct placements in a 54-node grid.
+    let nodes = second
+        .stations
+        .iter()
+        .flatten()
+        .filter(|t| t.kind == Task::Place)
+        .count();
+    assert_eq!(nodes, 54);
+    assert_eq!(after, nodes);
+    assert!(
+        after > before,
+        "the first rules already filled {before} nodes"
+    );
+}
+
+/// Under engine rules 2 bots took pieces with nowhere to score off every outlet, the other
+/// alliance's feeders included, and each feeder then dropped the next one: about 47 pieces
+/// picked up and put down again per match. A bot now clears an outlet only if something it can
+/// still score comes out there. The grids still fill.
+///
+/// "Fill" is judged over eight matches, not by an exact count: a match is chaotic, and the same
+/// seed ends a few pieces short on one platform (Windows seed 2: 51; macOS seed 4: 52) where
+/// another fills all 54 nodes, because libm differs in the last digit. Every match must stay
+/// near full and most must be full; the put-down limit is what the fix is about.
+#[test]
+fn bots_do_not_pick_up_and_put_down_useless_pieces_at_feeders_for_ever() {
+    let mut s: Season =
+        serde_json::from_str(include_str!("fixtures/stress/charged-up-strict.json")).unwrap();
+    s.engine_rules = Some(2);
+    let mut placed_per_seed = Vec::new();
+    for seed in 1..=8 {
+        let mut g = Game::new(s.clone(), seed, None).unwrap();
+        while !g.done() {
+            g.step(Input::default());
+        }
+        let count = |kind: &str| g.ledger.iter().filter(|e| e.kind.starts_with(kind)).count();
+        let (put, placed) = (count("Put down"), count("Place "));
+        assert!(put <= 10, "seed {seed}: {put} pieces put down");
+        assert!((45..=54).contains(&placed), "seed {seed}: {placed} placed");
+        placed_per_seed.push(placed);
+    }
+    placed_per_seed.sort_unstable();
+    assert_eq!(
+        placed_per_seed[placed_per_seed.len() / 2],
+        54,
+        "{placed_per_seed:?}"
+    );
+}

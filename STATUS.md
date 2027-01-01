@@ -1,5 +1,525 @@
 # Implementation handoff · December 16, 2026
 
+## December 31 · Describe a mechanism to your own coding agent
+
+- Prototype start page, "Describe it…" (web/BenchDescribe.tsx): the user writes what they want, saves the season kit, copies a prompt for their own agent and pastes its answer back. The app calls no model. web/benchPrompt.ts builds the prompt from `bench_presets` (pieces, treads, motors, one example) and reads the JSON out of the answer; `bench_check` decides. A sketch the bench refuses still opens, with the reason shown; anything that is not a bench is refused in the dialog.
+- `Copy` moved from web/StartPanel.tsx to web/ui.tsx, and the kit button became `SaveKit` in web/GameLibrary.tsx. No engine, schema or kit changes.
+- Rehearsed once with a separate agent (Claude Sonnet) given only the prompt and a kit folder: a floor intake over the bumper fed 60 of 60 on seeds 1-20 and 120 of 120 on 21-60, rerun here with the same counts. It set the feed velocity on top of the floor speed, which the prompt did not explain; the prompt now does, and the design with that put right also fed 120 of 120. The reworded prompt has not been rehearsed again.
+- Checks: `npm run build`, `npm test` (843 passed), and the dialog driven in headless Chrome at 1366, 1440 and 1920 wide with a faked backend, light and dark. Not run: the native window (clipboard, folder picker), Rust tests (no Rust changes), an agent that cannot run programs.
+
+## December 30 · Research page
+
+- A season can carry a top-level `research` block (src/model.rs `Research`): summary, rewards, strategies and mechanism ideas (kept or dropped, with numbers, earlier game and sources). It changes nothing in a match. Limits and links are checked with `E_RESEARCH` / `E_LIMIT`; a kept idea's `bench` must name a `bench_examples` entry. kit/MECHANICS.md ("Research notes") and kit/AGENT_PROMPT.md (and the copy in web/agentPrompt.ts) tell an authoring agent to write it, and now allow web search for design experience while still forbidding a finished season or simulator file. `kit/season.schema.json` regenerated.
+- web/Research.tsx and web/research.css add a Research page (nav item, standalone like Prototype): rewards as bars, strategies with the chosen one marked, one lane per action with kept notes and dropped ones folded away. "Try it on the bench" opens the named bench on the Prototype page after the usual discard prompt. Source links reuse `Source` (now exported from web/Pickers.tsx). A season without research shows an empty state.
+- desktop/src/bench.rs: the Prototype Examples shelf now shows the season's `bench_examples` when it has any, else the built-in ones.
+- Checks: `npm run build` ok; `npm test` 839 passed, 0 skipped (engine-parity ran against a fresh CLI); `cargo fmt --check` and `cargo clippy --workspace --all-targets --release -- -D warnings` clean; `cargo test --release -p frc-sim` all pass, including three `research_tests` in src/model.rs (bad link, unknown or dropped-idea bench, over-limit counts, a kept idea naming a real bench); `sh tests/cli.sh` passed; schema matches `frc-sim schema`. Looked at in headless Chrome with a made-up research block at 1366 and 1440, light and dark: no horizontal overflow.
+- Not run: `--features reference,reefscape` tests, tests/cube.py, tests/robot_step.py, the native window. The visual check used a synthetic research block; no real authored season carries `research` yet, so the page is untested against an agent's own text.
+
+- `web/Field.tsx` uses `web/blockRobot.ts` for non-CAD robots: one merged mesh from the profile and Builder parts, with separate moving placement lift. Visual approximations only; no engine changes.
+- `npm run build && npm test`: 997 passed, including `web/blockRobot.test.ts` bounds, shooter and intake checks. Checked in the native window on draft17 and reefscape-study@study3 (field and follow cameras).
+- Render cost on an M4, draft17 full match, 1440x864, old boxes against new models: 60.0 FPS both; one draw with a forced GPU finish 11.7 ms against 11.9 ms (one unlocked 40 s run each; timer resolution 1 ms), 103 against 91 draw calls, about 9,000 more triangles in 3.86 million. Not a G13 run.
+- kit/AGENT_PROMPT.md (the copied prompt) and kit/MECHANICS.md say which season fields decide a robot's look.
+
+## December 29 · UI consistency pass
+
+- Drive no longer gets the wide inspector: `main:has(.wide)` also matched the Match/Sandbox toggle, so the field changed width between Drive and Build. It is now `main:has(> aside.wide)`, Compare only, as DESIGN.md says (web/style.css).
+- `Versus` and `Bars` rows share one grid (subgrid), so a long label no longer shortens its own bar (web/ui.css).
+- On the 2D field the held-piece dot sits on the rear bumper over the id; it used to peek out from behind the name as "(B1" (web/Field.tsx).
+- Library section labels are sentence case, per DESIGN.md. Cards and dialogs use one 6px radius, now in DESIGN.md.
+- Checked: `npm run build`, `npm test` (993 passed), and headless Chrome captures of every workspace at 1366x768, 1440x900 and 1920x1080 with no horizontal overflow; `tests/walkthrough.py` passed in the native WebView. `tests/cad_walkthrough.py` passes its 13 steps and fails the last check on macOS ("half an import is left", after a step it marks Linux-only); not compared against the old code. Phones and tablets are out of scope.
+
+## PR 13 review on Linux x86-64
+
+- Shared engine changes in `src/sim/electrics.rs`, `src/sim.rs` and `src/sim/station.rs`. Powered shots now use loaded wheel speed, angular impulse, outlet rotation and hood spin. Each lane spends the remaining wheel energy. Voltage constrains stalled loads and the climber pays copper losses before lifting. A replay of the tall differential bots showed robot 4 tipping near climbing robot 5 at tick 14,422 of seed 3. Powered bots now make space for a climbing teammate. No changes to season-specific rules, schema or asset files.
+- Read [the calculations, input hashes, limits and measurements](docs/PR13_PHYSICS.md) and [power equations](docs/POWER.md). The exact Linux x86-64 triangle count in `tests/reference.rs` was confirmed by a fresh conversion. The test also pins the source hash and checks the filtered mesh against the total. The original Mac count remains.
+- Updated `kit/AGENT_PROMPT.md`, `kit/MECHANICS.md`, `web/agentPrompt.ts` and the prompt test. Re-export the kit and copy the new prompt together. It calls for a physics audit, centre clearance, justified soft material data, controlled positive and negative cases, comparison of definition and package, and validation after extracting the ZIP. No separate agent has rehearsed a new game with this prompt yet.
+- `npm ci`, `npm run cad`, `npm test` (832 passed with release CLI), `npm run build`, `cargo fmt --all --check`, `cargo clippy --locked -p frc-sim --all-targets --features reference -- -D warnings`, `work/venv/bin/python tests/robot_step.py`, `work/venv/bin/python tests/cube.py`, `sh kit/reference.sh` and `sh tests/cli.sh` passed. Schema matched. `target/release/frc-sim validate-season --definition FILE` and `smoke --definition FILE --seed 42` passed on all six bundled synthetic seasons and samples/rebuilt/season.json. `seeds --definition seasons/slots.json` repeated 42 identically. Full-field and frontend checks used the standard release CLI before the bot clearance adjustment, which only affects powered bots.
+- Further checks found three failures. In `src/physics/soften.rs` a contact discovered deep in an overlap could convert the whole depth into velocity in one substep. Both kinds of soft contact now keep the full stopping impulse and take up residual overlap at the existing 4 m/s limit. Crate-yard seed 4 with swinging panels had two pieces out, both above the perimeter. After the change there was one, also above the perimeter. This does not prove all wall contacts safe. The other failures were test assumptions. Draft8 seed 42 scored 95–77 (75–77 fuel plus 20–0 tower). The ranking test checks the credits, outcome and no-bonus conditions instead of assuming red wins. In the strict placement probe the old bots filled 53 of 54 nodes. The prior four-node improvement demanded 57. The test now requires all 54 distinct nodes, improvement and no put-down while a compatible node remains open.
+- Rust core on Linux, `cargo test --locked --release --features reference --no-fail-fast` gave 783 passed, 3 failed and 8 ignored. A temporary local RUSTC_WORKSPACE_WRAPPER used `-C opt-level=1` for the core and CLI, `-C opt-level=0` for integration test drivers, `-C codegen-units=128 -C lto=off` for both, and default release dependencies. No build flags changed in the repo. With the same settings and feature, reruns of `--test moving_checks` (17), `--test reference` (19), `--test stress` (8), `--test kit_season` (7) and `--lib --test moving_parts --test moving_stress --test soft_match` (140, two ignored) all passed their active cases. Together with the added deep-contact regression this covers 787 passing cases across runs, not one clean full run. Eight ignored cases include benchmarks, diagnostics, a Mac-only ledger and external part names. After the bot fix CLI integration and the draft13 ledger passed again. Final formatting and strict Clippy passed.
+- Pending hardware measurements and live workflows remain as listed below. The desktop workspace requires WebKitGTK 4.1 development files unavailable here. Next verify real robot shots, lift current and crowded contact behavior independently of the tuning data.
+
+## December 29 (merge): battery, moving parts, revisions, driver range
+
+Branches agent/driving, agent/workflow, agent/engine-fix and agent/range-ui are merged. Their entries follow below.
+
+- **Fixed in the merge:** a joint's folded position (`stowed`) now moves with its travel when a setup goes to a new CAD revision, and is dropped by name when the CAD's own travel changed (src/cad/revise.rs, `the_folded_position_goes_with_the_travel`).
+- **Checks on the merged state (Linux):** fmt, clippy with the reference feature, schema equality, web build, 832 web tests, the exporter tests, tests/cli.sh, cube.py, robot_step.py, tests/walkthrough.py and tests/cad_walkthrough.py pass. Rust: 865 passed, 8 ignored, 1 failed, which is the known triangle count in `source_match_and_boundaries` (Linux 3,884,174, Mac 3,883,038). Seeds 1 to 3 of the six bundled seasons give the same event files as the released engine.
+- **Checked by its author only:** the second round on readiness and revisions, the second round on moving parts and its last change to `give_way`, the last fixes to the battery and drives, and the driver range in the app. A third independent check was stopped to save usage.
+- **Not verified:** macOS and Windows by hand, the exporter inside SolidWorks, a live Onshape account, a new game written from the kit by a coding agent, and the battery against a log it was not fitted to.
+
+## December 29, second round (engine agent): moving parts after the second check
+
+Branch agent/engine-fix, from 8d08d72. The list is work/agents/engine-check-3.md. Robots without moving parts play as before.
+
+**Tipping over the own intake** (src/physics.rs `give_way`)
+
+- A part that had stopped was as rigid as the chassis, so a robot that drove on climbed over its own swing-down intake. A part on a hinge now gives way when the load against its joint passes the force it moves with (60 N for an intake, 150 N for an arm: estimates, as before). Load through the hinge, such as a push on the flat end of a level panel, is still rigid.
+- Crate yard, six bots with the checker's 1.5 rad panel, seeds 1 to 170, rigid and soft, all robots free or each kept to one piece type: 680 matches before and after.
+
+| | before (456c94a) | after | no moving parts |
+|---|---|---|---|
+| a robot past 56 degrees, rigid | 3 of 340 | 1 of 340 | 0 of 136 |
+| the same, soft | 5 of 340 | 0 of 340 | 0 of 540 |
+| a robot past 17 degrees, rigid | 22 of 340 | 3 of 340 | 0 of 136 |
+| the same, soft | 37 of 340 | 14 of 340 | 3 of 540 |
+
+- Total score changes by +1.3 on 809, 95 % interval -3.6 to +6.2: no effect shown. Matches with these robots took 4 to 14 % more processor time in a sample of ten.
+- Left: rigid pieces, each robot kept to one type, seed 76. Robot 0 tips at tick 10,867 with its panel stopped half way out and no other robot near, and stays down. The cause was not traced. Matches are chaotic, so other seeds can still tip.
+- At full speed against a step a robot nods by up to 0.11 rad when the end of its intake hits, and comes back down. Before it stayed up at 0.29 rad.
+- Tried and left out: counting the load of soft pieces, and bots folding the intake in front of another robot. Neither made a difference that could be told from chance.
+- Parts that slide stay rigid, because the existing test `an_extended_intake_meets_the_wall_before_the_chassis_does` requires that a sliding intake stops the robot at a wall. With one, 0 of 136 rigid and 2 of 340 soft matches had a robot past 56 degrees, from the same cause: a neighbour's intake under a robot on a soft ball. On seeds 1 to 68 that was 2 of 272 now and 0 of 272 both at 456c94a and in a trial where slides gave way too: too few to tell them apart.
+
+**Also changed in this round**
+
+- A hinged arm or climber is stowed at the end inside the frame and over the floor. When both ends are, or neither, the drawing decides and a note says so. The setup screen has no control for `stowed` yet; it is set in the setup file.
+- A part that cannot be a moving part is measured and collides as drawn.
+- A bot parked for an award that is judged in a Coast phase right after the running one stays parked.
+- The intake reach of a bot is worked out once. `moving_extent` is within 4 cm for a link on three hinges (14 cm before), and a refusal says how much too large the figure may be.
+- A part pushes at its own speed, not at 1 m/s, but at no more than 3 m/s (estimate). Commit e1b4b70 had no such cap: a panel then threw pieces at 5.7 m/s and `a_swinging_intake_does_not_throw_pieces` failed.
+
+**Known, not fixed**
+
+- A piece the robot does not take can be pressed through a wall. The base engine does it too: driving at two balls by the wall, 23 of 1388 random runs lost one without moving parts. With swing-down intakes an earlier build of the new rule lost more (46 of 2771) than with the rule switched off (17 of 2771), so the rule probably makes it more common. The final build was not measured.
+- A robot takes a piece through a wall up to about 2 cm thick (10 cm without moving parts): pickup never looks for a wall.
+
+**Tests:** in tests/moving_checks.rs `a_stopped_intake_gives_way_to_more_than_its_force`, `an_intake_that_is_out_holds_against_a_light_piece`, `a_robot_does_not_climb_over_its_own_intake` and `no_robot_ends_on_its_side_in_the_matches_where_one_did`. All but the second, which guards the other direction, were seen failing on the physics of 456c94a. tests/moving_stress.rs now plays arena, sorting and the crate yard, ten seeds each, with and without parts. A piece passed the speed limit 7 times with parts and 7 without; the bound is three times the square root of the sum, which chance passes about once in 700 times. It takes about 95 s of processor time, spread over up to four cores.
+
+Checks: see the merge; on this branch the last full run was on 6892988, before the last change to `give_way`.
+
+## December 29 (engine agent): moving parts after the independent check
+
+Branch agent/engine-fix, from 5c2ab84. The check (work/agents/engine-check.md) found 17 faults in moving parts, four of them high. All 17 are changed and replayed in tests. Robots without the list play as before: seeds 1 to 3 of the six bundled seasons match the fb30692 ledgers, and CAD robots without the list match 5c2ab84 over ten seeds on arena, crate yard (soft pieces) and the strict Charged Up probe.
+
+**Shared causes**
+
+- **A part was placed, not driven.** Each tick it appeared at its next pose, and the contact solver threw out whatever was there: soft pieces at up to 31 m/s, its own robot onto its side. Now its way is tested in stretches of 1 cm and it stops at the last pose that does not press it more than 3 mm deeper into anything. What can move gets an impulse of at most the part's force over one tick, the robot the opposite one (src/physics.rs `move_parts`). The forces are estimates: 60 N for an intake, 150 N for an elevator or arm, the robot's weight for a climber.
+- **The stowed end came from the drawing.** It now comes from the role: lowest top for an elevator, arm or climber, least reach past the frame for an intake. A joint's new optional `stowed` in the setup says it outright. The robot is measured with its moving parts stowed, and a moving part leaves the chassis solids (src/cad/moving.rs `plan` and `finish`, src/cad/derive.rs).
+- **Limits were sampled.** `cad::moving_extent` is exact over a part's own travel and never short over the joints it rides on.
+- **One bad joint failed the import.** Travel under the floor is shortened to the floor, travel beyond a turn or 3 m is cut, and what still cannot be right stays stowed with a note that names the joint.
+
+**Second list of the check** (work/agents/engine-check-2.md)
+
+- A bot that already earns what the end of the phase gives a robot no longer backs out to reach its own spot. Crate yard seeds 253 and 329 lost a parking award that way; both now park six.
+- Under rules 2 a bot clears an outlet only if something its alliance can still score comes out there, and never the other alliance's feeders. Strict Charged Up probe with rules 2, seeds 1 to 12: 566 pieces put down before, 39 now, all 648 placements, 342.3 points a match against 337.8.
+- **Correction to the entry below.** "Nobody idle" on that probe was true only because of that loop. Measured now, seeds 1 to 12, after tick 10200: 15 of 72 robot-matches do nothing and 10 only pick up and put down. The grids are full by then; there is nothing left to place.
+- **Correction to the entry below.** The loss with a moving intake came mainly from its solid filling the mouth: the slab's front knocked the next piece away while the first was taken in. A real intake is open there, so the pieces a robot takes now pass into its intake. Ten seeds, made-up robots, total score without the list, before and after: arena 1045.0, 1017.4, 1020.2; crate yard 1019.0, 917.8, 962.8. What is left (2.4 and 5.5 percent) is the intake having to come out first.
+
+**Tests:** tests/kit_season.rs and tests/stress.rs (one more each), tests/moving_checks.rs (11), four more in tests/robot_derive.rs, one more in web/cadMesh.test.ts, and tests/moving_stress.rs: random valid robots on the crate yard, ten seeds, half with soft pieces. (Corrected: this entry said three games, but arena and sorting were not in the file. They are now, see above.)
+
+**Found by the stress test, not fixed, not from moving parts:** the engine itself sometimes sends a piece faster than any shot of the game. A piece pinched between two robots left at 12 to 15 m/s with rigid pieces, and the soft solver alone reached 17 m/s, both with empty lists. The counts given here for 30 games did not come from the test as committed; the entry above has them measured.
+
+**Still open:** the soft solver does not know a part's own speed; a part only stops at a piece. The forces are estimates and no real robot was measured. No real CAD was imported. The 3D view and the builder text were built and type checked, not looked at.
+
+**Checks (Linux, shared machine, load about 10 on 4 cores)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (756 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 ledgers; CAD robots without the list identical to 5c2ab84 over ten seeds on arena and the strict Charged Up probe. Crate yard differs from 5c2ab84, as it must: it runs under rules 2, which the parking and outlet fixes change.
+- `cargo test --workspace --release --features reference --no-fail-fast`, run once: 729 passed, 4 failed, 8 ignored. `source_match_and_boundaries` fails as before (3,884,174 triangles on Linux against the pinned 3,883,038). The other three, `imported_project_restart` (counted twice, it runs itself as a child) and `cancelled_conversion_does_not_publish_an_incomplete_cache`, failed because this worktree's fixtures were links and the code refuses links (`E_PATH expected directory`). With the fixtures copied, `--test reference` gives 18 passed and the one known failure. `imported_project_restart` passes on its own.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
+## December 28, third pass (engine agent): parking, moving parts, soft heaps
+
+Branch agent/engine. Matches without the new data or `engine_rules: 2` are unchanged: seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
+
+**1. Crate yard: the robot that no longer parked, and a starved match** (both under `engine_rules: 2`)
+
+- Seed 6: the third blue bot came to rest behind two parked teammates and pushed against one to the end. The planning grid knows no robots. A bot that stands still short of its parking spot now backs out once and plans round the robots near it (src/sim.rs, Park).
+- Found on the way, seed 26: a crate with no dock left lay on the red goal's return outlet. The goal held back every ball that went in, and both alliances stopped at about 170 points. A bot now takes a piece with nowhere to score off an outlet, and sets pieces down clear of outlets, stations and parking spots (src/sim/reliability.rs, src/sim/bot.rs).
+- 40 seeds: parking awards 236 of 240 before and 240 after, mean score 491.6 to 500.1 before and 505.0 to 501.3 after, one starved match before and none after. Before commit 4cd0010 it was 479.7 to 488.7. Strict Charged Up probe with rules 2, seeds 1 to 10: 540 placements and 169.3 to 168.8 (533 and 166.5 to 162.4 before), nobody idle.
+- Still true: a piece pushed onto a return outlet by a robot blocks that goal in any game without rules 2, and for any robot that may not take that piece.
+- tests/kit_season.rs: two new tests.
+
+**2. Moving parts collide where they are** (docs/PROTOTYPING_SPEC.md 3.4)
+
+- `Robot.cad.moving`, optional, at most 8: joint kind, axis, origin, `stowed`, `extended`, role and convex solids. Each part is a further collider on the robot's body and is put where its joint stands every tick (src/physics.rs `move_parts`, src/sim/parts.rs).
+- An intake goes out while the robot collects, an elevator or arm while it places or climbs, a climber while it climbs. Travel time: `pickup_ticks` for an intake, half the arm's placing or climbing time for the others, slower on a low battery.
+- A part on its way out stops at floor, walls and blocks, and pushes pieces and robots. The intake collects where its front is, from half way out.
+- The validator holds the list to `profile.size` when stowed and to the season's `robot_limits.extension` and `height` when out; without them to 2 m past the box and 4 m above the floor.
+- The CAD import makes the list from joints with travel limits (src/cad/moving.rs). A joint without limits stays stowed and a note says so.
+- Bots keep the intake in until a piece is near, and under a structure only the stowed robot fits under.
+- The snapshot carries the joint positions and the 3D view draws the parts there (web/cadRobot.ts).
+- Ten seeds with made-up robots, without and with the list: arena 520.2 to 524.8 and 500.7 to 532.9; crate yard 511.2 to 507.8 and 469.8 to 466.4. No robot idle in either. Strict Charged Up probe: 133.0 to 132.5 and 138.4 to 130.6, all six idle in the last third either way.
+- tests/moving_parts.rs (range and slots, bots on the arena), tests/robot_derive.rs `an_imported_robot_gets_its_moving_parts`, a grid test in src/sim/navigation.rs.
+- Limits: the parts have no mass, so the centre of mass does not move with an arm; a rigid mast driven into a rigid bar at full speed tips the robot over, at walking pace it stops and leans; zone rules still judge the robot by its box; the solids of a moving part fill its hollows; no real CAD was imported, only made-up robots; the 3D drawing was built and type checked, not looked at.
+
+**3. Soft heaps** (src/physics/soften.rs)
+
+- Profile of the worst steps, 72 balls, 24 soft, about 110 touching pairs: searching the pairs for points that could meet about 40 % of a step, contacts between pieces 22 %, the contact solver 15 %, contacts with rigid bodies 9 %, moving the pieces 6 %.
+- The pairs are now searched on up to four threads. Same result to the bit on one thread or four (new test); crate yard and arena ledgers with soft pieces unchanged.
+- Back to back, load 4 to 6 on 4 cores, two runs each: 72 balls worst step 23.6 and 23.5 ms before, 20.3 and 19.0 ms after, steps over 10 ms 74 and 65 before, 59 and 55 after; 96 balls 41.5 and 41.1 before, 31.6 and 35.2 after.
+- **The aim of 10 ms at 72 balls is not reached.** What is left is spread over the search, the contacts and a solver that works one contact after the other. On a machine with free cores the search should gain more than it did here; that was not measured.
+
+**Checks, on the final commit (Linux, shared machine)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (755 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 717 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (3,884,174 triangles on Linux against the pinned 3,883,038), as before.
+- Not run: the two GUI walkthroughs, tests/cube.py and tests/robot_step.py, anything on macOS.
+
+**Owner decisions**
+
+- A robot whose CAD has moving parts scores less with bots than the same robot as a box (crate yard 8 % less over ten seeds), because the intake must come out first and pieces are taken at its front. Keep, or let the import leave the list out until asked?
+- Travel times are taken from `pickup_ticks` and half the arm's time. Should a moving part get its own time in the data?
+- Should zone rules (parking, protected zones) judge a robot by its extended shape? They use the box today.
+- Soft heaps: accept about 20 ms worst steps in a 72 ball heap, or allow an approximation behind an opt-in (fewer soft pieces at once, or a coarser search)?
+
+## December 29 (range-ui): the driver range and advice on a game, in the app
+
+Branch agent/range-ui, on top of agent/integration c93ccc7.
+
+- **Driver range in Compare.** A fifth kind in the New experiment wizard: one or two robots, as designed and at each driver preset (`run_range_with`, the same job, progress, cancel and history as other experiments). The page shows the engine's figures, intervals and order; it computes none (web/RangeResult.tsx).
+- **Range records are version 2** (src/experiment/range.rs): they carry their spec, status and checksum, and `experiment verify` reads them. Version 1 files are refused with "Run the range again". A cancelled range keeps the seeds finished at every level.
+- **Advice on a game** in the Library and on the Rules page (`info.validation.advice`; `season_advice` for a game that is not open). After a comparison or a range with both alliances on the field, `advice::matches` reads the matches of robot A that were played anyway. It is kept in the list sidecar, not in the record, so an export or import loses it.
+- As designed, the app's bots pace the match and the CLI's do not, so the app and `experiment range` can differ at that level.
+
+## December 29 (workflow, second check): rules that fail safe
+
+Branch agent/workflow. The second independent check (work/agents/workflow-check-2.md) found ways
+round the inference in readiness and in revisions. Both are now short rules that say "not known"
+instead of guessing. docs/BENCH_MODEL.md and docs/ROBOT_CAD_SOLIDWORKS.md describe them.
+
+- **Tested.** `cut::checklist` decides it, not the bench maker. A joint is tested only when its own
+  roller or belt is in the sketch, ran with the motor, count and ratio the setup states, was
+  powered, and `Report.loads` shows a piece pressed into it. Gearing never makes another joint
+  tested. Every other joint is named: bare shafts that go along (`along`), rollers with no motor
+  (`idlers`, only when the CAD gears nothing with a motor to them; the bench then draws them free
+  instead of guessing a drive), the drive with its steering (`drive`), roles the bench cannot test (`beyond`), and
+  plainly untested. A roller without a joint, a pass that drove no joint, and a moved start or goal
+  line are open items. The idle-from-path rule and the goal-line geometry rule are deleted.
+- **Revisions.** `revise::pairing` undoes the one rigid motion of the whole robot, then pairs a
+  copy only when it is where one was, or when one reading of the copies that moved is clearly the
+  best (`Unsure.carried`, named under Check). With a copy added or deleted while others moved,
+  nothing is paired and the joints and masses are listed with the parts they may belong to.
+  Travel is shifted only when the joint's motion against its parent was measured (`went`);
+  otherwise the number stays and the joint is named. The CAD's own travel follows the new CAD.
+  A joint whose mate is on another copy in the new CAD is named, which is the only sign when a row
+  moved by just its spacing. Shared-shift voting, nearest-first pairing and the pair limit are deleted.
+- **Randomized tests.** `tests/revision_random.rs`: 2,800 revisions with known pairing on each of
+  four seeds, 0 wrong without a word; the user is asked in 12 to 13% and told of a carried pairing
+  in 26 to 27% more. `tests/ready_random.rs`: 48 random robots on each of three seeds, every joint
+  sorted as a separate oracle says. `RANDOM_SEED=<number>` gives other cases.
+- **Undo trials.** Each rule was switched off in a copy and a test failed, for 44 rules of
+  revisions, 39 of readiness, 13 of the web page and 13 of the exporter. The one exception is the
+  answer for a roller that is no longer in the sketch, which the CAD comparison blocks first.
+- **Older tests changed with their rule.** The geared roller without a motor is untested, not ready
+  (tests/cut_list.rs, tests/ready_random.rs). The hinge travel test sets its pivot by hand and lists
+  the child first. The window walkthrough expects the elevator under "The bench cannot test", and
+  the revision choice to stand after a refused import and to be used up by one that worked.
+- **Exporter.** The settings journal is one file for each SolidWorks process, holds what the user
+  had and what the exporter set, is applied only while each setting is still one of those two
+  (also when an earlier restore was refused in part),
+  never when damaged, and stays when a restore is refused. Read at the start of every run. A
+  cancelled run that could not put the settings back ends with code 8, and the app says so.
+- **App.** Sweeps on file survive a sweep of an edited design. The bring button refuses while
+  Prototype holds any unsaved work. The revision choice is used up only by an import that worked.
+  `bench_follow` with a named revision fails when a record on the way is missing.
+  A sketch that is kept takes the start of the pieces and the goal line of the new CAD, and says so.
+
+**Owner decisions taken, to confirm:** a deleted or added copy with the others nudged is asked
+about, not followed (a STEP file gives no way to tell it from the other reading). A row that moved
+is followed and named unless a shift at most half as large pairs all but one copy. A part that is
+the only one of its name is itself even when its shape changed. A roller without a motor that
+nothing in the CAD gears to one counts as an idler and does not hold the list back.
+
+**Not verified:** the journal against a real SolidWorks (tests use the stand-in); whether the
+SolidWorks exporter's instance names reach the part paths, which would make copies certain.
+
+**Checks.** fmt, clippy, build, 791 web tests, 77 exporter tests, tests/cli.sh, cube.py, robot_step.py,
+the schema and both window walkthroughs pass. `cargo test --workspace --features reference`: 790
+passed, 8 ignored, 1 failed (`source_match_and_boundaries`, whose triangle count differs on Linux).
+
+
+## December 29 (driving): brownouts, the bus, and bots that turned on the spot
+
+Branch agent/driving, on top of agent/integration e99344d. A robot with `power` could stand still at full current for most of a match. Details, sources and tables: [docs/POWER.md](docs/POWER.md).
+
+- **Battery sagged too much** (src/sim/battery.rs). The first fit, to one match, failed two others: its charge ran out and the voltage fell to -309 V. The model has a new form and never leaves 0 to 16 V. It is fitted to three match logs of one 2026 swerve robot and to the data sheet. On the match left out: bias -0.04, +0.11, -0.15 V, rms 0.34, 0.35, 0.40 V, time under 8 V 3.0, 2.5, 26.1 s against 3.8, 7.7, 17.9 s. A battery at rest comes back to the charge it has left, an empty one stays empty, and Used now stands for what a logged match took (5.4 of 18 Ah). No unseen log is left, so a new one is the next real test. Steering takes 35 A, a feeder motor 20 A, both from the same log.
+- **Motors went off and on every tick** (src/sim/electrics.rs `switch`). They now stop 80 ms after the bus falls below 6.75 V and return 80 ms after it is above 7.5 V, the medians of 43 brownouts in the logs.
+- **The bus equation can have several solutions** (`balance`). The solver could land on a low one or stop too early. It takes the highest, tested against a scan of every voltage.
+- **Turning on the spot, not a flipping goal.** The guard against tipping held back a swerve robot's speed but not its turn, so it stood until it had turned (src/sim/wheels.rs `aim`). And a bot turned to face a waypoint one cell away, then back (src/sim/navigation.rs `steer`, `facing`). A bot now also takes a firing spot where it fits, and one without a `bot` block tries another spot when it is stuck. The bot changes apply to robots with `power` only.
+- **Result**, 2026 field, seeds 1 to 8, a 61 kg swerve robot at 70 A, 40 A after a second, among typical ones: 37.1 s browned out before, 5.3 s now; 73.5 s slow at high current before, 18.6 s now. Arena: 40.7 and 1.5 s, 63.6 and 8.1 s. The real robot was out for 0.1 to 4.6 s in its matches.
+- **After two independent checks:** the guard of a tank drive counts the sideways pull of a turn, a tank with `max_accel` gets going while it turns (0.56 m in 2 s before, 4.1 m now), bots pass a waypoint only as fast as the wall behind it allows, and braking no longer lifts the bus above the battery.
+- **Robots without `power` play as before, under rules 2 as well.** Tried under rules 2: two tests that count on single seeds failed (tests/execution_range.rs, tests/kit_season.rs), so it was taken back. Over more seeds nothing got clearly worse: crate yard, 40 seeds, 992 points before and 1013 with it, all six robots parked in 36 and 37 matches; 2026 field, 8 seeds, 424 and 421 before, 449 and 458 with it.
+
+**Open:** the simulated drive draws less than the logged one on average. Half of that is how bots drive. For the other half a loss that grows with speed was tried on the logs and does not fit, so none was added (docs/POWER.md). Bots taller than about 1 m with a high balance point still tip.
+
+**Owner decision:** the 40 A guess for an unknown drive has little behind it. In matches it scores like the controller's own 70 A, 40 A after a second. Keep 40 A, or use the controller's default? And should the bot fixes also apply to robots without `power` under rules 2? The two tests would then need other seeds or more of them.
+
+
+## December 28 (integration): a STEP file is the first way in
+
+Owner decision. Build, From CAD opens with one button, **Choose a STEP file**, and says what a STEP file
+leaves to the user. The SolidWorks exporter and the Onshape link follow as the ways that keep mates and
+masses, then the Pack and Go zip. Nothing about the imports themselves changed. `web/CadGet.tsx`,
+`docs/ROBOT_CAD_SOLIDWORKS.md`.
+
+## December 28 (integration): two owner decisions
+
+Branch agent/integration, on top of agent/engine c603abd.
+
+- **The driver presets use `driver.rules: 2`** (data/driver-presets.json; owner decision). Arena, Experienced preset: 118 before, 191 after. A robot saved from a preset before this takes the new rules when it is opened in the builder and is not marked as edited (`current` in web/fidelity.ts). Saved matches and records keep the profile they hold; a comparison rerun with a preset gives new numbers.
+- **"My code sets no limits"** under Build, Drive (web/Battery.tsx, `controllerLimits` in web/driving.ts): a drive whose code sets no current limit gets those its motor controller has by itself, 120 A stator, 70 A supply and 40 A after a second on a Kraken or Falcon, 80 A on a NEO. The guess for an unknown drive stays 40 A.
+
+
+## December 28 (engine agent): a range instead of one number, advice for new games, engine rules 2
+
+Branch agent/engine. Every change to match behaviour is behind a new optional field. Seeds 1 to 3 of the six bundled seasons give the same ledgers as the build at fb30692.
+
+**1. As designed to as played** ([docs/EXECUTION_RANGE.md](docs/EXECUTION_RANGE.md))
+
+- `frc-sim experiment range --definition GAME --slot N --seeds 10 --out FILE [--variant OTHER]` (src/experiment/range.rs) plays one design, or two, as designed and at each driver preset on the same seeds. It reports a range per design and whether the order of two designs holds at every level, holds where a level is clear, or **depends on execution**. Arena slot 0: 275 as designed, then 262, 191, 95. Bundled sorting season with a bot: 21, 14, 12, 9.
+- The presets stay uncalibrated and every level says so. No preset for failing mechanisms was added: no source gives per-attempt rates for typical robots.
+- **A figure from real events failed its own check.** The rule was committed first (cd1176d): median OPR over the 90th percentile at 30 listed events a year, 2023 to 2025 setting a band, 2026 held back. Result 0.54, 0.50, 0.47, then 0.30 for 2026, outside the band. So no typical-to-strong share is shown for a new game and nothing is scaled by one.
+- **Driver rules 2** (`driver.rules`, src/sim/driver.rs, src/sim.rs). The presets stalled bots: the dodge push was unbounded and sent a bot past its shooting spot, and waiting for a closed goal counted as a stall that banned the goal. Arena with the Elite preset: 154 before, 262 with rules 2 (275 with no preset). Absent means the first rules, so saved robots replay.
+- Nothing was fitted to the three real robots. Under rules 2 they come out further above their real figures at the Experienced preset: 4414 378 (real 423), 3506 197 (108), 900 177 (43); before 375, 164, 138. The check's page is unchanged.
+
+**2. A comparison says when its arms have different drivers** (src/experiment.rs `driver_differences`). First line of the record's limitations. Older records still verify.
+
+**3. Kit**
+
+- `validate-season --definition` and the `seeds` summary print `advice` (src/advice.rs): mistakes a valid season can still hold, each with what to add. On draft18 it names the centre line foul missing from `bot_avoid` and that it has only a negated box; on draft19 it does not. Codes are listed in kit/MECHANICS.md, "Advice".
+- tests/fixtures/kit/crate-yard.json: a synthetic two-piece game written from the kit text alone. It validated at once and then did not play. Four holes, each now named by advice or an error and replayed in tests/kit_season.rs: `allowed_pieces` left out means the primary piece only (A_PIECE); dock bays deeper than the arm (A_REACH); `E_PROFILE` did not say which of three checks failed (it does now); bots filled up with crates that had no bay left and stood idle from 20 s on (engine rules 2). Final draft: 476 to 473 over six seeds, three wins each, nobody idle, no fouls.
+- **`engine_rules: 2`** for new games (src/model.rs): bots leave pieces that have nowhere open to score and put down one they are stuck with, and the floor is 2 m deep. Absent keeps the first rules.
+- Season, robot, phase, station, target, source and rule fields now have descriptions in the schema. Evidence, registration, calibration and CAD records still have gaps.
+- kit/AGENT_PROMPT.md, kit/MECHANICS.md and the schema changed: save the kit again.
+
+**4. The two failing reference tests**
+
+- `protected_off_ground_robot_receives_one_top_level_credit`: since 621ac99 (December 19) every bot paces and leaves for the climb only when the time left requires it, so the opponent's contact in the first second met a robot on the floor. The test now gives its climber `pacing: false`; its assertions are unchanged and it passes.
+- `source_match_and_boundaries`: still fails here. The mesher gives 3,884,174 triangles on Linux x86_64 and 3,883,038 on the Mac that pinned it (evidence/cold.log), from the same STEP hash and converter. With the Linux count put in by hand the rest of the test passes. The pin was not changed.
+
+**5. Floor.** Not reproduced in matches: 0 pieces under the floor inside the field in 44 matches on five games. The 28 "Out" events in 155 matches on the 2026 field were all balls that left over the wall. A piece pressed 0.12 m into the 0.2 m slab does drop out underneath (src/physics.rs test); the 2 m floor of engine rules 2 pushes it back. A deeper floor by default moves the arena ledgers, so it is behind the switch. The crowded stress search (10 of 3,600) was not rerun.
+
+**8. Shooting on the move.** A turret leads with the exact chassis velocity: the 4414 build hits 98 % while driving, a tank drive on the arena 81 % against 98 % standing, with 2.3 times the shots. New optional `reliability.aim_latency_ticks` leads with an older velocity: at 20 ticks the arena turret hits 27 %, the 4414 build 93 %. No typical value is known. Advice A_LEAD asks for one.
+
+**Second pass (items 5, 6, 7, 9), all behind `engine_rules: 2`**
+
+- **9, sideways block: fixed.** The drive held a robot's speed against the field, so one standing on a sliding plate braked itself off it. A plate sent 2 m in 4 s left the robot 2 m behind; now it ends within 0.1 m, with the legacy drive and with a `power` block (src/physics.rs `ground_velocity`, tests/mechanics.rs).
+- **9, strict Charged Up probe idle: cause found and fixed.** Each bot holds one piece, and several held a cube after the last cube node was taken. A bot with an arm now sets such a piece down beside itself (`Put down`) and its intake leaves that type alone. Seeds 1 to 10: 457 placements and 145.0 to 141.7 before, 533 and 166.5 to 162.4 after. The robots are still listed idle in the last third because the grids are full by then. tests/stress.rs.
+- **7, `max_squash` in matches: done.** With soft pieces, a piece squashed past its `max_squash` is written to the ledger as `Crushed ID`, once per squeeze. Checked on the arena; on the sorting season the test only shows the setting is accepted, because nothing is squeezed there.
+- **7, speed: measured, not reproduced.** No real robot CAD is on this machine. With made-up CAD on all six robots of the 2026 field, rigid pieces, seed 1, each match twice (load average about 1): boxes 0.59 ms a step (worst 2.3), 8 solids of 8 points 0.63, 48 solids of 8 points 0.68, 48 solids of 32 points 0.67 (worst 2.4). So the number of solids and corners costs about 14 %, not 1.5 to 6 times. The slow cases reported for real robots must come from what those shapes do to pieces (pieces resting among many overlapping solids), which needs the real files to measure.
+- **7, parts outside the footprint, extended intakes and arms, bots planning with the outer box: not done.** A match has no joint positions: `Robot.cad.solids` is the stowed shape and must lie inside `profile.size`, and the arm is a reach and a height. Colliding where an extended part really is needs joint state in the match plus moving solids from the import (src/cad, the workflow agent's).
+- **6, soft heaps: not done.** Only the existing benchmark was run once, under a load average of 7 on 4 cores: 72 balls worst step 23.0 ms and 64 steps over 10 ms; 96 balls worst 40.3 ms and 69 over. No profile, no change.
+- **5, floor: rerun, nothing found.** The search that counted 10 of 3,600 is not in the repository, so it could not be repeated. A substitute, the arena with 400 pieces and six bots, rigid pieces: 100 matches with and 100 without engine rules 2, no piece under the floor inside the field in either. The 2 m floor is still shown only by the unit test.
+
+**Checks, on the final commit (Linux, shared machine)**
+
+- Passed: `cargo fmt --all -- --check`; clippy on the workspace with the reference feature; `npm run build`; `npx vitest run web` (754 tests in 53 files); `sh tests/cli.sh`; seeds 1 to 3 of the six bundled seasons identical to the fb30692 binary.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 704 passed, 1 failed, 8 ignored. The failure is `source_match_and_boundaries` (the triangle count above).
+
+**Not done**
+
+- Item 6 (soft heap speed): stopped before profiling.
+- Item 7: collisions of extended parts and bot planning with the real shape (see above); speed with real CAD not measured.
+- No app control was built. The range, the advice list and the new settings are reachable from the CLI and from JSON only.
+- Not verified: macOS, the desktop app, the copied prompt with a real coding agent.
+
+**Owner decisions**
+
+- Make engine rules 2 the default? Arena seeds 1 to 3 change in the last digits of the arithmetic (total score within 5 %); games where a piece type runs out of stations change a lot.
+- tests/reference.rs pins a triangle count that only the Mac's mesher gives. Keep it Mac only, or accept both counts?
+- Should the app show advice next to the validation result, and the range in Compare?
+## December 29 (workflow, after the independent check): what counts as tested
+
+Independent checkers went over 8de8930: 34 of 43 review findings held, 9 were partly fixed, and they found new defects, two of them high. All are fixed here; none was disputed. This replaces what the section below says about readiness, pairing and catalog comments.
+
+- **Tested means driven (owner's decision).** A joint counts only when a current passing test drove it: its roller or belt was a moving element of the sketch with the motor and ratio the setup gives the joint, directly or through the CAD's gearing. `from_cad::made` reports those joints. A part that was merely chosen, held still, drawn as a plate, out of the piece's way or run with a guessed motor leaves its joint untested, and the list says which were chosen and not driven. A roller the CAD gears to another while its own joint names another motor or ratio is not counted, and the bench says it does not use them. A motor shaft geared to a driven roller counts with it.
+- **More that keeps a list honest.** The stamp holds the joints of the chosen parts, so a change in step 2 that the drawing does not show makes the test out of date. A goal line moved in front of a driven roller is open. A mechanism saved before its surroundings were recorded is open. A sweep that fed everywhere is a note, not a margin, and a narrower sweep does not replace one that found an edge. A list with nothing tested is headed NOT READY TO CUT.
+- **Other robots do not hold a robot back.** Mechanisms of other robots and of later revisions are passed over, as before the review. Only mechanisms of earlier revisions are listed, with a button that brings them to the revision the list is of, whichever other revisions exist.
+- **Pairing parts between revisions is one rule.** Parts are put in families (place in the tree without copy numbers, then part number, then name). In a family: a copy in place is itself; copies that moved by the same amount moved together, the most common shift first and the smallest of equals; the rest pair nearest first, and the family is then named under Check, because that is a guess. Deleted, inserted, nudged and far-moved copies go through the same three steps. 12,002 parts pair in about 25 ms here; the pass it replaces took 10 s.
+- **Kept travel is measured from the parts**, against what the joint rides on, not from where the axis is put. A hand-made pivot stays when its arm swung about it. A hub on the pivot does not stop the travel from following. A flipped axis keeps its direction only for travel the user set; a joint nobody set is what a fresh setup gives.
+- **Catalog.** A line that starts with # is a comment again, always. One that looks like a row is named when the file is loaded. A part the user put back after a row left it out stays in (`PartSetup.team_in`). Applying fills a joint without a motor with the team motor the CAD gears it to, and names a joint whose motor differs.
+- **App.** The sweep boxes keep four decimals. Back at the saved sketch, the file's own test is remembered. "This is a new revision of X" is for one import. `robot follow` says to go revision by revision.
+- **Exporter.** Nested moving joints count for the unmated-part note. Notes in the robot file keep part names. An `--out` that is a folder or has no folder is refused first. A selection that will not clear is said. STEP settings are written down before they are changed and put back by the next run when a run was ended from outside. Parts without a part number are no longer a note on every export.
+
+**Proof:** `tests/cut_list.rs` (18), `tests/revision.rs` (17), `tests/team_catalog.rs` (11), desktop `a_mechanism_goes_through_revisions_to_the_cut_list`, 68 exporter tests, 787 web tests, and the window walkthrough with a tenth step for the revision choice. Lists are asserted ready again where every joint was driven: after the retest on revision B in `tests/cut_list.rs`, and in the desktop test.
+
+**Not verified:** as below, and: Ctrl+C and the settings journal on Windows (the journal is tested against the stand-in); the "Bring it to this revision" button with an unsaved sketch open in Prototype (the refusal text is not tested).
+
+**Owner decisions**
+
+- A motor shaft that the CAD gears to a driven roller counts as tested with that roller. A joint without a motor in the setup never counts, because the bench then guesses one.
+- A copy of a repeated part that is alone in not fitting any shared shift is taken to be the nearest one left, however far, and named under Check. The alternative is to call it gone and new and lose what was set on it.
+- A sweep in which nothing failed no longer shows as a margin. It blocks nothing.
+
+## December 28 (workflow, after review): results that have to be proven
+
+Independent reviewers found 41 defects in the workflow work below (some twice, in two areas). All were confirmed and fixed at the cause. None was disputed. What follows replaces the parts of the section below that say otherwise.
+
+**The cut list**
+
+- A test or sweep is kept with a stamp of what it ran on: the whole sketch, the CAD revision, what that revision and its setup draw for the chosen parts, the parts beside the mechanism, the piece, the tries (`cut::Stamp`). The list counts a result only while all of that is unchanged; otherwise it is out of date and open. The engine writes the stamp when the test runs; the page only carries it.
+- A test never moves to another revision. A mechanism brought to a new revision keeps its sketch when the CAD draws it, and has to be tested again. A mechanism from any earlier revision stays on the new revision's list, open, until brought over or deleted. Bringing over goes through every revision on file and takes the newest of several.
+- Every moving joint of the setup without a current passing test is named. The headline is "Only part of the robot was tested" with what was and was not, and never "ready" for a part. `ready` is true only when every moving joint is covered, which the bench cannot do for an elevator, an arm or a climber. Every list says a pass is a simulation result with a range, not a guarantee.
+- Every field of a sketch is compared (gearing between rollers, belts, plate thickness, grip, pivots, a motor on its arm). Directions are named by the side of the robot, following the view. A pivot added on the bench is a note, not a CAD change.
+- A sweep is green only with 10 tries or more, the sketch among the values, a range of more than one value, and room to a value that failed that the tries can tell from the best.
+- The piece is named, and a piece that is not the open game's as the game defines it does not count.
+- `bench run --record` and `bench sweep --record` need `--cad`, and keep the sweeps on file.
+
+**Revisions and the team catalog**
+
+- Parts that did not change are paired first, by place and shape. A numbered copy is only itself near where it was. An axis that flips sign does not reverse a joint. Travel the user set is shifted when the arm is drawn elsewhere, and listed. Team catalog motors and ratios follow the new CAD. New parts go where the mates put them, and a joint the new CAD has between old parts, a motor it no longer shows, a part newly left out and a mass that no longer fits its shape are listed under Check.
+- The catalog reads tab, comma and semicolon files without shifting cells, takes `#10 spacer` as a row, refuses cells it would not use, and always keeps a motor row the built-in motor. Applying is repeatable, and a row that goes takes back what it set, a left-out mark included (`PartSetup.team_out`).
+
+**The app**
+
+- A test or sweep run after saving is an unsaved change. What is brought to a new revision is unsaved from the start. A refusal shows with no sketch open. Number boxes keep typed decimals. Edits made while a setup is carried over or a catalog applied are not taken, and nothing older is saved over what was just read. "This is a new revision of X" goes with a dropped file and is carried out or refused with the reason, never skipped.
+
+**The exporter**
+
+- Its notes are written into the robot file, come onto the robot and are shown open in step 2. The app keeps the log after every run. A cancel is asked for through a file, so the exporter ends by itself and puts STEP settings, selection and lightweight parts back. The selection is cleared for the save and made again. The STEP header in the robot file loses author, organization, authorization and the folder of its name. Unmated parts in a rigid subassembly that moves are named. The one-button route takes the team's part-number property names.
+
+**Proof**
+
+- `tests/cut_list.rs` (10), `tests/revision.rs` (12), `tests/team_catalog.rs` (9), `tests/bench_sweep.rs` (8), `tests/workflow.rs` (2, `--features reference`), desktop `cad_tests` (4 new or extended), 67 exporter tests (7 new), 782 web tests.
+- The new tests use the changed interfaces, so they cannot be built against f79011e to watch them fail there. Each asserts the opposite of what the reviewers reproduced on f79011e.
+- `python3 tests/cad_walkthrough.py SHOTS --only workflow`: 22 screens. The cut list ends at "Only part of the robot was tested", with the intake named as tested and the shooter, feeder, elevator and drive motors as not.
+
+**Not verified**
+
+- Everything the exporter does inside a real SolidWorks, as before. New calls: IModelDoc2.ClearSelection2 and SelectionManager, ISelectionMgr.GetSelectedObjectCount2 and GetSelectedObject6, IModelDocExtension.MultiSelect2. Names from memory of the public API help; each is guarded and logged when refused. Whether a silent STEP save honours a selection, and what SolidWorks writes into the STEP header, could not be checked here.
+- The cancel path on Windows. The wait-then-end logic is tested with a stand-in process on Linux.
+- The held-back edit during a carry-over (review finding on CadWorkspace) has no test: the project has no DOM test environment, and the fix is a guard in an effect-driven component.
+
+**Owner decisions**
+
+- A moving joint counts as tested when a current passing test includes any part of its group. Drive wheels are not listed; drive motors and everything else are. So a whole robot is never "ready" today. If that is too strict, the rule is one filter in `cut::checklist`.
+- A copy of a repeated part that moved more than 10 cm between revisions counts as gone and new, and its joint is reported lost. Looser pairs the wrong copies after a deletion.
+- A sweep whose best and worst value the tries cannot tell apart shows no margin. With 10 tries that needs a value that plainly fails.
+- Saved mechanisms from before this change have no stamp, so their tests are out of date until run again.
+
+## December 28 (workflow): from SolidWorks to the cut
+
+The path a team that draws in SolidWorks takes: finish the CAD with its own parts, import with every part mapped, find stalls and dial in compression, cut the proven revision once, practice on the robot before it is built. Record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md) section 9. No season field was added, and matches are untouched.
+
+**What stopped the path, and what closes it**
+
+- **Every CAD edit cost the whole setup.** A later revision now takes the setup of the earlier import: directions, joints, motors, ratios, masses, catalog choices, parts left out (src/cad/revise.rs). The app offers it when a new import shares half its parts with a robot that is set up, and shows what was kept, changed, new and lost. A value the user never touched follows the new CAD; one they set stays. Saved mechanisms follow too.
+- **A team's own part numbers meant nothing.** A team catalog in CSV or JSON maps them to a built-in part or to their own mass, material, ratio, wheel size and hardness (src/cad/team.rs, docs/PARTS_CATALOG.md). Loaded once in the app, used for every import. On the made-up team robot 20.7 kg of guessed mass becomes 0. The exporter reads the part number from a property the team names.
+- **The bench could compare two designs but not find a range.** A sweep tries one setting at several values and says where it feeds, where it stalls, jams or loses pieces, how much room the sketch has, and when the differences are only luck (src/bench/sweep.rs, docs/BENCH_MODEL.md 7a).
+- **Nothing led from the bench to the cut.** A fourth step under From CAD lists what was tested on this revision, what passed, which dimensions to change in CAD with numbers, what is still a guess (battery and motor figures included) and whether the CAD changed since the test (src/bench/cut.rs).
+- **The bench only knew pieces of past games.** It now offers the open game's own pieces first.
+- **The exporter was a separate download nobody mentioned.** The app carries it when the bundle is built with the .NET SDK, starts it on Windows, and on a Mac says what to do and saves it for the PC. It writes a log without folder or user names.
+- **Bench model:** separate wheels on a shaft, and a motor that rides on its arm. Measured effects in docs/BENCH_MODEL.md 7.
+- **Smaller:** joints are named after what moves when SolidWorks only numbered the mates; a material can be picked for a part; the guessed parts can be saved as a list to fill in.
+
+**Proof**
+
+- `tests/workflow.rs` (needs `--features reference`): a made-up team robot in two revisions goes through the real exporter against the stand-in for SolidWorks, is imported with a made-up team catalog, has its intake swept with the arena's ball (16 of 20 as drawn, 20 of 20 with the front roller 20 mm lower), gets revision B with the setup kept (55 parts unchanged, 1 moved, 1 new), passes the list for the cut, stalls on the stack game's ring and says so, keeps a current limit set in `power` across the revision, and drives in arena and stack. A second test takes the same path with the CLI.
+- `python3 tests/cad_walkthrough.py SHOTS --only workflow` drives the same path through the real window under Xvfb, 17 screens. Without `--only` it runs the older walkthrough first.
+- 60 exporter tests, 13 new.
+
+**Not verified**
+
+- The exporter inside SolidWorks. Still never run. The API calls it adds (ICustomPropertyManager.Get6, Get5, Get4; IConfiguration.UseAlternateNameInBOM and AlternateName; IModelDoc2.IsOpenedViewOnly and GetConfigurationByName; IModelDocExtension.ToolboxPartType) are named as the public help names them. Get6 and the two IConfiguration members were found there by search on December 28; the help pages themselves would not load here, and the other three names are from memory. Each is called so that a missing one is passed over and written to the log.
+- "Read the open assembly" on Windows, and the exporter inside a packaged Mac or Windows app. tools/bundle.sh and bundle.ps1 were changed and not run.
+- The bench against a real mechanism, as before. A sweep's edges are the bench's, not the robot's.
+
+**Owner decisions**
+
+- A drawing counts as the tested sketch when every roller, belt, plate and pivot is within 1 mm (`cut::CLOSE`). Tighter makes hand-typed inch dimensions fail; looser hides a real change.
+- `Motor.on_arm` is off unless the sketch says so, so saved sketches keep their results. Most intake motors do ride on the arm. A bench made from CAD never sets it, because it makes no pivots.
+- With 10 tries the sign test cannot tell 20 of 20 from 16 of 20. The sweep says so and still shows the range. Twenty tries by default would settle more and take twice as long.
+
+**Open**
+
+- A team catalog row cannot make a whole subassembly one product.
+- A sketch that was changed and then followed to a revision that changed differently loses pivots the user added. It says so.
+- A belt from a motor on the frame to a roller on an arm pulls on the arm. Not modelled.
+
+## December 28 (driving): battery, motors and a driver's view
+
+Model, sources, checks and limits: [docs/POWER.md](docs/POWER.md). An optional `power` block on a robot. Robots without it, all bundled seasons and all pinned ledgers are byte-identical to fb30692.
+
+- **Engine** (src/power.rs, src/sim/battery.rs, wheels.rs, electrics.rs): voltage sag and recovery, motor curves, current limits, tyre grip shared between driving and turning, weight transfer, tipping, coast and brake, brownout at 6.75 V. The shooter, intake, feeder, arm and climber pull on the same battery and slow down with it.
+- **App**: Battery and motors in Setup (fresh, used, tired) and under Build, Drive, with every guessed value named. Driver view with four cameras and a strip built from the season and the robot (src/sim/view.rs). A run summary with cycles, lowest voltage, brownouts and energy. Slow mode, fine control near the middle and easing in under Controls.
+- **CAD import** proposes the drive's motors, gearing and wheels. Such a robot drives on its battery everywhere, matches and comparisons included. Compare says so when only one side has the block.
+- **Input**: from a key press to the first frame that shows movement, 105 and 100 ms before, 64 and 57 ms after (two runs of 20 presses, software rendering on a shared Linux machine).
+- **CLI**: `smoke --runs FILE` writes cycles, voltage, current and speed. `validate-season` lists `missing_names`, the goals and periods without a name for people.
+- **New season field**: a phase may have a `label`. kit/MECHANICS.md and kit/AGENT_PROMPT.md ask for it, and the validator checks it.
+
+**Checked:** tests/walkthrough.py and tests/cad_walkthrough.py pass on Linux. The 3D camera menu has 20 entries now, so walkthrough.js counts 20 and visits the view from above. Two tests in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`) fail as they did at fb30692.
+
+**Open:** the gamepad was tested with a simulated pad only, and nothing was run on a Mac. Motor heat and breakers are not modelled. The 40 A drive limit for a drive whose own is not known is a guess.
+
+## December 28 (night): a STEP file is the first way in
+
+Build, From CAD now starts with one button, **Choose a STEP file**. The SolidWorks exporter, the Onshape link and the Pack and Go zip follow under Other ways in, each with what it keeps. A dropped SolidWorks file is answered with how to save a STEP file. The owner asked for this order.
+
+**Checked:** type check, web build, 759 web tests, and the page itself in a browser on its own: the STEP and SolidWorks buttons start the right import and the Onshape form opens. Not looked at inside the desktop app. No Rust changed.
+
+## December 28 (later): main merged in
+
+Main at 4294707 (first steps, usage counts, pre-launch fixes) is merged into the robot CAD branch. Decided by hand:
+
+- `src/package.rs`: the converter still starts through `cad.py`. Main's fixes, ending the packaged converter's child process and opening no console window on Windows, moved into `run_converter`, so robot imports get them too. Neither was run on Windows.
+- `web/main.tsx`: a robot saved from Build goes through main's check for unsaved edits.
+- `tests/reference.rs`: both sides had added the same four fields; main's version is kept.
+
+**Checked on Linux:** web build, 759 web tests, clippy with `reference`, `tests/cli.sh`, `tests/cube.py`, `tests/robot_step.py`, schema identical. Rust with `reference,reefscape`: 673 passed, 12 failed, 8 ignored. Ten failures are all of tests/reefscape.rs, whose fixture `work/reef/study1` is not on this machine. The other two are the known ones in tests/reference.rs that v1.1.0 fails too.
+
+## December 28 (later): first check against real robots
+
+[docs/REAL_ROBOT_CHECK.md](docs/REAL_ROBOT_CHECK.md): 4414, 3506 and 900 built from public specs, with the pass rules committed before the first run (30a505e). 24 seeds each on draft18.
+
+- **Order right, sizes wrong.** Fuel per match simulated and real: 4414 369 and 423, 3506 165 and 108, 900 140 and 43. The simulator credits a design with working as intended, so weaker seasons come out far too high.
+- **The driver preset matters as much as the design** for robots without a turret, and different presets can reverse a comparison.
+- **Fixed:** `frc-sim seeds` added the points of a robot's fouls to its own. Matches are unchanged; tests/cli.sh covers it.
+- **Fixed:** bots of these faster robots crossed the centre line in autonomous (G403, 15 points to the opponent) in 17 to 22 of 24 matches. `kit/rebuilt.py --draft19` adds `bot_avoid` for that rule, and samples/rebuilt is now draft19. None crossed in 24 matches each from blue and 8 from red. The engine and the older drafts are unchanged.
+
+**Next:** a trial kickoff with teammates on a game they have not loaded.
+
+## December 28: robot CAD, a mechanism bench and squishy pieces
+
+Contract and implementation record: [docs/PROTOTYPING_SPEC.md](docs/PROTOTYPING_SPEC.md). Scope change approved by the owner on December 27: PRD.md, PRODUCT.md, AGENTS.md. All new season and robot fields are optional, and matches without them are byte-identical to before.
+
+**Built**
+
+- **Robot CAD import** (src/cad/, tools/robot.py, tools/cad.py, tools/solidworks): STEP, an Onshape link, the SolidWorks exporter's file, or a SolidWorks Pack and Go zip converted in the user's own Onshape account. tools/convert.py is unchanged, so installed field packages keep their identity.
+- **Parts catalog** (data/parts.json, docs/PARTS_CATALOG.md): recognizes FRC parts by name, size and volume, with a source for every vendor number.
+- **CAD robots in matches** (src/cad/derive.rs, `Robot.cad`): one compound collider with the drawn mesh. A robot too big for its start moves up to 0.5 m and says so, or ends in `E_PLACE`.
+- **Mechanism bench** (src/soft.rs, src/bench/, the Prototype page): 2D sketching, deforming pieces and treads, motors that stall, repeated tries, A against B, results sent to a robot.
+- **Squishy pieces in matches** (src/physics/soften.rs, `season.soft_pieces`, off by default).
+
+**Findings from trying it on real things**
+
+- Six public FRC CAD files (five full robots, one swerve chassis, 105 to 317 MB) import and play. At first two lay on their side and weights reached 151 kg, from solid-drawn bumpers, products counted twice and false catalog matches. Fixed. Most weights in those files are still guesses, because they carry no materials.
+- A hostile STEP file could make the converter open any path. It now reads only the file it is given.
+- Cancelling an import left converter processes and about 300 MB behind. Fixed, shown on Linux only.
+- Bots chased pieces lying in a CAD robot's open top. Fixed for robots with CAD only (src/sim/bot.rs).
+- Opening a second robot in From CAD often showed bare floor instead of the model, because the new drawing was never told where to look (web/CadView.tsx). Fixed; the walkthrough now looks at the picture. It failed 5 of 8 runs before the fix and none of 8 after.
+- A buried corner on the bench could throw a piece with energy from nowhere. Fixed.
+- `E_OVERLAP` stopped every full-size robot on draft14, and Compare failed with `E_CAD` when only one build had CAD. Fixed.
+
+**Speed** (engine only, one core of a shared 2.1 GHz Linux cloud machine; no Mac has been timed)
+
+| draft14, soft pieces on | Mean step | Worst step | Steps over 10 ms |
+|---|---|---|---|
+| Six box robots, 3 seeds | 1.2 ms | 8.6 ms | 0 of 49,800 |
+| Six real CAD robots, 5 designs, 1 seed each | 1.8 ms | 14.4 ms | 133 of 83,000, at most 63 ms behind |
+
+A robot ramming 72 to 96 balls stacked against a wall is slower than real time for a moment: worst step 29 to 48 ms, 62 to 101 ms behind.
+
+**Checks on the merged code (Linux)**
+
+- Passed: fmt; clippy on the workspace with the reference feature; schema equality; seeds 1-12 and 42 of the six bundled seasons identical to v1.1.0; `npm run build`; 738 frontend tests.
+- `cargo test --workspace --release --features reference --no-fail-fast`: 662 passed, 2 failed, 8 ignored.
+- Passed: tests/cube.py, tests/robot_step.py, tests/cli.sh and tests/cad_walkthrough.py, which drives the real window under Xvfb.
+- The 2 failures are in tests/reference.rs (`source_match_and_boundaries`, `protected_off_ground_robot_receives_one_top_level_credit`). v1.1.0 fails both with the same values on this machine. Cause not found.
+- Rust 1.101 (December 22) added a lint that main already failed in src/sim.rs; fixed here, clippy clean on 1.100.1 and 1.101.0.
+- Not run: tests/reefscape.rs, whose input work/reef/study1 is not here.
+
+**Not verified**
+
+- The Onshape import against a live account, and the exporter inside SolidWorks. Neither has ever been run for real.
+- macOS and Windows by hand: keychain, file pickers, packaged import, cancelling, 3D drawing speed.
+- The bench against a real mechanism, wheel or measured game piece. Compare designs with it; do not quote its times.
+
+**Owner decisions**
+
+- A limit of 12 soft pieces instead of 24 cuts the wall pile-up lag to 5 to 17 ms but leaves more squeezed balls rigid. Left at 24.
+- `results.json` and projects contain a CAD robot's name, simplified collision solids and joint names, with no mesh and no keys. No document forbids it. Say so if it should be left out.
+- With squishy pieces off, a flying piece sometimes falls through the floor in crowded stress runs (10 of 3,600). This is older than this work, and a fix would move the pinned ledgers.
+
+**Next:** import one real robot through Onshape and one through the SolidWorks exporter, then measure one wheel and one game piece for the bench.
 ## December 27: first steps, a saved question and local usage counts
 
 - **Home opens with four steps** (web/start.ts, web/StartPanel.tsx): score once, save a build, finish a comparison, pick the next question. Any order, can be hidden. Any verdict finishes step three; the lesson, cancelled runs and imported files do not count.

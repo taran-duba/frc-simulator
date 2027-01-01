@@ -23,10 +23,12 @@
       "additionalProperties": false,
       "properties": {
         "height": {
+          "description": "How far above or below the middle of the robot the arm reaches, m.",
           "format": "float",
           "type": "number"
         },
         "lift": {
+          "description": "Greatest climb `lift` this arm can pull, m.",
           "format": "float",
           "type": "number"
         },
@@ -40,6 +42,7 @@
           ]
         },
         "reach": {
+          "description": "How far from the centre of the robot the arm reaches in plan, m. A bot stands with its front against a structure, so this must cover half the chassis plus the depth of the station inside the structure.",
           "format": "float",
           "type": "number"
         },
@@ -52,6 +55,7 @@
           ]
         },
         "ticks": {
+          "description": "Ticks one climb takes, and one placement when `place_ticks` is absent.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -69,13 +73,16 @@
       "additionalProperties": false,
       "properties": {
         "clearance": {
+          "description": "How far the lowest point of the chassis must be above the floor to earn this station, m.",
           "format": "float",
           "type": "number"
         },
         "phase": {
+          "description": "Phase at whose end (or `assess_at_rest`) a latched climb is judged and credited.",
           "type": "string"
         },
         "slots": {
+          "description": "Most robots credited at this station in one assessment.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -92,6 +99,7 @@
       "additionalProperties": false,
       "properties": {
         "phases": {
+          "description": "Phase ids in which they stay out. Absent means every phase.",
           "items": {
             "type": "string"
           },
@@ -101,9 +109,11 @@
           ]
         },
         "rule": {
+          "description": "Id of a foul rule with a positive zone box.",
           "type": "string"
         },
         "side": {
+          "description": "Alliance whose bots stay out of that zone: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -115,10 +125,257 @@
       ],
       "type": "object"
     },
+    "BatterySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "capacity": {
+          "description": "Measured 20 hour capacity, Ah. Absent means the typical one for `charge`.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "charge": {
+          "$ref": "#/$defs/Charge",
+          "description": "Fresh: healthy and fully charged. Used: healthy, but it has played one hard\nmatch (5.4 of 18 Ah) and was not charged again.\nTired: an old battery with less capacity and more resistance."
+        },
+        "resistance": {
+          "description": "Measured internal resistance, ohm, as a battery tester shows it. Absent means the typical\none for `charge`.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "charge"
+      ],
+      "type": "object"
+    },
+    "Belt": {
+      "additionalProperties": false,
+      "properties": {
+        "drive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "follows": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "format": "float",
+              "type": "number"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Pulley centres and radius: the belt runs around both.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "Belt and pulleys as inertia about a pulley axis, kg m².",
+          "format": "float",
+          "type": "number"
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "to": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tread": {
+          "$ref": "#/$defs/Tread"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "radius",
+        "tread",
+        "inertia"
+      ],
+      "type": "object"
+    },
+    "Bench": {
+      "additionalProperties": false,
+      "properties": {
+        "belts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Belt"
+          },
+          "type": "array"
+        },
+        "feed": {
+          "$ref": "#/$defs/Feed"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Floor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal": {
+          "$ref": "#/$defs/Goal"
+        },
+        "name": {
+          "type": "string"
+        },
+        "piece": {
+          "$ref": "#/$defs/BenchPiece"
+        },
+        "pivots": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Pivot"
+          },
+          "type": "array"
+        },
+        "rollers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Roller"
+          },
+          "type": "array"
+        },
+        "seconds": {
+          "description": "Longest a trial may run, s.",
+          "format": "float",
+          "type": "number"
+        },
+        "side_friction": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "walls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Wall"
+          },
+          "type": "array"
+        },
+        "width": {
+          "description": "Inside width of the mechanism, m. Pieces are kept between two side plates.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "version",
+        "name",
+        "width",
+        "piece",
+        "feed",
+        "goal",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "BenchPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "mass": {
+          "format": "float",
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PieceShape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "soft": {
+          "$ref": "#/$defs/SoftPiece"
+        },
+        "tube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tube"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "radius",
+        "mass",
+        "friction",
+        "soft"
+      ],
+      "type": "object"
+    },
     "Block": {
       "additionalProperties": false,
       "properties": {
         "center": {
+          "description": "Centre of the box, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -139,6 +396,7 @@
           "description": "Makes this block a body that turns about a pivot at its centre, along its local Y axis\n(a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around."
         },
         "id": {
+          "description": "Unique id, used by rules (`OpponentTouching`, `OnBlock`) and by `part_of`.",
           "type": "string"
         },
         "part_of": {
@@ -149,10 +407,12 @@
           ]
         },
         "pitch": {
+          "description": "Tilt about the local Y axis, rad: a ramp. 0 for a level box.",
           "format": "float",
           "type": "number"
         },
         "side": {
+          "description": "Alliance it belongs to, for display only: 0, 1 or null.",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -161,6 +421,7 @@
           ]
         },
         "size": {
+          "description": "Length, width and height of the box, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -181,6 +442,7 @@
           "description": "Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or\nstructure that grows. It starts at its declared place and carries its `part_of` blocks."
         },
         "yaw": {
+          "description": "Turn about the vertical axis, rad. Absent means none.",
           "format": "float",
           "type": [
             "number",
@@ -200,18 +462,22 @@
       "additionalProperties": false,
       "properties": {
         "reaction_ticks": {
+          "description": "Ticks between decisions; the command is held in between.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "role": {
-          "$ref": "#/$defs/Role"
+          "$ref": "#/$defs/Role",
+          "description": "Scorer collects and scores, Defender shadows opponents, Hybrid does both."
         },
         "speed_scale": {
+          "description": "Share of top speed the bot drives at, 0 to 1.",
           "format": "float",
           "type": "number"
         },
         "steering_noise": {
+          "description": "Random turn added while driving, as a share of the turn rate.",
           "format": "float",
           "type": "number"
         }
@@ -291,6 +557,172 @@
       ],
       "type": "object"
     },
+    "CadJoint": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/JointKind"
+        },
+        "limits": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Robot frame.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent": {
+          "description": "Joint this one rides on. Always an earlier entry.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "parts": {
+          "description": "Part ids that move with it, as inclusive ranges. Drawing only.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "role": {
+          "$ref": "#/$defs/JointRole"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "role",
+        "origin",
+        "axis",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "CadMoving": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "extended": {
+          "format": "float",
+          "type": "number"
+        },
+        "joint": {
+          "description": "The entry of `joints` this is, so the drawing moves the same parts. Drawing only.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/JointKind",
+          "description": "Revolute turns about the axis (a hinge), Slider moves along it."
+        },
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "A point on the axis and the axis itself (unit), robot frame, m. Both ride on `parent`.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "parent": {
+          "description": "The entry this one rides on, for an arm on an elevator. Always an earlier entry.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/JointRole",
+          "description": "IntakeDeploy, Elevator, Arm or Climber."
+        },
+        "solids": {
+          "description": "Convex solids at joint position 0, robot frame, m: 1 to 8 solids of 4 to 32 points.",
+          "items": {
+            "items": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "stowed": {
+          "description": "Joint position stowed and fully out, rad for Revolute and m for Slider, counted from the\nposition `solids` are given in. Stowed, the part must lie inside `profile.size`.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "role",
+        "origin",
+        "axis",
+        "stowed",
+        "extended",
+        "solids"
+      ],
+      "type": "object"
+    },
     "CalibrationRef": {
       "additionalProperties": false,
       "properties": {
@@ -360,6 +792,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Opens or closes a target.",
           "properties": {
             "Target": {
               "additionalProperties": false,
@@ -385,6 +818,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Opens or closes a source.",
           "properties": {
             "Source": {
               "additionalProperties": false,
@@ -490,21 +924,65 @@
         }
       ]
     },
+    "Charge": {
+      "enum": [
+        "Fresh",
+        "Used",
+        "Tired"
+      ],
+      "type": "string"
+    },
+    "ClimbMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "motor": {
+          "type": "string"
+        },
+        "supply_limit": {
+          "description": "Most current one motor may take from the battery, A. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "motor",
+        "count"
+      ],
+      "type": "object"
+    },
     "Condition": {
       "oneOf": [
         {
-          "enum": [
-            "Always",
-            "Winning",
-            "Tied",
-            "Active",
-            "Climbed",
-            "Credited"
-          ],
+          "const": "Always",
+          "description": "Always true.",
+          "type": "string"
+        },
+        {
+          "const": "Winning",
+          "description": "The event's alliance is ahead on points.",
+          "type": "string"
+        },
+        {
+          "const": "Tied",
+          "description": "Both alliances have the same points.",
+          "type": "string"
+        },
+        {
+          "const": "Active",
+          "description": "The event's alliance may score in this phase (`phase.active`).",
           "type": "string"
         },
         {
           "additionalProperties": false,
+          "description": "The named target has not been closed by a rule.",
           "properties": {
             "TargetEnabled": {
               "type": "string"
@@ -516,7 +994,13 @@
           "type": "object"
         },
         {
+          "const": "Climbed",
+          "description": "The robot has a credited climb in this match.",
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
+          "description": "The station of the event is in this group.",
           "properties": {
             "Group": {
               "type": "string"
@@ -529,6 +1013,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The other alliance's counter is at least this.",
           "properties": {
             "OpponentCounterAtLeast": {
               "additionalProperties": false,
@@ -554,7 +1039,13 @@
           "type": "object"
         },
         {
+          "const": "Credited",
+          "description": "The entry earned points (the goal was active).",
+          "type": "string"
+        },
+        {
           "additionalProperties": false,
+          "description": "The current phase has this id.",
           "properties": {
             "Phase": {
               "type": "string"
@@ -567,6 +1058,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The target or station of the event has this id.",
           "properties": {
             "Objective": {
               "type": "string"
@@ -579,6 +1071,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The piece of the event is of this type.",
           "properties": {
             "PieceType": {
               "type": "string"
@@ -591,6 +1084,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the other robot touches one of these blocks.",
           "properties": {
             "OpponentTouching": {
               "items": {
@@ -606,6 +1100,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the other robot is using one of these climb stations.",
           "properties": {
             "OpponentAttached": {
               "items": {
@@ -621,6 +1116,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "On a contact trigger: the lowest point of the other robot is above this height, m.",
           "properties": {
             "OpponentAbove": {
               "format": "float",
@@ -634,6 +1130,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance: for a robot trigger, the acting robot's.",
           "properties": {
             "Side": {
               "format": "uint",
@@ -648,6 +1145,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The acting robot's alliance.",
           "properties": {
             "RobotSide": {
               "format": "uint",
@@ -662,6 +1160,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot's chassis box touches this box at all, m: partly inside counts. For \"fully inside a zone\" use Not Overlaps of the area around it. Bots can only stay out of a box given this way or with Inside, not one that is only negated.",
           "properties": {
             "Overlaps": {
               "additionalProperties": false,
@@ -699,6 +1198,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The robot holds at least this many pieces.",
           "properties": {
             "HeldAtLeast": {
               "format": "uint",
@@ -728,6 +1228,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance has at least this many counted entries.",
           "properties": {
             "EntriesAtLeast": {
               "format": "uint32",
@@ -742,6 +1243,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance has at least this many points.",
           "properties": {
             "ScoreAtLeast": {
               "format": "int32",
@@ -755,6 +1257,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The event's alliance's counter is at least this.",
           "properties": {
             "CounterAtLeast": {
               "additionalProperties": false,
@@ -849,6 +1352,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The point of the event, the robot's centre or the piece, is in this box, m.",
           "properties": {
             "Inside": {
               "additionalProperties": false,
@@ -926,6 +1430,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Every one holds.",
           "properties": {
             "All": {
               "items": {
@@ -941,6 +1446,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "At least one holds.",
           "properties": {
             "Any": {
               "items": {
@@ -956,6 +1462,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "The condition does not hold.",
           "properties": {
             "Not": {
               "$ref": "#/$defs/Condition"
@@ -980,16 +1487,20 @@
       "additionalProperties": false,
       "properties": {
         "impact": {
+          "description": "What the difference from the manual does to a match, in a sentence.",
           "type": "string"
         },
         "required": {
+          "description": "True when the game cannot be played as the manual describes without it. Required and Unsupported fails validation.",
           "type": "boolean"
         },
         "source": {
+          "description": "Manual section or rule number, the same text as the `source` of the rules it covers.",
           "type": "string"
         },
         "status": {
-          "$ref": "#/$defs/Status"
+          "$ref": "#/$defs/Status",
+          "description": "Automatic (matches the manual exactly), Approximate (an estimate, say which), Manual (a person must apply it) or Unsupported."
         }
       },
       "required": [
@@ -1006,6 +1517,81 @@
         "Differential"
       ],
       "type": "string"
+    },
+    "DriveMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "description": "Drive motors on the whole robot, without steering motors. A multiple of 4 on a swerve\ndrive, of 2 on a tank drive.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_accel": {
+          "description": "Acceleration limit in the robot's own drive code, m/s². Absent means none.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "motor": {
+          "description": "Motor id from the parts catalog, such as \"kraken-x60\".",
+          "type": "string"
+        },
+        "neutral": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Neutral"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the drive does when the driver lets go: Brake shorts the motors, Coast lets it roll.\nAbsent means Brake."
+        },
+        "ratio": {
+          "description": "Motor turns per wheel turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "stator_limit": {
+          "description": "Most current through one motor's windings, A. It caps the force. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "supply_limit": {
+          "description": "Most current one motor may take from the battery, A. Absent means no limit.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "sustained_limit": {
+          "description": "The supply limit drops to this once a motor has taken more for a second, A, until it takes\nless. Absent means it does not drop.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wheel_diameter": {
+          "description": "m",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "wheel_diameter"
+      ],
+      "type": "object"
     },
     "DriverProfile": {
       "additionalProperties": false,
@@ -1100,6 +1686,15 @@
           "format": "float",
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "rules": {
+          "description": "Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved\nrobots and records replay exactly. 2 corrects two faults of the first rules: a dodge\nchanges the bot's direction and never raises its speed (the first rules add the push to\nthe command, which with `congestion_awareness` above about 0.5 carries a bot past its\nshooting spot at full speed), and a bot waiting at its spot for a goal that is closed is\nnot counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep\nit banned after it opens). New work should set 2.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
@@ -1207,6 +1802,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Makes a change now (`after` 0) or that many ticks later.",
           "properties": {
             "Transition": {
               "additionalProperties": false,
@@ -1234,6 +1830,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points for the event's alliance.",
           "properties": {
             "Award": {
               "format": "int32",
@@ -1247,6 +1844,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points taken from the event's alliance.",
           "properties": {
             "Penalty": {
               "format": "int32",
@@ -1260,6 +1858,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Points given to the other alliance: the usual form of a foul.",
           "properties": {
             "OpponentAward": {
               "format": "int32",
@@ -1273,6 +1872,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Credits the other robot with this climb station at its assessment (a foul on a climbing robot).",
           "properties": {
             "CreditOpponentClimb": {
               "type": "string"
@@ -1285,6 +1885,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Adds to a counter of the event's alliance.",
           "properties": {
             "Add": {
               "additionalProperties": false,
@@ -1311,6 +1912,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Sets a counter of the event's alliance.",
           "properties": {
             "Set": {
               "additionalProperties": false,
@@ -1473,6 +2075,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "Ranking points, on Finish only.",
           "properties": {
             "Rank": {
               "format": "uint32",
@@ -1536,19 +2139,24 @@
       "additionalProperties": false,
       "properties": {
         "climb": {
+          "description": "Can climb (needs `arm`).",
           "type": "boolean"
         },
         "elevation_spread": {
+          "description": "Greatest random change of the shot angle, rad.",
           "format": "float",
           "type": "number"
         },
         "intake": {
+          "description": "Has an intake.",
           "type": "boolean"
         },
         "intake_edge": {
-          "$ref": "#/$defs/Edge"
+          "$ref": "#/$defs/Edge",
+          "description": "Edge of the chassis the intake is on."
         },
         "intake_height": {
+          "description": "Highest piece the intake can take, m above the floor. Absent means floor pieces only.",
           "format": "float",
           "type": [
             "number",
@@ -1556,6 +2164,7 @@
           ]
         },
         "intake_width": {
+          "description": "Width of the intake centred on its edge, m. Null means the whole edge.",
           "format": "float",
           "type": [
             "number",
@@ -1563,6 +2172,7 @@
           ]
         },
         "place": {
+          "description": "Can place (needs `arm`).",
           "type": "boolean"
         },
         "shoot_on_move": {
@@ -1573,6 +2183,7 @@
           ]
         },
         "shooter": {
+          "description": "Has a shooter.",
           "type": "boolean"
         },
         "spinup_ticks": {
@@ -1585,6 +2196,7 @@
           ]
         },
         "transfer_ticks": {
+          "description": "Ticks from a pickup until that piece can be shot or placed.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -1642,6 +2254,111 @@
         "updates",
         "event_profile",
         "builtins"
+      ],
+      "type": "object"
+    },
+    "Feed": {
+      "additionalProperties": false,
+      "properties": {
+        "across": {
+          "default": 0.0,
+          "description": "Largest random offset each way across the width, along the start position and in angle.",
+          "format": "float",
+          "type": "number"
+        },
+        "along": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "at": {
+          "description": "Where pieces start and how they move.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval": {
+          "description": "s between pieces.",
+          "format": "float",
+          "type": "number"
+        },
+        "tilt": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "velocity",
+        "count",
+        "interval"
+      ],
+      "type": "object"
+    },
+    "Floor": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "speed": {
+          "description": "How fast the robot drives forward, m/s: the floor and the pieces on it come at it.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "friction",
+        "speed"
+      ],
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "A piece counts when its middle crosses this line in the side view.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "to"
       ],
       "type": "object"
     },
@@ -1708,6 +2425,88 @@
         "mass"
       ],
       "type": "object"
+    },
+    "Idea": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "The scoring action it serves. Ideas with the same action share a column.",
+          "type": "string"
+        },
+        "bench": {
+          "description": "The `name` of the `bench_examples` entry that tries it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "earlier": {
+          "description": "The earlier game it is borrowed from. Absent means it was worked out from this game's manual.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kept": {
+          "description": "Kept ideas are the ones worth building; dropped ones say why in `why`.",
+          "type": "boolean"
+        },
+        "numbers": {
+          "description": "The estimate behind it, with units: \"gap 0.20 m, piece 0.24 m\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "what": {
+          "description": "What it is and how it works, one or two sentences.",
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "title",
+        "what",
+        "kept",
+        "why"
+      ],
+      "type": "object"
+    },
+    "JointKind": {
+      "enum": [
+        "Revolute",
+        "Slider"
+      ],
+      "type": "string"
+    },
+    "JointRole": {
+      "enum": [
+        "DriveWheel",
+        "IntakeRoller",
+        "IntakeDeploy",
+        "Feeder",
+        "ShooterWheel",
+        "Hood",
+        "Turret",
+        "Elevator",
+        "Arm",
+        "Climber",
+        "Other"
+      ],
+      "type": "string"
     },
     "Landmark": {
       "additionalProperties": false,
@@ -1783,10 +2582,96 @@
       ],
       "type": "object"
     },
+    "LoadMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "load": {
+          "description": "Current through one motor while it works, A.",
+          "format": "float",
+          "type": "number"
+        },
+        "motor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "load"
+      ],
+      "type": "object"
+    },
+    "Motor": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "current_limit": {
+          "description": "Stator current limit per motor, A.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "efficiency": {
+          "description": "Drivetrain efficiency, 0.3 to 1.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "motor": {
+          "description": "Catalog id (`cad::parts`), and how many share the shaft.",
+          "type": "string"
+        },
+        "on_arm": {
+          "description": "True when the motor and its gearing ride on the pivot that carries this roller or belt.\nThe arm then feels the drive torque the other way round, so a loaded roller lifts or\npresses its own arm. Absent: the motor is taken to sit on the frame and the arm feels\nonly the contact forces.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ratio": {
+          "description": "Motor turns per roller turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "volts": {
+          "description": "Applied voltage, -12 to 12. Positive turns the roller counter-clockwise in the side view\n(X right, Z up).",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "volts"
+      ],
+      "type": "object"
+    },
+    "Neutral": {
+      "enum": [
+        "Brake",
+        "Coast"
+      ],
+      "type": "string"
+    },
     "Outlet": {
       "additionalProperties": false,
       "properties": {
         "position": {
+          "description": "Where a scored piece comes back out, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -1796,6 +2681,7 @@
           "type": "array"
         },
         "velocity": {
+          "description": "Its velocity there, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -1815,7 +2701,8 @@
       "additionalProperties": false,
       "properties": {
         "active": {
-          "$ref": "#/$defs/Active"
+          "$ref": "#/$defs/Active",
+          "description": "Whose goals score in this phase: Both, None, or Leader or Trailer, the alliance with more\nor fewer entries counted so far (a tie is drawn from the seed)."
         },
         "assess_at_rest": {
           "anyOf": [
@@ -1825,18 +2712,30 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Coast phases only: credit stations assessed in this phase as soon as every robot has\nbeen this still for this long, instead of at the end of the phase."
         },
         "control": {
-          "$ref": "#/$defs/Control"
+          "$ref": "#/$defs/Control",
+          "description": "Auto: authored routes and bots, no human driving. Drive: people and bots drive. Coast:\nrobots are disabled, as after the final buzzer; use it for the settle time and nothing\nelse."
         },
         "count_entries": {
+          "description": "Entries scored in this phase count toward that lead and toward the entry totals rules\nread (`EntriesAtLeast`).",
           "type": "boolean"
         },
         "id": {
+          "description": "Unique id, used by rules, stations and sources.",
           "type": "string"
         },
+        "label": {
+          "description": "Name shown to the driver instead of the id, such as \"Shift 2\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ticks": {
+          "description": "Length in ticks. One tick is 0.01 s.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -1863,6 +2762,7 @@
           ]
         },
         "bounce": {
+          "description": "Restitution, 0 (dead) to 1.",
           "format": "float",
           "type": "number"
         },
@@ -1874,10 +2774,12 @@
           ]
         },
         "friction": {
+          "description": "Friction coefficient.",
           "format": "float",
           "type": "number"
         },
         "id": {
+          "description": "Unique id.",
           "type": "string"
         },
         "linear_damping": {
@@ -1889,10 +2791,12 @@
           ]
         },
         "mass": {
+          "description": "kg.",
           "format": "float",
           "type": "number"
         },
         "radius": {
+          "description": "Radius of a ball, or the half width intakes, goals and stations see for another shape, m.",
           "format": "float",
           "type": "number"
         },
@@ -1907,7 +2811,19 @@
           ],
           "description": "A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the\nsize intakes, goals and stations see (about half the piece's width); for a Frustum it is\nalso the base radius."
         },
+        "soft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoftPiece"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the piece squashes. Absent means rigid. Used by the test bench, and in matches when\nthe season sets `soft_pieces`."
+        },
         "spawns": {
+          "description": "Where each piece of this type starts on the field, m (x, y, z of its centre).",
           "items": {
             "items": {
               "format": "float",
@@ -1927,7 +2843,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Makes the piece a hollow tube or flat ring of outer `radius` (MECHANICS.md, \"Hollow tubes\")."
         }
       },
       "required": [
@@ -2084,19 +3001,207 @@
       ],
       "type": "object"
     },
+    "Pivot": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "damping": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "gravity": {
+          "default": 0.0,
+          "description": "Weight times lever arm at angle 0, N m, positive turning counter-clockwise.",
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "About the pivot, everything riding on it, kg m².",
+          "format": "float",
+          "type": "number"
+        },
+        "limits": {
+          "description": "Starting angle is 0. Travel either way, rad.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "preload": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "spring": {
+          "default": 0.0,
+          "description": "Spring toward angle 0, N m/rad, and its torque at angle 0, N m.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "limits",
+        "inertia"
+      ],
+      "type": "object"
+    },
+    "Placement": {
+      "additionalProperties": false,
+      "description": "A rigid transform: rotation as a quaternion x, y, z, w, then translation in metres.",
+      "properties": {
+        "position": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rotation": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "rotation"
+      ],
+      "type": "object"
+    },
+    "Power": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Places pieces."
+        },
+        "base_current": {
+          "description": "Current the electronics always draw, A. Absent means a typical 3 A.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "battery": {
+          "$ref": "#/$defs/BatterySpec"
+        },
+        "brownout": {
+          "description": "Voltage at which the control system switches the motors off, V. Absent means 6.75.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "climber": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClimbMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drive": {
+          "$ref": "#/$defs/DriveMotors"
+        },
+        "feeder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Moves pieces from the intake to the shooter."
+        },
+        "guessed": {
+          "description": "Parts of this block that are typical values, not this robot's own: any of \"battery\",\n\"drive\", \"limits\" (the drive's current limits), \"shooter\", \"intake\", \"feeder\", \"arm\", \"climber\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "intake": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoadMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "off": {
+          "description": "Keeps the data but plays the robot without it, as if the block were absent.",
+          "type": "boolean"
+        },
+        "shooter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShooterMotors"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "battery",
+        "drive"
+      ],
+      "type": "object"
+    },
     "Profile": {
       "additionalProperties": false,
       "properties": {
         "accel": {
+          "description": "Greatest acceleration, m/s².",
           "format": "float",
           "type": "number"
         },
         "capacity": {
+          "description": "Most pieces held at once.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "com": {
+          "description": "Centre of mass, m from the centre of the box. Real robots sit low: about [0, 0, -0.05] or lower, or they tip on ramps.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2109,22 +3214,27 @@
           ]
         },
         "drive": {
-          "$ref": "#/$defs/Drive"
+          "$ref": "#/$defs/Drive",
+          "description": "Swerve moves in any direction; Differential (tank) only along its heading."
         },
         "elevation": {
+          "description": "Shot angle above horizontal, rad.",
           "format": "float",
           "type": "number"
         },
         "fire_ticks": {
+          "description": "Ticks between shots of one lane.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "grip": {
+          "description": "Tyre friction coefficient, about 1.",
           "format": "float",
           "type": "number"
         },
         "intake": {
+          "description": "How far the intake reaches out from its edge, m.",
           "format": "float",
           "type": "number"
         },
@@ -2138,14 +3248,17 @@
           ]
         },
         "launch": {
+          "description": "Greatest exit speed, m/s.",
           "format": "float",
           "type": "number"
         },
         "mass": {
+          "description": "Mass, kg.",
           "format": "float",
           "type": "number"
         },
         "outlet": {
+          "description": "Where a shot leaves, m from the centre of the chassis in its own frame (x forward, z up). Its z must be at least half the chassis height plus the farthest reach of the largest accepted piece.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2164,11 +3277,13 @@
           ]
         },
         "pickup_ticks": {
+          "description": "Ticks between pickups.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "size": {
+          "description": "Length (along the heading), width and height of the chassis box with bumpers, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2178,10 +3293,12 @@
           "type": "array"
         },
         "speed": {
+          "description": "Top speed, m/s.",
           "format": "float",
           "type": "number"
         },
         "yaw_rate": {
+          "description": "Greatest turn rate, rad/s.",
           "format": "float",
           "type": "number"
         }
@@ -2201,6 +3318,27 @@
         "launch",
         "elevation",
         "fire_ticks"
+      ],
+      "type": "object"
+    },
+    "Reference": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "took": {
+          "description": "What was taken from this page.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "took"
       ],
       "type": "object"
     },
@@ -2238,6 +3376,15 @@
     "Reliability": {
       "additionalProperties": false,
       "properties": {
+        "aim_latency_ticks": {
+          "description": "Turret only (`shoot_on_move`): ticks between the chassis velocity the aim is worked out\nfrom and the piece leaving, the sum of sensing, tracking and feed delay. The lead is then\nright at a steady speed and wrong while the robot speeds up, brakes or turns, by that much\nchange in velocity. Absent means none: the turret leads with the exact velocity at release\nand shoots as well on the move as standing, which no real turret does. 0 to 50.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "arm_delay": {
           "anyOf": [
             {
@@ -2340,6 +3487,40 @@
       },
       "type": "object"
     },
+    "Research": {
+      "additionalProperties": false,
+      "properties": {
+        "ideas": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Idea"
+          },
+          "type": "array"
+        },
+        "rewards": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Reward"
+          },
+          "type": "array"
+        },
+        "strategies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Strategy"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "description": "What the game rewards and what limits a robot, in a few sentences.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
     "RestAssessment": {
       "additionalProperties": false,
       "properties": {
@@ -2371,10 +3552,36 @@
       ],
       "type": "string"
     },
+    "Reward": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "What a robot does, in the manual's words: \"Score in the hub\", \"Climb\".",
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "description": "What it earns, in match points.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "action",
+        "points"
+      ],
+      "type": "object"
+    },
     "Robot": {
       "additionalProperties": false,
       "properties": {
         "allowed_pieces": {
+          "description": "Piece ids this robot takes. Absent or null means the PRIMARY PIECE ONLY: list every type the robot handles.",
           "items": {
             "type": "string"
           },
@@ -2391,9 +3598,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Arm for placing and climbing. Absent means neither."
         },
         "auto_aim": {
+          "description": "False turns off automatic aiming for a human driver. Leave out to keep it on.",
           "type": [
             "boolean",
             "null"
@@ -2413,7 +3622,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "How a bot drives this robot when no person does. Absent means it stands still outside its route."
         },
         "build": {
           "anyOf": [
@@ -2425,6 +3635,17 @@
             }
           ],
           "description": "Bumper and battery figures for the season's robot limits. Absent means typical ones."
+        },
+        "cad": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RobotCad"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by\nthe app's CAD import, never by hand. Absent means a plain box."
         },
         "calibration": {
           "anyOf": [
@@ -2464,24 +3685,40 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Which mechanisms the robot has. Absent means a front intake, a shooter and whatever `arm` allows."
         },
         "id": {
+          "description": "Unique id, shown to people.",
           "type": "string"
         },
+        "power": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Power"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its battery and motors. With it the drive, the shooter and the other mechanisms run on motor\ncurves and a battery that sags under load; `drivetrain` then only adds its response delays.\nAbsent means mechanisms that never slow down. docs/POWER.md"
+        },
         "preload": {
+          "description": "Pieces held at the start.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "preload_type": {
+          "description": "Piece id of the preload. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "profile": {
-          "$ref": "#/$defs/Profile"
+          "$ref": "#/$defs/Profile",
+          "description": "Chassis, drive and shooter figures."
         },
         "reliability": {
           "anyOf": [
@@ -2494,17 +3731,20 @@
           ]
         },
         "route": {
+          "description": "Authored autonomous waypoints. Empty lets the bot play autonomous itself.",
           "items": {
             "$ref": "#/$defs/Waypoint"
           },
           "type": "array"
         },
         "side": {
+          "description": "Alliance: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "start": {
+          "description": "Starting x, y in m and heading in rad.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2521,6 +3761,92 @@
         "profile",
         "preload",
         "route"
+      ],
+      "type": "object"
+    },
+    "RobotCad": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "Height above the floor up to which the robot fills its whole footprint, m: bumpers and\ndrive base. The rest of its height is only `solids`.",
+          "format": "float",
+          "type": "number"
+        },
+        "hidden": {
+          "description": "Part ids that are not drawn, as inclusive ranges.",
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "`Assembly.id`. The app draws this robot from its installed CAD when it has it, and from\n`solids` when it does not.",
+          "type": "string"
+        },
+        "inertia": {
+          "description": "Principal-axis-aligned inertia about the centre of mass, kg m²: about X, Y and Z.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "joints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CadJoint"
+          },
+          "type": "array"
+        },
+        "moving": {
+          "description": "Parts that move in a match and collide where they are, at most 8: an intake that swings\nout goes out while the robot collects, an elevator or arm while it places or climbs, a\nclimber while it climbs, and each folds in otherwise. Absent: the robot is its stowed\nshape (`solids`) all match, and a reach is only a number.",
+          "items": {
+            "$ref": "#/$defs/CadMoving"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement",
+          "description": "Assembly frame to robot frame, for drawing."
+        },
+        "solids": {
+          "description": "Convex solids above the base, robot frame, m: 4 to 32 points each, at most 48. They\ncollide, so what fits under a bar in the CAD fits under it here. Stowed configuration.",
+          "items": {
+            "items": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "placement",
+        "base",
+        "solids"
       ],
       "type": "object"
     },
@@ -2633,10 +3959,97 @@
       ],
       "type": "string"
     },
+    "Roller": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "drive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent with `follows` absent: a free idler."
+        },
+        "follows": {
+          "description": "Geared or belted to another roller: its id and this roller's turns per turn of that one\n(negative reverses).",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "format": "float",
+              "type": "number"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "inertia": {
+          "description": "About its own axis, kg m², without the motor rotor.",
+          "format": "float",
+          "type": "number"
+        },
+        "on": {
+          "description": "Rides on this pivot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "radius": {
+          "format": "float",
+          "type": "number"
+        },
+        "span": {
+          "description": "Part of the width it covers, from the middle, m. Absent: all of it.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tread": {
+          "$ref": "#/$defs/Tread"
+        }
+      },
+      "required": [
+        "id",
+        "center",
+        "radius",
+        "tread",
+        "inertia"
+      ],
+      "type": "object"
+    },
     "Rule": {
       "additionalProperties": false,
       "properties": {
         "effects": {
+          "description": "What happens, in order. A foul zone (RobotEnter with Penalty or OpponentAward) also needs\na `bot_avoid` entry for each alliance it can penalize, or bots drive into it.",
           "items": {
             "$ref": "#/$defs/Effect"
           },
@@ -2652,10 +4065,12 @@
           ]
         },
         "id": {
+          "description": "Unique id, named in the ledger, in `fouls` and by `bot_avoid`.",
           "type": "string"
         },
         "on": {
-          "$ref": "#/$defs/Trigger"
+          "$ref": "#/$defs/Trigger",
+          "description": "The event that makes the rule look at its condition."
         },
         "rearm": {
           "description": "Ticks the condition must stay false before this robot (and opponent) can trigger the rule\nagain. For RobotEnter and the opponent triggers; absent means 1.",
@@ -2667,10 +4082,12 @@
           ]
         },
         "source": {
+          "description": "Manual section or rule number. Give it a coverage entry with the same text.",
           "type": "string"
         },
         "when": {
-          "$ref": "#/$defs/Condition"
+          "$ref": "#/$defs/Condition",
+          "description": "What must hold for the effects to apply."
         }
       },
       "required": [
@@ -2682,14 +4099,70 @@
       ],
       "type": "object"
     },
+    "ShooterMotors": {
+      "additionalProperties": false,
+      "properties": {
+        "both_sides": {
+          "description": "Wheels on both sides of the piece. It leaves at wheel surface speed; against a fixed hood\nit leaves at half of that.",
+          "type": "boolean"
+        },
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inertia": {
+          "description": "Inertia of everything that spins with the wheels, without the motors, kg m² at the wheel.",
+          "format": "float",
+          "type": "number"
+        },
+        "motor": {
+          "type": "string"
+        },
+        "ratio": {
+          "description": "Motor turns per shooter wheel turn.",
+          "format": "float",
+          "type": "number"
+        },
+        "stator_limit": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "supply_limit": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wheel_diameter": {
+          "description": "m",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "motor",
+        "count",
+        "ratio",
+        "wheel_diameter",
+        "inertia"
+      ],
+      "type": "object"
+    },
     "Shuttle": {
       "additionalProperties": false,
       "properties": {
         "landing_fraction": {
+          "description": "Where the lob lands, as a share of the distance from the alliance wall to the goal.",
           "format": "float",
           "type": "number"
         },
         "margin": {
+          "description": "A bot lobs pieces home only from more than this far beyond the goal, m.",
           "format": "float",
           "type": "number"
         }
@@ -2771,13 +4244,43 @@
       ],
       "type": "object"
     },
+    "SoftPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "damping": {
+          "description": "Fraction of critical damping, 0 to 1.",
+          "format": "float",
+          "type": "number"
+        },
+        "max_squash": {
+          "description": "Squash beyond which the piece is taken to be damaged, as a fraction of its diameter.",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "squash": {
+          "description": "Force to squash the piece between two flat plates by 10 % of its diameter, N.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "squash",
+        "damping"
+      ],
+      "type": "object"
+    },
     "Source": {
       "additionalProperties": false,
       "properties": {
         "id": {
+          "description": "Unique id.",
           "type": "string"
         },
         "interval": {
+          "description": "Ticks between fed pieces.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -2790,9 +4293,11 @@
           ]
         },
         "open": {
+          "description": "True when it feeds from the start. A rule can open or close it later.",
           "type": "boolean"
         },
         "outlet": {
+          "description": "Where a fed piece appears, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2802,12 +4307,14 @@
           "type": "array"
         },
         "phases": {
+          "description": "Phase ids in which it feeds.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "piece_type": {
+          "description": "Piece id this source holds. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
@@ -2821,11 +4328,13 @@
           ]
         },
         "side": {
+          "description": "Alliance whose human player runs it: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "stock": {
+          "description": "Pieces it holds at the start, beyond those on the field and preloaded.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2838,9 +4347,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "A human player's throw onto the field. With it an open source starts by throwing on its own;\nwithout it an open source drops its pieces at `outlet`."
         },
         "velocity": {
+          "description": "Velocity of a fed piece, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -2912,9 +4423,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Climb only: when and how a latched robot is judged. Absent credits the climb when the lift completes."
         },
         "bot_phases": {
+          "description": "Phases in which bots use this station. Absent means `phases`.",
           "items": {
             "type": "string"
           },
@@ -2924,6 +4437,7 @@
           ]
         },
         "center": {
+          "description": "Where the piece rests, or the bar a climber grabs, m (x, y, z).",
           "items": {
             "format": "float",
             "type": "number"
@@ -2943,16 +4457,19 @@
           ]
         },
         "group": {
+          "description": "Name shared by related stations, for `Group` rule conditions and grouped removal.",
           "type": [
             "string",
             "null"
           ]
         },
         "id": {
+          "description": "Unique id (letters, digits, - and _). Shown only when there is no label.",
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/Task"
+          "$ref": "#/$defs/Task",
+          "description": "Place (a piece is put here), Climb (a robot hangs here) or Park (a robot drives here and rules judge it)."
         },
         "label": {
           "description": "Name shown to the user instead of the id.",
@@ -2969,6 +4486,7 @@
           ]
         },
         "lift": {
+          "description": "Climb: how far the robot is pulled up, m; the arm needs at least this much `lift`. Place and Park: 0.",
           "format": "float",
           "type": "number"
         },
@@ -2977,28 +4495,33 @@
             "format": "int32",
             "type": "integer"
           },
+          "description": "Points by phase id for a placement made in that phase. A phase not listed earns `points`.",
           "type": [
             "object",
             "null"
           ]
         },
         "phases": {
+          "description": "Phase ids in which the station can be used.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "piece_type": {
+          "description": "Piece id this station takes. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "points": {
+          "description": "Points for a placement or a credited climb. 0 for Park.",
           "format": "int32",
           "type": "integer"
         },
         "side": {
+          "description": "Alliance that uses it: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -3011,7 +4534,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Place only: an oriented seat for a tube piece."
         },
         "spots": {
           "description": "Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.",
@@ -3030,10 +4554,12 @@
           ]
         },
         "tolerance": {
+          "description": "How far in plan the robot may be from the ideal pose and still use the station, m. With a socket, also the heading error allowed, rad.",
           "format": "float",
           "type": "number"
         },
         "transfer_to": {
+          "description": "Place only: id of a source that receives the placed piece instead of it being seated (a processor that feeds a human player).",
           "type": [
             "string",
             "null"
@@ -3061,10 +4587,32 @@
       ],
       "type": "string"
     },
+    "Strategy": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "description": "The one the ideas are built for.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "note",
+        "chosen"
+      ],
+      "type": "object"
+    },
     "Target": {
       "additionalProperties": false,
       "properties": {
         "approach": {
+          "description": "Headings, rad, from which bots shoot at this goal: robot k uses entry k modulo the count, and stands on that side of it. Give ones inside the legal shooting area. Absent lets a bot shoot from wherever it is.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3075,6 +4623,7 @@
           ]
         },
         "center": {
+          "description": "Centre of the opening, m. A piece scores when its centre passes down through the opening. Keep every structure top at least one piece radius below it.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3084,11 +4633,13 @@
           "type": "array"
         },
         "delay": {
+          "description": "Ticks from the score to the piece coming back.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "grace_ticks": {
+          "description": "Ticks after the goal turns inactive in which a piece already on its way still scores.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -3097,6 +4648,7 @@
           ]
         },
         "id": {
+          "description": "Unique id. Shown only when there is no label.",
           "type": "string"
         },
         "label": {
@@ -3107,6 +4659,7 @@
           ]
         },
         "outlets": {
+          "description": "Where scored pieces come back onto the field, used in turn. Absent uses `return_to`.",
           "items": {
             "$ref": "#/$defs/Outlet"
           },
@@ -3116,20 +4669,24 @@
           ]
         },
         "piece_type": {
+          "description": "Piece id that scores here. Absent or null means the primary piece.",
           "type": [
             "string",
             "null"
           ]
         },
         "points": {
+          "description": "Points for each piece while the goal is active.",
           "format": "int32",
           "type": "integer"
         },
         "radius": {
+          "description": "Radius of the opening, m.",
           "format": "float",
           "type": "number"
         },
         "rectangle": {
+          "description": "A rectangular opening [x width, y length], m, instead of the disc of `radius`.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3142,6 +4699,7 @@
           ]
         },
         "return_to": {
+          "description": "Where a scored piece reappears, m. Null with `outlets` or when pieces are not returned.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3154,6 +4712,7 @@
           ]
         },
         "return_velocity": {
+          "description": "Velocity of a returned piece, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3166,6 +4725,7 @@
           ]
         },
         "sensor_ticks": {
+          "description": "Ticks between a piece crossing the opening and its score being assessed. Absent means at once.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -3181,14 +4741,17 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Lets bots lob full hoppers toward their own end while they cannot score (MECHANICS.md, intermediate delivery)."
         },
         "side": {
+          "description": "Alliance that scores here: 0 or 1.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "sides": {
+          "description": "Sides of a regular polygon opening whose inner radius (centre to the middle of a side) is\n`radius`, first corner on +X. Absent means a disc.",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
@@ -3220,11 +4783,13 @@
       "additionalProperties": false,
       "properties": {
         "interval": {
+          "description": "Ticks between throws.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "outlet": {
+          "description": "Where a thrown piece leaves, m.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3234,10 +4799,12 @@
           "type": "array"
         },
         "spread": {
+          "description": "Greatest random change of the throw direction, rad.",
           "format": "float",
           "type": "number"
         },
         "velocity": {
+          "description": "Velocity of the throw, m/s.",
           "items": {
             "format": "float",
             "type": "number"
@@ -3255,24 +4822,51 @@
       ],
       "type": "object"
     },
+    "Tread": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "description": "Depth of the compliant layer, m. It cannot be squashed by more than this.",
+          "format": "float",
+          "type": "number"
+        },
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "material": {
+          "description": "Name of a material in `materials::treads`, or any label.",
+          "type": "string"
+        },
+        "stiffness": {
+          "description": "Radial stiffness of the layer: N per metre of width, per metre of squash, per metre of\narc (an elastic foundation modulus, Pa/m).",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "material",
+        "depth",
+        "stiffness",
+        "friction"
+      ],
+      "type": "object"
+    },
     "Trigger": {
       "oneOf": [
         {
-          "enum": [
-            "RobotEnter",
-            "OpponentContact",
-            "OpponentInteraction",
-            "PhaseStart",
-            "PhaseEnd",
-            "RobotPhaseEnd",
-            "Pickup",
-            "Release",
-            "Entry",
-            "Placement",
-            "Dislodged",
-            "Climb",
-            "Finish"
-          ],
+          "const": "RobotEnter",
+          "description": "A robot starts to meet the condition (checked for every robot every tick): entering a zone.",
+          "type": "string"
+        },
+        {
+          "const": "OpponentContact",
+          "description": "A robot touches an opposing robot chassis.",
+          "type": "string"
+        },
+        {
+          "const": "OpponentInteraction",
+          "description": "A robot touches an opposing robot, directly or through a loose piece both touch.",
           "type": "string"
         },
         {
@@ -3286,6 +4880,21 @@
           "type": "string"
         },
         {
+          "const": "PhaseStart",
+          "description": "A phase begins, once per alliance.",
+          "type": "string"
+        },
+        {
+          "const": "PhaseEnd",
+          "description": "A phase ends, once per alliance.",
+          "type": "string"
+        },
+        {
+          "const": "RobotPhaseEnd",
+          "description": "A phase ends, once per robot: where a robot is at the buzzer.",
+          "type": "string"
+        },
+        {
           "const": "Interval",
           "description": "Every `every` ticks of a phase, once per alliance: points for time held.",
           "type": "string"
@@ -3293,6 +4902,41 @@
         {
           "const": "RobotInterval",
           "description": "The same, once per robot: points or fouls for time a robot spends somewhere.",
+          "type": "string"
+        },
+        {
+          "const": "Pickup",
+          "description": "A robot takes a piece.",
+          "type": "string"
+        },
+        {
+          "const": "Release",
+          "description": "A robot shoots or drops a piece.",
+          "type": "string"
+        },
+        {
+          "const": "Entry",
+          "description": "A piece scores in a target.",
+          "type": "string"
+        },
+        {
+          "const": "Placement",
+          "description": "A piece is placed at a station.",
+          "type": "string"
+        },
+        {
+          "const": "Dislodged",
+          "description": "A placed piece is removed.",
+          "type": "string"
+        },
+        {
+          "const": "Climb",
+          "description": "A climb is credited.",
+          "type": "string"
+        },
+        {
+          "const": "Finish",
+          "description": "The match is over. Only `Rank` effects are allowed.",
           "type": "string"
         },
         {
@@ -3412,30 +5056,82 @@
         }
       ]
     },
+    "Wall": {
+      "additionalProperties": false,
+      "properties": {
+        "closed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "friction": {
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "description": "A polyline in the side view.",
+          "items": {
+            "items": {
+              "format": "float",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "thickness": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "points",
+        "thickness",
+        "friction"
+      ],
+      "type": "object"
+    },
     "Waypoint": {
       "additionalProperties": false,
       "properties": {
         "action": {
-          "$ref": "#/$defs/Action"
+          "$ref": "#/$defs/Action",
+          "description": "What to do there: Idle, Intake, Fire, Place or Climb."
         },
         "heading": {
+          "description": "rad.",
           "format": "float",
           "type": "number"
         },
         "speed": {
+          "description": "Speed limit on the way there, m/s.",
           "format": "float",
           "type": "number"
         },
         "wait": {
+          "description": "Ticks to stay once there.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "x": {
+          "description": "m.",
           "format": "float",
           "type": "number"
         },
         "y": {
+          "description": "m.",
           "format": "float",
           "type": "number"
         }
@@ -3454,13 +5150,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "bench_examples": {
+      "items": {
+        "$ref": "#/$defs/Bench"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "blocks": {
+      "description": "Collision boxes of the field structures.",
       "items": {
         "$ref": "#/$defs/Block"
       },
       "type": "array"
     },
     "bot_avoid": {
+      "description": "Foul zones bots stay out of. Every RobotEnter foul needs an entry for each alliance it can penalize, or bots drive in (advice code A_AVOID).",
       "items": {
         "$ref": "#/$defs/Avoid"
       },
@@ -3491,6 +5198,7 @@
       ]
     },
     "cad_offset": {
+      "description": "Translation that puts the field CAD into field coordinates, m.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3500,6 +5208,7 @@
       "type": "array"
     },
     "cad_rotation": {
+      "description": "Rotation of the field CAD, rad about x, y and z.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3509,12 +5218,14 @@
       "type": "array"
     },
     "coverage": {
+      "description": "What of the manual is modelled, how well, and what is not. At most 128 entries.",
       "items": {
         "$ref": "#/$defs/Coverage"
       },
       "type": "array"
     },
     "driver_station_y": {
+      "description": "For each alliance, the y of its three driver stations, m. Null when not known.",
       "items": {
         "items": {
           "format": "float",
@@ -3531,6 +5242,15 @@
         "null"
       ]
     },
+    "engine_rules": {
+      "description": "Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made\nbefore this setting replay exactly. 2 corrects three faults: a bot leaves a piece on the\nfloor when its alliance has nowhere open to score that type (every place station for it\nis taken or spoken for by a piece a teammate holds, and no goal takes it) and sets down one it\nis stuck with, instead of filling its hopper with pieces that block it; and the\nfloor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed\nback up instead of out underneath; and a robot on a block that slides sideways is held\nagainst the block, not against the field, so it rides with it. With `soft_pieces`, a piece squashed past its\n`max_squash` is also written to the ledger as `Crushed`. Every new game should set 2.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "evidence": {
       "anyOf": [
         {
@@ -3539,9 +5259,11 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Sources, hashes and CAD registration of an official game. Absent for synthetic games."
     },
     "extra_pieces": {
+      "description": "Further piece types.",
       "items": {
         "$ref": "#/$defs/Piece"
       },
@@ -3551,6 +5273,7 @@
       ]
     },
     "field": {
+      "description": "Length (x) and width (y) of the field inside the walls, m. Alliance 0 is at x = 0.",
       "items": {
         "format": "float",
         "type": "number"
@@ -3560,6 +5283,7 @@
       "type": "array"
     },
     "floor_friction": {
+      "description": "Friction coefficient of the carpet for pieces and structures. Absent means the default.",
       "format": "float",
       "type": [
         "number",
@@ -3567,6 +5291,7 @@
       ]
     },
     "hidden_parts": {
+      "description": "Exact names of CAD parts not drawn: the game pieces staged in the model.",
       "items": {
         "type": "string"
       },
@@ -3576,12 +5301,15 @@
       ]
     },
     "id": {
+      "description": "Unique id of the game (letters, digits, - and _).",
       "type": "string"
     },
     "manual": {
+      "description": "Which manual and updates this was made from, or a statement that the game is synthetic.",
       "type": "string"
     },
     "perimeter_height": {
+      "description": "Height of the field wall, m. Absent means 0.6.",
       "format": "float",
       "type": [
         "number",
@@ -3589,13 +5317,15 @@
       ]
     },
     "phases": {
+      "description": "The periods of a match, in order. One tick is 0.01 s.",
       "items": {
         "$ref": "#/$defs/Phase"
       },
       "type": "array"
     },
     "piece": {
-      "$ref": "#/$defs/Piece"
+      "$ref": "#/$defs/Piece",
+      "description": "The primary piece type."
     },
     "pinning": {
       "anyOf": [
@@ -3608,7 +5338,19 @@
       ],
       "description": "How pins are counted for `Pin` rules. Absent means pins are not watched."
     },
+    "research": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Research"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Mechanism ideas for this game, shown as the Prototype page's Examples in place of the generic\nones. Each is a bench (docs/PROTOTYPING_SPEC.md) built around one of this game's pieces.\nAt most 8. Absent keeps the generic examples.\nWhat was found out about the game before it was built, shown on the Research page: what it\nrewards, the strategies weighed and the mechanism ideas kept or dropped. Changes nothing in a match."
+    },
     "revision": {
+      "description": "Revision of this draft. An installed revision is never overwritten.",
       "type": "string"
     },
     "robot_limits": {
@@ -3623,12 +5365,14 @@
       "description": "Construction limits every robot must meet. Absent means none are checked."
     },
     "robots": {
+      "description": "The default robots. Each needs the mechanisms for every scoring action of the game.",
       "items": {
         "$ref": "#/$defs/Robot"
       },
       "type": "array"
     },
     "rules": {
+      "description": "Fouls, bonuses, counters and ranking points, in the order they are applied.",
       "items": {
         "$ref": "#/$defs/Rule"
       },
@@ -3637,7 +5381,15 @@
         "null"
       ]
     },
+    "soft_pieces": {
+      "description": "Pieces with a `soft` block deform while they are squeezed. Absent or false keeps every\npiece rigid, as all games made before this setting play.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "sources": {
+      "description": "Human player feeds.",
       "items": {
         "$ref": "#/$defs/Source"
       },
@@ -3657,6 +5409,7 @@
       ]
     },
     "stations": {
+      "description": "Places to put pieces, climb or park.",
       "items": {
         "$ref": "#/$defs/Station"
       },
@@ -3674,15 +5427,18 @@
       ]
     },
     "targets": {
+      "description": "Goals a piece scores in by passing through an opening.",
       "items": {
         "$ref": "#/$defs/Target"
       },
       "type": "array"
     },
     "variant": {
+      "description": "Event level or other variant the values are for.",
       "type": "string"
     },
     "version": {
+      "description": "Always 1.",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

@@ -2,27 +2,9 @@
 import { useState } from "react";
 import { MAX_QUESTION } from "./experiments";
 import { STEPS, dayOf, finished, lastLine, ownQuestion, suggestions, teamText, usageLine, usageRows, usageText, type Next, type Setup, type Start as State, type Step } from "./start";
-import { Icon, Modal } from "./ui";
+import { Copy, Icon, Modal } from "./ui";
 
 type Question = Pick<Next, "label" | "at" | "setup">;
-
-/** Copies text and says whether it worked. */
-function Copy({ text, label, className }: { text: string; label: string; className?: string }) {
-  const [said, say] = useState("");
-  return (
-    <button
-      className={className}
-      onClick={() =>
-        void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
-          () => say("Copied"),
-          () => say("Could not copy"),
-        )
-      }
-    >
-      <span aria-live="polite">{said || label}</span>
-    </button>
-  );
-}
 
 function Picker({ state, here, pick }: { state: State; here: Setup; pick: (q: Question) => void }) {
   const [own, setOwn] = useState("");

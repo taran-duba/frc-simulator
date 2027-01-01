@@ -21,6 +21,7 @@ use super::*;
 use anyhow::bail;
 use frc_sim::experiment::{
     legacy::{read_record, Record},
+    range::Order,
     Inputs, Kind, Status,
 };
 use frc_sim::stats::Verdict;
@@ -44,7 +45,7 @@ pub(crate) struct Entry {
     pub id: String,
     /// Display name. Starts as the record's own name; `experiment_rename` changes only this.
     pub name: String,
-    /// `fieldlab-experiment`, `fieldlab-sweep` or `comparison-v1`.
+    /// `fieldlab-experiment`, `fieldlab-sweep`, `fieldlab-range` or `comparison-v1`.
     pub format: String,
     pub kind: Kind,
     /// A version 1 single-seed comparison, read through the legacy path.
@@ -61,7 +62,7 @@ pub(crate) struct Entry {
     pub covered: usize,
     /// Metric key of the headline.
     pub primary: String,
-    /// Verdict on `primary`. Sweeps have none; see `best`.
+    /// Verdict on `primary`. Sweeps and ranges have none; see `best` and `order`.
     pub verdict: Option<Verdict>,
     /// Sweeps only: the value with the best mean on the metric (no significance claim), as the
     /// record's `best` field holds it.
@@ -71,7 +72,10 @@ pub(crate) struct Entry {
     /// cached before it was recorded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub best_shared: bool,
-    /// Nominal or Uncertain inputs. Absent on version 1 records, which do not say.
+    /// Ranges only: what the levels say about the order of two designs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<Order>,
+    /// Nominal or Uncertain inputs. Absent on version 1 records and ranges, which do not say.
     pub inputs: Option<Inputs>,
     /// The `run` of the job that saved this record (`experiment_start` returns it). Unlike a job
     /// id it is unique across launches. Absent on imports, and in rows cached before it existed
@@ -90,6 +94,10 @@ struct Meta {
     format: String,
     version: u32,
     entry: Entry,
+    /// What the run's own matches showed about the game (`frc_sim::advice::matches`). Absent when
+    /// nobody looked: an import, a robot alone, or a sweep. Lost with the sidecar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    advice: Option<Value>,
 }
 
 /// A verified record, described for the list and for `experiment_open`.
@@ -121,6 +129,7 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
         verdict: None,
         best: None,
         best_shared: false,
+        order: None,
         inputs: None,
         run: None,
         sha256: sha256.clone(),
@@ -165,6 +174,27 @@ pub(crate) fn describe(bytes: &[u8]) -> Result<Described> {
                     r.spec.name.clone(),
                     &r.format,
                     Kind::Sensitivity,
+                    r.spec.question.clone(),
+                )
+            };
+            Described {
+                entry,
+                record: serde_json::to_value(&r)?,
+                original: None,
+            }
+        }
+        Record::Range(r) => {
+            let entry = Entry {
+                created: r.created.clone(),
+                status: r.status,
+                seeds: r.spec.seeds.len(),
+                covered: r.seeds.len(),
+                primary: r.metric.clone(),
+                order: Some(r.order),
+                ..row(
+                    r.spec.name.clone(),
+                    &r.format,
+                    Kind::Range,
                     r.spec.question.clone(),
                 )
             };
@@ -236,7 +266,12 @@ fn civil(now: Duration) -> (i64, u64, u64, u64, u64, u64, u32) {
 /// UTC time as RFC 3339 text, recorded as a record's `created` (taken when the job starts
 /// running, because the core receives it in `Options` before the trials run).
 pub(crate) fn timestamp() -> String {
-    let (y, mo, d, h, mi, s, _) = civil_now();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    stamp(now.unwrap_or_default())
+}
+/// A time since 1970 as RFC 3339 text.
+pub(crate) fn stamp(at: Duration) -> String {
+    let (y, mo, d, h, mi, s, _) = civil(at);
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -381,11 +416,12 @@ impl Store {
             }
         }
     }
-    fn write_meta(&self, entry: &Entry) -> Result<()> {
+    fn write_meta(&self, entry: &Entry, advice: Option<Value>) -> Result<()> {
         let meta = Meta {
             format: META_FORMAT.into(),
             version: 1,
             entry: entry.clone(),
+            advice,
         };
         write_file(
             &self.meta_path(&entry.id),
@@ -394,15 +430,20 @@ impl Store {
         )
         .with_context(|| format!("E_WRITE could not save the name of {}", entry.id))
     }
-    /// The sidecar entry when it is readable and belongs to `id`.
-    fn read_meta(&self, id: &str) -> Option<Entry> {
+    /// The sidecar when it is readable and belongs to `id`: the entry and the matches' advice.
+    fn read_meta(&self, id: &str) -> Option<(Entry, Option<Value>)> {
         let meta: Meta = load(&self.meta_path(id)).ok()?;
         (meta.format == META_FORMAT && meta.version == 1 && meta.entry.id == id)
-            .then_some(meta.entry)
+            .then_some((meta.entry, meta.advice))
     }
     /// Saves verified record bytes under a new id and returns its list row. `run` names the job
-    /// that produced them; an import has none.
-    pub(crate) fn save(&self, bytes: &[u8], run: Option<&str>) -> Result<Entry> {
+    /// that produced them and `advice` is what its matches showed; an import has neither.
+    pub(crate) fn save(
+        &self,
+        bytes: &[u8],
+        run: Option<&str>,
+        advice: Option<Value>,
+    ) -> Result<Entry> {
         self.present()?;
         ensure!(
             bytes.len() as u64 <= MAX_RECORD,
@@ -422,7 +463,7 @@ impl Store {
                         ..described.entry
                     };
                     // The record is saved; a failed sidecar write is rebuilt by the next list.
-                    if let Err(e) = self.write_meta(&entry) {
+                    if let Err(e) = self.write_meta(&entry, advice) {
                         eprintln!("Experiment name not saved: {e:#}");
                     }
                     return Ok(entry);
@@ -442,10 +483,10 @@ impl Store {
     /// verified record, keeping the display name.
     fn entry(&self, id: &str, path: &Path) -> Result<Entry> {
         let size = path.symlink_metadata()?.len();
-        let cached = self.read_meta(id);
-        if let Some(entry) = cached.as_ref().filter(|e| e.bytes == size) {
-            return Ok(entry.clone());
-        }
+        let cached = match self.read_meta(id) {
+            Some((entry, _)) if entry.bytes == size => return Ok(entry),
+            stale => stale.map(|(entry, _)| entry),
+        };
         let d = describe(&read(path, MAX_RECORD)?)?;
         let entry = Entry {
             id: id.into(),
@@ -455,7 +496,8 @@ impl Store {
             name: cached.map_or(d.entry.name.clone(), |e| e.name),
             ..d.entry
         };
-        if let Err(e) = self.write_meta(&entry) {
+        // Another record's matches say nothing about this one, so their advice goes.
+        if let Err(e) = self.write_meta(&entry, None) {
             eprintln!("Experiment list entry not cached: {e:#}");
         }
         Ok(entry)
@@ -497,9 +539,14 @@ impl Store {
                 "E_VERIFY saved experiment {id} failed verification and was not opened. It was edited or damaged after it was saved; delete it, or import an intact exported copy"
             )
         })?;
-        let name = self.read_meta(id).map_or(d.entry.name.clone(), |e| e.name);
+        let (name, advice) = self
+            .read_meta(id)
+            .map_or((d.entry.name.clone(), None), |(e, advice)| (e.name, advice));
         let mut reply = json!({"id":id,"name":name,"format":d.entry.format,"kind":d.entry.kind,
             "legacy":d.entry.legacy,"verified":true,"record":d.record});
+        if let Some(advice) = advice {
+            reply["advice"] = advice;
+        }
         if let Some(original) = d.original {
             reply["original"] = original;
         }
@@ -514,7 +561,8 @@ impl Store {
             name,
             ..self.entry(id, &path)?
         };
-        self.write_meta(&entry)?;
+        let advice = self.read_meta(id).and_then(|(_, advice)| advice);
+        self.write_meta(&entry, advice)?;
         Ok(entry)
     }
     /// Deletes a saved experiment and its sidecar. Only ids of this library are accepted.
@@ -598,7 +646,7 @@ impl Store {
             .filter(|r| r["sha256"] == sha.as_str())
             .filter_map(|r| r["id"].as_str().map(String::from))
             .collect();
-        Ok((self.save(&bytes, None)?, duplicates))
+        Ok((self.save(&bytes, None, None)?, duplicates))
     }
 }
 

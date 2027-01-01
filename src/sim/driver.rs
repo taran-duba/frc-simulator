@@ -117,6 +117,7 @@ pub(super) struct State {
     flight: Vec<(usize, u32)>,
     decided: u32,
     pub next_decision: u32,
+    waiting: bool,
 }
 
 impl State {
@@ -143,6 +144,11 @@ impl State {
     }
     pub fn propose(&mut self, goal: Goal, distance: f32) {
         self.next = Some(Some((goal, distance)));
+    }
+    /// The objective cannot be worked on yet through no fault of the driver (its goal is
+    /// closed): time spent waiting for it is not a stall.
+    pub fn wait(&mut self) {
+        self.waiting = true;
     }
     /// Heading offset for this aim or alignment attempt, held until the attempt ends. None when
     /// the profile has no `aim_error`, so the legacy heading is used without any arithmetic.
@@ -472,7 +478,7 @@ impl Game {
         let gated = p.align_delay.is_some() || p.execution.is_some() || line_up.is_some();
         let ready = !busy && (cmd.fire || posed);
         d.ready = ready;
-        if ready {
+        if ready || std::mem::take(&mut d.waiting) {
             d.progress = tick;
         }
         if !gated || busy {
@@ -567,6 +573,19 @@ impl Game {
                 let [x, y] = swerve([cmd.x, cmd.y], [diff.x, diff.y]);
                 cmd.x += f * x;
                 cmd.y += f * y;
+            }
+        }
+        // Rules 2: a dodge turns the bot aside and never speeds it up, and it fades with the
+        // square of the planned speed, so a bot creeping onto its spot is not carried off by a
+        // robot standing two metres away.
+        if self.driver_of(i).and_then(|p| p.rules) >= Some(2) {
+            let planned = original.x.hypot(original.y).min(1.);
+            cmd.x = original.x + (cmd.x - original.x) * planned * planned;
+            cmd.y = original.y + (cmd.y - original.y) * planned * planned;
+            let pushed = cmd.x.hypot(cmd.y);
+            if pushed > planned && pushed > 0. {
+                cmd.x *= planned / pushed;
+                cmd.y *= planned / pushed;
             }
         }
         // The planned command already respects the zones; a push that heads into one is dropped.

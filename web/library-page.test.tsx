@@ -21,6 +21,10 @@ describe("the library groups saves under games", () => {
     const all = [save("worlds", "reefscape-study@study1"), save("drills", null), save("broken", null, false)];
     expect(savesFor(all, "reefscape-study").map((x) => x.name)).toEqual(["worlds"]);
     expect(savesFor(all, "range").map((x) => x.name)).toEqual(["drills"]);
+    // A game opened from a file has no package; its saves still belong to it.
+    const loose = { ...save("loose", null), season: "synthetic-arena" };
+    expect(savesFor([...all, loose], "synthetic-arena").map((x) => x.name)).toEqual(["loose"]);
+    expect(savesFor([...all, loose], "range").map((x) => x.name)).toEqual(["drills"]);
   });
 });
 
@@ -33,6 +37,12 @@ describe("the home lesson card", () => {
     expect(home(false)).not.toContain("Lesson field");
     expect(home(true)).not.toContain("instead of the range");
   });
+});
+
+it("offers robot CAD and the mechanism bench from the home page", () => {
+  const html = renderToStaticMarkup(<Home game="Range" manual="Practice" cad="" bots={0} locked={false} lesson={false} progress={0} imported={false} go={() => {}} learn={() => {}} match={() => {}} />);
+  expect(html).toContain("Bring in your CAD");
+  expect(html).toContain("Test a mechanism");
 });
 
 describe("the coding-agent prompt", async () => {
@@ -50,6 +60,12 @@ describe("the coding-agent prompt", async () => {
     expect(intro).toContain("If there are none, carry on");
     expect(intro).toContain("carry on with the provisional layout");
     expect(kit).toContain("provisional-layout --alignment");
+    expect(kit).toContain("soft_pieces: true");
+    expect(kit).toContain("work/physics.csv");
+    expect(kit).toContain("Robot appearance follows the data");
+    expect(kit).toContain("smoke --expect");
+    expect(intro).toContain("validate-season --package on the extracted folder");
+    expect(intro).toContain("omit the installable zip");
     expect(intro).toContain("no level was named");
   });
 });

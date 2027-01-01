@@ -1,10 +1,10 @@
-// The home hub: four jobs as illustrated cards, the lesson as an optional fifth, and the season
+// The home hub: six jobs as illustrated cards, the lesson as an optional extra, and the season
 // in one line. Each drawing shows what the job looks like, so the card needs only a short title.
 import { useState, type ReactNode } from "react";
 import { Icon, Tip } from "./ui";
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const scenes: Record<"drive" | "build" | "compare" | "match" | "learn", ReactNode> = {
+const scenes: Record<"drive" | "build" | "cad" | "bench" | "compare" | "match" | "learn", ReactNode> = {
   // A robot on the carpet with the path it is about to drive to the goal.
   drive: (
     <>
@@ -33,6 +33,27 @@ const scenes: Record<"drive" | "build" | "compare" | "match" | "learn", ReactNod
       <rect x="50" y="30" width="20" height="12" rx="2" fill="var(--hl)" stroke="currentColor" strokeWidth="1.5" />
     </>
   ),
+  // A robot in 3D, half drawn: the outline from the CAD and the solid it becomes.
+  cad: (
+    <>
+      <path d="M60 8L92 24V48L60 64L28 48V24Z" {...line} />
+      <path d="M60 40L92 24V48L60 64Z" fill="var(--hl)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M28 24L60 40V64M60 40L92 24" {...line} />
+      <path d="M44 16L76 32" stroke="var(--red)" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
+    </>
+  ),
+  // A piece squeezed flat between two rollers.
+  bench: (
+    <>
+      <path d="M12 36H34M28 30L34 36L28 42" {...line} />
+      <ellipse cx="66" cy="36" rx="18" ry="11" fill="var(--hl)" stroke="currentColor" strokeWidth="2" />
+      <circle cx="66" cy="16" r="9" {...line} />
+      <circle cx="66" cy="56" r="9" {...line} />
+      <circle cx="66" cy="16" r="2.5" fill="var(--red)" />
+      <circle cx="66" cy="56" r="2.5" fill="var(--red)" />
+      <path d="M100 14V58" stroke="currentColor" strokeWidth="2" strokeDasharray="3 5" strokeLinecap="round" />
+    </>
+  ),
   // A and B as two bars with the change between them highlighted.
   compare: (
     <>
@@ -50,13 +71,13 @@ const scenes: Record<"drive" | "build" | "compare" | "match" | "learn", ReactNod
       <rect x="6" y="20" width="40" height="30" rx="3" fill="var(--blue)" />
       <rect x="46" y="20" width="28" height="30" fill="currentColor" />
       <rect x="74" y="20" width="40" height="30" rx="3" fill="var(--red)" />
-      <text x="26" y="40" textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">
+      <text x="26" y="40" textAnchor="middle" fontSize="14" fontWeight="800" fill="var(--on-ink)">
         42
       </text>
-      <text x="94" y="40" textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">
+      <text x="94" y="40" textAnchor="middle" fontSize="14" fontWeight="800" fill="var(--on-ink)">
         38
       </text>
-      <path d="M60 28v7l4 3" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M60 28v7l4 3" stroke="var(--on-ink)" strokeWidth="2" fill="none" strokeLinecap="round" />
     </>
   ),
   // Numbered steps climbing to a flag.
@@ -126,12 +147,14 @@ export function Home({
     <div className="hub">
       <div>
         <h2>What do you want to do?</h2>
-        <p className="lead">Everything runs on this laptop, offline.</p>
+        <p className="lead">Runs on this laptop. Only Onshape needs the internet.</p>
       </div>
       {top}
       <div className="hub-grid">
         <Card scene="drive" title="Drive a robot" line="Take the sticks in practice" disabled={locked} onClick={() => go("Simulator")} testId="hub-drive" />
         <Card scene="build" title="Build a robot" line="Pick parts, tune numbers" onClick={() => go("Robots")} testId="hub-build" />
+        <Card scene="cad" title="Bring in your CAD" line="Onshape, SolidWorks or STEP" onClick={() => go("Cad")} testId="hub-cad" />
+        <Card scene="bench" title="Test a mechanism" line="Watch pieces squash through it" onClick={() => go("Prototype")} testId="hub-prototype" />
         <Card scene="compare" title="Compare one change" line="Does it score more?" onClick={() => go("Test")} testId="hub-compare" />
         <Card scene="match" title="Run a full match" line={bots === 1 ? "1 bot, full clock" : `${bots} bots, full clock`} disabled={locked} onClick={match} testId="hub-match" />
       </div>

@@ -3,7 +3,7 @@
 // library commands (docs/fidelity/experiment-jobs.md), and the pure wording, formatting and
 // validation the workspace renders. Nothing here simulates or re-derives statistics: every
 // mean, interval and verdict is read from the record the engine wrote.
-import type { Robot, Season } from "./types";
+import type { Advice, Robot, Season } from "./types";
 import {
   changedFields,
   displayBounds,
@@ -21,14 +21,17 @@ import {
   type Parameter,
   type ProfileParameter,
   type UnitSystem,
+  powered,
 } from "./parameters";
-import { flush, fromSpec, merge, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
+import { flush, fromSpec, merge, onField, presets, presetSpec, review, savedSpec, toSpec, type Archetype } from "./robots";
 import { illegal } from "./limits";
 import { current } from "./fidelity";
 
 // --- Record shapes -----------------------------------------------------------------------
 
-export type Kind = "SingleVariable" | "Archetype" | "Alliance" | "Sensitivity";
+export type Kind = "SingleVariable" | "Archetype" | "Alliance" | "Sensitivity" | "Range";
+/** What the levels say about the order of two designs (src/experiment/range.rs `Order`). */
+export type Order = "Single" | "Holds" | "HoldsWhereClear" | "DependsOnExecution" | "NoClearDifference";
 export type Verdict = "FavorsBaseline" | "FavorsVariant" | "NoDifference" | "Inconclusive";
 export type RecordStatus = "Complete" | "Partial" | "Cancelled";
 export type Inputs = "Nominal" | "Uncertain";
@@ -137,7 +140,7 @@ export type ExperimentRecord = {
   engine: { version: string; build: string | null };
   spec: {
     version: number;
-    kind: Exclude<Kind, "Sensitivity">;
+    kind: PairKind;
     name: string;
     question: string;
     slot: number;
@@ -206,13 +209,36 @@ export type LegacyRecord = {
   trials: Trial[];
   summary: Summary;
 };
-export type AnyRecord = ExperimentRecord | SweepRecord | LegacyRecord;
+export type LevelInfo = { id: string; label: string; basis: string };
+export type RangePoints = { stats: Describe; ci95: [number, number] | null; values: number[] };
+export type RangeLevel = { level: LevelInfo & { pace: number[] | null; driver: object | null }; baseline: RangePoints; variant: RangePoints | null; paired: Paired | null };
+/** One or two designs played as designed and at each driver preset, on the same seeds. */
+export type RangeRecord = {
+  format: "fieldlab-range";
+  version: number;
+  status: RecordStatus;
+  created: string | null;
+  engine: { version: string; build: string | null };
+  spec: { name: string; question: string; slot: number; baseline: Season; variant: Season | null; labels: string[]; seeds: number[] };
+  /** What each design is called; the second is empty for one design. */
+  robot: [string, string];
+  /** The seeds finished at every level. */
+  seeds: number[];
+  metric: string;
+  levels: RangeLevel[];
+  range: { design: string; low: number; low_level: string; high: number; high_level: string; designed: number }[];
+  order: Order;
+  statements: string[];
+  limitations: string[];
+  checksum: string;
+};
+export type AnyRecord = ExperimentRecord | SweepRecord | RangeRecord | LegacyRecord;
 /** `experiment_open` reply. `name` is the display name, which rename may have changed. */
-export type Opened = { id: string; name: string; format: string; kind: Kind; legacy: boolean; verified: boolean; record: AnyRecord; original?: unknown };
+export type Opened = { id: string; name: string; format: string; kind: Kind; legacy: boolean; verified: boolean; record: AnyRecord; original?: unknown; /** What the run's own matches showed about the game. Absent on imports and older records. */ advice?: { matches: number; found: Advice[] } };
 export type Row = {
   id: string;
   name: string;
-  format: "fieldlab-experiment" | "fieldlab-sweep" | "comparison-v1";
+  format: "fieldlab-experiment" | "fieldlab-sweep" | "fieldlab-range" | "comparison-v1";
   kind: Kind;
   legacy: boolean;
   question: string;
@@ -226,6 +252,8 @@ export type Row = {
   best: number | null;
   /** Another value shares the best mean, so no value is best (desktop/src/experiment/store.rs). Absent when false. */
   best_shared?: boolean;
+  /** Ranges only. */
+  order?: Order;
   inputs: Inputs | null;
   /** The run that saved this record. Absent on imports and older records. */
   run?: string;
@@ -255,9 +283,12 @@ export type JobStatus = {
   message: string | null;
   plan?: Plan;
 };
+/** Kinds that compare two arms on one spec. */
+export type PairKind = Exclude<Kind, "Sensitivity" | "Range">;
 export type Plan =
+  | { kind: "Range"; name: string; question: string; slot: number; seeds: number[]; trials: number; labels: string[]; levels: LevelInfo[]; primary: string; threads?: number }
   | {
-      kind: Exclude<Kind, "Sensitivity">;
+      kind: PairKind;
       name: string;
       question: string;
       slot: number;
@@ -273,6 +304,7 @@ export type Plan =
   | { kind: "Sensitivity"; name: string; question: string; slot: number; seeds: number[]; trials: number; parameter: string; values: number[]; effective: number[]; primary: string; threads?: number };
 
 export const isSweep = (r: AnyRecord): r is SweepRecord => (r as SweepRecord).format === "fieldlab-sweep";
+export const isRange = (r: AnyRecord): r is RangeRecord => (r as RangeRecord).format === "fieldlab-range";
 export const isLegacy = (r: AnyRecord): r is LegacyRecord => (r as LegacyRecord).legacy === true;
 export const isDamaged = (e: ListEntry): e is Damaged => (e as Damaged).damaged === true;
 
@@ -283,6 +315,7 @@ export const kindLabel: Record<Kind, string> = {
   Archetype: "Two robots",
   Alliance: "Alliance",
   Sensitivity: "Sensitivity sweep",
+  Range: "Driver range",
 };
 /** What each kind of experiment controls, and what it cannot tell you. One line each. */
 export const kindHelp: Record<Kind, string> = {
@@ -294,6 +327,23 @@ export const kindHelp: Record<Kind, string> = {
     "Changes the builds or bot roles of several robots. It shows how the score margin moved, not which single change mattered or how real teams would play.",
   Sensitivity:
     "Runs one setting at several values, each compared with the first. It shows where the result stops responding in this model, not the best value for a real robot.",
+  Range:
+    "Plays one or two robots as designed, then with an elite, an experienced and a developing driver. It shows how much the points depend on the driver. The driver levels are estimates, not measured from real drivers.",
+};
+const LEVEL_NAMES: Record<string, string> = {
+  designed: "As designed",
+  elite: "With an elite driver",
+  experienced: "With an experienced driver",
+  developing: "With a developing driver",
+};
+/** An execution level in a sentence. One this version does not know keeps the engine's label. */
+export const levelName = (l: Pick<LevelInfo, "id" | "label">) => LEVEL_NAMES[l.id] ?? l.label;
+export const orderLabel: Record<Order, string> = {
+  Single: "one robot",
+  Holds: "same robot ahead at every level",
+  HoldsWhereClear: "same robot ahead wherever it is clear",
+  DependsOnExecution: "depends on the driver",
+  NoClearDifference: "no clear difference",
 };
 export const SEED_PRESETS = [5, 10, 30] as const;
 export const SEED_NOTE =
@@ -776,6 +826,7 @@ export function keptBlocks(r: Robot, built: Robot, u: UnitSystem = "metric"): st
     notes.push(
       `${r.id} keeps its force-limited drivetrain (${d.accel_curve ? "a fitted acceleration curve" : `peak force ${num(d.max_force)} N`} with ${r.id}'s settings), so B accelerates by that model, not by the build's acceleration of ${text({ kind: "accel" }, Number(built.profile.accel), u)}.`,
     );
+  if (powered(r) && JSON.stringify(built.power) === JSON.stringify(r.power)) notes.push(`${r.id} keeps its battery and motors, which were not set for this build.`);
   if (r.reliability) notes.push(`${r.id} keeps its mechanism reliability settings, which were not set for the build's mechanisms.`);
   if (r.driver) notes.push(`${r.id} keeps its driver profile${r.driver.label ? " " + r.driver.label : ""}.`);
   if (r.calibration)
@@ -797,8 +848,26 @@ export function rebuild(robots: Robot[], saved: Archetype[], slot: number, key: 
   const made = p ? presetSpec(r, toSpec(r), p, season, units) : a ? savedSpec(r, a, season?.robot_limits, units) : other ? { spec: toSpec(other), notes: [] } : null;
   if (!made) return null;
   const { blocks, notices } = review(r, made.spec, units);
-  const robot = merge(r, fromSpec(r, made.spec, season?.field));
-  return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(r, robot, units)] };
+  const base = framed(r, other, season?.field),
+    // Another robot on the field brings its own battery and motors, or its lack of them.
+    robot = merge(base, { ...fromSpec(base, made.spec, season?.field), ...(other ? { power: other.power } : {}) });
+  if (r.cad && !robot.cad) notices.push(`${r.id} is drawn from CAD. This build has a size of its own, so it plays as a plain box.`);
+  return { robot, blocks, notices: [...notices, ...made.notes, ...keptBlocks(other ? { ...r, power: undefined } : r, robot, units)] };
+}
+/**
+ * The slot's robot with the frame a build has to be written on. A CAD shape fits one size only, so
+ * a build drawn from CAD brings its frame along and any other build leaves the slot's CAD behind.
+ */
+function framed(r: Robot, other: Robot | undefined, field?: readonly number[]): Robot {
+  if (other?.cad) {
+    const start = flush(r.start, r.profile.size, other.profile.size);
+    return { ...r, cad: other.cad, build: other.build, profile: other.profile, start: field ? onField(start, field, other.profile.size) : start };
+  }
+  if (!r.cad) return r;
+  const { cad: _, ...plain } = r,
+    // The balance point was measured on the CAD.
+    { com: __, ...profile } = r.profile;
+  return { ...plain, profile: other?.profile.com ? { ...profile, com: other.profile.com } : profile };
 }
 
 // --- The new-experiment form -------------------------------------------------------------
@@ -818,15 +887,15 @@ export type Form = {
   /** Sensitivity: values in display units, comma separated; the first is the reference. */
   values: string;
   metric: string;
-  /** Archetype: B's source key. */
+  /** Archetype and Range: B's source key; a range can do without one. */
   source: string;
-  /** Archetype: A's source key; "" runs the robot as it is set up now. */
+  /** Archetype and Range: A's source key; "" runs the robot as it is set up now. */
   sourceA: string;
-  /** Archetype: the robot alone, a full match, or one run of each. */
+  /** Archetype: the robot alone, a full match, or one run of each. A range plays one: Both means Full. */
   field: "Solo" | "Full" | "Both";
-  /** Archetype: the bot role both builds play, whatever role the starting spot has. */
+  /** Archetype and Range: the bot role both builds play, whatever role the starting spot has. */
   role: string;
-  /** Archetype: where both builds start, [x, y, heading]; null keeps the spot the robot has. */
+  /** Archetype and Range: where both builds start, [x, y, heading]; null keeps the spot the robot has. */
   start: Robot["start"] | null;
   /** Alliance: per slot, a source key or "" and a bot role or "". */
   slots: Record<number, SlotChange>;
@@ -867,7 +936,7 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
     r = robots[f.slot];
   const picked = (k: string) => (k ? sourceName(robots, k) : `Current ${r?.id}`);
   // Two robots ask their own question; anything typed replaces it.
-  const question = f.question.trim() || (f.kind === "Archetype" && f.source ? `Which scores more, ${picked(f.sourceA)} or ${picked(f.source)}?` : "");
+  const question = f.question.trim() || (f.kind === "Archetype" && f.source ? `Which scores more, ${picked(f.sourceA)} or ${picked(f.source)}?` : f.kind === "Range" && r ? (f.source ? `Does ${picked(f.sourceA)} or ${picked(f.source)} score more, whoever drives?` : `How much do the points of ${picked(f.sourceA)} depend on the driver?`) : "");
   if (!question) errors.push("State the question this experiment answers.");
   else if (question.length > MAX_QUESTION) errors.push(`Keep the question under ${MAX_QUESTION} characters.`);
   if (!(SEED_PRESETS as readonly number[]).includes(f.seeds)) errors.push("Choose 5, 10 or 30 seeds.");
@@ -915,7 +984,9 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
         }
       }
     }
-  } else if (r && f.kind === "Archetype") {
+  } else if (r && (f.kind === "Archetype" || f.kind === "Range")) {
+    const range = f.kind === "Range";
+    if (range && !r.bot) errors.push(`${r.id} has no bot driving it in this game, so there is no driver to change. Choose another robot, or open a game with bots.`);
     const play = (x: Robot): Robot => ({
       ...x,
       // Both builds keep their front bumper on the chosen spot, whatever their length.
@@ -926,24 +997,25 @@ export function check(f: Form, robots: Robot[], units: UnitSystem, saved: Archet
     });
     const built = f.source ? rebuild(robots, saved, f.slot, f.source, units, season) : null,
       first = f.sourceA ? rebuild(robots, saved, f.slot, f.sourceA, units, season) : { robot: r, blocks: [], notices: [] };
-    if (!f.source) errors.push("Choose the build B uses for " + r.id + ".");
-    else if (!built || !first) errors.push("That build is no longer available. Choose another.");
+    if (!f.source && !range) errors.push("Choose the build B uses for " + r.id + ".");
+    else if ((f.source && !built) || !first) errors.push("That build is no longer available. Choose another.");
     else {
-      errors.push(...new Set([...first.blocks, ...built.blocks]));
-      for (const [name, x] of [[picked(f.sourceA), first], [picked(f.source), built]] as const)
+      const designs = [[picked(f.sourceA), first] as const, ...(built ? [[picked(f.source), built] as const] : [])];
+      errors.push(...new Set(designs.flatMap(([, x]) => x.blocks)));
+      for (const [name, x] of designs)
         errors.push(...illegal(season?.robot_limits, x.robot, units).map((e) => `${name} is not legal in this game. ${e}`));
-      notes.push(...new Set([...first.notices, ...built.notices]));
-      const same = JSON.stringify(built.robot) === JSON.stringify(first.robot);
+      notes.push(...new Set(designs.flatMap(([, x]) => x.notices)));
+      const same = !!built && JSON.stringify(built.robot) === JSON.stringify(first.robot);
       if (same) errors.push(f.sourceA ? "Those two builds run the same robot. Choose another." : `That build is what ${r.id} already is. Choose another.`);
       if (!errors.length)
         request = {
           ...base,
-          name: f.name.trim() || `${picked(f.sourceA)} vs ${picked(f.source)}`,
-          labels: [picked(f.sourceA), picked(f.source)],
+          name: f.name.trim() || designs.map(([name]) => name).join(" vs ") + (range ? ": driver range" : ""),
+          labels: designs.map(([name]) => name),
           baseline: play(first.robot),
           // The full match is the stricter setup, so the plan checks that one.
           field: f.field === "Solo" ? "Solo" : "Full",
-          robots: [{ slot: f.slot, robot: play(built.robot) }],
+          ...(built ? { robots: [{ slot: f.slot, robot: play(built.robot) }] } : {}),
         };
     }
   } else if (r && f.kind === "Alliance") {

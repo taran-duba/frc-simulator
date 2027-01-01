@@ -1,5 +1,9 @@
 # V1 release acceptance — 15 confirmed gates
 
+## PR 13 supplemental evidence
+
+Linux x86-64, rustc 1.101.0. [Review calculations and fixture hashes](docs/PR13_PHYSICS.md). The release CLI converted the pinned field without missing faces. All 32 landmarks aligned. The reference regression `source_match_and_boundaries` passed with the measured Linux triangle count. CLI integration, the definition/package ZIP replay, six synthetic smoke runs, STEP cube and robot import, 832 web tests, typecheck and build passed. The unchanged three-seed tall differential bot test passed after the climbing clearance adjustment. The final CLI reproduced the draft13 seed 42 ledger. The full reference suite passed 19/19 on rerun. The moving checks passed 17/17, the stress probes 8/8 and the season kit 7/7. See STATUS.md for the initial failures, subsequent reruns, skipped checks and test compiler settings. These are supplemental checks. Hardware calibration, desktop packaging and a fresh kickoff rehearsal remain separate.
+
 Supplemental development evidence · [REEFSCAPE checkpoint](evidence/reef14.log). Bundled CLI study1 runs completed 15,600 ticks with 144 pieces for seeds 42, 43, 42 (287–320, 291–286, 287–320, seed 42 ledger repeated). Packaged STEP import, both native walkthroughs (including paused removal of a seated piece and the Controls menu) and the draft13 regression passed with no ledger drift. This is a hand-authored study on a changed engine: K01 and the original release gates remain unchanged.
 
 All gates below were explicitly confirmed by the owner. Partial runs documented below. NOT RUN means full acceptance has not been attempted. Replace status with PASS, FAIL or BLOCKED plus actual command, fixture/build/OS details and artifact/log location. A test written but never run is not evidence. Record physical hardware tests separately where an agent cannot access the device. Do not waive gates without the owner's explicit decision.
@@ -52,6 +56,21 @@ Status words: **PASS (automated)** means the named tests and commands pass here;
 | F20 | Documentation deliverables: extension specification, calibration guide, experiment interpretation guide, implementation and verification report, STATUS, ACCEPTANCE | Documents present, traced to code, tests and logs | PASS · owner review pending | docs/FIDELITY_SPEC.md, docs/CALIBRATION_GUIDE.md, docs/EXPERIMENT_GUIDE.md, docs/FIDELITY_REPORT.md, STATUS.md, this section |
 | F21 | Automated regression of the whole workspace after the extension | fmt, strict clippy, Rust and frontend tests, schema equality, build, CLI integration | PASS (automated) on Linux except `tests/cli.sh`, which stops at `import-season` for lack of the official inputs (its asset-free part passed). Mac run with assets pending | evidence/fidelity/final/*.log |
 | F22 | First real calibration of a team robot with a holdout dataset | Real logs, fitted profile, holdout validation | NOT STARTED · needs the team's robot and logs (docs/CALIBRATION_GUIDE.md) | n/a |
+
+## December 28, 2026 · robot CAD, mechanism bench and soft pieces
+
+An extension after V1. It does not change the 15 gates. Contract: docs/PROTOTYPING_SPEC.md. Platform for all evidence: Linux container.
+
+| ID | Criterion | State | Evidence |
+|---|---|---|---|
+| P1 | Seasons and robots without the new fields play exactly as before | PASS (automated) | Seeds 1-12 and 42 of all six bundled seasons byte-identical to v1.1.0; draft14 seeds 1-3 and 42 identical; pins untouched |
+| P2 | A real robot STEP file imports, gets a sane pose, size and weight, and plays a match | PASS on six public files, which are not in the repository | tests/robot_step.py, tests/robot_cad.rs, tests/robot_derive.rs |
+| P3 | Onshape link and Pack and Go import | NOT VERIFIED against Onshape · mock servers only | tests/onshape.rs |
+| P4 | SolidWorks exporter keeps mates and masses | NOT VERIFIED in SolidWorks · 48 tests against a stand-in | tools/solidworks/Tests |
+| P5 | The bench obeys known physics and repeats per seed | PASS (automated) · NOT VERIFIED on hardware | tests/bench.rs, docs/BENCH_MODEL.md |
+| P6 | Six robots with soft pieces run in real time | PASS in ordinary play with box robots; brief lag with six real CAD robots or a wall pile-up; NOT VERIFIED on a Mac | tests/soft_match.rs, docs/BENCH_MODEL.md |
+| P7 | The whole path works in the real window | PASS on Linux; macOS and Windows pending | tests/cad_walkthrough.py |
+| P8 | Onshape keys never reach errors, projects or logs | PASS (automated); real keychains pending | tests/onshape.rs, desktop tests |
 
 ## December 15, 2026 · release candidate closure
 

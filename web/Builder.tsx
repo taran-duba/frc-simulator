@@ -6,19 +6,21 @@ import { BuildPicker, PartPicker } from "./Pickers";
 import { NumberBox, SpecRow } from "./Fields";
 import { owns, partById, systems, type Spec, type System } from "./library";
 import { MechanismSearch } from "./MechanismSearch";
+import { PowerControls } from "./Battery";
 import { DriverPanel, Provenance, ReliabilityGroup, ResponseModel } from "./FidelityControls";
 import { CalibrationPanel, type Command } from "./CalibrationPanel";
 import { modifiedSince } from "./calibration";
 import { armTabCarries, changedPaths, problems, readDraft, touched, type Area } from "./fidelity";
-import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
+import { automated, automation, applied as patchOf, fitPart, fitting, identify, intakeEdge, keepCad, latching, merge, presetDraft, presetSpec, remember, review, saveArchetype, savedSpec, toSpec, type Fitted } from "./robots";
 import { mountParams, params, shooterParams, show, unit, type Context, type UnitSystem } from "./units";
 import { LEGACY_YAW_ACCEL } from "./parameters";
-import type { Project, Robot, Season } from "./types";
+import type { Power, Project, Robot, Season } from "./types";
 import { FrameTab } from "./FrameTab";
 import { illegal, TYPICAL_BUILD } from "./limits";
 import { weigh } from "./weights";
 import { Icon, Modal, Switch, Tip } from "./ui";
 import "./builder.css";
+import "./cad.css";
 
 const alliance = (r: Robot) => (r.side ? "red" : "blue");
 const equal = (a: Spec, b: Spec) =>
@@ -46,6 +48,7 @@ export function Builder({
   dirty,
   command,
   load,
+  cad,
   saved,
 }: {
   season: Season;
@@ -62,6 +65,8 @@ export function Builder({
   saved?: () => void;
   /** Loads a whole project through the existing `apply` op; used to accept a calibration preview. */
   load?: (project: Project) => void;
+  /** Opens the robot's CAD, and takes it off again. */
+  cad?: { change: () => void; clear: () => void };
 }) {
   const r = season.robots[slot];
   const stored = useMemo(() => fitting(season.id, r.id), [season.id, r.id]);
@@ -122,6 +127,7 @@ export function Builder({
     yawAccel: draft.drivetrain?.yaw_accel ?? LEGACY_YAW_ACCEL,
     botScale: draft.bot?.speed_scale ?? 1,
     force: draft.drivetrain ? { drivetrain: draft.drivetrain, surface: season.surface_grip ?? 1 } : null,
+    cadIntake: !!r.cad?.moving?.some((m) => m.role === "IntakeDeploy"),
   };
   // Without a saved name, describe the build by its drivetrain and main scorer.
   const scorer = spec.shooter ? fitted.shooter : spec.arm && spec.place ? fitted.arm : fitted.intake;
@@ -130,7 +136,7 @@ export function Builder({
     const made = fitPart(spec, id, season.robot_limits, (r.build ?? TYPICAL_BUILD).bumper, units);
     setFitted((f) => ({ ...f, [system]: id }));
     // The game file's weight described other parts, so the estimate takes over; a typed one stays.
-    setSpec({ ...made.spec, mass_auto: made.spec.mass_auto ?? (season.robot_limits ? true : null) });
+    setSpec(keepCad(r, { ...made.spec, mass_auto: made.spec.mass_auto ?? (season.robot_limits ? true : null) }, spec));
     setTrimmed(made.notes);
     browse(null);
   }
@@ -172,9 +178,10 @@ export function Builder({
     (id === "endgame" && !armRows && edited.has("arm")) ||
     (id === "frame" && (["length", "width", "height", "mass", "mass_auto"] as const).some((k) => spec[k] !== base[k])) ||
     (id !== "driver" && id !== "frame" && (id === "endgame" && !placing ? [...owns.endgame, ...owns.arm] : owns[id]).some((k) => spec[k] !== base[k]));
-  const inch = (v: number) => Math.round(v / 0.0254);
+  const { k, label: long } = unit("length", units),
+    size = `${Math.round(spec.length * k)}×${Math.round(spec.width * k)} ${long}`;
   const subtitle = (id: Area) =>
-    id === "frame" ? (broken.length ? "Over limit" : `${inch(spec.length)}×${inch(spec.width)} in`) : id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
+    id === "frame" ? (broken.length ? "Over limit" : size) : id === "driver" ? draft.driver?.label ?? (draft.bot ? draft.bot.role + " bot" : "No bot policy") : present[id](spec) ? partById(fitted[id] ?? "")?.short ?? "Custom" : "None";
   return (
     <div className="builder bleed">
       <div className="slots" role="group" aria-label="Robot slot">
@@ -200,7 +207,7 @@ export function Builder({
           <p>{label || "Custom build"}</p>
           <small className="m">
             {spec.drive === "Swerve" ? "HOLONOMIC" : "TANK"} · <span title={`Without bumpers and battery. The simulator drives ${show(built.profile.mass as number, "mass", units)} with both on.`}>{show(bare, "mass", units).toUpperCase()}</span> ·{" "}
-            {Math.round(spec.length * unit("length", units).k)}×{Math.round(spec.width * unit("length", units).k)} {unit("length", units).label.toUpperCase()}
+            {size.toUpperCase()}
           </small>
           <Provenance robot={draft} calibration={r.calibration} modified={modifiedSince(engineLabel)} />
         </div>
@@ -228,6 +235,11 @@ export function Builder({
             Famous robots
           </button>
         )}
+        {!browsing && cad && !r.cad && (
+          <button className="quiet" onClick={cad.change}>
+            Use your own CAD
+          </button>
+        )}
         {!browsing && command && load && (
           <button className="quiet with-icon" onClick={() => calibrate(true)}>
             <Icon name="chart" />
@@ -235,15 +247,28 @@ export function Builder({
           </button>
         )}
       </div>
+      {r.cad && cad && !browsing && (
+        <div className="cad-block" data-testid="from-cad">
+          <p>
+            Drawn from CAD: <b>{r.cad.name}</b>
+          </p>
+          <button className="quiet" onClick={cad.change}>
+            Change
+          </button>
+          <button className="quiet" disabled={locked} onClick={cad.clear}>
+            Use the plain box instead
+          </button>
+        </div>
+      )}
       {browsing === "builds" ? (
         <BuildPicker
           units={units}
-          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, presetSpec(r, spec, p, season, units).spec, true, draft, season.field)), units)}
+          broken={(p) => illegal(season.robot_limits, merge(r, patchOf(r, keepCad(r, presetSpec(r, spec, p, season, units).spec, spec), true, draft, season.field)), units)}
           close={() => browse(null)}
           pick={(parts, n, saved, preset) => {
             const made = preset ? presetSpec(r, spec, preset, season, units) : savedSpec(r, saved!, season.robot_limits, units);
             setFitted({ ...fitted, ...parts });
-            setSpec(made.spec);
+            setSpec(keepCad(r, made.spec, spec));
             setTrimmed(made.notes);
             setName(n);
             if (preset) {
@@ -423,9 +448,19 @@ export function Builder({
             {step === "drive" && (
               <ResponseModel id={r.id} draft={draft} base={baseDraft} accel={spec.accel} mass={spec.mass} grip={spec.grip} speed={spec.speed} surface={season.surface_grip ?? 1} units={units} set={setDraft} />
             )}
+            {step === "drive" && (
+              <PowerControls
+                power={draft.power}
+                was={baseDraft.power}
+                speed={spec.speed}
+                units={units}
+                set={(power) => setDraft((d) => ({ ...d, power }))}
+                typical={command && (() => command<Power>("power_typical", r))}
+              />
+            )}
             {present[system](spec)
               ? // The force-limited model ignores the Acceleration setting, so its row is shown switched off with the reason.
-                rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} disabled={p.id === "accel" && !!draft.drivetrain} />)
+                rows.map((p) => <SpecRow key={p.id} p={p} spec={spec} base={base} ctx={ctx} set={setSpec} disabled={p.id === "accel" && (!!draft.drivetrain || (!!draft.power && !draft.power.off))} />)
               : <p className="empty">No {systems.find((x) => x.id === system)!.label.toLowerCase()} fitted. Swap part to add one.</p>}
             {step === "storage" && (
               <div className="spec">

@@ -38,6 +38,7 @@ const paths = {
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   moon: "M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z",
   desktop: "M3 4h18v12H3zM8 20h8M12 16v4",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5",
   log: "M4 5h16M4 10h16M4 15h10M4 20h7",
 } as const;
 export type IconName = keyof typeof paths;
@@ -58,6 +59,26 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
     >
       <path d={paths[name]} />
     </svg>
+  );
+}
+
+// --- Copy ---------------------------------------------------------------------------------
+/** Copies text and says whether it worked. */
+export function Copy({ text, label, className, disabled }: { text: string; label: string; className?: string; disabled?: boolean }) {
+  const [said, say] = useState("");
+  return (
+    <button
+      className={className}
+      disabled={disabled}
+      onClick={() =>
+        void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
+          () => say("Copied"),
+          () => say("Could not copy"),
+        )
+      }
+    >
+      <span aria-live="polite">{said || label}</span>
+    </button>
   );
 }
 

@@ -39,8 +39,11 @@ choice!(Action {
 // nothing itself; rules judge it (OnBlock, Level, Inside). Bots go there in its bot phases.
 choice!(Task { Place, Climb, Park });
 record!(Assessment {
+    /// Phase at whose end (or `assess_at_rest`) a latched climb is judged and credited.
     phase: String,
+    /// How far the lowest point of the chassis must be above the floor to earn this station, m.
     clearance: f32,
+    /// Most robots credited at this station in one assessment.
     slots: usize
 });
 choice!(Restore { Slot, Group });
@@ -56,12 +59,17 @@ record!(Socket {
 record!(Station {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Phases in which bots use this station. Absent means `phases`.
     #[serde(skip_serializing_if="Option::is_none")] bot_phases:Option<Vec<String>>,
+    /// Place only: id of a source that receives the placed piece instead of it being seated (a processor that feeds a human player).
     #[serde(skip_serializing_if="Option::is_none")] transfer_to:Option<String>,
     /// Climb stations a robot must be latched on to place here; it cannot be reached from the floor.
     #[serde(default, skip_serializing_if="Option::is_none")] from_climb:Option<Vec<String>>,
+    /// Place only: an oriented seat for a tube piece.
     #[serde(skip_serializing_if="Option::is_none")] socket:Option<Socket>,
+    /// Points by phase id for a placement made in that phase. A phase not listed earns `points`.
     #[serde(skip_serializing_if="Option::is_none")] phase_points:Option<std::collections::BTreeMap<String,i32>>,
+    /// Name shared by related stations, for `Group` rule conditions and grouped removal.
     #[serde(skip_serializing_if="Option::is_none")] group:Option<String>,
     /// Climb stations sharing a ladder id are one structure whose bars may stand apart in plan
     /// (staggered rungs): a robot with `arm.stroke` climbs bar to bar, each next bar within one
@@ -70,26 +78,40 @@ record!(Station {
     #[serde(default, skip_serializing_if="Option::is_none")] ladder:Option<String>,
     /// Park only: where each robot stands, one per robot (x, y). Absent means the centre, for one.
     #[serde(default, skip_serializing_if="Option::is_none")] spots:Option<Vec<[f32;2]>>,
+    /// Piece id this station takes. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// Climb only: when and how a latched robot is judged. Absent credits the climb when the lift completes.
     assessment:Option<Assessment>,
+    /// Unique id (letters, digits, - and _). Shown only when there is no label.
     id: String,
+    /// Alliance that uses it: 0 or 1.
     side: usize,
+    /// Place (a piece is put here), Climb (a robot hangs here) or Park (a robot drives here and rules judge it).
     kind:Task,
+    /// Where the piece rests, or the bar a climber grabs, m (x, y, z).
     center:V,
+    /// How far in plan the robot may be from the ideal pose and still use the station, m. With a socket, also the heading error allowed, rad.
     tolerance: f32,
+    /// Climb: how far the robot is pulled up, m; the arm needs at least this much `lift`. Place and Park: 0.
     lift: f32,
+    /// Points for a placement or a credited climb. 0 for Park.
     points: i32,
+    /// Phase ids in which the station can be used.
     phases: Vec<String>
 });
 record!(Arm {
+    /// How far from the centre of the robot the arm reaches in plan, m. A bot stands with its front against a structure, so this must cover half the chassis plus the depth of the station inside the structure.
     reach: f32,
+    /// How far above or below the middle of the robot the arm reaches, m.
     height: f32,
+    /// Greatest climb `lift` this arm can pull, m.
     lift: f32,
     /// How far one pull brings the hook down, m. With it the robot climbs bar by bar, so `height`
     /// can stay legal; absent means it goes from the floor to the station in one lift.
     #[serde(default, skip_serializing_if="Option::is_none")] stroke:Option<f32>,
     /// Ticks one placement takes. Absent means `ticks`, the time for a climb.
     #[serde(default, skip_serializing_if="Option::is_none")] place_ticks:Option<u32>,
+    /// Ticks one climb takes, and one placement when `place_ticks` is absent.
     ticks: u32
 });
 choice!(Status {
@@ -99,9 +121,13 @@ choice!(Status {
     Unsupported
 });
 record!(Coverage {
+    /// Manual section or rule number, the same text as the `source` of the rules it covers.
     source: String,
+    /// Automatic (matches the manual exactly), Approximate (an estimate, say which), Manual (a person must apply it) or Unsupported.
     status: Status,
+    /// What the difference from the manual does to a match, in a sentence.
     impact: String,
+    /// True when the game cannot be played as the manual describes without it. Required and Unsupported fails validation.
     required: bool
 });
 record!(RestAssessment {
@@ -112,34 +138,63 @@ record!(RestAssessment {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Phase {
+    /// Coast phases only: credit stations assessed in this phase as soon as every robot has
+    /// been this still for this long, instead of at the end of the phase.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assess_at_rest: Option<RestAssessment>,
+    /// Unique id, used by rules, stations and sources.
     pub id: String,
+    /// Name shown to the driver instead of the id, such as "Shift 2".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Length in ticks. One tick is 0.01 s.
     pub ticks: u32,
+    /// Auto: authored routes and bots, no human driving. Drive: people and bots drive. Coast:
+    /// robots are disabled, as after the final buzzer; use it for the settle time and nothing
+    /// else.
     pub control: Control,
+    /// Whose goals score in this phase: Both, None, or Leader or Trailer, the alliance with more
+    /// or fewer entries counted so far (a tie is drawn from the seed).
     pub active: Active,
+    /// Entries scored in this phase count toward that lead and toward the entry totals rules
+    /// read (`EntriesAtLeast`).
     pub count_entries: bool,
 }
 record!(Throw {
+    /// Where a thrown piece leaves, m.
     outlet: V,
+    /// Velocity of the throw, m/s.
     velocity: V,
+    /// Ticks between throws.
     interval: u32,
+    /// Greatest random change of the throw direction, rad.
     spread: f32
 });
 record!(Source {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Piece id this source holds. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// A human player's throw onto the field. With it an open source starts by throwing on its own;
+    /// without it an open source drops its pieces at `outlet`.
     throw: Option<Throw>,
     /// Only this source's alliance can collect a piece it released, until one of its robots has.
     #[serde(default, skip_serializing_if="Option::is_none")] reserved:Option<bool>,
+    /// Unique id.
     id: String,
+    /// Alliance whose human player runs it: 0 or 1.
     side: usize,
+    /// Pieces it holds at the start, beyond those on the field and preloaded.
     stock: usize,
+    /// Where a fed piece appears, m.
     outlet: V,
+    /// Velocity of a fed piece, m/s.
     velocity: V,
+    /// Ticks between fed pieces.
     interval: u32,
+    /// Phase ids in which it feeds.
     phases: Vec<String>,
+    /// True when it feeds from the start. A rule can open or close it later.
     open: bool
 });
 record!(Hinge {
@@ -173,6 +228,7 @@ record!(Block {
     /// Lets rules move this block (`Transition` with a `Block` change): a gate, lift, door or
     /// structure that grows. It starts at its declared place and carries its `part_of` blocks.
     #[serde(default, skip_serializing_if="Option::is_none")] slide:Option<Slide>,
+    /// Turn about the vertical axis, rad. Absent means none.
     #[serde(skip_serializing_if="Option::is_none")] yaw:Option<f32>,
     /// Makes this block a body that turns about a pivot at its centre, along its local Y axis
     /// (a seesaw or tilting platform). Robots and pieces push it; it is driven over, not around.
@@ -180,55 +236,96 @@ record!(Block {
     /// Id of a hinged or sliding block this block is fixed to: it moves with it (a ramp on a
     /// tilting deck).
     #[serde(default, skip_serializing_if="Option::is_none")] part_of:Option<String>,
+    /// Alliance it belongs to, for display only: 0, 1 or null.
     side: Option<usize>,
+    /// Unique id, used by rules (`OpponentTouching`, `OnBlock`) and by `part_of`.
     id: String,
+    /// Centre of the box, m.
     center: V,
+    /// Length, width and height of the box, m.
     size: V,
+    /// Tilt about the local Y axis, rad: a ramp. 0 for a level box.
     pitch: f32
 });
 record!(Outlet {
+    /// Where a scored piece comes back out, m.
     position: V,
+    /// Its velocity there, m/s.
     velocity: V
 });
 record!(Shuttle {
+    /// A bot lobs pieces home only from more than this far beyond the goal, m.
     margin: f32,
+    /// Where the lob lands, as a share of the distance from the alliance wall to the goal.
     landing_fraction: f32
 });
 record!(Target {
     /// Name shown to the user instead of the id.
     #[serde(default, skip_serializing_if="Option::is_none")] label:Option<String>,
+    /// Lets bots lob full hoppers toward their own end while they cannot score (MECHANICS.md, intermediate delivery).
     #[serde(skip_serializing_if="Option::is_none")] shuttle:Option<Shuttle>,
+    /// A rectangular opening [x width, y length], m, instead of the disc of `radius`.
     #[serde(skip_serializing_if="Option::is_none")] rectangle:Option<[f32;2]>,
+    /// Piece id that scores here. Absent or null means the primary piece.
     piece_type: Option<String>,
+    /// Sides of a regular polygon opening whose inner radius (centre to the middle of a side) is
+    /// `radius`, first corner on +X. Absent means a disc.
     sides:Option<u8>,
+    /// Where scored pieces come back onto the field, used in turn. Absent uses `return_to`.
     outlets:Option<Vec<Outlet>>,
+    /// Ticks between a piece crossing the opening and its score being assessed. Absent means at once.
     sensor_ticks: Option<u32>,
+    /// Ticks after the goal turns inactive in which a piece already on its way still scores.
     grace_ticks: Option<u32>,
+    /// Headings, rad, from which bots shoot at this goal: robot k uses entry k modulo the count, and stands on that side of it. Give ones inside the legal shooting area. Absent lets a bot shoot from wherever it is.
     approach: Option<Vec<f32>>,
+    /// Unique id. Shown only when there is no label.
     id: String,
+    /// Alliance that scores here: 0 or 1.
     side: usize,
+    /// Centre of the opening, m. A piece scores when its centre passes down through the opening. Keep every structure top at least one piece radius below it.
     center:V,
+    /// Radius of the opening, m.
     radius: f32,
+    /// Points for each piece while the goal is active.
     points: i32,
+    /// Where a scored piece reappears, m. Null with `outlets` or when pieces are not returned.
     return_to: Option<V>,
+    /// Velocity of a returned piece, m/s.
     return_velocity: Option<V>,
+    /// Ticks from the score to the piece coming back.
     delay: u32
 });
 record!(Profile {
+    /// Swerve moves in any direction; Differential (tank) only along its heading.
     drive: Drive,
+    /// Length (along the heading), width and height of the chassis box with bumpers, m.
     size: V,
+    /// Mass, kg.
     mass: f32,
+    /// Top speed, m/s.
     speed: f32,
+    /// Greatest acceleration, m/s².
     accel: f32,
+    /// Greatest turn rate, rad/s.
     yaw_rate: f32,
+    /// Tyre friction coefficient, about 1.
     grip: f32,
+    /// Most pieces held at once.
     capacity: usize,
+    /// How far the intake reaches out from its edge, m.
     intake: f32,
+    /// Ticks between pickups.
     pickup_ticks: u32,
+    /// Where a shot leaves, m from the centre of the chassis in its own frame (x forward, z up). Its z must be at least half the chassis height plus the farthest reach of the largest accepted piece.
     outlet: V,
+    /// Greatest exit speed, m/s.
     launch: f32,
+    /// Shot angle above horizontal, rad.
     elevation: f32,
+    /// Ticks between shots of one lane.
     fire_ticks: u32,
+    /// Centre of mass, m from the centre of the box. Real robots sit low: about [0, 0, -0.05] or lower, or they tip on ramps.
     com: Option<V>,
     /// Balls released side by side per shot (wide drum shooters). Absent means one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,11 +335,17 @@ record!(Profile {
     pickup_batch: Option<u32>
 });
 record!(Waypoint {
+    /// m.
     x: f32,
+    /// m.
     y: f32,
+    /// rad.
     heading: f32,
+    /// Speed limit on the way there, m/s.
     speed: f32,
+    /// Ticks to stay once there.
     wait: u32,
+    /// What to do there: Idle, Intake, Fire, Place or Climb.
     action: Action
 });
 choice!(Role {
@@ -251,9 +354,13 @@ choice!(Role {
     Hybrid
 });
 record!(Bot {
+    /// Scorer collects and scores, Defender shadows opponents, Hybrid does both.
     role: Role,
+    /// Share of top speed the bot drives at, 0 to 1.
     speed_scale: f32,
+    /// Ticks between decisions; the command is held in between.
     reaction_ticks: u32,
+    /// Random turn added while driving, as a share of the turn rate.
     steering_noise: f32
 });
 choice!(Edge {
@@ -263,14 +370,23 @@ choice!(Edge {
     Right
 });
 record!(Equipment {
+    /// Highest piece the intake can take, m above the floor. Absent means floor pieces only.
     #[serde(skip_serializing_if="Option::is_none")] intake_height:Option<f32>,
+    /// Has an intake.
     intake:bool,
+    /// Has a shooter.
     shooter:bool,
+    /// Can place (needs `arm`).
     place:bool,
+    /// Can climb (needs `arm`).
     climb:bool,
+    /// Edge of the chassis the intake is on.
     intake_edge:Edge,
+    /// Width of the intake centred on its edge, m. Null means the whole edge.
     intake_width:Option<f32>,
+    /// Ticks from a pickup until that piece can be shot or placed.
     transfer_ticks:u32,
+    /// Greatest random change of the shot angle, rad.
     elevation_spread:f32,
     /// Turret: aims independently of the chassis and leads for robot velocity, so it fires while driving.
     #[serde(default, skip_serializing_if="Option::is_none")] shoot_on_move:Option<bool>,
@@ -396,7 +512,13 @@ record!(Reliability {
     /// Chance a climb attempt latches.
     #[serde(default, skip_serializing_if="Option::is_none")] climb_success:Option<f32>,
     /// Ticks the affected mechanism is unavailable after a failed attempt.
-    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>
+    #[serde(default, skip_serializing_if="Option::is_none")] recovery_ticks:Option<u32>,
+    /// Turret only (`shoot_on_move`): ticks between the chassis velocity the aim is worked out
+    /// from and the piece leaving, the sum of sensing, tracking and feed delay. The lead is then
+    /// right at a steady speed and wrong while the robot speeds up, brakes or turns, by that much
+    /// change in velocity. Absent means none: the turret leads with the exact velocity at release
+    /// and shoots as well on the move as standing, which no real turret does. 0 to 50.
+    #[serde(default, skip_serializing_if="Option::is_none")] aim_latency_ticks:Option<u32>
 });
 impl Reliability {
     pub fn valid(&self) -> bool {
@@ -409,6 +531,7 @@ impl Reliability {
             && chance(self.shot_yaw_sd, 0.2)
             && self.intake_retry_ticks.is_none_or(|n| n <= 600)
             && self.recovery_ticks.is_none_or(|n| n <= 1000)
+            && self.aim_latency_ticks.is_none_or(|n| n <= 50)
             && self
                 .transfer_delay
                 .as_ref()
@@ -446,7 +569,15 @@ record!(DriverProfile {
     /// Unset or true paces the match: the bot fills its hopper before shooting while its goal
     /// stays open, empties it once it starts, and leaves for a climb only when the time left
     /// requires it. False shoots each piece as it is collected.
-    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>
+    #[serde(default, skip_serializing_if="Option::is_none")] pacing:Option<bool>,
+    /// Which driver rules a profiled bot follows. Absent or 1 keeps the first rules, so saved
+    /// robots and records replay exactly. 2 corrects two faults of the first rules: a dodge
+    /// changes the bot's direction and never raises its speed (the first rules add the push to
+    /// the command, which with `congestion_awareness` above about 0.5 carries a bot past its
+    /// shooting spot at full speed), and a bot waiting at its spot for a goal that is closed is
+    /// not counted as stalled (the first rules abandon the goal after `abandon_ticks` and keep
+    /// it banned after it opens). New work should set 2.
+    #[serde(default, skip_serializing_if="Option::is_none")] rules:Option<u32>
 });
 impl DriverProfile {
     /// This profile with every field it leaves unset taken from `base`.
@@ -464,6 +595,7 @@ impl DriverProfile {
     pub fn only_paces(&self) -> bool {
         let rest = Self {
             pacing: None,
+            rules: None,
             ..self.clone()
         };
         serde_json::to_value(rest).is_ok_and(|v| v.as_object().is_some_and(|o| o.is_empty()))
@@ -485,6 +617,7 @@ impl DriverProfile {
             && self.recovery_ticks.is_none_or(|n| n <= 600)
             && unit(self.congestion_awareness)
             && unit(self.risk)
+            && self.rules.is_none_or(|n| (1..=2).contains(&n))
     }
 }
 choice!(CalibrationStatus {
@@ -540,18 +673,37 @@ record!(Robot {
     #[serde(default, skip_serializing_if="Option::is_none")] calibration:Option<CalibrationRef>,
     /// Bumper and battery figures for the season's robot limits. Absent means typical ones.
     #[serde(default, skip_serializing_if="Option::is_none")] build:Option<crate::limits::Build>,
+    /// Its battery and motors. With it the drive, the shooter and the other mechanisms run on motor
+    /// curves and a battery that sags under load; `drivetrain` then only adds its response delays.
+    /// Absent means mechanisms that never slow down. docs/POWER.md
+    #[serde(default, skip_serializing_if="Option::is_none")] power:Option<crate::power::Power>,
+    /// The robot's own CAD, simplified: its collision shape, inertia and moving parts. Written by
+    /// the app's CAD import, never by hand. Absent means a plain box.
+    #[serde(default, skip_serializing_if="Option::is_none")] cad:Option<crate::cad::RobotCad>,
+    /// Which mechanisms the robot has. Absent means a front intake, a shooter and whatever `arm` allows.
     equipment:Option<Equipment>,
+    /// Piece ids this robot takes. Absent or null means the PRIMARY PIECE ONLY: list every type the robot handles.
     allowed_pieces: Option<Vec<String>>,
+    /// Piece id of the preload. Absent or null means the primary piece.
     preload_type: Option<String>,
+    /// How a bot drives this robot when no person does. Absent means it stands still outside its route.
     bot:Option<Bot>,
+    /// False turns off automatic aiming for a human driver. Leave out to keep it on.
     auto_aim: Option<bool>,
     #[serde(default, skip_serializing_if="Option::is_none")] auto_align:Option<bool>,
+    /// Arm for placing and climbing. Absent means neither.
     arm: Option<Arm>,
+    /// Unique id, shown to people.
     id: String,
+    /// Alliance: 0 or 1.
     side: usize,
+    /// Starting x, y in m and heading in rad.
     start:V,
+    /// Chassis, drive and shooter figures.
     profile:Profile,
+    /// Pieces held at the start.
     preload: usize,
+    /// Authored autonomous waypoints. Empty lets the bot play autonomous itself.
     route: Vec<Waypoint>
 });
 record!(Tube {
@@ -611,6 +763,7 @@ impl PieceShape {
     }
 }
 record!(Piece {
+    /// Makes the piece a hollow tube or flat ring of outer `radius` (MECHANICS.md, "Hollow tubes").
     #[serde(skip_serializing_if="Option::is_none")] tube:Option<Tube>,
     /// A box, cone or convex (or several-part) shape instead of a sphere. `radius` is then the
     /// size intakes, goals and stations see (about half the piece's width); for a Frustum it is
@@ -622,16 +775,28 @@ record!(Piece {
     #[serde(default, skip_serializing_if="Option::is_none")] angular_damping:Option<f32>,
     /// Lumped air drag and rolling loss. Absent means none.
     #[serde(default, skip_serializing_if="Option::is_none")] linear_damping:Option<f32>,
+    /// How the piece squashes. Absent means rigid. Used by the test bench, and in matches when
+    /// the season sets `soft_pieces`.
+    #[serde(default, skip_serializing_if="Option::is_none")] soft:Option<crate::bench::SoftPiece>,
+    /// Unique id.
     id: String,
+    /// Radius of a ball, or the half width intakes, goals and stations see for another shape, m.
     radius: f32,
+    /// kg.
     mass: f32,
+    /// Friction coefficient.
     friction: f32,
+    /// Restitution, 0 (dead) to 1.
     bounce: f32,
+    /// Where each piece of this type starts on the field, m (x, y, z of its centre).
     spawns: Vec<V>
 });
 record!(Avoid {
+    /// Id of a foul rule with a positive zone box.
     rule: String,
+    /// Alliance whose bots stay out of that zone: 0 or 1.
     side: usize,
+    /// Phase ids in which they stay out. Absent means every phase.
     #[serde(skip_serializing_if="Option::is_none")] phases:Option<Vec<String>>
 });
 record!(Button {
@@ -654,7 +819,60 @@ record!(StartZone {
     min: V,
     max: V
 });
+record!(Reward {
+    /// What a robot does, in the manual's words: "Score in the hub", "Climb".
+    action: String,
+    /// What it earns, in match points.
+    points: f32,
+    #[serde(default, skip_serializing_if="Option::is_none")] note:Option<String>
+});
+record!(Reference {
+    url: String,
+    title: String,
+    /// What was taken from this page.
+    took: String
+});
+record!(Strategy {
+    name: String,
+    note: String,
+    /// The one the ideas are built for.
+    chosen: bool
+});
+record!(Idea {
+    /// The scoring action it serves. Ideas with the same action share a column.
+    action: String,
+    title: String,
+    /// What it is and how it works, one or two sentences.
+    what: String,
+    /// The estimate behind it, with units: "gap 0.20 m, piece 0.24 m".
+    #[serde(default, skip_serializing_if="Option::is_none")] numbers:Option<String>,
+    /// The earlier game it is borrowed from. Absent means it was worked out from this game's manual.
+    #[serde(default, skip_serializing_if="Option::is_none")] earlier:Option<String>,
+    #[serde(default)] sources:Vec<Reference>,
+    /// Kept ideas are the ones worth building; dropped ones say why in `why`.
+    kept: bool,
+    why: String,
+    /// The `name` of the `bench_examples` entry that tries it.
+    #[serde(default, skip_serializing_if="Option::is_none")] bench:Option<String>
+});
+record!(Research {
+    /// What the game rewards and what limits a robot, in a few sentences.
+    summary: String,
+    #[serde(default)] rewards:Vec<Reward>,
+    #[serde(default)] strategies:Vec<Strategy>,
+    #[serde(default)] ideas:Vec<Idea>
+});
 record!(Season {
+    /// Mechanism ideas for this game, shown as the Prototype page's Examples in place of the generic
+    /// ones. Each is a bench (docs/PROTOTYPING_SPEC.md) built around one of this game's pieces.
+    /// At most 8. Absent keeps the generic examples.
+    /// What was found out about the game before it was built, shown on the Research page: what it
+    /// rewards, the strategies weighed and the mechanism ideas kept or dropped. Changes nothing in a match.
+    #[serde(default, skip_serializing_if="Option::is_none")] research:Option<Research>,
+    #[serde(default, skip_serializing_if="Option::is_none")] bench_examples:Option<Vec<crate::bench::Bench>>,
+    /// Pieces with a `soft` block deform while they are squeezed. Absent or false keeps every
+    /// piece rigid, as all games made before this setting play.
+    #[serde(default, skip_serializing_if="Option::is_none")] soft_pieces:Option<bool>,
     /// Where robots may start: a robot's box must overlap one of its alliance's zones. An alliance
     /// with none may start anywhere.
     #[serde(skip_serializing_if="Option::is_none")] start_zones:Option<Vec<StartZone>>,
@@ -662,38 +880,72 @@ record!(Season {
     #[serde(skip_serializing_if="Option::is_none")] robot_limits:Option<crate::limits::RobotLimits>,
     /// How pins are counted for `Pin` rules. Absent means pins are not watched.
     #[serde(skip_serializing_if="Option::is_none")] pinning:Option<Pinning>,
+    /// Foul zones bots stay out of. Every RobotEnter foul needs an entry for each alliance it can penalize, or bots drive in (advice code A_AVOID).
     #[serde(skip_serializing_if="Option::is_none")] bot_avoid:Option<Vec<Avoid>>,
     /// Buttons a human player presses during a match (a game-specific action). A `Button` rule
     /// says what a press does. Absent means none.
     #[serde(default, skip_serializing_if="Option::is_none")] buttons:Option<Vec<Button>>,
     /// Multiplier on profile.grip for robots using the force-limited drivetrain. Absent means 1.
     #[serde(default, skip_serializing_if="Option::is_none")] surface_grip:Option<f32>,
+    /// Friction coefficient of the carpet for pieces and structures. Absent means the default.
     #[serde(skip_serializing_if="Option::is_none")] floor_friction:Option<f32>,
+    /// Height of the field wall, m. Absent means 0.6.
     #[serde(skip_serializing_if="Option::is_none")] perimeter_height:Option<f32>,
+    /// Sources, hashes and CAD registration of an official game. Absent for synthetic games.
     #[serde(skip_serializing_if="Option::is_none")] evidence:Option<crate::registration::Evidence>,
     /// Driver behaviour for every bot-driven robot that has no `driver` of its own, so a season
     /// can make its stock bots miss, hesitate and misjudge like people instead of playing
     /// perfectly. Same fields and limits as `robot.driver`; a robot's own profile wins.
     #[serde(default, skip_serializing_if="Option::is_none")] bot_driver:Option<DriverProfile>,
+    /// Which engine rules the game plays with. Absent or 1 keeps the first rules, so games made
+    /// before this setting replay exactly. 2 corrects three faults: a bot leaves a piece on the
+    /// floor when its alliance has nowhere open to score that type (every place station for it
+    /// is taken or spoken for by a piece a teammate holds, and no goal takes it) and sets down one it
+    /// is stuck with, instead of filling its hopper with pieces that block it; and the
+    /// floor is 2 m thick instead of 0.2 m, so a piece crushed more than 0.1 m into it is pushed
+    /// back up instead of out underneath; and a robot on a block that slides sideways is held
+    /// against the block, not against the field, so it rides with it. With `soft_pieces`, a piece squashed past its
+    /// `max_squash` is also written to the ledger as `Crushed`. Every new game should set 2.
+    #[serde(default, skip_serializing_if="Option::is_none")] engine_rules:Option<u32>,
+    /// Always 1.
     version: u32,
+    /// Unique id of the game (letters, digits, - and _).
     id: String,
+    /// Revision of this draft. An installed revision is never overwritten.
     revision: String,
+    /// Which manual and updates this was made from, or a statement that the game is synthetic.
     manual: String,
+    /// Event level or other variant the values are for.
     variant: String,
+    /// Length (x) and width (y) of the field inside the walls, m. Alliance 0 is at x = 0.
     field:[f32;2],
+    /// Translation that puts the field CAD into field coordinates, m.
     cad_offset:V,
+    /// Rotation of the field CAD, rad about x, y and z.
     cad_rotation:V,
+    /// For each alliance, the y of its three driver stations, m. Null when not known.
     driver_station_y: Option<[[f32;3];2]>,
+    /// Human player feeds.
     sources: Option<Vec<Source>>,
+    /// Places to put pieces, climb or park.
     stations: Option<Vec<Station>>,
+    /// Exact names of CAD parts not drawn: the game pieces staged in the model.
     hidden_parts: Option<Vec<String>>,
+    /// Fouls, bonuses, counters and ranking points, in the order they are applied.
     rules: Option<Vec<crate::rules::Rule>>,
+    /// Collision boxes of the field structures.
     blocks: Vec<Block>,
+    /// Goals a piece scores in by passing through an opening.
     targets: Vec<Target>,
+    /// The periods of a match, in order. One tick is 0.01 s.
     phases: Vec<Phase>,
+    /// The default robots. Each needs the mechanisms for every scoring action of the game.
     robots: Vec<Robot>,
+    /// The primary piece type.
     piece:Piece,
+    /// Further piece types.
     extra_pieces:Option<Vec<Piece>>,
+    /// What of the manual is modelled, how well, and what is not. At most 128 entries.
     coverage: Vec<Coverage>
 });
 record!(Layout {
@@ -810,6 +1062,259 @@ impl Station {
             .copied()
             .unwrap_or(self.points)
     }
+}
+/// The convex hull of these points is a solid at least 5 mm thick: its volume over half its
+/// surface area, which is the thickness of a plate. Flat or nearly flat points would collide as
+/// a sheet of no thickness.
+pub(crate) fn encloses(q: &[V]) -> bool {
+    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
+    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(|hull| {
+        let (vertices, faces) = hull.to_trimesh();
+        let area: f32 = faces
+            .iter()
+            .map(|[i, j, k]| {
+                let (a, b, c) = (
+                    vertices[*i as usize],
+                    vertices[*j as usize],
+                    vertices[*k as usize],
+                );
+                (b - a).cross(&(c - a)).norm() / 2.
+            })
+            .sum();
+        let volume = rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
+        area > 0. && volume / (area / 2.) >= 0.005
+    })
+}
+/// Whether a body of this size and mass can have this inertia about X, Y and Z, kg m².
+pub(crate) fn inertia_ok(inertia: &V, size: V, mass: f32) -> bool {
+    let [a, b, h] = size.map(|v| v * v);
+    // Three times the inertia of a uniform box is all the mass at the corners. Far below it the
+    // solver would spin the robot at a touch.
+    let boxed = [b + h, a + h, a + b].map(|v| v * mass / 12.);
+    let largest = inertia.iter().fold(0f32, |a, b| a.max(*b));
+    inertia.iter().sum::<f32>() * 1.001 >= 2. * largest
+        && inertia
+            .iter()
+            .zip(boxed)
+            .all(|(i, b)| (0.02 * b..=3.01 * b).contains(i))
+}
+/// `Robot.cad` against the profile it was derived for. The text after the code is the reason.
+/// How far a moving part may reach when no `robot_limits` say: past the box in plan, and above
+/// the floor, m. Wide enough for any robot, narrow enough to catch a wrong unit or axis.
+pub(crate) const MOVING_OUT: f32 = 2.;
+pub(crate) const MOVING_UP: f32 = 4.;
+/// How far under the floor a moving part may be drawn, m. The engine lets a part overlap the
+/// floor by 3 mm before it counts as blocked (physics.rs `SKIN`), so a part lower than this
+/// would never come out.
+pub(crate) const MOVING_UNDER: f32 = 0.002;
+/// Greatest joint position of a moving part: a full turn, or 3 m.
+pub(crate) const MOVING_TURN: f32 = 6.3;
+pub(crate) const MOVING_SLIDE: f32 = 3.;
+/// `Robot.cad.moving`: each part inside the robot's size when stowed, and over its whole travel
+/// inside the season's extension and height limits (the bounds above where it declares none).
+pub(crate) fn check_moving(
+    list: &[crate::cad::CadMoving],
+    joints: usize,
+    size: V,
+    limits: Option<&crate::limits::RobotLimits>,
+    bumper: f32,
+) -> Result<(), String> {
+    use crate::cad::{moving_poses, CadMoving, JointKind};
+    if list.len() > 8 {
+        return Err("at most 8 moving parts: leave out the ones that matter least".into());
+    }
+    let finite = |v: &V| v.iter().all(|x| x.is_finite() && x.abs() <= 10.);
+    for (k, m) in list.iter().enumerate() {
+        let at = format!("moving/{k} ({})", m.name);
+        if m.name.chars().count() > 64 {
+            return Err(format!(
+                "moving/{k} has a name of {} characters: shorten it to 64",
+                m.name.chars().count()
+            ));
+        }
+        if !CadMoving::moves(m.role) {
+            return Err(format!(
+                "{at} has role {:?}, which does not move in a match: use IntakeDeploy, Elevator, Arm or Climber, or leave the entry out",
+                m.role
+            ));
+        }
+        let span = if m.kind == JointKind::Revolute {
+            MOVING_TURN
+        } else {
+            MOVING_SLIDE
+        };
+        if !finite(&m.origin)
+            || !finite(&m.axis)
+            || ((m.axis.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.).abs() >= 0.01
+            || !(m.stowed.abs() <= span && m.extended.abs() <= span)
+            || (m.extended - m.stowed).abs() < 1e-4
+        {
+            return Err(format!(
+                "{at} needs a finite origin, a unit axis, and stowed and extended positions that differ, within {span} (rad for Revolute, m for Slider)"
+            ));
+        }
+        if m.parent.is_some_and(|p| p >= k) || m.joint.is_some_and(|j| j >= joints) {
+            return Err(format!(
+                "{at}: parent must be an earlier moving entry and joint an entry of joints"
+            ));
+        }
+        if !(1..=8).contains(&m.solids.len()) {
+            return Err(format!("{at} needs 1 to 8 solids"));
+        }
+        for (n, s) in m.solids.iter().enumerate() {
+            if !(4..=32).contains(&s.len()) || !s.iter().all(finite) || !encloses(s) {
+                return Err(format!(
+                    "{at} solids/{n} needs 4 to 32 finite points that enclose a volume"
+                ));
+            }
+        }
+    }
+    // Stowed, everything is inside the box the rest of the engine plans with.
+    let reach = |shares: &[f32], k: usize| {
+        let pose = moving_poses(list, shares)[k];
+        let mut far = [0f32; 3];
+        let mut low = f32::MAX;
+        for p in list[k].solids.iter().flatten() {
+            let v = pose * rapier3d::na::Point3::from(*p);
+            for i in 0..3 {
+                far[i] = far[i].max(if i < 2 { v[i].abs() } else { v[i] } - size[i] / 2.);
+            }
+            low = low.min(v.z + size[2] / 2.);
+        }
+        (far, low)
+    };
+    let stowed = vec![0.; list.len()];
+    let out = (limits.and_then(|l| l.extension.as_ref()))
+        .map(|l| ((l.max - bumper).max(0.), l.source.as_str()));
+    let up = (limits.and_then(|l| l.height.as_ref())).map(|l| (l.max, l.source.as_str()));
+    for (k, m) in list.iter().enumerate() {
+        let at = format!("moving/{k} ({})", m.name);
+        let (far, _) = reach(&stowed, k);
+        if !far.iter().all(|x| x.is_finite() && *x <= 0.02) {
+            return Err(format!(
+                "{at} is outside the robot's size ({:?} m) when stowed: set `stowed` to the position where it is folded in, or make the size larger",
+                size
+            ));
+        }
+        // Over its whole travel and that of what it rides on, by a method that is never short
+        // of the truth (`moving_extent`).
+        let e = crate::cad::moving_extent(list, k);
+        let plan = (e.x - size[0] / 2.).max(e.y - size[1] / 2.).max(0.);
+        let (top, low) = (e.top + size[2] / 2., e.low + size[2] / 2.);
+        if !(plan.is_finite() && top.is_finite()) || low < -MOVING_UNDER {
+            return Err(format!(
+                "{at} goes {:.3} m under the floor on its way out: check its axis and origin, or shorten its travel (`extended`) to where it meets the floor",
+                -low
+            ));
+        }
+        // A part on several hinges is measured a little too large. Say by how much at most,
+        // so a robot refused within that margin is not a mystery.
+        let slack = if e.slack > 0.001 {
+            format!(
+                " (it rides on hinges, so this figure may be up to {:.3} m too large)",
+                e.slack
+            )
+        } else {
+            String::new()
+        };
+        let (most, source) = out.unwrap_or((MOVING_OUT, ""));
+        if plan > most + 0.0005 {
+            return Err(if source.is_empty() {
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack}, and a robot_limits-free season accepts at most {MOVING_OUT} m: check the unit, axis and `extended`")
+            } else {
+                format!("{at} reaches {plan:.3} m past the robot's box when extended{slack} and this game allows {most:.3} m past the bumpers ({source}): shorten its travel (`extended`) or leave the entry out")
+            });
+        }
+        let (most, source) = up.unwrap_or((MOVING_UP, ""));
+        if top > most + 0.0005 {
+            return Err(if source.is_empty() {
+                format!("{at} reaches {top:.3} m above the floor when extended{slack}, and a season without a height limit accepts at most {MOVING_UP} m: check the unit, axis and `extended`")
+            } else {
+                format!("{at} reaches {top:.3} m above the floor when extended{slack} and this game allows {most:.3} m ({source}): shorten its travel (`extended`) or leave the entry out")
+            });
+        }
+    }
+    Ok(())
+}
+fn check_cad(
+    c: &crate::cad::RobotCad,
+    q: &Profile,
+    limits: Option<&crate::limits::RobotLimits>,
+    bumper: f32,
+) -> Result<(), String> {
+    let near = |v: &V| {
+        v.iter()
+            .zip(q.size)
+            .all(|(x, side)| x.is_finite() && x.abs() <= side / 2. + 0.02)
+    };
+    let finite = |v: &V| v.iter().all(|x| x.is_finite() && x.abs() <= 10.);
+    let fail = |what: String| Err(what);
+    if c.id.is_empty() || c.id.len() > 64 || c.name.len() > 256 {
+        return fail("id must be 1 to 64 characters and name at most 256".into());
+    }
+    // The base is a box with rounded 35 mm edges, so it cannot be flatter than that allows.
+    if !(c.base >= 0.08 && c.base <= q.size[2] + 0.001) {
+        return fail(format!(
+            "base must be between 0.08 m and the robot's height, {} m",
+            q.size[2]
+        ));
+    }
+    if c.solids.len() > 48 {
+        return fail("at most 48 solids".into());
+    }
+    for (k, s) in c.solids.iter().enumerate() {
+        if !(4..=32).contains(&s.len()) || !s.iter().all(near) {
+            return fail(format!(
+                "solids/{k} needs 4 to 32 points inside the robot's size ({:?} m); import the CAD again after changing the size",
+                q.size
+            ));
+        }
+        if !encloses(s) {
+            return fail(format!("solids/{k} is flat: it must enclose a volume"));
+        }
+    }
+    if c.inertia.is_some_and(|i| !inertia_ok(&i, q.size, q.mass)) {
+        return fail("inertia is not possible for this mass and size".into());
+    }
+    let unit = |v: &V| finite(v) && (v.iter().map(|x| x * x).sum::<f32>().sqrt() - 1.).abs() < 0.01;
+    // In order and within what an import can hold, so that a viewer can write them out.
+    let ranges = |r: &[[u32; 2]]| {
+        r.len() <= 8192
+            && r.iter()
+                .all(|[a, b]| a <= b && (*b as usize) < crate::cad::import::PARTS)
+            && r.windows(2).all(|w| w[0][1] < w[1][0])
+    };
+    if c.joints.len() > 64 {
+        return fail("at most 64 joints".into());
+    }
+    for (k, j) in c.joints.iter().enumerate() {
+        if j.parent.is_some_and(|p| p >= k) {
+            return fail(format!("joints/{k} parent must be an earlier joint"));
+        }
+        if !finite(&j.origin)
+            || !unit(&j.axis)
+            || j.name.len() > 256
+            || !ranges(&j.parts)
+            || !j
+                .limits
+                .is_none_or(|[a, b]| a <= b && a.abs() <= 1000. && b.abs() <= 1000.)
+        {
+            return fail(format!(
+                "joints/{k} needs a finite origin, a unit axis, limits in order and part ranges in order"
+            ));
+        }
+    }
+    check_moving(&c.moving, c.joints.len(), q.size, limits, bumper)?;
+    let q = c.placement;
+    if !finite(&q.position)
+        || !((q.rotation.iter().map(|x| x * x).sum::<f32>()).sqrt() - 1.)
+            .abs()
+            .lt(&0.01)
+        || !ranges(&c.hidden)
+    {
+        return fail("placement needs a finite position and a unit rotation, and hidden needs part ranges in order".into());
+    }
+    Ok(())
 }
 fn footprint(r: &Robot) -> (Isometry3<f32>, Cuboid) {
     let [x, y, h] = r.start;
@@ -963,6 +1468,16 @@ impl Season {
             "E_RANGE /surface_grip"
         );
         ensure!(self.version == 1, "E_VERSION /version expected 1");
+        if let Some(r) = &self.research {
+            r.check(self.bench_examples.as_deref().unwrap_or_default())?;
+        }
+        if let Some(list) = &self.bench_examples {
+            ensure!(list.len() <= 8, "E_LIMIT bench_examples: at most 8");
+            for (k, b) in list.iter().enumerate() {
+                crate::bench::solve::check(b)
+                    .map_err(|e| anyhow::anyhow!("E_BENCH /bench_examples/{k}: {e}"))?;
+            }
+        }
         ensure!(
             valid_id(&self.id)
                 && valid_id(&self.revision)
@@ -1215,6 +1730,10 @@ impl Season {
         let mut closed = false;
         for (i, p) in self.phases.iter().enumerate() {
             ensure!(
+                label_ok(&p.label),
+                "E_LABEL /phases/{i}/label needs 1 to 40 printable characters without spaces around them, such as \"Shift 2\", or leave it out"
+            );
+            ensure!(
                 p.ticks > 0
                     && !(closed && (p.control == Control::Auto || p.count_entries))
                     && !(p.count_entries && p.active != Active::Both),
@@ -1331,31 +1850,6 @@ impl Season {
             );
             if let Some(shape) = &p.shape {
                 let fine = |v: &V| v.iter().all(|c| c.is_finite() && c.abs() <= 1.);
-                // A hull part must be a solid at least 5 mm thick: its volume over half its
-                // surface area, which is the thickness of a plate. Flat or nearly flat points
-                // would collide as a sheet of no thickness.
-                let solid = |q: &[V]| {
-                    let points: Vec<_> = q.iter().map(|v| rapier3d::na::Point3::from(*v)).collect();
-                    rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&points).is_some_and(
-                        |hull| {
-                            let (vertices, faces) = hull.to_trimesh();
-                            let area: f32 = faces
-                                .iter()
-                                .map(|[i, j, k]| {
-                                    let (a, b, c) = (
-                                        vertices[*i as usize],
-                                        vertices[*j as usize],
-                                        vertices[*k as usize],
-                                    );
-                                    (b - a).cross(&(c - a)).norm() / 2.
-                                })
-                                .sum();
-                            let volume =
-                                rapier3d::parry::shape::Shape::mass_properties(&hull, 1.).mass();
-                            area > 0. && volume / (area / 2.) >= 0.005
-                        },
-                    )
-                };
                 ensure!(
                     match shape {
                         PieceShape::Box { size } => size.iter().all(|v| (0.01..=1.).contains(v)),
@@ -1367,12 +1861,25 @@ impl Season {
                             (1..=8).contains(&parts.len())
                                 && parts.iter().all(|q| (4..=64).contains(&q.len())
                                     && q.iter().all(fine)
-                                    && solid(q)),
+                                    && encloses(q)),
                     } && (0.005..=1.).contains(&p.height_radius())
                         && r <= p.extent() + 0.001,
                     "E_SHAPE /piece {}: box sides 0.01 to 1 m; ellipsoid axes 0.02 to 1 m; frustum height 0.02 to 1 m and top_radius 0 to radius; hull 1 to 8 parts of 4 to 64 points within 1 m, each a solid at least 5 mm thick; radius no larger than the shape; and not also a tube",
                     p.id
                 );
+            }
+            if let Some(soft) = &p.soft {
+                ensure!(
+                    (0.5..=20_000.).contains(&soft.squash)
+                        && (0.0..=1.).contains(&soft.damping)
+                        && soft.max_squash.is_none_or(|v| (0.01..=0.9).contains(&v)),
+                    "E_SOFT /piece {}: squash 0.5 to 20000 N, damping 0 to 1, max_squash 0.01 to 0.9",
+                    p.id
+                );
+                if self.soft_pieces == Some(true) {
+                    crate::soft::whole(p.shape.as_ref(), p.tube.as_ref(), p.radius)
+                        .map_err(|e| anyhow::anyhow!("{e} (/piece {})", p.id))?;
+                }
             }
             ensure!(
                 p.color.as_ref().is_none_or(|c| c.len() == 7
@@ -1536,6 +2043,9 @@ impl Season {
                 a.drivetrain.as_ref().is_none_or(Drivetrain::valid),
                 "E_DRIVETRAIN /robots/{i}/drivetrain"
             );
+            if let Some(Err(why)) = a.power.as_ref().map(|p| p.check(a)) {
+                anyhow::bail!("E_POWER /robots/{i}/power {why}");
+            }
             ensure!(
                 a.reliability.as_ref().is_none_or(Reliability::valid),
                 "E_RELIABILITY /robots/{i}/reliability"
@@ -1543,6 +2053,10 @@ impl Season {
             ensure!(
                 self.bot_driver.as_ref().is_none_or(DriverProfile::valid),
                 "E_DRIVER /bot_driver in-range values"
+            );
+            ensure!(
+                self.engine_rules.is_none_or(|n| (1..=2).contains(&n)),
+                "E_RULES /engine_rules is 1 or 2"
             );
             ensure!(
                 a.driver
@@ -1596,6 +2110,21 @@ impl Season {
                 .fold(0., f32::max);
             let [x, y, h] = a.start;
             let radius = q.size[0].hypot(q.size[1]) / 2.;
+            // The one cause, named, after the general sentence older tools match on.
+            let why = if !inside([x, y, 2.], radius) {
+                format!("the start {x}, {y} is closer than {radius:.3} m (the chassis half-diagonal) to the perimeter")
+            } else if a.preload > q.capacity {
+                format!("preload {} is more than capacity {}", a.preload, q.capacity)
+            } else if a.can(Action::Fire) && q.outlet[2] < q.size[2] / 2. + r {
+                format!(
+                    "outlet z {} is under {:.3}: half the chassis height {} plus {r:.3}, the farthest reach from its centre of the largest piece this robot accepts (a box's corner, not half its width). Raise the outlet, or take that piece out of allowed_pieces or the shooter off",
+                    q.outlet[2],
+                    q.size[2] / 2. + r,
+                    q.size[2] / 2.
+                )
+            } else {
+                "a profile value is out of its range".to_string()
+            };
             ensure!(
                 a.side < 2
                     && inside([x, y, 2.], radius)
@@ -1621,9 +2150,14 @@ impl Season {
                         .all(|(i, x)| x.abs() < q.size[i] / 2.))
                     && q.outlet.iter().all(|v| v.abs() <= 2.)
                     && (!a.can(Action::Fire) || q.outlet[2] >= q.size[2] / 2. + r),
-                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center",
+                "E_PROFILE /robots/{i} ({}): check the profile ranges; the start must be inside the perimeter by the chassis half-diagonal; a shooter's outlet z must be at least half the chassis height plus the largest piece radius above the chassis center. Here: {why}.",
                 a.id
             );
+            if let Some(cad) = &a.cad {
+                let bumper = a.build.clone().unwrap_or_default().bumper;
+                check_cad(cad, q, self.robot_limits.as_ref(), bumper)
+                    .map_err(|e| anyhow::anyhow!("E_CAD /robots/{i}/cad {e}"))?;
+            }
             let (pos, shape) = footprint(a);
             for (other, object) in self.robots[..i]
                 .iter()
@@ -1773,5 +2307,156 @@ impl Layout {
             )
         }
         Ok(())
+    }
+}
+
+impl Research {
+    /// Sizes and links only: the text is the agent's and is shown as plain text.
+    fn check(&self, benches: &[crate::bench::Bench]) -> Result<()> {
+        let text = |what: &str, t: &str, max: usize| {
+            ensure!(
+                !t.trim().is_empty() && t.len() <= max,
+                "E_RESEARCH {what}: 1 to {max} characters"
+            );
+            Ok(())
+        };
+        text("/research/summary", &self.summary, 1500)?;
+        ensure!(
+            self.rewards.len() <= 16 && self.strategies.len() <= 8 && self.ideas.len() <= 40,
+            "E_LIMIT research: at most 16 rewards, 8 strategies, 40 ideas"
+        );
+        for r in &self.rewards {
+            text("/research/rewards action", &r.action, 80)?;
+            ensure!(
+                (0. ..=1000.).contains(&r.points),
+                "E_RESEARCH reward {}: points 0 to 1000",
+                r.action
+            );
+            text(
+                "/research/rewards note",
+                r.note.as_deref().unwrap_or("-"),
+                400,
+            )?;
+        }
+        for t in &self.strategies {
+            text("/research/strategies name", &t.name, 80)?;
+            text("/research/strategies note", &t.note, 600)?;
+        }
+        for i in &self.ideas {
+            text("/research/ideas action", &i.action, 80)?;
+            text("/research/ideas title", &i.title, 120)?;
+            text("/research/ideas what", &i.what, 600)?;
+            text("/research/ideas why", &i.why, 600)?;
+            text(
+                "/research/ideas numbers",
+                i.numbers.as_deref().unwrap_or("-"),
+                300,
+            )?;
+            text(
+                "/research/ideas earlier",
+                i.earlier.as_deref().unwrap_or("-"),
+                80,
+            )?;
+            ensure!(
+                i.sources.len() <= 6,
+                "E_LIMIT research idea {}: at most 6 sources",
+                i.title
+            );
+            for u in &i.sources {
+                ensure!(
+                    (u.url.starts_with("https://") || u.url.starts_with("http://"))
+                        && u.url.len() <= 500,
+                    "E_RESEARCH idea {}: a source needs an http(s) link of at most 500 characters",
+                    i.title
+                );
+                text("/research/ideas sources title", &u.title, 200)?;
+                text("/research/ideas sources took", &u.took, 300)?;
+            }
+            if let Some(n) = &i.bench {
+                ensure!(
+                    i.kept && benches.iter().any(|b| &b.name == n),
+                    "E_RESEARCH idea {}: bench {n:?} must name a bench_examples entry, and only a kept idea has one",
+                    i.title
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod research_tests {
+    use super::*;
+    fn season(research: serde_json::Value) -> Season {
+        let mut v: serde_json::Value =
+            serde_json::from_str(include_str!("../seasons/range.json")).unwrap();
+        v["research"] = research;
+        serde_json::from_value(v).unwrap()
+    }
+    fn idea(extra: serde_json::Value) -> serde_json::Value {
+        let mut i =
+            serde_json::json!({"action":"Intake","title":"T","what":"w","kept":true,"why":"y"});
+        i.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::json!({"summary":"s","ideas":[i]})
+    }
+    #[test]
+    fn research_accepts_notes_and_rejects_bad_links_and_unknown_benches() {
+        assert!(season(idea(serde_json::json!({}))).validate().is_ok());
+        let file =
+            serde_json::json!({"sources":[{"url":"file:///etc/passwd","title":"t","took":"x"}]});
+        assert!(season(idea(file))
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
+        let bench = serde_json::json!({"bench":"nothing by this name"});
+        assert!(season(idea(bench))
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
+        let empty = serde_json::json!({"summary":" ","ideas":[]});
+        assert!(season(empty).validate().is_err());
+    }
+
+    #[test]
+    fn research_bench_must_name_a_kept_ideas_example() {
+        let example = crate::bench::materials::examples().remove(0);
+        let with_example = |research: serde_json::Value| {
+            let mut s = season(research);
+            s.bench_examples = Some(vec![example.clone()]);
+            s.validate()
+        };
+        let named = serde_json::json!({"bench": example.name});
+        assert!(with_example(idea(named.clone())).is_ok());
+        let mut dropped = named;
+        dropped["kept"] = false.into();
+        let e = with_example(idea(dropped)).unwrap_err().to_string();
+        assert!(
+            e.contains("E_RESEARCH") && e.contains("only a kept idea"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn research_refuses_more_than_its_limits() {
+        let many = |n: usize| {
+            let mut r = idea(serde_json::json!({}));
+            r["ideas"] = (0..n)
+                .map(|_| idea(serde_json::json!({}))["ideas"][0].clone())
+                .collect();
+            r
+        };
+        assert!(season(many(40)).validate().is_ok());
+        let e = season(many(41)).validate().unwrap_err().to_string();
+        assert!(e.contains("E_LIMIT research"), "{e}");
+        let long = serde_json::json!({"summary":"x".repeat(1501),"ideas":[]});
+        assert!(season(long)
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("E_RESEARCH"));
     }
 }

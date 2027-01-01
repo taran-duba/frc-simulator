@@ -46,16 +46,16 @@ pub fn save(path: &Path, data: &impl Serialize) -> Result<()> {
     f.persist(path)?;
     Ok(())
 }
-fn parent(p: &Path) -> &Path {
+pub(crate) fn parent(p: &Path) -> &Path {
     p.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
 }
-fn dir(p: &Path) -> Result<()> {
+pub(crate) fn dir(p: &Path) -> Result<()> {
     ensure!(p.symlink_metadata()?.is_dir(), "E_PATH expected directory");
     Ok(())
 }
-fn commit(temp: TempDir, out: &Path) -> Result<()> {
+pub(crate) fn commit(temp: TempDir, out: &Path) -> Result<()> {
     ensure!(
         out.symlink_metadata().is_err(),
         "E_EXISTS {}",
@@ -223,62 +223,14 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     }
     let tmp = TempDir::new_in(parent(out))?;
     eprintln!("Converting {source}");
-    let exe = std::env::current_exe()?;
-    let bin = exe.parent().context("missing executable directory")?;
-    let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
-    // Windows NSIS installs resources beside the executable, and a saved season kit
-    // keeps the converter beside its CLI.
-    let bundled = if matches!(
-        bin.file_name().and_then(|s| s.to_str()),
-        Some("MacOS" | "Resources")
-    ) {
-        Some(bin.with_file_name("Resources").join(&name))
-    } else {
-        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
-        // in target/release goes stale.
-        Some(bin.join(&name)).filter(|p| {
-            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
-        })
-    };
-    let mut command = if let Some(path) = bundled {
-        Command::new(path)
-    } else {
-        let python = if cfg!(windows) {
-            "Scripts/python.exe"
-        } else {
-            "bin/python"
-        };
-        let mut dev = Command::new(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("work/venv")
-                .join(python),
-        );
-        dev.arg("-I")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/convert.py"));
-        dev
-    };
-    // A windowed app has no console to share, so Windows would open one for the converter.
-    #[cfg(windows)]
-    if !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
-    }
-    let mut child = command
-        .arg(step)
-        .arg(tmp.path())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .context("Run npm run cad first")?;
-    let start = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "E_CAD {status}");
-            break;
+    // cad.py runs convert.py after it has made sure that the file opens no other.
+    let mut command = converter_command("cad.py")?;
+    command.arg(step).arg(tmp.path());
+    if let Err(e) = run_converter(command, 600, cancel, &|_| ()) {
+        if let Ok(text) = read(&tmp.path().join("error.txt"), 4096) {
+            bail!(String::from_utf8_lossy(&text).into_owned())
         }
-        if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > 600 {
-            stop(&mut child)?;
-            bail!("E_STOP cancelled or timed out")
-        }
-        thread::sleep(Duration::from_millis(100));
+        return Err(e);
     }
     ensure!(
         source == hash(&read(step, 512 << 20)?),
@@ -299,6 +251,111 @@ pub fn prepare(step: &Path, out: &Path, cancel: &AtomicBool) -> Result<serde_jso
     verify(tmp.path())?;
     commit(tmp, out)?;
     load(&out.join(ASSETS[0]))
+}
+/// The packaged converter, or in a checkout the live `tools/` script it is built from.
+pub(crate) fn converter_command(script: &str) -> Result<Command> {
+    let exe = std::env::current_exe()?;
+    let bin = exe.parent().context("missing executable directory")?;
+    let name = format!("field-converter{}", std::env::consts::EXE_SUFFIX);
+    // Windows NSIS installs resources beside the executable, and a saved season kit
+    // keeps the converter beside its CLI.
+    let bundled = if matches!(
+        bin.file_name().and_then(|s| s.to_str()),
+        Some("MacOS" | "Resources")
+    ) {
+        Some(bin.with_file_name("Resources").join(&name))
+    } else {
+        // A CLI run from the checkout converts with the live script: the copy a bundle leaves
+        // in target/release goes stale.
+        Some(bin.join(&name)).filter(|p| {
+            p.is_file() && !exe.starts_with(concat!(env!("CARGO_MANIFEST_DIR"), "/target"))
+        })
+    };
+    Ok(if let Some(path) = bundled {
+        Command::new(path)
+    } else {
+        let python = if cfg!(windows) {
+            "Scripts/python.exe"
+        } else {
+            "bin/python"
+        };
+        let mut dev = Command::new(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("work/venv")
+                .join(python),
+        );
+        dev.arg("-I").arg(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tools")
+                .join(script),
+        );
+        dev
+    })
+}
+/// Runs a converter to its end, killing it when cancelled or after `seconds`. What it writes
+/// after the word PROGRESS goes to `say`, the rest to our own error output.
+pub(crate) fn run_converter(
+    mut command: Command,
+    seconds: u64,
+    cancel: &AtomicBool,
+    say: &dyn Fn(&str),
+) -> Result<()> {
+    // The packaged converter unpacks itself, about 300 MB, and cleans up only when it ends by itself.
+    let unpacked = TempDir::new()?;
+    // A windowed app has no console to share, so Windows would open one for the converter.
+    #[cfg(windows)]
+    if !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
+    }
+    let mut child = command
+        .env("TMPDIR", unpacked.path())
+        .env("TEMP", unpacked.path())
+        .env("TMP", unpacked.path())
+        // It reads files from anywhere, so it is not given what the command line reads keys from.
+        .env_remove("ONSHAPE_ACCESS_KEY")
+        .env_remove("ONSHAPE_SECRET_KEY")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .context("Run npm run cad first")?;
+    let (send, lines) = std::sync::mpsc::channel();
+    if let Some(text) = child.stderr.take() {
+        // Ends with the pipe. Nobody waits for it: a process the converter started can hold the
+        // pipe for a while after the converter was killed.
+        thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(text)
+                .split(b'\n')
+                .map_while(Result::ok)
+            {
+                let line = String::from_utf8_lossy(&line);
+                match line.trim_end().strip_prefix("PROGRESS ") {
+                    Some(text) => drop(send.send(text.to_owned())),
+                    None => eprintln!("{}", line.trim_end()),
+                }
+            }
+        });
+    }
+    let start = Instant::now();
+    loop {
+        for text in lines.try_iter() {
+            say(&text);
+        }
+        if let Some(status) = child.try_wait()? {
+            ensure!(status.success(), "E_CAD {status}");
+            return Ok(());
+        }
+        if cancel.load(Ordering::Relaxed) || start.elapsed().as_secs() > seconds {
+            stop(&mut child)?;
+            ensure!(
+                cancel.load(Ordering::Relaxed),
+                "E_STOP reading the CAD took longer than {} minutes, so it was stopped",
+                seconds / 60
+            );
+            bail!("E_STOP cancelled")
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 pub fn inspect(path: &Path) -> Result<serde_json::Value> {
     verify(path)?;
@@ -530,4 +587,36 @@ pub fn mesh_tints(cad: &Path, hidden: &[String]) -> Result<Vec<(u32, Option<Stri
             ))
         })
         .collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    /// What the packaged converter unpacked goes away however it ended, and it gets no keys.
+    #[test]
+    fn a_stopped_converter_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        for (wait, stop) in [("0", false), ("30", true)] {
+            let said = dir.path().join(format!("said{wait}"));
+            let mut c = Command::new("/bin/sh");
+            c.arg("-c")
+                .arg(format!("mkdir \"$TMPDIR/_MEI1\"; echo \"$TMPDIR|$ONSHAPE_SECRET_KEY\" > \"$0.new\"; mv \"$0.new\" \"$0\"; exec sleep {wait}"))
+                .arg(&said)
+                .env("ONSHAPE_SECRET_KEY", "not for you");
+            let cancel = AtomicBool::new(false);
+            let ended = thread::scope(|s| {
+                let run = s.spawn(|| run_converter(c, 60, &cancel, &|_| ()));
+                while !said.exists() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                cancel.store(stop, Ordering::Relaxed);
+                run.join().unwrap()
+            });
+            assert_eq!(ended.is_err(), stop);
+            let text = fs::read_to_string(&said).unwrap();
+            let (place, key) = text.trim_end().split_once('|').unwrap();
+            assert_eq!(key, "");
+            assert!(place.len() > 1 && !Path::new(place).exists(), "{place}");
+        }
+    }
 }

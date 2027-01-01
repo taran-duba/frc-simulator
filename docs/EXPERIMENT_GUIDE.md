@@ -157,6 +157,16 @@ reference; every other value is compared against it.
   now leaves it unprofiled, while every other value also switches on the profiled behaviour.
   The record says so; apply a driver preset first to sweep the setting alone.
 
+### A range instead of one value
+
+`frc-sim experiment range --definition GAME --slot N --seeds 10 --out FILE` plays the robot as it
+is and at each driver preset, on the same seeds. Add `--variant OTHER.json` to compare two designs
+at every level. Use it before a kickoff decision: if the result says the order depends on
+execution, the runs do not say which design is better. The levels are uncalibrated, so read the
+range as how much the result rests on the driver, not as a forecast
+([EXECUTION_RANGE.md](EXECUTION_RANGE.md)). A comparison whose two arms have different drivers now
+says so in the first line of its limitations.
+
 ## 6. Incomplete runs
 
 A cancelled run, or one where some trials failed, is saved with status `Cancelled` or

@@ -2,7 +2,11 @@ import { pieces } from "./fieldEdit";
 import { probe } from "./benchmark";
 import { cameraView, FollowCamera } from "./camera";
 import { DisplayFrames } from "./interpolate";
-import { footprint, shapeGeometry } from "./pieceShape";
+import { cadRobot, models, type CadRobot } from "./cadRobot";
+import { keepMeshes } from "./cadMesh";
+import { blockRobot } from "./blockRobot";
+import { fitting, identify, toSpec } from "./robots";
+import { footprint, pieceMatrix, shapeGeometry } from "./pieceShape";
 import { labelBox, overlaps } from "./labels";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
@@ -13,6 +17,8 @@ import type { Frame, Info, Waypoint } from "./types";
 type Props = {
   info: Info;
   f: Frame;
+  /** The newest frame while someone drives. The 3D view draws it without waiting for React. */
+  live?: { current: Frame | undefined };
   marker?: XYZ;
   selected: number;
   camera: string;
@@ -332,16 +338,17 @@ export function Plan({
         ctx.fillStyle = "white";
         ctx.fillRect(a / 2 - 0.04, -0.105, 0.09, 0.21);
         const robot = snap.robots[i];
-        if (robot.inventory.length) {
-          // Behind the name, toward the rear, so the robot's id stays readable.
-          circle([-a * 0.22, 0], 0.09, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
-        }
         if (i === selected) {
           ctx.strokeStyle = "white";
           ctx.strokeRect(-a / 2 - 0.06, -b / 2 - 0.06, a + 0.12, b + 0.12);
         }
         ctx.restore();
         label(r.id, x, y);
+        if (robot.inventory.length) {
+          // On the rear bumper and over the name: a dot half hidden behind the id read as "(B1".
+          const back = 0.045 - a / 2;
+          circle([x + Math.cos(pose.heading) * back, y + Math.sin(pose.heading) * back], 0.07, robot.transfer_remaining ? "#FFFFFF" : "#F5D63D");
+        }
       });
       if (marker) {
         ctx.lineWidth = 3 / scale;
@@ -486,6 +493,8 @@ export function Plan({
     />
   );
 }
+/** Triangles all CAD robots on the field may use together. More than this drops their smallest parts. */
+const CAD_TRIANGLES = 3_000_000;
 export function Perspective(props: Props) {
   const refresh = useRef<() => void>(() => {});
   const host = useRef<HTMLDivElement>(null),
@@ -663,13 +672,24 @@ export function Perspective(props: Props) {
       sprite.position.z = 0.25;
       g.add(sprite);
     }
+    const cadRobots = s.robots.filter((r) => r.cad);
+    keepMeshes(cadRobots.map((r) => r.cad!.id));
+    const cadModel = models();
     const robots = s.robots.map((r) => {
       const g = new T.Group();
       root.add(g);
       const [a, b, c] = r.profile.size;
-      box([a, b, c], colors[r.side], [0, 0, 0], g);
-      box([a * 0.88, b * 0.88, 0.03], "#1B1C1B", [0, 0, c / 2], g);
-      box([0.08, b * 0.62, 0.04], "white", [a * 0.38, 0, c / 2 + 0.02], g);
+      let drawn: CadRobot | undefined;
+      if (r.cad) {
+        drawn = cadRobot(r, r.cad, colors[r.side], CAD_TRIANGLES / cadRobots.length, cadModel, () => {
+          dirty = true;
+          refresh.current();
+        });
+        g.add(drawn.group);
+      } else {
+        const stored = fitting(s.id, r.id);
+        g.add(blockRobot(r, colors[r.side], identify(toSpec(r, stored.wheel), stored.parts)));
+      }
       const ring = object(
         new T.TorusGeometry(a * 0.8, 0.015, 6, 40),
         "#FFFFFF",
@@ -687,13 +707,18 @@ export function Perspective(props: Props) {
       const placing = (s.stations ?? []).some((t) => t.kind === "Place");
       const arm = placing && r.arm && (r.equipment?.place ?? true) ? r.arm : null;
       let lift;
-      if (arm) {
+      if (arm && drawn) {
+        // The CAD's own elevator or arm moves; only the height to reach is tracked here.
+        const stow = Math.min(0, arm.height),
+          top = Math.max(stow + 0.01, arm.height);
+        lift = { x: 0, stow, top, inner: [], carriage: null, z: stow, speed: (top - stow) / Math.max(0.1, arm.ticks / 100) };
+      } else if (arm) {
         const x = a * 0.3,
           stow = c / 2 + 0.08,
           top = Math.max(stow, arm.height),
           stage = Math.max(0.3, (top - c / 2) / 2 + 0.1);
         for (const y of [-b * 0.3, b * 0.3])
-          box([0.045, 0.045, stage], "#8C959C", [x, y, c / 2 + stage / 2], g);
+          box([0.045, 0.045, stage + .7 * c], "#8C959C", [x, y, .15 * c + stage / 2], g);
         const inner = [-b * 0.24, b * 0.24].map((y) =>
           box([0.032, 0.032, 1], "#B8C0C6", [x, y, c / 2], g),
         );
@@ -701,7 +726,7 @@ export function Perspective(props: Props) {
         lift = { x, stow, top, inner, carriage, z: stow, speed: (top - stow) / Math.max(0.1, arm.ticks / 100) };
         load.position.set(x + 0.14, 0, stow + 0.06);
       }
-      return { g, ring, load, original: load.geometry, lift };
+      return { g, ring, load, original: load.geometry, lift, drawn, turned: undefined as number | undefined };
     });
     let lastLift = performance.now();
     const styles = pieces(s).map((p, i) => {
@@ -799,6 +824,7 @@ export function Perspective(props: Props) {
     let dirty = true;
     ctl.addEventListener("change", () => (dirty = true));
     let previous: Props | undefined;
+    let drawnFrame: Frame | undefined;
     const frames = new DisplayFrames();
     const follow = new FollowCamera();
     let lifting = false;
@@ -806,7 +832,11 @@ export function Perspective(props: Props) {
     const cut = [wall];
     const draw = (now?: number) => {
       const p = latest.current;
-      if (!dirty && previous === p && !p.f.running && !follow.moving && !lifting) return;
+      // The poll hands frames over directly; React hears of them less often.
+      const direct = p.live?.current;
+      const newest = direct?.epoch === info.epoch ? direct : p.f;
+      if (!dirty && previous === p && drawnFrame === newest && !newest.running && !follow.moving && !lifting) return;
+      drawnFrame = newest;
       dirty = false;
       previous = p;
       tagLayer.visible = p.tags;
@@ -833,11 +863,11 @@ export function Perspective(props: Props) {
       }
       marker.visible = !!p.marker;
       if (p.marker) marker.position.set(...p.marker);
-      frames.push(p.f);
+      frames.push(newest);
       const snap = frames.sample();
       const view = follow.sample(
         p.camera,
-        cameraView(p.camera, s, snap.robots),
+        cameraView(p.camera, s, snap.robots, mounted.aspect),
         performance.now(),
       );
       // Cut away the near alliance wall when tracking from outside the field.
@@ -860,7 +890,8 @@ export function Perspective(props: Props) {
         dt = Math.min(0.1, (t - lastLift) / 1000);
       lastLift = t;
       lifting = false;
-      robots.forEach(({ g, ring, load, original, lift }, i) => {
+      robots.forEach((shown, i) => {
+        const { g, ring, load, original, lift, drawn } = shown;
         const slot = snap.robots[i];
         if (lift) {
           // Raise to the engaged station, or to the driver's chosen level while holding a piece.
@@ -875,13 +906,37 @@ export function Perspective(props: Props) {
           const step = lift.speed * dt;
           lift.z = Math.abs(want - lift.z) <= step ? want : lift.z + Math.sign(want - lift.z) * step;
           lifting ||= lift.z !== want;
-          lift.carriage.position.z = lift.z;
-          for (const m of lift.inner) {
-            const h = Math.max(0.01, lift.z - lift.stow + 0.1);
-            m.scale.z = h;
-            m.position.z = lift.stow - 0.1 + h / 2;
+          if (lift.carriage) {
+            lift.carriage.position.z = lift.z;
+            for (const m of lift.inner) {
+              const h = Math.max(0.01, lift.z - lift.stow + 0.1);
+              m.scale.z = h;
+              m.position.z = lift.stow - 0.1 + h / 2;
+            }
+            load.position.z = lift.z + 0.06;
           }
-          load.position.z = lift.z + 0.06;
+        }
+        if (drawn) {
+          const { heading, vel } = slot.pose;
+          const turn = shown.turned === undefined || dt <= 0 ? 0 : heading - shown.turned;
+          shown.turned = heading;
+          const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+          const climbing = !!slot.station && s.stations?.find((x) => x.id === slot.station)?.kind === "Climb";
+          const moving = drawn.step(
+            {
+              velocity: newest.running ? [vel[0] * cos + vel[1] * sin, vel[1] * cos - vel[0] * sin] : [0, 0],
+              turning: newest.running && dt > 0 ? Math.max(-12, Math.min(12, Math.atan2(Math.sin(turn), Math.cos(turn)) / dt)) : 0,
+              running: newest.running,
+              intaking: newest.running && slot.pickup_remaining > 0,
+              feeding: newest.running && slot.transfer_remaining > 0,
+              shooting: newest.running && slot.fire_remaining > 0,
+              lift: lift && !climbing ? (lift.z - lift.stow) / (lift.top - lift.stow) : 0,
+              climb: climbing ? 1 : 0,
+            },
+            dt,
+            slot.moving,
+          );
+          lifting ||= moving;
         }
         load.visible = slot.inventory.length > 0;
         const style = styles[snap.piece_types?.[slot.inventory[0]] ?? 0];
@@ -922,24 +977,16 @@ export function Perspective(props: Props) {
       }
       let n = 0;
       for (const { mesh } of styles) if (mesh) mesh.count = 0;
+      const squashed = new Map(snap.deformed);
       snap.pieces.forEach((pos, i) => {
         if (!pos) return;
         const { radius, color, mesh } = styles[snap.piece_types?.[i] ?? 0];
         if (mesh) {
-          const rotation = snap.piece_rotations?.[i] ?? [0, 0, 0, 1];
-          mesh.setMatrixAt(
-            mesh.count++,
-            matrix
-              .makeRotationFromQuaternion(new T.Quaternion(...rotation))
-              .setPosition(...pos),
-          );
+          mesh.setMatrixAt(mesh.count++, pieceMatrix(pos, snap.piece_rotations?.[i], squashed.get(i), 1, matrix));
           return;
         }
         balls.setColorAt(n, color);
-        balls.setMatrixAt(
-          n++,
-          matrix.makeScale(radius, radius, radius).setPosition(...pos),
-        );
+        balls.setMatrixAt(n++, pieceMatrix(pos, null, squashed.get(i), radius, matrix));
       });
       for (const { mesh } of styles)
         if (mesh) mesh.instanceMatrix.needsUpdate = true;
@@ -972,6 +1019,7 @@ export function Perspective(props: Props) {
       resize.disconnect();
       renderer.setAnimationLoop(null);
       ctl.dispose();
+      for (const { drawn } of robots) drawn?.drop();
       world.traverse((m) => {
         if (m instanceof T.Mesh || m instanceof T.Sprite) {
           m.geometry.dispose();

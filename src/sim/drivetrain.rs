@@ -176,7 +176,8 @@ impl Game {
     }
     /// Tells the physics what a force-model robot is carrying. No-op for legacy robots.
     pub(super) fn load_drivetrain(&mut self, i: usize) {
-        if self.season.robots[i].drivetrain.is_some() {
+        let r = &self.season.robots[i];
+        if r.drivetrain.is_some() || r.power.is_some() {
             let payload = self.payload(i);
             self.world.set_payload(self.drivers[i].body, payload);
         }

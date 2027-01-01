@@ -3,15 +3,20 @@
     all(windows, not(debug_assertions), not(test)),
     windows_subsystem = "windows"
 )]
+mod bench;
+#[cfg(test)]
+mod cad_tests;
 mod calibration;
 mod diagnostics;
 mod experiment;
+mod keys;
 mod library;
 mod portable;
+mod robot_cad;
 #[cfg(not(feature = "walkthrough"))]
 mod update;
 use anyhow::{ensure, Context, Result};
-use frc_sim::{model::*, package::*, sim::*, validation::report};
+use frc_sim::{model::*, package::*, power::Power, sim::*, validation::report};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -157,7 +162,36 @@ fn frame(
         }
         s.received = Instant::now()
     }
-    json!({"epoch":s.epoch,"benchmarkView":s.timing.as_ref().map(|t|t.three()),"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
+    // What the person driving needs besides the field; nothing when bots play alone.
+    let view = s.game.human.and_then(|i| s.game.driver_view(i).ok());
+    json!({"view":view,"epoch":s.epoch,"benchmarkView":s.timing.as_ref().map(|t|t.three()),"running":s.running,"speed":s.speed,"late":s.late,"snap":s.game.snapshot()})
+}
+/// The driver's controls alone, sent far more often than frames are drawn so that the robot
+/// answers the stick within a step or two.
+#[tauri::command]
+fn drive_input(state: State<Shared>, input: Input, epoch: u64) {
+    let mut s = state.lock().unwrap();
+    if s.epoch == epoch && s.timing.is_none() {
+        s.input = input;
+        s.received = Instant::now();
+    }
+}
+/// Switches the battery and motor model of one robot. A robot without any gets typical parts, and
+/// its `guessed` list names them.
+fn set_power(p: &mut Project, data: &Value) -> Result<()> {
+    let slot: usize = serde_json::from_value(data["slot"].clone())?;
+    let r = p.season.robots.get_mut(slot).context("slot")?;
+    let on = data["on"].as_bool().context("battery setting")?;
+    if r.power.is_none() && on {
+        r.power = Some(Power::typical(r, None));
+    }
+    if let Some(power) = &mut r.power {
+        power.off = !on;
+        if let Some(charge) = data.get("charge").filter(|c| !c.is_null()) {
+            power.battery.charge = serde_json::from_value(charge.clone())?;
+        }
+    }
+    p.season.validate()
 }
 fn installed(name: &str) -> Result<PathBuf> {
     let (id, rev) = name.split_once('@').context("Invalid revision")?;
@@ -205,7 +239,7 @@ fn info(s: &Session) -> Result<Value> {
     items.sort();
     let quick = home()?.join("project.json");
     Ok(
-        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"hasSave":home()?.join("project.json").is_file()}),
+        json!({"projects":library::list()?,"saves":library::entries()?,"quick":quick.is_file().then(|| library::summary("project", &quick)),"startupImport":startup_import(),"benchmark":s.timing.is_some(),"project":s.project(),"validation":current_report(s)?,"tags":s.tags,"epoch":s.epoch,"installed":items,"lesson":s.parked.is_some(),"soft":s.game.season.pieces().any(|p| p.soft.is_some()),"hasSave":home()?.join("project.json").is_file()}),
     )
 }
 #[cfg(feature = "walkthrough")]
@@ -214,6 +248,31 @@ fn walkthrough_enabled() -> bool {
         std::env::var_os("HOME").as_ref() == Some(&dir)
             && PathBuf::from(dir).join(".walkthrough").is_file()
     })
+}
+/// Lets a walkthrough do what a page cannot do to itself. Files put in its private home are taken
+/// one at a time: `next.js` is run in the page, and the paths in `drop.json` arrive as if they
+/// were dropped on the window.
+#[cfg(feature = "walkthrough")]
+fn attend(view: &tauri::Webview) {
+    use tauri::Emitter;
+    let home = PathBuf::from(std::env::var_os("HOME").expect("walkthrough home"));
+    let take = |name: &str| {
+        let text = fs::read_to_string(home.join(name)).ok()?;
+        fs::remove_file(home.join(name)).ok()?;
+        Some(text)
+    };
+    loop {
+        thread::sleep(Duration::from_millis(50));
+        if let Some(script) = take("next.js") {
+            view.eval(script).expect("walkthrough step");
+        }
+        if let Some(paths) = take("drop.json") {
+            let paths: Vec<PathBuf> = serde_json::from_str(&paths).expect("dropped paths");
+            let event = json!({"paths": paths, "position": {"x": 0, "y": 0}});
+            view.emit_to(view.label(), "tauri://drag-drop", event)
+                .expect("walkthrough drop");
+        }
+    }
 }
 fn project_path(_name: &str, choose: impl FnOnce() -> Result<PathBuf>) -> Result<PathBuf> {
     #[cfg(feature = "walkthrough")]
@@ -244,6 +303,29 @@ fn route_project(mut p: Project, imported: Routine, slot: usize) -> Result<Proje
     p.season.robots.get_mut(slot).context("slot")?.route = imported.route;
     Ok(p)
 }
+/// The solids of an imported robot fit one outside size. The core only sees that they no longer do;
+/// here it is known that the user just edited it, on that robot or on a copy of it.
+fn keeps_cad_size(now: &Season, edited: &Season) -> Result<()> {
+    for b in &edited.robots {
+        let Some(cad) = &b.cad else { continue };
+        let same: Vec<[f32; 3]> = (now.robots.iter())
+            .filter(|a| {
+                a.cad
+                    .as_ref()
+                    .is_some_and(|c| c.id == cad.id && json!(c) == json!(cad))
+            })
+            .map(|a| a.profile.size)
+            .collect();
+        if let Some(size) = same.first().filter(|_| !same.contains(&b.profile.size)) {
+            let [l, w, h] = size.map(|x| (x * 1000.).round() / 1000.);
+            anyhow::bail!(
+                "E_CAD The size of {} comes from its imported CAD ({l} m long, {w} m wide, {h} m high), so it cannot be edited here. Put it back, or take the CAD off this robot first",
+                b.id
+            );
+        }
+    }
+    Ok(())
+}
 fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     #[cfg(feature = "walkthrough")]
     if op == "walkthrough" && walkthrough_enabled() {
@@ -256,10 +338,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                         .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
                 "walkthrough file name"
             );
-            fs::write(
-                PathBuf::from(std::env::var_os("HOME").context("HOME")?).join(file),
-                text,
-            )?;
+            // Moved into place, so nobody ever reads half of it.
+            let home = PathBuf::from(std::env::var_os("HOME").context("HOME")?);
+            let whole = tempfile::NamedTempFile::new_in(&home)?;
+            fs::write(whole.path(), text)?;
+            whole.persist(home.join(file))?;
             return Ok(Value::Null);
         }
         eprintln!("WALK {}", data.as_str().context("message")?);
@@ -271,6 +354,18 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
     if op.starts_with("calibration_") || op == "model_validate" {
         return calibration::operation(shared, op, data);
     }
+    if op.starts_with("cad_") {
+        return robot_cad::operation(shared, op, data);
+    }
+    if op.starts_with("onshape_") {
+        return keys::operation(op, data);
+    }
+    if op.starts_with("bench_") || op == "soft" {
+        return bench::operation(shared, op, data);
+    }
+    if op == "season_advice" {
+        return library::advice(data.as_str().context("name")?);
+    }
     if op == "write_bundle" {
         let p = shared.lock().unwrap().project();
         let out = project_path("exercise.fieldlab", || {
@@ -280,8 +375,9 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 .save_file()
                 .context("Cancelled")
         })?;
-        portable::write(&p, &out)?;
-        return Ok(Value::Null);
+        let notes = portable::write(&p, &out)?;
+        // Null when everything went along.
+        return Ok(json!((!notes.is_empty()).then(|| notes.join(" "))));
     }
     if op == "write_project" || op == "write_route" {
         let mut project = shared.lock().unwrap().project();
@@ -447,6 +543,24 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                 data["auto"].as_bool().context("button mode")?,
             )?
         }
+        "power" => {
+            ensure!(!s.running, "Pause first");
+            let mut p = s.project();
+            set_power(&mut p, &data)?;
+            let tags = s.tags.clone();
+            s.reset(p, tags)?;
+            return info(&s);
+        }
+        // Typical motors for the robot as edited in the builder, before anything is applied.
+        "power_typical" => {
+            let r: Robot = serde_json::from_value(data)?;
+            return Ok(json!(Power::typical(&r, None)));
+        }
+        "run_report" => {
+            return Ok(json!(s
+                .game
+                .run_report(serde_json::from_value(data["slot"].clone())?)?));
+        }
         "aim" => {
             ensure!(data["epoch"].as_u64() == Some(s.epoch), "Stale run");
             let slot: usize = serde_json::from_value(data["slot"].clone())?;
@@ -552,7 +666,11 @@ fn operation(shared: &Shared, op: &str, data: Value) -> Result<Value> {
                     }
                 }
                 "reset" => s.project(),
-                _ => serde_json::from_value(data)?,
+                _ => {
+                    let p: Project = serde_json::from_value(data)?;
+                    keeps_cad_size(&s.game.season, &p.season)?;
+                    p
+                }
             };
             let tags = if let Some(ref name) = p.package {
                 let (base, l) = open(&installed(name)?)?;
@@ -983,6 +1101,24 @@ fn new_session(benchmark: bool) -> Shared {
     }))
 }
 
+/// Ends the background work before the process does. Waits for `Exit`, not for the window: Cmd+Q on
+/// macOS and the restart after an update never close a window.
+fn on_run(event: &tauri::RunEvent) {
+    if matches!(event, tauri::RunEvent::Exit) {
+        wind_down();
+    }
+}
+/// An import gets a moment to stop, because it may have a temporary document to delete from the
+/// user's Onshape account.
+fn wind_down() {
+    bench::stop();
+    CANCEL.store(true, Ordering::Relaxed);
+    let start = Instant::now();
+    while BUSY.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(10) {
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn main() {
     let benchmark =
         std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark"));
@@ -1034,6 +1170,8 @@ fn main() {
                 .map(|p| fs::read_to_string(p).expect("walk script"))
                 .unwrap_or_else(|| include_str!("../../tests/walkthrough.js").into());
             view.eval(script).expect("native walkthrough");
+            let view = view.clone();
+            thread::spawn(move || attend(&view));
         }
     });
     // Automated GUI runs must not be interrupted by an update prompt.
@@ -1046,10 +1184,22 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
-            command, frame, ingest, cancel, mesh, mesh_tints, open_url, save_kit
+            command,
+            frame,
+            drive_input,
+            ingest,
+            cancel,
+            mesh,
+            mesh_tints,
+            open_url,
+            save_kit,
+            robot_cad::robot_ingest,
+            robot_cad::robot_progress,
+            robot_cad::robot_mesh
         ])
-        .run(context)
+        .build(context)
         .unwrap()
+        .run(|_, event| on_run(&event))
 }
 
 #[cfg(test)]
@@ -1273,6 +1423,37 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn the_battery_switch_adds_typical_motors_and_the_driver_view_follows() -> Result<()> {
+        let shared = new_session(false);
+        let run = |op: &str, data: Value| operation(&shared, op, data);
+        run("apply", {
+            let mut p = shared.lock().unwrap().project();
+            p.human = Some(0);
+            json!(p)
+        })?;
+        let v = run("power", json!({"slot":0,"on":true,"charge":"Used"}))?;
+        let power = &v["project"]["season"]["robots"][0]["power"];
+        assert_eq!(power["battery"]["charge"], "Used");
+        assert!(power["guessed"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("drive")));
+        run("step", Value::Null)?;
+        let r = run("run_report", json!({"slot":0}))?;
+        assert_eq!(r["ticks"], 1);
+        assert!(r["power"]["lowest"].as_f64().unwrap() > 11.);
+        assert!(shared.lock().unwrap().game.snapshot().robots[0]
+            .power
+            .is_some());
+        // Off keeps the motors for the next time and plays the plain robot.
+        let v = run("power", json!({"slot":0,"on":false}))?;
+        assert_eq!(v["project"]["season"]["robots"][0]["power"]["off"], true);
+        assert!(shared.lock().unwrap().game.snapshot().robots[0]
+            .power
+            .is_none());
+        Ok(())
+    }
     #[test]
     fn dropped_files_classified_or_rejected() -> Result<()> {
         let dir = tempfile::tempdir()?;

@@ -27,6 +27,8 @@ export type Context = {
    * surface grip. The drive rows then describe that model instead of the simple cap.
    */
   force?: { drivetrain: Drivetrain; surface: number } | null;
+  /** The robot's CAD has an intake that moves in matches: its reach is the part's, not the number here. */
+  cadIntake?: boolean;
 };
 export type Param = {
   id: string;
@@ -193,7 +195,12 @@ export const params: Record<"drive" | "intake" | "storage" | "arm" | "endgame", 
     {
       id: "reach", label: "Reach", hint: "past the bumper", kind: "length", control: "slider",
       min: 0, max: 1, step: 0.5, ...field("reach"),
-      explain: (s, c) => (s.reach < 0.02 ? "must touch pieces with the frame" : `grabs pieces ${show(s.reach, "length", c.units)} out`),
+      explain: (s, c) =>
+        c.cadIntake
+          ? "not used in matches: this robot's CAD has an intake that moves, and it takes pieces where its front is. It still counts toward the game's extension limit"
+          : s.reach < 0.02
+            ? "must touch pieces with the frame"
+            : `grabs pieces ${show(s.reach, "length", c.units)} out`,
     },
     {
       id: "pickup", label: "Intake rate", hint: "pieces per second while feeding", kind: "rate", control: "slider",

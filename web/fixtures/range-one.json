@@ -1,0 +1,2175 @@
+{
+  "format": "fieldlab-range",
+  "version": 2,
+  "status": "Complete",
+  "created": "2026-12-29T12:18:21Z",
+  "engine": {
+    "version": "1.1.0",
+    "build": "3bfcd5dc1654cbe9c47d7454d842cb520c6678fb02e9755759bb1571644b2957"
+  },
+  "spec": {
+    "name": "Synthetic fixture: B1 range",
+    "question": "",
+    "slot": 0,
+    "baseline": {
+      "bot_avoid": [
+        {
+          "rule": "keep_blue",
+          "side": 1
+        },
+        {
+          "rule": "keep_red",
+          "side": 0
+        }
+      ],
+      "version": 1,
+      "id": "synthetic-arena",
+      "revision": "r1",
+      "manual": "SYNTHETIC test game 'Arena', invented for Fieldlab experiments and regression. It is not an FRC season and has no official manual, field or rules.",
+      "variant": "synthetic (no CAD, no AprilTag layout, illustrative robots)",
+      "field": [
+        16.5,
+        8.0
+      ],
+      "cad_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "cad_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "driver_station_y": null,
+      "sources": [
+        {
+          "piece_type": null,
+          "throw": null,
+          "id": "chute_blue",
+          "side": 0,
+          "stock": 18,
+          "outlet": [
+            0.3,
+            0.6,
+            0.45
+          ],
+          "velocity": [
+            1.8,
+            0.1,
+            0.0
+          ],
+          "interval": 250,
+          "phases": [
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ],
+          "open": true
+        },
+        {
+          "piece_type": null,
+          "throw": null,
+          "id": "chute_red",
+          "side": 1,
+          "stock": 18,
+          "outlet": [
+            16.2,
+            7.4,
+            0.45
+          ],
+          "velocity": [
+            -1.8,
+            -0.1,
+            0.0
+          ],
+          "interval": 250,
+          "phases": [
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ],
+          "open": true
+        }
+      ],
+      "stations": [
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_1_low",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            1.9,
+            7.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_1_high",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            1.9,
+            7.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_2_low",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            2.5,
+            7.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_2_high",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            2.5,
+            7.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_3_low",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            3.1,
+            7.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_blue_3_high",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            3.1,
+            7.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "transfer_to": "chute_blue",
+          "piece_type": null,
+          "assessment": null,
+          "id": "recycler_blue",
+          "side": 0,
+          "kind": "Place",
+          "center": [
+            1.4,
+            6.4,
+            0.5
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 1,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "piece_type": null,
+          "assessment": {
+            "phase": "settle",
+            "clearance": 0.12,
+            "slots": 1
+          },
+          "id": "rung_blue_low",
+          "side": 0,
+          "kind": "Climb",
+          "center": [
+            1.1,
+            5.6,
+            0.7
+          ],
+          "tolerance": 0.6,
+          "lift": 0.25,
+          "points": 6,
+          "phases": [
+            "endgame"
+          ]
+        },
+        {
+          "piece_type": null,
+          "assessment": {
+            "phase": "settle",
+            "clearance": 0.4,
+            "slots": 1
+          },
+          "id": "rung_blue_high",
+          "side": 0,
+          "kind": "Climb",
+          "center": [
+            1.1,
+            5.6,
+            1.3
+          ],
+          "tolerance": 0.6,
+          "lift": 0.6,
+          "points": 16,
+          "phases": [
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_1_low",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            14.6,
+            0.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_1_high",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            14.6,
+            0.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_2_low",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            14.0,
+            0.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_2_high",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            14.0,
+            0.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 7
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_3_low",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            13.4,
+            0.5,
+            0.55
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 4,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "phase_points": {
+            "auto": 9
+          },
+          "group": "shelf",
+          "piece_type": null,
+          "assessment": null,
+          "id": "shelf_red_3_high",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            13.4,
+            0.5,
+            1.1
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 6,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "transfer_to": "chute_red",
+          "piece_type": null,
+          "assessment": null,
+          "id": "recycler_red",
+          "side": 1,
+          "kind": "Place",
+          "center": [
+            15.1,
+            1.6,
+            0.5
+          ],
+          "tolerance": 0.5,
+          "lift": 0.0,
+          "points": 1,
+          "phases": [
+            "auto",
+            "open",
+            "shift1",
+            "shift2",
+            "shift3",
+            "shift4",
+            "endgame"
+          ]
+        },
+        {
+          "piece_type": null,
+          "assessment": {
+            "phase": "settle",
+            "clearance": 0.12,
+            "slots": 1
+          },
+          "id": "rung_red_low",
+          "side": 1,
+          "kind": "Climb",
+          "center": [
+            15.4,
+            2.4,
+            0.7
+          ],
+          "tolerance": 0.6,
+          "lift": 0.25,
+          "points": 6,
+          "phases": [
+            "endgame"
+          ]
+        },
+        {
+          "piece_type": null,
+          "assessment": {
+            "phase": "settle",
+            "clearance": 0.4,
+            "slots": 1
+          },
+          "id": "rung_red_high",
+          "side": 1,
+          "kind": "Climb",
+          "center": [
+            15.4,
+            2.4,
+            1.3
+          ],
+          "tolerance": 0.6,
+          "lift": 0.6,
+          "points": 16,
+          "phases": [
+            "endgame"
+          ]
+        }
+      ],
+      "hidden_parts": null,
+      "rules": [
+        {
+          "id": "keep_blue",
+          "source": "A6 Keep",
+          "on": "RobotEnter",
+          "when": {
+            "All": [
+              {
+                "Side": 1
+              },
+              {
+                "Overlaps": {
+                  "min": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max": [
+                    3.5,
+                    8.0,
+                    3.0
+                  ]
+                }
+              }
+            ]
+          },
+          "effects": [
+            {
+              "OpponentAward": 5
+            }
+          ]
+        },
+        {
+          "id": "keep_red",
+          "source": "A6 Keep",
+          "on": "RobotEnter",
+          "when": {
+            "All": [
+              {
+                "Side": 0
+              },
+              {
+                "Overlaps": {
+                  "min": [
+                    13.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max": [
+                    16.5,
+                    8.0,
+                    3.0
+                  ]
+                }
+              }
+            ]
+          },
+          "effects": [
+            {
+              "OpponentAward": 5
+            }
+          ]
+        },
+        {
+          "id": "auto_goal",
+          "source": "A3 Goals",
+          "on": "Entry",
+          "when": {
+            "All": [
+              "Credited",
+              {
+                "Phase": "auto"
+              }
+            ]
+          },
+          "effects": [
+            {
+              "Award": 2
+            },
+            {
+              "Add": {
+                "key": "auto_goals",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "shelved",
+          "source": "A4 Shelves",
+          "on": "Placement",
+          "when": {
+            "Group": "shelf"
+          },
+          "effects": [
+            {
+              "Add": {
+                "key": "shelved",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "recycled",
+          "source": "A4 Shelves",
+          "on": "Placement",
+          "when": {
+            "Not": {
+              "Group": "shelf"
+            }
+          },
+          "effects": [
+            {
+              "Add": {
+                "key": "recycled",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "hung",
+          "source": "A5 Hang",
+          "on": "Climb",
+          "when": "Always",
+          "effects": [
+            {
+              "Add": {
+                "key": "hung",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "hold_mid",
+          "source": "A9 Midfield hold",
+          "on": "RobotPhaseEnd",
+          "when": {
+            "All": [
+              {
+                "Any": [
+                  {
+                    "Phase": "open"
+                  },
+                  {
+                    "Phase": "shift1"
+                  },
+                  {
+                    "Phase": "shift2"
+                  },
+                  {
+                    "Phase": "shift3"
+                  },
+                  {
+                    "Phase": "shift4"
+                  }
+                ]
+              },
+              {
+                "Overlaps": {
+                  "min": [
+                    6.0,
+                    0.0,
+                    0.0
+                  ],
+                  "max": [
+                    10.5,
+                    8.0,
+                    3.0
+                  ]
+                }
+              }
+            ]
+          },
+          "effects": [
+            {
+              "Award": 5
+            }
+          ]
+        },
+        {
+          "id": "contact",
+          "source": "A8 Contact count",
+          "on": "OpponentContact",
+          "when": "Always",
+          "effects": [
+            {
+              "Add": {
+                "key": "contacts",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "rp_win",
+          "source": "A7 Ranking",
+          "on": "Finish",
+          "when": "Winning",
+          "effects": [
+            {
+              "Rank": 3
+            }
+          ]
+        },
+        {
+          "id": "rp_tie",
+          "source": "A7 Ranking",
+          "on": "Finish",
+          "when": "Tied",
+          "effects": [
+            {
+              "Rank": 1
+            }
+          ]
+        },
+        {
+          "id": "rp_auto",
+          "source": "A7 Ranking",
+          "on": "Finish",
+          "when": {
+            "CounterAtLeast": {
+              "key": "auto_goals",
+              "value": 16
+            }
+          },
+          "effects": [
+            {
+              "Rank": 1
+            }
+          ]
+        },
+        {
+          "id": "rp_volume",
+          "source": "A7 Ranking",
+          "on": "Finish",
+          "when": {
+            "EntriesAtLeast": 100
+          },
+          "effects": [
+            {
+              "Rank": 1
+            }
+          ]
+        },
+        {
+          "id": "rp_builder",
+          "source": "A7 Ranking",
+          "on": "Finish",
+          "when": {
+            "All": [
+              {
+                "CounterAtLeast": {
+                  "key": "shelved",
+                  "value": 6
+                }
+              },
+              {
+                "CounterAtLeast": {
+                  "key": "hung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          "effects": [
+            {
+              "Rank": 1
+            }
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "side": 0,
+          "id": "basket_blue",
+          "center": [
+            5.0,
+            4.0,
+            1.3
+          ],
+          "size": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": 0,
+          "id": "rack_blue",
+          "center": [
+            2.5,
+            7.85,
+            0.65
+          ],
+          "size": [
+            2.0,
+            0.3,
+            1.3
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": 0,
+          "id": "beam_blue",
+          "center": [
+            0.7,
+            5.6,
+            1.8
+          ],
+          "size": [
+            1.4,
+            0.08,
+            0.08
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": null,
+          "id": "pillar_blue",
+          "center": [
+            6.8,
+            2.2,
+            0.45
+          ],
+          "size": [
+            0.5,
+            0.5,
+            0.9
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": 1,
+          "id": "basket_red",
+          "center": [
+            11.5,
+            4.0,
+            1.3
+          ],
+          "size": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": 1,
+          "id": "rack_red",
+          "center": [
+            14.0,
+            0.15,
+            0.65
+          ],
+          "size": [
+            2.0,
+            0.3,
+            1.3
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": 1,
+          "id": "beam_red",
+          "center": [
+            15.8,
+            2.4,
+            1.8
+          ],
+          "size": [
+            1.4,
+            0.08,
+            0.08
+          ],
+          "pitch": 0.0
+        },
+        {
+          "side": null,
+          "id": "pillar_red",
+          "center": [
+            9.7,
+            5.8,
+            0.45
+          ],
+          "size": [
+            0.5,
+            0.5,
+            0.9
+          ],
+          "pitch": 0.0
+        }
+      ],
+      "targets": [
+        {
+          "piece_type": null,
+          "sides": null,
+          "outlets": [
+            {
+              "position": [
+                5.75,
+                3.7,
+                0.8
+              ],
+              "velocity": [
+                2.0,
+                -0.45,
+                0.2
+              ]
+            },
+            {
+              "position": [
+                5.75,
+                4.3,
+                0.8
+              ],
+              "velocity": [
+                2.0,
+                0.45,
+                0.2
+              ]
+            }
+          ],
+          "sensor_ticks": 20,
+          "grace_ticks": 150,
+          "approach": [
+            0.9,
+            0.35,
+            -0.9
+          ],
+          "id": "goal_blue",
+          "side": 0,
+          "center": [
+            5.0,
+            4.0,
+            1.7
+          ],
+          "radius": 0.4,
+          "points": 2,
+          "return_to": null,
+          "return_velocity": null,
+          "delay": 120
+        },
+        {
+          "piece_type": null,
+          "sides": null,
+          "outlets": [
+            {
+              "position": [
+                10.75,
+                4.3,
+                0.8
+              ],
+              "velocity": [
+                -2.0,
+                0.45,
+                0.2
+              ]
+            },
+            {
+              "position": [
+                10.75,
+                3.7,
+                0.8
+              ],
+              "velocity": [
+                -2.0,
+                -0.45,
+                0.2
+              ]
+            }
+          ],
+          "sensor_ticks": 20,
+          "grace_ticks": 150,
+          "approach": [
+            4.0416,
+            3.4916,
+            2.2416
+          ],
+          "id": "goal_red",
+          "side": 1,
+          "center": [
+            11.5,
+            4.0,
+            1.7
+          ],
+          "radius": 0.4,
+          "points": 2,
+          "return_to": null,
+          "return_velocity": null,
+          "delay": 120
+        }
+      ],
+      "phases": [
+        {
+          "id": "auto",
+          "ticks": 1500,
+          "control": "Auto",
+          "active": "Both",
+          "count_entries": true
+        },
+        {
+          "id": "open",
+          "ticks": 2500,
+          "control": "Drive",
+          "active": "Both",
+          "count_entries": false
+        },
+        {
+          "id": "shift1",
+          "ticks": 2000,
+          "control": "Drive",
+          "active": "Trailer",
+          "count_entries": false
+        },
+        {
+          "id": "shift2",
+          "ticks": 2000,
+          "control": "Drive",
+          "active": "Leader",
+          "count_entries": false
+        },
+        {
+          "id": "shift3",
+          "ticks": 2000,
+          "control": "Drive",
+          "active": "Trailer",
+          "count_entries": false
+        },
+        {
+          "id": "shift4",
+          "ticks": 2000,
+          "control": "Drive",
+          "active": "Leader",
+          "count_entries": false
+        },
+        {
+          "id": "endgame",
+          "ticks": 3000,
+          "control": "Drive",
+          "active": "Both",
+          "count_entries": false
+        },
+        {
+          "id": "settle",
+          "ticks": 300,
+          "control": "Coast",
+          "active": "Both",
+          "count_entries": false
+        }
+      ],
+      "robots": [
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": true,
+            "place": false,
+            "climb": false,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 0,
+            "elevation_spread": 0.12
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Scorer",
+            "speed_scale": 0.9,
+            "reaction_ticks": 8,
+            "steering_noise": 0.02
+          },
+          "auto_aim": null,
+          "arm": null,
+          "id": "B1",
+          "side": 0,
+          "start": [
+            1.6,
+            2.0,
+            0.0
+          ],
+          "profile": {
+            "drive": "Differential",
+            "size": [
+              0.8,
+              0.8,
+              0.5
+            ],
+            "mass": 58.0,
+            "speed": 3.4,
+            "accel": 5.0,
+            "yaw_rate": 4.5,
+            "grip": 1.0,
+            "capacity": 12,
+            "intake": 0.3,
+            "pickup_ticks": 12,
+            "outlet": [
+              0.2,
+              0.0,
+              0.42
+            ],
+            "launch": 7.2,
+            "elevation": 1.05,
+            "fire_ticks": 24,
+            "com": null,
+            "lanes": 3,
+            "pickup_batch": 3
+          },
+          "preload": 8,
+          "route": []
+        },
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": true,
+            "place": false,
+            "climb": false,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 0,
+            "elevation_spread": 0.05
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Scorer",
+            "speed_scale": 0.95,
+            "reaction_ticks": 5,
+            "steering_noise": 0.03
+          },
+          "auto_aim": null,
+          "arm": null,
+          "id": "B2",
+          "side": 0,
+          "start": [
+            1.6,
+            4.0,
+            0.0
+          ],
+          "profile": {
+            "drive": "Swerve",
+            "size": [
+              0.7,
+              0.7,
+              0.4
+            ],
+            "mass": 42.0,
+            "speed": 4.6,
+            "accel": 8.0,
+            "yaw_rate": 6.0,
+            "grip": 1.0,
+            "capacity": 3,
+            "intake": 0.26,
+            "pickup_ticks": 10,
+            "outlet": [
+              0.2,
+              0.0,
+              0.33
+            ],
+            "launch": 7.0,
+            "elevation": 1.0,
+            "fire_ticks": 20,
+            "com": null
+          },
+          "preload": 3,
+          "route": []
+        },
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": false,
+            "place": true,
+            "climb": true,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 20,
+            "elevation_spread": 0.0
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Scorer",
+            "speed_scale": 0.85,
+            "reaction_ticks": 8,
+            "steering_noise": 0.02
+          },
+          "auto_aim": null,
+          "arm": {
+            "reach": 0.9,
+            "height": 1.3,
+            "lift": 0.3,
+            "ticks": 120
+          },
+          "id": "B3",
+          "side": 0,
+          "start": [
+            1.6,
+            6.0,
+            0.0
+          ],
+          "profile": {
+            "drive": "Swerve",
+            "size": [
+              0.78,
+              0.7,
+              0.45
+            ],
+            "mass": 55.0,
+            "speed": 3.2,
+            "accel": 5.0,
+            "yaw_rate": 4.0,
+            "grip": 1.0,
+            "capacity": 2,
+            "intake": 0.28,
+            "pickup_ticks": 15,
+            "outlet": [
+              0.2,
+              0.0,
+              0.4
+            ],
+            "launch": 5.0,
+            "elevation": 0.9,
+            "fire_ticks": 30,
+            "com": null
+          },
+          "preload": 2,
+          "route": []
+        },
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": true,
+            "place": false,
+            "climb": false,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 0,
+            "elevation_spread": 0.12
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Scorer",
+            "speed_scale": 0.9,
+            "reaction_ticks": 8,
+            "steering_noise": 0.02
+          },
+          "auto_aim": null,
+          "arm": null,
+          "id": "R1",
+          "side": 1,
+          "start": [
+            14.9,
+            6.0,
+            3.1416
+          ],
+          "profile": {
+            "drive": "Differential",
+            "size": [
+              0.8,
+              0.8,
+              0.5
+            ],
+            "mass": 58.0,
+            "speed": 3.4,
+            "accel": 5.0,
+            "yaw_rate": 4.5,
+            "grip": 1.0,
+            "capacity": 12,
+            "intake": 0.3,
+            "pickup_ticks": 12,
+            "outlet": [
+              0.2,
+              0.0,
+              0.42
+            ],
+            "launch": 7.2,
+            "elevation": 1.05,
+            "fire_ticks": 24,
+            "com": null,
+            "lanes": 3,
+            "pickup_batch": 3
+          },
+          "preload": 8,
+          "route": []
+        },
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": true,
+            "place": false,
+            "climb": false,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 0,
+            "elevation_spread": 0.05
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Hybrid",
+            "speed_scale": 0.95,
+            "reaction_ticks": 5,
+            "steering_noise": 0.03
+          },
+          "auto_aim": null,
+          "arm": null,
+          "id": "R2",
+          "side": 1,
+          "start": [
+            14.9,
+            4.0,
+            3.1416
+          ],
+          "profile": {
+            "drive": "Swerve",
+            "size": [
+              0.7,
+              0.7,
+              0.4
+            ],
+            "mass": 42.0,
+            "speed": 4.6,
+            "accel": 8.0,
+            "yaw_rate": 6.0,
+            "grip": 1.0,
+            "capacity": 3,
+            "intake": 0.26,
+            "pickup_ticks": 10,
+            "outlet": [
+              0.2,
+              0.0,
+              0.33
+            ],
+            "launch": 7.0,
+            "elevation": 1.0,
+            "fire_ticks": 20,
+            "com": null
+          },
+          "preload": 3,
+          "route": []
+        },
+        {
+          "equipment": {
+            "intake": true,
+            "shooter": false,
+            "place": true,
+            "climb": true,
+            "intake_edge": "Front",
+            "intake_width": null,
+            "transfer_ticks": 20,
+            "elevation_spread": 0.0
+          },
+          "allowed_pieces": null,
+          "preload_type": null,
+          "bot": {
+            "role": "Defender",
+            "speed_scale": 0.85,
+            "reaction_ticks": 8,
+            "steering_noise": 0.02
+          },
+          "auto_aim": null,
+          "arm": {
+            "reach": 0.9,
+            "height": 1.3,
+            "lift": 0.7,
+            "ticks": 120
+          },
+          "id": "R3",
+          "side": 1,
+          "start": [
+            14.9,
+            2.0,
+            3.1416
+          ],
+          "profile": {
+            "drive": "Swerve",
+            "size": [
+              0.78,
+              0.7,
+              0.45
+            ],
+            "mass": 55.0,
+            "speed": 3.2,
+            "accel": 5.0,
+            "yaw_rate": 4.0,
+            "grip": 1.0,
+            "capacity": 2,
+            "intake": 0.28,
+            "pickup_ticks": 15,
+            "outlet": [
+              0.2,
+              0.0,
+              0.4
+            ],
+            "launch": 5.0,
+            "elevation": 0.9,
+            "fire_ticks": 30,
+            "com": null
+          },
+          "preload": 2,
+          "route": []
+        }
+      ],
+      "piece": {
+        "id": "ball",
+        "radius": 0.09,
+        "mass": 0.25,
+        "friction": 0.6,
+        "bounce": 0.3,
+        "spawns": [
+          [
+            8.05,
+            0.7,
+            0.091
+          ],
+          [
+            8.05,
+            0.9,
+            0.091
+          ],
+          [
+            8.05,
+            1.1,
+            0.091
+          ],
+          [
+            8.05,
+            1.3,
+            0.091
+          ],
+          [
+            8.25,
+            0.7,
+            0.091
+          ],
+          [
+            8.25,
+            0.9,
+            0.091
+          ],
+          [
+            8.25,
+            1.1,
+            0.091
+          ],
+          [
+            8.25,
+            1.3,
+            0.091
+          ],
+          [
+            8.45,
+            0.7,
+            0.091
+          ],
+          [
+            8.45,
+            0.9,
+            0.091
+          ],
+          [
+            8.45,
+            1.1,
+            0.091
+          ],
+          [
+            8.45,
+            1.3,
+            0.091
+          ],
+          [
+            8.05,
+            2.2,
+            0.091
+          ],
+          [
+            8.05,
+            2.4,
+            0.091
+          ],
+          [
+            8.05,
+            2.6,
+            0.091
+          ],
+          [
+            8.05,
+            2.8,
+            0.091
+          ],
+          [
+            8.25,
+            2.2,
+            0.091
+          ],
+          [
+            8.25,
+            2.4,
+            0.091
+          ],
+          [
+            8.25,
+            2.6,
+            0.091
+          ],
+          [
+            8.25,
+            2.8,
+            0.091
+          ],
+          [
+            8.45,
+            2.2,
+            0.091
+          ],
+          [
+            8.45,
+            2.4,
+            0.091
+          ],
+          [
+            8.45,
+            2.6,
+            0.091
+          ],
+          [
+            8.45,
+            2.8,
+            0.091
+          ],
+          [
+            8.05,
+            3.7,
+            0.091
+          ],
+          [
+            8.05,
+            3.9,
+            0.091
+          ],
+          [
+            8.05,
+            4.1,
+            0.091
+          ],
+          [
+            8.05,
+            4.3,
+            0.091
+          ],
+          [
+            8.25,
+            3.7,
+            0.091
+          ],
+          [
+            8.25,
+            3.9,
+            0.091
+          ],
+          [
+            8.25,
+            4.1,
+            0.091
+          ],
+          [
+            8.25,
+            4.3,
+            0.091
+          ],
+          [
+            8.45,
+            3.7,
+            0.091
+          ],
+          [
+            8.45,
+            3.9,
+            0.091
+          ],
+          [
+            8.45,
+            4.1,
+            0.091
+          ],
+          [
+            8.45,
+            4.3,
+            0.091
+          ],
+          [
+            8.05,
+            5.2,
+            0.091
+          ],
+          [
+            8.05,
+            5.4,
+            0.091
+          ],
+          [
+            8.05,
+            5.6,
+            0.091
+          ],
+          [
+            8.05,
+            5.8,
+            0.091
+          ],
+          [
+            8.25,
+            5.2,
+            0.091
+          ],
+          [
+            8.25,
+            5.4,
+            0.091
+          ],
+          [
+            8.25,
+            5.6,
+            0.091
+          ],
+          [
+            8.25,
+            5.8,
+            0.091
+          ],
+          [
+            8.45,
+            5.2,
+            0.091
+          ],
+          [
+            8.45,
+            5.4,
+            0.091
+          ],
+          [
+            8.45,
+            5.6,
+            0.091
+          ],
+          [
+            8.45,
+            5.8,
+            0.091
+          ],
+          [
+            8.05,
+            6.7,
+            0.091
+          ],
+          [
+            8.05,
+            6.9,
+            0.091
+          ],
+          [
+            8.05,
+            7.1,
+            0.091
+          ],
+          [
+            8.05,
+            7.3,
+            0.091
+          ],
+          [
+            8.25,
+            6.7,
+            0.091
+          ],
+          [
+            8.25,
+            6.9,
+            0.091
+          ],
+          [
+            8.25,
+            7.1,
+            0.091
+          ],
+          [
+            8.25,
+            7.3,
+            0.091
+          ],
+          [
+            8.45,
+            6.7,
+            0.091
+          ],
+          [
+            8.45,
+            6.9,
+            0.091
+          ],
+          [
+            8.45,
+            7.1,
+            0.091
+          ],
+          [
+            8.45,
+            7.3,
+            0.091
+          ],
+          [
+            6.0,
+            1.2,
+            0.091
+          ],
+          [
+            6.0,
+            2.0,
+            0.091
+          ],
+          [
+            6.0,
+            2.8,
+            0.091
+          ],
+          [
+            6.0,
+            5.2,
+            0.091
+          ],
+          [
+            6.0,
+            6.0,
+            0.091
+          ],
+          [
+            6.0,
+            6.8,
+            0.091
+          ],
+          [
+            10.5,
+            6.8,
+            0.091
+          ],
+          [
+            10.5,
+            6.0,
+            0.091
+          ],
+          [
+            10.5,
+            5.2,
+            0.091
+          ],
+          [
+            10.5,
+            2.8,
+            0.091
+          ],
+          [
+            10.5,
+            2.0,
+            0.091
+          ],
+          [
+            10.5,
+            1.2,
+            0.091
+          ]
+        ]
+      },
+      "extra_pieces": null,
+      "coverage": [
+        {
+          "source": "A1 Field",
+          "status": "Approximate",
+          "impact": "Synthetic 16.5 x 8 m field invented for this test game, point-symmetric about its center. Eight box blocks: two suspended goal baskets and two overhead hang beams that robots drive under, two shelf racks on the side walls and two floor pillars. No CAD, no AprilTags, and no real field exists to compare against.",
+          "required": true
+        },
+        {
+          "source": "A2 Pieces and supply",
+          "status": "Automatic",
+          "impact": "One ball type, 134 in total: 72 on the floor (60 at midfield, 6 staged per alliance), 26 preloaded and 18 in each alliance chute, released one every 2.5 s from the open phase on. Goals return scored balls to the floor and recyclers refill the chute, so supply does not run out.",
+          "required": true
+        },
+        {
+          "source": "A3 Goals",
+          "status": "Automatic",
+          "impact": "A ball descending through a goal opening (0.4 m radius, 1.7 m up) scores 2 for the goal's alliance, plus 2 more in auto, after a 0.2 s sensor delay. It returns to the floor 1.2 s later. Both goals count in auto, open and endgame. In shift1 to shift4 only one goal counts at a time, the auto trailer's first, with 1.5 s of grace after each shift.",
+          "required": true
+        },
+        {
+          "source": "A4 Shelves",
+          "status": "Automatic",
+          "impact": "Six single-use shelf seats per alliance: low 4 (7 in auto), high 6 (9 in auto). A recycler station scores 1 any number of times and puts the ball back into the alliance chute. Seats are virtual: placed balls do not collide and cannot be removed.",
+          "required": true
+        },
+        {
+          "source": "A5 Hang",
+          "status": "Approximate",
+          "impact": "One low rung (6 points, 0.25 m lift) and one high rung (16 points, 0.6 m lift) per alliance in the endgame, credited when the 3 s settle phase ends if the robot is still attached and clear of the floor. Timed impulse latch, not a mechanism model.",
+          "required": true
+        },
+        {
+          "source": "A6 Keep",
+          "status": "Approximate",
+          "impact": "Each alliance wall has a 3.5 m deep keep. An opposing chassis overlapping it gives 5 points to the owner on each entry. Bots are told to stay out (bot_avoid); a pushed robot can still foul. Chassis box overlap, no bumper model.",
+          "required": true
+        },
+        {
+          "source": "A7 Ranking",
+          "status": "Automatic",
+          "impact": "Win 3, tie 1, auto 1 for at least 16 credited goal entries in auto, volume 1 for at least 100 credited goal entries in the match, builder 1 for six shelved balls plus a credited hang.",
+          "required": true
+        },
+        {
+          "source": "A8 Contact count",
+          "status": "Automatic",
+          "impact": "Instrumentation only: counts the start of each opposing chassis contact per alliance. No points.",
+          "required": false
+        },
+        {
+          "source": "A9 Midfield hold",
+          "status": "Automatic",
+          "impact": "At the end of the open phase and of each shift, every robot whose chassis overlaps the midfield band (x 6.0 to 10.5 m) earns its alliance 5 points. Chassis box overlap, no possession or contact test.",
+          "required": true
+        },
+        {
+          "source": "A10 Robots",
+          "status": "Approximate",
+          "impact": "Six illustrative bot-driven robots: a hopper, a sprinter and a lifter per alliance. The two lifters differ only in climb height and bot role. Every number in their profiles is invented for the test game and not measured from any real robot.",
+          "required": false
+        }
+      ]
+    },
+    "variant": null,
+    "labels": [],
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "robot": [
+    "B1",
+    ""
+  ],
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "metric": "focus.direct_points",
+  "levels": [
+    {
+      "level": {
+        "id": "designed",
+        "label": "As designed",
+        "basis": "The robot as given: its own driver and reliability settings, or none.",
+        "pace": null,
+        "driver": null
+      },
+      "baseline": {
+        "stats": {
+          "n": 5,
+          "mean": 256.4,
+          "median": 258.0,
+          "min": 238.0,
+          "max": 290.0,
+          "p10": 238.0,
+          "p25": 238.0,
+          "p75": 258.0,
+          "p90": 277.2,
+          "sd": 21.27909772523262
+        },
+        "ci95": [
+          229.978510440319,
+          282.82148955968097
+        ],
+        "values": [
+          238.0,
+          238.0,
+          290.0,
+          258.0,
+          258.0
+        ]
+      },
+      "variant": null,
+      "paired": null
+    },
+    {
+      "level": {
+        "id": "elite",
+        "label": "Elite (uncalibrated) driver",
+        "basis": "Driver preset from data/driver-presets.json (Uncalibrated, not measured), with driver rules 2: Fast, consistent, reads traffic early and rarely hesitates.",
+        "pace": [
+          1.0,
+          14.0,
+          0.02
+        ],
+        "driver": {
+          "label": "Elite (uncalibrated)",
+          "reaction_jitter": 4,
+          "throttle_variation": 0.04,
+          "aim_error": 0.012,
+          "align_delay": {
+            "Uniform": {
+              "min": 4.0,
+              "max": 18.0
+            }
+          },
+          "execution": 0.98,
+          "reconsider_ticks": 80,
+          "abandon_ticks": 250,
+          "recovery_ticks": 25,
+          "congestion_awareness": 0.85,
+          "risk": 0.65,
+          "pacing": true,
+          "rules": 2
+        }
+      },
+      "baseline": {
+        "stats": {
+          "n": 5,
+          "mean": 235.6,
+          "median": 236.0,
+          "min": 210.0,
+          "max": 270.0,
+          "p10": 216.4,
+          "p25": 226.0,
+          "p75": 236.0,
+          "p90": 256.4,
+          "sd": 21.97271034715563
+        },
+        "ci95": [
+          208.3172766189775,
+          262.88272338102246
+        ],
+        "values": [
+          236.0,
+          270.0,
+          210.0,
+          226.0,
+          236.0
+        ]
+      },
+      "variant": null,
+      "paired": null
+    },
+    {
+      "level": {
+        "id": "experienced",
+        "label": "Experienced (uncalibrated) driver",
+        "basis": "Driver preset from data/driver-presets.json (Uncalibrated, not measured), with driver rules 2: Reacts in about a quarter second, drives near full speed and lines up with small errors.",
+        "pace": [
+          0.88,
+          22.0,
+          0.06
+        ],
+        "driver": {
+          "label": "Experienced (uncalibrated)",
+          "reaction_jitter": 10,
+          "throttle_variation": 0.12,
+          "aim_error": 0.03,
+          "align_delay": {
+            "Uniform": {
+              "min": 15.0,
+              "max": 50.0
+            }
+          },
+          "execution": 0.9,
+          "reconsider_ticks": 150,
+          "abandon_ticks": 350,
+          "recovery_ticks": 60,
+          "congestion_awareness": 0.6,
+          "risk": 0.5,
+          "pacing": true,
+          "rules": 2
+        }
+      },
+      "baseline": {
+        "stats": {
+          "n": 5,
+          "mean": 180.4,
+          "median": 176.0,
+          "min": 158.0,
+          "max": 212.0,
+          "p10": 163.6,
+          "p25": 172.0,
+          "p75": 184.0,
+          "p90": 200.8,
+          "sd": 20.019990009987517
+        },
+        "ci95": [
+          155.54189916019948,
+          205.25810083980053
+        ],
+        "values": [
+          184.0,
+          172.0,
+          212.0,
+          158.0,
+          176.0
+        ]
+      },
+      "variant": null,
+      "paired": null
+    },
+    {
+      "level": {
+        "id": "developing",
+        "label": "Developing (uncalibrated) driver",
+        "basis": "Driver preset from data/driver-presets.json (Uncalibrated, not measured), with driver rules 2: Slower to react, drives below full speed, lines up loosely and takes longer to commit.",
+        "pace": [
+          0.7,
+          35.0,
+          0.12
+        ],
+        "driver": {
+          "label": "Developing (uncalibrated)",
+          "reaction_jitter": 20,
+          "throttle_variation": 0.25,
+          "aim_error": 0.06,
+          "align_delay": {
+            "Uniform": {
+              "min": 40.0,
+              "max": 120.0
+            }
+          },
+          "execution": 0.75,
+          "reconsider_ticks": 300,
+          "abandon_ticks": 500,
+          "recovery_ticks": 120,
+          "congestion_awareness": 0.3,
+          "risk": 0.3,
+          "pacing": true,
+          "rules": 2
+        }
+      },
+      "baseline": {
+        "stats": {
+          "n": 5,
+          "mean": 87.2,
+          "median": 78.0,
+          "min": 68.0,
+          "max": 112.0,
+          "p10": 68.8,
+          "p25": 70.0,
+          "p75": 108.0,
+          "p90": 110.4,
+          "sd": 21.194338866782328
+        },
+        "ci95": [
+          60.88375246338562,
+          113.51624753661439
+        ],
+        "values": [
+          108.0,
+          70.0,
+          68.0,
+          78.0,
+          112.0
+        ]
+      },
+      "variant": null,
+      "paired": null
+    }
+  ],
+  "range": [
+    {
+      "design": "B1",
+      "low": 87.2,
+      "low_level": "Developing (uncalibrated) driver",
+      "high": 256.4,
+      "high_level": "As designed",
+      "designed": 256.4
+    }
+  ],
+  "order": "Single",
+  "statements": [
+    "B1: 256 points a match as designed, from 87 (Developing (uncalibrated) driver) to 256 (As designed) over the levels."
+  ],
+  "limitations": [
+    "The driver levels are uncalibrated presets, not measurements. The range shows how much the result depends on the driver; it does not predict a real robot's points.",
+    "\"As designed\" means every mechanism works every time unless the robot has reliability settings of its own. Real robots have landed well below it (docs/REAL_ROBOT_CHECK.md: 13 % below to 223 % above the real figure). How far a typical robot falls short differs by game, so no correction is applied (docs/EXECUTION_RANGE.md).",
+    "Only the focus robot's driver changes between levels. Its partners and opponents play as the season has them.",
+    "These are simulated matches. Each interval describes seed-to-seed variation inside this model only."
+  ],
+  "checksum": "7e8cbbcb4a50024e5e602e1aac817262c6ceb3811fdf80ee1c4bb48b8b9db89d"
+}

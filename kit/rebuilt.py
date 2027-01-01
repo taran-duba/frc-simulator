@@ -15,6 +15,7 @@ parser.add_argument('--draft15',action='store_true',help='Add pin and catch foul
 parser.add_argument('--draft16',action='store_true',help='draft15 plus the G303 robot starting line')
 parser.add_argument('--draft17',action='store_true',help='draft16 plus robot construction limits and rung-by-rung climbers')
 parser.add_argument('--draft18',action='store_true',help='draft17 plus shuttling to the alliance zone and robot automation at its default (on)')
+parser.add_argument('--draft19',action='store_true',help='draft18 plus bots staying on their half in AUTO (G403)')
 options=parser.parse_args()
 legacy=options.draft4
 root=Path('work')
@@ -239,7 +240,7 @@ if options.draft14:
     s['revision']='draft14'
     for target in s['targets']:
         target['shuttle']=dict(margin=1,landing_fraction=.5)
-if options.draft15 or options.draft16 or options.draft17 or options.draft18:
+if options.draft15 or options.draft16 or options.draft17 or options.draft18 or options.draft19:
     if s['revision']!='draft13':
         parser.error('--draft15 cannot be combined with another revision')
     s['revision']='draft15'
@@ -263,13 +264,13 @@ if options.draft15 or options.draft16 or options.draft17 or options.draft18:
         for sign in (-1,1) for row in range(30) for column in range(6)]
     next(c for c in s['coverage'] if c['source']=='6.3.4')['impact']='504 total with six robots at 8 preloaded. Neutral zone fills the manual box in fixed rows; real staging is random and varies by about 24. FUEL missing from an absent robot or a smaller preload is not added to the neutral zone. Starts estimated.'
     next(c for c in s['coverage'] if c['source']=='6.6 and 7')['impact']='Cards, disqualification, and rules that judge intent, damage or safety (G404-G406, G409-G417, G419) and drive team conduct (G401, G402, G421-G426) need a human referee. Apply corrections manually.'
-if options.draft16 or options.draft17 or options.draft18:
+if options.draft16 or options.draft17 or options.draft18 or options.draft19:
     s['revision']='draft16'
     # 5.3: the ALLIANCE ZONE is 158.6 in deep and includes the 2 in ROBOT STARTING LINE.
     far,near=158.6*.0254,156.6*.0254
     s['start_zones']=[dict(side=side,source='G303',min=[round(L-far if side else near,5),0,0],max=[round(L-near if side else far,5),W,2]) for side in range(2)]
     s['coverage'].append(dict(source='G303',status='Approximate',required=False,impact='A setup is refused unless each chassis box, which stands for the bumpers, overlaps its robot starting line and clears the BUMP and other structures. Inspection, starting configuration and the 8 FUEL preload limit are not checked.'))
-if options.draft17 or options.draft18:
+if options.draft17 or options.draft18 or options.draft19:
     s['revision']='draft17'
     lb,inch=.45359237,.0254
     limit=lambda value,unit,source: dict(max=round(value*unit,5),source=source)
@@ -284,7 +285,7 @@ if options.draft17 or options.draft18:
         robot['arm'].update(reach=.64,height=.535,stroke=.5)
     next(c for c in s['coverage'] if c['source']=='6.5.2')['impact']+=' Climbers go rung by rung: each pull raises the robot at most one hook stroke, and the free hook then reaches the next rung. A robot caught part way is judged for the level its height earns. Pull and reach times are estimates.'
     s['coverage'].append(dict(source='R103-R107 R403 R408',status='Approximate',required=False,impact='Weight, frame perimeter, height and reach are refused above the limit. Weights may be parts estimates. R106 (one side at a time), R101-R102 and all other construction rules are not checked.'))
-if options.draft18:
+if options.draft18 or options.draft19:
     s['revision']='draft18'
     # Scoring counts only from inside the ALLIANCE ZONE (G407), so FUEL collected beyond it is
     # lobbed home: bots shuttle a full hopper while their HUB is inactive (engine policy).
@@ -294,5 +295,19 @@ if options.draft18:
     for robot in s['robots']:
         robot.pop('auto_aim',None)
     next(c for c in s['coverage'] if c['source']=='G407')['impact']+=' Bots lob a full hopper toward the middle of their ALLIANCE ZONE while their HUB is inactive and there is time to refill, never through the HUB; landing spot and timing are a policy, not team strategy.'
-out={'draft18':'shuttle.json','draft17':'limits.json','draft16':'starts.json','draft15':'manual.json','draft14':'delivery.json','draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
+if options.draft19:
+    s['revision']='draft19'
+    # Bots stay out of a foul's zone only where bot_avoid names it, and they need a box to stay out
+    # of. Any chassis at least 0.6 m wide that is fully over the line reaches this box, so the
+    # foul itself is unchanged.
+    for side in range(2):
+        rule=next(r for r in s['rules'] if r['id']==f'crossing{side}')
+        own=next(c['Not']['Overlaps'] for c in rule['when']['All'] if 'Not' in c)
+        lo,hi=[0,0,0],[L,W,10]
+        if side==0: lo[0]=round(own['max'][0]+.6,5)
+        else: hi[0]=round(own['min'][0]-.6,5)
+        rule['when']=dict(All=rule['when']['All']+[dict(Overlaps=dict(min=lo,max=hi))])
+    s['bot_avoid']=[dict(rule=f'crossing{side}',side=side,phases=['auto']) for side in range(2)]
+    next(c for c in s['coverage'] if c['source']=='G403')['impact']+=' Bots keep their middle on their own half in AUTO.'
+out={'draft19':'midline.json','draft18':'shuttle.json','draft17':'limits.json','draft16':'starts.json','draft15':'manual.json','draft14':'delivery.json','draft12':'deadlines.json','draft11':'protected.json','draft10':'contacts.json','draft9':'policies.json','draft8':'assessed.json','draft4':'legacy.json','draft5':'chutes.json','draft7':'previous.json'}.get(s['revision'],'rebuilt.json')
 (root/out).write_text(json.dumps(s,indent=2))

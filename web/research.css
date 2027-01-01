@@ -1,0 +1,234 @@
+/* The Research page: a whiteboard of what was found out about the game. Full width, like the other standalone pages. */
+.research {
+  grid-column: 1 / -1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px 32px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.research > * {
+  flex-shrink: 0;
+}
+/* Body copy is ink here, not the app's muted gray: this page is read fast. */
+.research p,
+.research article {
+  color: var(--ink);
+}
+.research[hidden] {
+  display: none;
+}
+.research h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+.research h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.research .lead {
+  max-width: 78ch;
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.research .caveat,
+.research .empty p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.research .empty {
+  margin: auto;
+  max-width: 48ch;
+  text-align: center;
+}
+.research .top-row {
+  display: grid;
+  grid-template-columns: minmax(280px, 5fr) minmax(320px, 7fr);
+  gap: 16px;
+  align-items: start;
+}
+.research .pays,
+.research .plans {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--sheet);
+  padding: 12px 14px;
+}
+.research ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Points as bars: the shape of the game's value reads before any number does. */
+.pays li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(40px, 2fr) 3ch;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.pays li i {
+  height: 12px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.pays li b {
+  font: 600 12px var(--mono);
+  text-align: right;
+}
+.plans ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.plans li {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.plans li.chosen {
+  border: 2px solid var(--ink);
+  padding: 7px 9px;
+}
+.plans li p {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.research .r-mark {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--hl);
+  color: var(--on-hl);
+  font-size: 11px;
+  font-weight: 700;
+}
+/* The board: one lane per scoring action, on a dotted sheet. */
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(280px, 330px);
+  align-items: start;
+  gap: 16px;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background-color: var(--sheet);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.lane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lane > h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 14px;
+}
+.lane > h3 span {
+  font: 500 11px var(--mono);
+  color: var(--muted);
+}
+.r-note {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--sheet);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.r-note p {
+  margin: 0;
+}
+.r-note h4 {
+  margin: 0;
+  padding-right: 52px;
+  font-size: 14px;
+}
+.r-note .r-mark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  margin: 0;
+}
+.r-note .r-numbers {
+  font: 500 11.5px var(--mono);
+  padding: 4px 6px;
+  background: var(--paper);
+  border-radius: 3px;
+}
+.r-note .origin {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.research .r-note.dropped,
+.research .r-note.dropped p {
+  border-color: var(--edge);
+  color: var(--muted);
+}
+.r-note.dropped {
+  border-style: dashed;
+}
+.r-note.dropped h4 {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.r-note.dropped .r-mark {
+  background: var(--line);
+  color: var(--ink);
+}
+.r-note .r-sources {
+  display: grid;
+  gap: 3px;
+}
+.r-note .r-sources li {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+.r-note .r-sources a {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--blue-ink);
+}
+.r-note .r-sources span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.r-note .r-try {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.lane details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lane summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 0 8px;
+}

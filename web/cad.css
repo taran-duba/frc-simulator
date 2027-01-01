@@ -1,0 +1,671 @@
+/* Build > From CAD (web/CadWorkspace.tsx), and the CAD block on the Robot tab. */
+.cad-title {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40ch;
+}
+/* Covers the stage while there is no model to show. It sits on the carpet in both themes. */
+.cad-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: #e6e6e0;
+  font-size: 13px;
+}
+.cad-cover b {
+  font-size: 17px;
+}
+.cad-cover span {
+  max-width: 44ch;
+  color: #b9bbb4;
+}
+.cad-cover progress {
+  width: 200px;
+  margin-top: 8px;
+}
+/* Tall enough for its buttons before anything is selected, so selecting a part never resizes the model. */
+.cad-bar {
+  display: flex;
+  align-items: center;
+  align-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--muted);
+}
+@container (max-width: 760px) {
+  .cad-bar {
+    min-height: 76px;
+  }
+}
+.cad-picked {
+  min-width: 0;
+}
+.cad-picked b {
+  color: var(--ink);
+}
+.cad-bar button.quiet {
+  padding: 0;
+}
+
+/* The step's cards stay items of the panel itself, so its footer still sticks to the bottom. */
+.cad-step {
+  display: contents;
+}
+.cad-step > * {
+  flex-shrink: 0;
+  margin-left: 16px;
+  margin-right: 16px;
+}
+.cad-steps {
+  margin-top: -4px !important;
+}
+.cad-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: default;
+}
+.cad-problem.note {
+  padding: 8px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+}
+.cad-problem p {
+  flex: 1;
+  color: inherit;
+}
+.cad-problem small {
+  opacity: 0.75;
+  font-size: 11px;
+}
+.cad-problem button.icon-button {
+  width: 24px;
+  height: 24px;
+  color: inherit;
+}
+
+/* Step 1 */
+.cad-ways,
+.cad-robots,
+.cad-joints,
+.cad-parts,
+.cad-findings,
+.cad-catalog ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cad-more {
+  margin: 8px 0 0;
+}
+.cad-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cad-ways .choice[aria-expanded="true"] {
+  border-color: var(--ink);
+  border-radius: 3px 3px 0 0;
+}
+.cad-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px;
+  border: 1px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+.cad-panel .note,
+.cad-form .note,
+.cad-progress .note {
+  padding: 0;
+}
+.cad-panel label {
+  margin: 0;
+}
+.cad-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cad-form p b {
+  color: var(--ink);
+}
+.cad-form label > input {
+  width: 58%;
+}
+.cad-form label.cad-tall {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.cad-form label.cad-tall > input {
+  width: 100%;
+  margin: 0;
+}
+.cad-form .action-row small {
+  flex: 1;
+}
+.cad-keys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+}
+.cad-keys span {
+  flex: 1;
+}
+.cad-keys button.quiet {
+  padding: 0;
+}
+.cad-consent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cad-consent p {
+  order: -1;
+}
+.cad-consent b {
+  color: var(--ink);
+}
+.cad-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+}
+.cad-robots li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.cad-robot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  white-space: normal;
+  text-align: left;
+}
+.cad-robot:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cad-robot .m {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cad-open {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* Step 2 */
+.cad-turn {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.cad-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cad-sides button {
+  padding: 5px 10px;
+  font-size: 13px;
+  border-color: var(--edge);
+}
+.cad-sides button.on {
+  border-color: var(--ink);
+}
+.card > .note {
+  padding: 0;
+}
+.cad-weight {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 12px;
+}
+.cad-weight b {
+  font-size: 20px;
+  color: var(--ink);
+}
+.cad-weight button.quiet {
+  padding: 0;
+  font-size: 13px;
+}
+.cad-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-role {
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cad-role small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cad-joint {
+  border-bottom: 1px solid var(--line);
+}
+button.cad-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+button.cad-row:hover:not(:disabled) {
+  background: var(--hover);
+}
+button.cad-row b {
+  font-size: 13px;
+  font-weight: 650;
+}
+button.cad-row span {
+  grid-column: 1;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+button.cad-row .icon {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+}
+/* The open row, its editor and the model all wear the highlighter. */
+.cad-joint.open,
+.cad-parts li.open,
+.cad-parts li.picked {
+  box-shadow: inset 3px 0 0 var(--hl);
+  padding-left: 11px;
+}
+.cad-edit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 4px 0 14px;
+}
+.cad-edit label {
+  margin: 0;
+}
+.cad-edit label > input {
+  width: 58%;
+}
+.cad-edit .select {
+  width: 58%;
+}
+.cad-edit > button,
+.cad-edit > .switch {
+  align-self: flex-start;
+}
+.cad-edit .note {
+  padding: 0;
+}
+.cad-edit .numbox input {
+  width: 76px;
+}
+.cad-axle,
+.cad-stops {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.cad-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cad-range .numbox input {
+  width: 78px;
+}
+.cad-find {
+  display: flex;
+  gap: 8px;
+}
+.cad-find > input {
+  flex: 1;
+}
+.cad-find .segmented button {
+  font-size: 12px;
+}
+.cad-parts > li {
+  border-bottom: 1px solid var(--line);
+}
+button.cad-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 86px;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+}
+button.cad-part:hover:not(:disabled) {
+  background: var(--hover);
+}
+.cad-name b {
+  font-weight: 600;
+}
+.cad-name small {
+  color: var(--muted);
+}
+button.cad-part .m {
+  font-size: 12px;
+}
+.cad-from {
+  justify-self: start;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cad-from.guess {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.cad-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+}
+.cad-catalog ul {
+  max-height: 260px;
+  overflow: auto;
+}
+.cad-catalog li + li {
+  border-top: 1px solid var(--line);
+}
+.cad-notes ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cad-notes li + li {
+  margin-top: 6px;
+}
+
+/* Step 3 */
+.cad-findings li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cad-findings label {
+  display: grid;
+  /* A long value wraps before it can squeeze its own label. */
+  grid-template-columns: 16px minmax(84px, 1fr) minmax(0, max-content) 88px;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+}
+.cad-findings label > input {
+  align-self: center;
+}
+.cad-findings .cad-label {
+  font-weight: 650;
+}
+.cad-findings label b {
+  text-align: right;
+  font-weight: 600;
+}
+.cad-whole {
+  display: inline-block;
+  white-space: pre;
+}
+.cad-findings p {
+  padding: 2px 0 0 26px;
+  font-size: 12px;
+}
+.cad-findings .cad-was {
+  color: var(--ink);
+}
+.cad-findings p .m {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cad-findings li.off b,
+.cad-findings li.off .cad-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.cad-done .card-head .icon {
+  color: var(--ok);
+}
+.cad-done th,
+.cad-done td {
+  padding: 6px 4px;
+}
+.cad-done td:nth-child(2) {
+  color: var(--muted);
+}
+.cad-done td b {
+  color: var(--ink);
+}
+
+/* Robot tab */
+.cad-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin-top: 8px !important;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.cad-block p {
+  flex: 1 1 200px;
+}
+.cad-block button.quiet {
+  padding: 4px 0;
+}
+.cad-block b {
+  color: var(--ink);
+}
+.cad-locked .numbox {
+  opacity: 0.55;
+}
+
+/* SolidWorks help, revisions and the team's own parts */
+.cad-steps-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-steps-list button.quiet {
+  padding: 0;
+}
+.cad-revises {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-revision {
+  border-left: 3px solid var(--ink);
+}
+.cad-revision.offer {
+  border-left-color: var(--hl);
+}
+.cad-revision p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-revision details summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.cad-carried {
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-carried ul,
+.cad-changes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cad-carried.check ul {
+  color: var(--warn);
+}
+.cad-carried.lost ul {
+  color: var(--err);
+}
+.cad-carried li + li,
+.cad-changes li + li {
+  margin-top: 4px;
+}
+.cad-team-said {
+  padding: 8px 12px;
+  border-radius: 3px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.cad-guess {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--ink);
+}
+.cad-guess.much {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.cad-guess p {
+  margin: 0;
+  color: inherit;
+}
+.cad-edit label > span small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Step 4: the list for the cut */
+.cut-head.cut-ready {
+  border-left: 3px solid var(--ok);
+}
+.cut-head.cut-waiting {
+  border-left: 3px solid var(--warn);
+}
+.cut-says {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.cut-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cut-items li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 8px;
+  font-size: 13px;
+}
+.cut-items b {
+  color: var(--ink);
+}
+.cut-items p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.cut-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+}
+.cut-done .cut-mark {
+  background: var(--ok);
+  color: var(--sheet);
+}
+.cut-open .cut-mark {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+.cut-failed .cut-mark {
+  background: var(--err);
+  color: var(--sheet);
+}
+.cut-open p,
+.cut-failed p {
+  color: var(--ink);
+}

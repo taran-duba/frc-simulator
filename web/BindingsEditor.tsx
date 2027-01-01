@@ -33,6 +33,7 @@ const names: Record<string, string> = {
   place: "Place game piece (hold)",
   assist: "Assisted positioning",
   dump: "Human player dump",
+  slow: "Slow mode (hold)",
   level1: "Score level 1 (lowest)",
   level2: "Score level 2",
   level3: "Score level 3",
@@ -151,6 +152,18 @@ export function BindingsEditor({
           value={draft.deadzone}
           onChange={(e) => set({ ...draft, deadzone: +e.target.value })}
         />
+      </label>
+      <label>
+        Fine control near the middle {Math.round(draft.feel.curve * 100)}%
+        <input type="range" min="0" max="1" step=".05" value={draft.feel.curve} onChange={(e) => set({ ...draft, feel: { ...draft.feel, curve: +e.target.value } })} />
+      </label>
+      <label>
+        Ease in {draft.feel.slew ? draft.feel.slew.toFixed(2) + " s to full" : "off"}
+        <input type="range" min="0" max="1" step=".05" value={draft.feel.slew} onChange={(e) => set({ ...draft, feel: { ...draft.feel, slew: +e.target.value } })} />
+      </label>
+      <label>
+        Slow mode {Math.round(draft.feel.slow * 100)}% of full speed
+        <input type="range" min=".1" max="1" step=".05" value={draft.feel.slow} onChange={(e) => set({ ...draft, feel: { ...draft.feel, slow: +e.target.value } })} />
       </label>
       <p role="status">
         {hint ||

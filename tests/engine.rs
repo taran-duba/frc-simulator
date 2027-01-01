@@ -117,6 +117,7 @@ fn phase(id: &str, n: u32, active: Active) -> Phase {
     Phase {
         assess_at_rest: None,
         id: id.into(),
+        label: None,
         ticks: n,
         control: Control::Coast,
         active,
